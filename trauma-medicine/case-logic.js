@@ -169,7 +169,7 @@ function precomputePairCandidates(aIdx, bIdx, trueWorld, activeIndices) {
  *  - uses balanced operators (mix of =/!= and =>/or/not both),
  *  - satisfies strict target-ID minimality (`verifyClausesTargetMinimal`).
  */
-function findMinimalCoupledSystem(rng, pairs, trueWorldMask, activeIndices, trueSubWorld, altSameSizeDiffMask, minDistinctOps) {
+export function findMinimalCoupledSystem(rng, pairs, trueWorldMask, activeIndices, trueSubWorld, altSameSizeDiffMask, minDistinctOps) {
   const total = 1 << activeIndices.length;
   const allMask = (1n << BigInt(total)) - 1n;
   const expected = 1n << BigInt(trueSubWorld);

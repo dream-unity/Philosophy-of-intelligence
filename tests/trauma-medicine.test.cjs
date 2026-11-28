@@ -35,16 +35,6 @@ test('Trauma Medicine: complete 80-type taxonomy spans 8 families, 3 cognitive l
   const distinctEngines = new Set(REASONING_TYPE_LIST.map((r) => r.engineId));
   assert.equal(distinctEngines.size, 80, `expected 80 distinct engines (1 per type), got ${distinctEngines.size}`);
 
-  const minuteTypes = new Set([
-    'proportional-reasoning',
-    'optimisation-reasoning',
-    'decision-theoretic',
-    'heuristic-reasoning',
-    'cross-domain-reasoning',
-    'adversarial-reasoning',
-    'pragmatic-reasoning',
-  ]);
-
   // Verify EVERY SINGLE ONE of the 80 reasoning types synthesizes cleanly at Tier 1 AND Tier 5 (3 coupled disputed records)!
   for (const r of REASONING_TYPE_LIST) {
     const trial = synthesizeTrial({
@@ -55,11 +45,7 @@ test('Trauma Medicine: complete 80-type taxonomy spans 8 families, 3 cognitive l
     assert.equal(trial.reasoningType, r.id, `pinned type #${r.number} ${r.id}`);
     assert.ok(trial.targets.length >= 1 && trial.targets.length <= 4, `#${r.number} ${r.id} targets=${trial.targets.length}`);
     assert.equal(trial.records.length, 6);
-    assert.ok(trial.records.every((rec) => rec.weight >= 1 && rec.weight <= 6 && rec.minutes >= 1 && rec.minutes <= 6));
-    if (minuteTypes.has(r.id)) {
-      assert.equal(trial.usesWeights, true, `#${r.number} ${r.id} shows Weight column`);
-      assert.equal(trial.usesMinutes, true, `#${r.number} ${r.id} shows Min column`);
-    }
+    assert.ok(trial.records.every(rec => rec.shown.length === 5), 'five named patients per wing and finding');
     assert.ok(trial.order.length > 15, `#${r.number} ${r.id} has readable order`);
     assert.ok(trial.explanation.proof.length > 10, `#${r.number} ${r.id} has proof`);
     assert.ok(trial.reasoningMeta.coreOperation.length > 10);

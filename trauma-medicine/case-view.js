@@ -1,14 +1,5 @@
-// Smart ICU Command Cockpit DOM renderer for Trauma Doctor.
-// Features:
-// - Interactive Chart Organizer (Shift / By Time / By Wing) for fast clinical reading & solving
-// - Visual Lead (1st-named) vs Compared (2nd-named) role clarity + Wing color coding
-// - Live hover/click patient cross-highlighting & right-click rule-out across all 6 charts + left ICU bay wall
-// - Tactile Hypothesis-Flip scratchpad on Tiers 4-6 disputed (?) charts with live cross-check consistency indicators
-// - In-place Post-Case Debrief revealing #N/80 reasoning taxonomy ONLY after answering
-// - Balanced, medically vivid Climb the Ladder (N-Back) console with memory-depth ribbon
-
-import { PATIENT_BY_ID, getPatientCondition } from './roster.js';
-import { formatEdgeShort } from './case-layout.js';
+// Ward record, disputed-chart scratchpad, and three-patient N-back views.
+import { PATIENT_BY_ID } from './roster.js';
 import { evalClauseOnWorld } from './case-logic.js';
 import { TOTAL_REASONING_TYPES } from './reasoning-types.js';
 
@@ -24,27 +15,10 @@ function patientName(id) {
   return PATIENT_BY_ID[id]?.name || id;
 }
 
-function renderEdgeInteractive(edge, verb) {
-  const fromName = patientName(edge.from);
-  const toName = patientName(edge.to);
-  return `<span class="tm-pname tm-pname-lead" data-pid="${esc(edge.from)}">${esc(fromName)}</span> <span class="tm-verb">${esc(verb)}</span> <span class="tm-pname tm-pname-comp" data-pid="${esc(edge.to)}">${esc(toName)}</span>`;
-}
-
-function uncertaintyTagHtml(rec, isTestingFlip) {
-  if (!rec.disputed) return '';
-  const prefix = isTestingFlip ? 'Testing alternate reading' : 'Disputed';
-  if (rec.uncertaintyMode === 'reverse') {
-    return `<div class="tm-uncertain-note ${isTestingFlip ? 'is-testing' : ''}">? ${prefix}: order may be reversed</div>`;
-  }
-  if (rec.uncertaintyMode === 'swap' && rec.swapPair) {
-    const [a, b] = rec.swapPair;
-    return `<div class="tm-uncertain-note ${isTestingFlip ? 'is-testing' : ''}">? ${prefix}: mix-up between ${esc(patientName(a))} &amp; ${esc(patientName(b))}</div>`;
-  }
-  const alt2 = rec.altEdges?.[1];
-  if (alt2) {
-    return `<div class="tm-uncertain-note ${isTestingFlip ? 'is-testing' : ''}">? ${prefix}: alt line 2 — ${esc(formatEdgeShort(alt2, rec.verb))}</div>`;
-  }
-  return `<div class="tm-uncertain-note ${isTestingFlip ? 'is-testing' : ''}">? ${prefix}</div>`;
+function renderReadings(readings) {
+  return readings.map(({id, value}) =>
+    `<span class="tm-reading"><span class="tm-pname" data-pid="${esc(id)}">${esc(patientName(id))}</span> <b>${esc(value)}</b></span>`
+  ).join(' ');
 }
 
 export function applyPatientBoardHighlight(container, highlightedId, ruledOutIds) {
@@ -63,18 +37,10 @@ function orderRecordIndices(records, sortMode) {
     return entries.sort((a, b) => a.rec.timeRank - b.rec.timeRank).map((e) => e.idx);
   }
   if (sortMode === 'wing') {
-    // Interleave Wing 0 (left column) and Wing 1 (right column) in chronological order so 2-col grid aligns wings cleanly!
-    const w0 = entries.filter((e) => e.rec.siteIdx === 0).sort((a, b) => a.rec.timeRank - b.rec.timeRank);
-    const w1 = entries.filter((e) => e.rec.siteIdx === 1).sort((a, b) => a.rec.timeRank - b.rec.timeRank);
-    const out = [];
-    const maxLen = Math.max(w0.length, w1.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (w0[i]) out.push(w0[i].idx);
-      if (w1[i]) out.push(w1[i].idx);
-    }
-    return out;
+    return entries.sort((a,b) => a.rec.siteIdx - b.rec.siteIdx || a.rec.timeRank - b.rec.timeRank)
+      .map(entry => entry.idx);
   }
-  return entries.map((e) => e.idx);
+  return entries.sort((a,b) => a.rec.filingOrder - b.rec.filingOrder).map(entry => entry.idx);
 }
 
 export function renderClinicalDossier(container, {
@@ -97,8 +63,6 @@ export function renderClinicalDossier(container, {
   const decisiveSet = new Set(debrief ? trial.explanation.decisiveChannels : []);
   const targetCount = trial.targets.length;
   const remainingSlots = Math.max(0, targetCount - selectedIds.length);
-  const showWeights = !!trial.usesWeights;
-  const showMinutes = !!trial.usesMinutes;
   const hasCrossChecks = trial.crossChecks.length > 0;
   const flipSet = hypothesisFlips instanceof Set ? hypothesisFlips : new Set();
   const hasMarks = (ruledOutIds && ruledOutIds.size > 0) || flipSet.size > 0;
@@ -140,21 +104,7 @@ export function renderClinicalDossier(container, {
             }</div>`
           : '';
 
-      const edgesToShow = debrief
-        ? rec.disputed && trueBit === 0
-          ? rec.altEdges
-          : rec.shownEdges
-        : isTestingFlip
-          ? rec.altEdges
-          : rec.shownEdges;
-
-      const acuityTag = showWeights
-        ? `<span class="tm-rec-weight tm-tabular" title="Clinical acuity score">${rec.weight} pts</span>`
-        : '';
-      const minTag = showMinutes
-        ? `<span class="tm-rec-min tm-tabular" title="Procedure duration">${rec.minutes} min</span>`
-        : '';
-
+      const readings = (debrief ? !trueBit : isTestingFlip) ? rec.alternate : rec.shown;
       const flipBtn =
         !debrief && rec.disputed
           ? `<button type="button" class="tm-flip-btn ${isTestingFlip ? 'is-flipped' : ''}" data-flip-idx="${idx}" aria-pressed="${isTestingFlip ? 'true' : 'false'}" title="Preview alternate reading in your scratchpad">${
@@ -168,16 +118,13 @@ export function renderClinicalDossier(container, {
 
       return `<article class="tm-rec-card ${rec.disputed ? 'is-disputed' : ''} ${isTestingFlip ? 'is-testing-flip' : ''} ${isDecisive ? 'is-decisive' : ''}">
         <div class="tm-rec-head">
-          <span class="tm-rec-time tm-tabular">${esc(rec.time)}</span>
+          <span class="tm-rec-time tm-tabular">${esc(rec.shortLabel)}</span>
           <span class="tm-rec-site ${wingClass}">${esc(rec.site)}</span>
           <strong class="tm-rec-label">${esc(rec.label)}</strong>
-          <span class="tm-rec-metrics">${acuityTag}${minTag}${flipBtn}</span>
+          <span class="tm-rec-metrics">${flipBtn}</span>
         </div>
-        <div class="tm-rec-lines">
-          <div class="tm-rec-line">${renderEdgeInteractive(edgesToShow[0], rec.verb)}</div>
-          <div class="tm-rec-line">${renderEdgeInteractive(edgesToShow[1], rec.verb)}</div>
-        </div>
-        ${!debrief ? uncertaintyTagHtml(rec, isTestingFlip) : resolvedNote}
+        <div class="tm-readings">${renderReadings(readings)}</div>
+        ${!debrief && rec.disputed ? `<div class="tm-uncertain-note">Labels disputed</div>` : resolvedNote}
       </article>`;
     })
     .join('');
@@ -189,7 +136,7 @@ export function renderClinicalDossier(container, {
            <span class="tm-meta-sub">${
              debrief
                ? 'Resolved disputed charts'
-               : 'Use "? Test Flip" on disputed charts to test combinations'
+               : 'Flip disputed charts to check combinations'
            }</span>
          </div>
          <ul class="tm-cc-list">
@@ -269,7 +216,8 @@ export function renderClinicalDossier(container, {
         </div>
         <div class="tm-debrief-col tm-lesson-col">
           <div class="tm-lesson-head tm-debrief-type-badge">#${r.number}/${TOTAL_REASONING_TYPES} ${esc(r.name)} · ${esc(r.levelLabel)} · ${esc(r.familyShort)}</div>
-          <div class="tm-lesson-copy"><strong>${esc(r.coreOperation)}</strong> ${esc(r.doctorLesson)}</div>
+          <div class="tm-lesson-copy">${esc(trial.explanation.term)}</div>
+          <div class="tm-lesson-copy"><strong>${esc(r.coreOperation)}</strong> ${trial.explanation.partner ? `Also used: ${esc(trial.explanation.partner)}.` : ''}</div>
         </div>
       </div>
     </section>`;
@@ -283,14 +231,9 @@ export function renderClinicalDossier(container, {
     <div class="tm-chart-toolbar" role="toolbar" aria-label="Chart view controls">
       <div class="tm-sort-group" role="group" aria-label="Sort clinical charts">
         <button type="button" class="tm-tool-btn ${chartSortMode === 'default' ? 'is-active' : ''}" data-sort-mode="default" aria-pressed="${chartSortMode === 'default' ? 'true' : 'false'}">Shift</button>
-        <button type="button" class="tm-tool-btn ${chartSortMode === 'time' ? 'is-active' : ''}" data-sort-mode="time" aria-pressed="${chartSortMode === 'time' ? 'true' : 'false'}">By Time</button>
+        <button type="button" class="tm-tool-btn ${chartSortMode === 'time' ? 'is-active' : ''}" data-sort-mode="time" aria-pressed="${chartSortMode === 'time' ? 'true' : 'false'}">By Finding</button>
         <button type="button" class="tm-tool-btn ${chartSortMode === 'wing' ? 'is-active' : ''}" data-sort-mode="wing" aria-pressed="${chartSortMode === 'wing' ? 'true' : 'false'}">By Wing</button>
       </div>
-      <span class="tm-role-key" title="1st-named Lead patient vs 2nd-named Compared patient">
-        <span class="tm-key-lead">1st Lead</span>
-        <span aria-hidden="true">·</span>
-        <span class="tm-key-comp">2nd Compared</span>
-      </span>
       ${
         hasMarks && !debrief
           ? `<button type="button" class="tm-tool-btn tm-tool-clear" data-action="clear-marks">Clear Marks</button>`
@@ -576,7 +519,8 @@ export function renderNBackView(container, {
           </div>
           <div class="tm-debrief-col tm-lesson-col">
             <div class="tm-lesson-head tm-debrief-type-badge">#${r.number}/${TOTAL_REASONING_TYPES} ${esc(r.name)} · ${esc(r.levelLabel)} · ${esc(r.familyShort)}</div>
-            <div class="tm-lesson-copy"><strong>${esc(r.coreOperation)}</strong> ${esc(r.doctorLesson)}</div>
+            <div class="tm-lesson-copy">${esc(trial.explanation.term)}</div>
+          <div class="tm-lesson-copy"><strong>${esc(r.coreOperation)}</strong> ${trial.explanation.partner ? `Also used: ${esc(trial.explanation.partner)}.` : ''}</div>
           </div>
         </div>
       </section>
@@ -589,7 +533,7 @@ export function renderNBackView(container, {
         <div class="tm-dossier-meta">
           <span class="tm-phase-text">${esc(trial.phaseMeta.label)}</span>
           <span class="tm-sep" aria-hidden="true">·</span>
-          <span class="tm-scenario-text">${esc(trial.domain.label)}</span>
+          <span class="tm-scenario-text">${esc(trial.title)}</span>
         </div>
         <div class="tm-slots-readout">
           <span class="tm-nb-climb-tag">${esc(climbProgress || `${trial.level}-Back`)}</span>
@@ -605,10 +549,16 @@ export function renderNBackView(container, {
       </section>
 
       <section class="tm-nb-briefing" aria-label="Clinical case briefing">
-        <div class="tm-nb-directive">${esc(trial.directive)}</div>
-        <ol class="tm-nb-lines">
-          ${trial.lines.map((line) => `<li>${esc(line)}</li>`).join('')}
-        </ol>
+        <div class="tm-nb-directive">${esc(trial.directive)}${trial.excludedPatient ? ` <strong>Handoff excluded ${esc(trial.excludedPatient)}.</strong>` : ''}</div>
+        <table class="tm-case-table">
+          <thead><tr><th scope="col">Patient</th>
+            ${trial.fields.map(f => `<th scope="col">${esc(f)}</th>`).join('')}
+            ${trial.handoff ? '<th scope="col">Handoffs (Call = selected patient)</th>' : ''}
+          </tr></thead>
+          <tbody>${trial.entries.map(r => `<tr><th scope="row">${esc(r.label)}</th>
+            ${r.values.map(v => `<td>${esc(v)}</td>`).join('')}
+            ${trial.handoff ? `<td>${esc(r.report)}</td>` : ''}</tr>`).join('')}</tbody>
+        </table>
       </section>
 
       ${consoleHtml}

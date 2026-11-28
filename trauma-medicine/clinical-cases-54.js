@@ -1,0 +1,235 @@
+// Each column is an independently variable finding. The short rules describe
+// the case model in full, including which observation a conclusion applies to.
+const patients = ['Ada', 'Lei', 'Sam'];
+const sites = ['chest', 'belly', 'thigh'];
+const decisions = ['accept', 'defer', 'refuse'];
+const drugs = ['insulin', 'heparin', 'saline'];
+const bleedSites = ['LS', 'SK', 'KL', 'LB', 'SB', 'KB'];
+const organName = { L: 'liver', S: 'spleen', K: 'kidney', B: 'bowel' };
+const commonSites = (a,b,c) => [...a].filter(site => b.includes(site) && c.includes(site)).map(code => organName[code]);
+const relatives = ['aunt','son','sister'];
+const wristTags = ['A','B','C'];
+const tubeIds = [7,8,9];
+const links = (from, to) => from.flatMap(source => to.map(target => `${source}→${target}`));
+const trend = ['growing', 'stable', 'smaller'];
+const state = ['clear', 'narrow', 'closed'];
+const excess = (amount, limit) => Math.max(0, amount - limit);
+
+export const cases54 = [
+  {
+    number: 54, domain: 'hemorrhage', title: 'Locating internal bleeding',
+    term: 'Internal bleeding can have several possible sources. Independent observations may narrow the set of organs involved.',
+    question: 'L=liver, S=spleen, K=kidney, B=bowel. Whose scans share exactly one possible bleed site?',
+    fields: ['Scan A', 'Scan B', 'Scan C'], values: [bleedSites, bleedSites, bleedSites],
+    score: (a,b,c) => commonSites(a,b,c).length === 1,
+    explain: (a,b,c) => `Across all scans the possible source is ${commonSites(a,b,c).join(' or ') || 'none of the listed organs'}.`,
+  },
+  {
+    number: 55, partner: 41, domain: 'hemorrhage', title: 'Hidden surgical loss',
+    term: 'Lavage is rinsing with fluid. Suction can collect that rinse together with blood.',
+    question: 'Suction collects blood and lavage (rinse). Swabs hold blood only. Who lost most blood in surgery?',
+    fields: ['Suction mL', 'Rinse mL', 'Swabs mL'], values: [[160, 260, 360], [50, 100, 150], [40, 90, 140]],
+    score: (s, r, w) => s-r+w,
+    explain: (s, r, w) => `${s} minus ${r} mL of rinse leaves ${s-r} mL of suctioned blood. Swabs add ${w}, totalling ${s-r+w} mL.`,
+  },
+  {
+    number: 56, partner: 24, domain: 'airway', title: 'Two oxygen readings',
+    term: 'A finger pulse oximeter estimates blood oxygen saturation. Its estimate can differ from a blood measurement.',
+    question: 'Who supports both views: the finger sensor reads too low, yet true blood oxygen is also below this patient’s goal?',
+    fields: ['Finger %', 'True %', 'Goal %'], values: [[87, 92, 96], [89, 93, 96], [90, 94, 96]],
+    score: (finger, blood, goal) => finger < blood && blood < goal,
+    explain: (finger, blood, goal) => `Finger ${finger}% is ${finger<blood?'below':'at or above'} true oxygen ${blood}%, which is ${blood<goal?'below':'at or above'} the ${goal}% goal.`,
+  },
+  {
+    number: 57, domain: 'shock', title: 'Fluid balance after burns',
+    term: 'Fluid balance compares the fluid a patient receives with the fluid they lose.',
+    question: 'Only a drip adds fluid. Urine and wound drainage remove it. Who lost most fluid on balance?',
+    fields: ['Drip mL', 'Urine mL', 'Wound mL'], values: [[40, 80, 120], [30, 60, 90], [45, 85, 125]],
+    score: (iv, urine, wound) => excess(urine+wound, iv),
+    explain: (iv, urine, wound) => `Outflow was ${urine+wound} mL and inflow ${iv} mL. Net fluid loss was ${excess(urine+wound,iv)} mL.`,
+  },
+  {
+    number: 58, partner: 4, domain: 'triage', title: 'Fever after transfusion',
+    term: 'A reference bath has a known temperature. It can reveal a systematic error in a temperature probe.',
+    question: 'Fever exceeds 38°C. Subtract probe error (bath reading minus 37°C). Whose apparent fever vanishes, matching the spare?',
+    fields: ['First °C', 'Spare °C', 'Bath °C'], values: [[38, 39, 40], [37, 38, 39], [37, 38, 39]],
+    score: (a,b,bath) => a>38 && b<=38 && bath>37 && a-(bath-37)===b,
+    explain: (a,b,bath) => `The first reads ${a}°C. Its error is ${bath-37}°C, giving ${a-(bath-37)}°C after correction. The spare reads ${b}°C.`,
+  },
+  {
+    number: 59, partner: 19, domain: 'hemorrhage', title: 'Rebuilding a two-site bleed',
+    term: 'A bleed site is a source of blood loss. A measured total can require more than one source.',
+    question: 'Which loss needs both bleeding sites to explain it? Each site lists its maximum possible loss.',
+    fields: ['Lost mL','Chest max','Belly max'], values: [[250, 350, 450], [100, 200, 300], [100, 200, 300]],
+    score: (lost,chest,belly) => lost>Math.max(chest,belly) && lost<=chest+belly,
+    explain: (lost,chest,belly) => `One site could supply at most ${Math.max(chest,belly)} mL, both up to ${chest+belly} mL. The measured loss was ${lost} mL.`,
+  },
+  {
+    number: 60, domain: 'airway', title: 'Splitting ventilator pressure',
+    term: 'A ventilator delivers breaths under pressure. The pause reading is taken while airflow has stopped.',
+    question: 'Airway load = peak minus pause. Lung load = pause minus baseline. Whose lung load exceeds airway load by most?',
+    fields: ['Peak','Pause','Baseline'], values: [[26, 30, 34], [18, 21, 24], [5, 8, 11]],
+    score: (peak,pause,base) => excess(pause-base,peak-pause),
+    explain: (peak,pause,base) => `Lung load is ${pause-base}; airway load is ${peak-pause}. Lung load exceeds airway load by ${excess(pause-base,peak-pause)}.`,
+  },
+  {
+    number: 61, partner: 42, domain: 'shock', title: 'A shared infusion line',
+    term: 'An intravenous line delivers fluid into a vein. Multiple pumps can feed a single line.',
+    question: 'Two pumps feed one IV (drip) line. Whose combined rate most exceeds its limit? All rates are mL/h.',
+    fields: ['Pump A','Pump B','Line limit'], values: [[30, 45, 60], [30, 45, 60], [65, 80, 95]],
+    score: (a,b,limit) => excess(a+b,limit),
+    explain: (a,b,limit) => `Together the pumps deliver ${a+b} mL/h against a ${limit} mL/h limit, an excess of ${excess(a+b,limit)}.`,
+  },
+  {
+    number: 62, partner: 15, domain: 'family-ethics', title: 'Reaching the named relative',
+    term: 'A clinical handoff passes information between people. The intended relative matters as well as the messenger.',
+    question: 'The nurse reached one messenger. Whose update about surgery can reach the relative the patient named?',
+    fields: ['Reached','Messenger→kin','Named kin'], values: [patients, links(patients, relatives), relatives],
+    score: (heard,link,kin) => link === `${heard}→${kin}`,
+    explain: (heard,link,kin) => `The nurse reached ${heard}. The available link is ${link}, and the patient requested their ${kin}.`,
+  },
+  {
+    number: 63, partner: 70, domain: 'family-ethics', title: 'Outdated brain scan news',
+    term: 'A repeat scan is a later image. Someone who received only the first report may still hold the earlier interpretation.',
+    question: 'Families know the first bleed report. Only those reached know the repeat. Whose family still has the wrong trend?',
+    fields: ['First','Repeat','Family'], values: [trend, trend, ['reached','missed']],
+    score: (first,repeat,call) => first!==repeat && call==='missed',
+    explain: (first,repeat,call) => `First report: ${first}. Repeat: ${repeat}. The family was ${call}, so their latest information is “${call==='reached'?repeat:first}”.`,
+  },
+  {
+    number: 64, domain: 'family-ethics', title: 'Private consent check',
+    term: 'Consent is a patient’s agreement to a proposed intervention. A private discussion can help assess outside pressure.',
+    question: 'Whose consent decision shifts in company, then reverts in private, warranting a check for pressure?',
+    fields: ['Alone','With visitor','Alone again'], values: [decisions, decisions, decisions],
+    score: (alone,visit,again) => alone!==visit && again===alone,
+    explain: (alone,visit,again) => `Privately: ${alone}. With the visitor: ${visit}. Privately again: ${again}. This pattern can guide a private discussion.`,
+  },
+  {
+    number: 65, domain: 'family-ethics', title: 'Fair access in trauma consent',
+    term: 'A medical interpreter helps a patient and care team communicate in different languages.',
+    question: 'At equal need, prioritise longest unsupported wait. Phone and bedside interpreting never overlapped. Who goes first?',
+    fields: ['Wait min','Phone min','Bedside min'], values: [[35, 45, 55], [5, 10, 15], [5, 10, 15]],
+    score: (wait,phone,bed) => wait-phone-bed,
+    explain: (wait,phone,bed) => `${phone+bed} of ${wait} minutes were interpreted. The patient lacked interpretation for ${wait-phone-bed} minutes.`,
+  },
+  {
+    number: 66, partner: 14, domain: 'family-ethics', title: 'A treatment refusal',
+    term: 'An advance refusal records treatment a patient wishes to decline in specified circumstances.',
+    question: 'All signed valid advance refusals. Those able to decide now consent. Whose order still conflicts with their refusal?',
+    fields: ['Refused','Ordered','Can decide?'], values: [['blood','dialysis','surgery'], ['blood','dialysis','surgery'], ['yes','no']],
+    score: (refusal,order,able) => able==='no' && refusal===order,
+    explain: (refusal,order,able) => `The refusal covers ${refusal}. The proposed order is ${order}. Current ability to decide: ${able}.`,
+  },
+  {
+    number: 67, domain: 'triage', title: 'Time to an operating room',
+    term: 'An operating room must be prepared for the procedure. Transfer and preparation can each consume part of the available time.',
+    question: 'Setup follows transfer. Who would miss their surgery deadline by most if moved now? Times are minutes.',
+    fields: ['Transfer','Setup','Time left'], values: [[4, 7, 10], [3, 6, 9], [8, 12, 16]],
+    score: (move,set,left) => excess(move+set,left),
+    explain: (move,set,left) => `Transfer and setup take ${move+set} min. With ${left} min left the deadline is missed by ${excess(move+set,left)} min.`,
+  },
+  {
+    number: 68, partner: 40, domain: 'shock', title: 'Urine output after burns',
+    term: 'Urine output can be expressed per kilogram per hour to compare patients of different sizes.',
+    question: 'Whose hourly urine output falls furthest below goal?',
+    fields: ['Urine mL','Hours','Goal mL/h'], values: [[30, 60, 90], [1, 2, 3], [30, 45, 60]],
+    score: (ml,h,goal) => excess(goal,ml/h),
+    explain: (ml,h,goal) => `${ml} mL in ${h} h gives ${ml/h} mL/h against a target of ${goal}. Shortfall: ${excess(goal,ml/h)} mL/h.`,
+  },
+  {
+    number: 69, partner: 30, domain: 'neuro-tox', title: 'Reconstructing new weakness',
+    term: 'Sedation uses medicine to reduce alertness. Its timing can affect interpretation of an examination.',
+    question: 'Whose weakness followed a normal exam but preceded sedation (medicine to reduce alertness)? Times are minutes.',
+    fields: ['Normal exam','Weakness','Sedation'], values: [[1, 3, 7], [2, 5, 8], [4, 6, 9]],
+    score: (exam,weak,sed) => exam<weak && weak<sed,
+    explain: (exam,weak,sed) => `The normal exam was at ${exam} min, weakness at ${weak} min and sedation at ${sed} min.`,
+  },
+  {
+    number: 70, partner: 25, domain: 'family-ethics', title: 'Pain after surgery',
+    term: 'A pain score records a person’s assessment using a scale. Repeated scores describe change from an earlier assessment.',
+    question: 'Both agreed on the earlier pain score. Higher is worse. Which patient and nurse now report opposite changes?',
+    fields: ['Earlier','Patient now','Nurse now'], values: [[3, 5, 7], [2, 5, 8], [2, 5, 8]],
+    score: (base,self,nurse) => (self-base)*(nurse-base)<0,
+    explain: (base,self,nurse) => `From ${base}, the patient reports ${self} and the nurse estimates ${nurse}. Their changes are ${self-base} and ${nurse-base}.`,
+  },
+  {
+    number: 71, domain: 'neuro-tox', title: 'Rethinking a glucose trend',
+    term: 'A glucose meter measures blood sugar. A reading can include a systematic measurement error.',
+    question: 'The new glucose meter adds its error. Whose blood sugar trend reverses once the new reading is corrected?',
+    fields: ['Earlier','Meter now','Error'], values: [[4, 6, 8], [5, 7, 9], [-2, 0, 2]],
+    score: (old,now,error) => (now-old)*(now-error-old)<0,
+    explain: (old,now,error) => `Correcting ${now} for an error of ${error} gives ${now-error}. Compare both with the earlier glucose of ${old}.`,
+  },
+  {
+    number: 72, partner: 8, domain: 'hemorrhage', title: 'Tracing a transfusion sample',
+    term: 'Crossmatching checks compatibility of donor blood with a patient’s sample. Correct patient identification comes first.',
+    question: 'Before crossmatching (checking donor blood), whose lab tube traces to their own wrist tag?',
+    fields: ['Wrist','Wrist→tube','Lab tube'], values: [wristTags, links(wristTags, tubeIds), tubeIds],
+    score: (id,link,tube) => link===`${id}→${tube}`,
+    explain: (id,link,tube) => `Wrist ${id} must trace to lab tube ${tube}. The draw record actually links ${link}.`,
+  },
+  {
+    number: 73, domain: 'airway', title: 'Revisiting an airway call',
+    term: 'A reread is a fresh interpretation of an existing image. Independent readers can reconsider an initial finding.',
+    question: 'Whose first airway reading should change? Both independent rereads of the same image must agree against it.',
+    fields: ['First','Reread A','Reread B'], values: [state, state, state],
+    score: (first,a,b) => a===b && first!==a,
+    explain: (first,a,b) => `The initial call was ${first}. The two independent rereads call it ${a} and ${b}.`,
+  },
+  {
+    number: 74, partner: 9, domain: 'neuro-tox', title: 'Two reports, one image?',
+    term: 'Two scan reports may be separate interpretations of a single image. They need not represent two acquisitions.',
+    question: 'After head injury, whose scan readings agree but both come from the same image?',
+    fields: ['Read A','Read B','Image IDs'], values: [['bleed','clear'], ['bleed','clear'], ['4/4','4/7','7/7']],
+    score: (a,b,ids) => a===b && ids[0]===ids[2],
+    explain: (a,b,ids) => `The reads say ${a} and ${b}. Image IDs ${ids} identify ${ids[0]===ids[2]?'one source':'two sources'}.`,
+  },
+  {
+    number: 75, domain: 'airway', title: 'Apnea claim',
+    term: 'Apnea is a pause in breathing. A trace is a recording of how a measurement changes over time.',
+    question: '“Dips starting in apnea (paused breathing) end by first breath.” Whose trace refutes this? Time from onset.',
+    fields: ['Dip starts','Dip lasts','First breath'], values: [[1, 4, 7], [2, 4, 6], [3, 6, 9]],
+    score: (start,duration,breath) => start<breath && start+duration>breath,
+    explain: (start,duration,breath) => `The dip started at ${start} and lasted ${duration}, ending at ${start+duration}. Breathing resumed at ${breath}.`,
+  },
+  {
+    number: 76, domain: 'triage', title: 'Bleed drill',
+    term: 'Capillary refill is the return of colour after pressure is released from the nail bed.',
+    question: 'Which ongoing bleed has delayed refill (nail colour return exceeding limit)?',
+    fields: ['Bleeding','Refill(s)','Limit(s)'], values: [['ongoing','stopped'], [2, 3, 4], [2, 3, 4]],
+    score: (bleed,sec,limit) => bleed==='ongoing' && sec>limit,
+    explain: (bleed,sec,limit) => `Bleeding is ${bleed}. Colour returns in ${sec} s against a limit of ${limit} s.`,
+  },
+  {
+    number: 77, domain: 'hemorrhage', title: 'Withdrawing a bleed alert',
+    term: 'An imaging artefact is an apparent finding caused by the imaging process.',
+    question: 'An artefact is a false scan finding. Whose bleed alert can be withdrawn after a repeat proves artefact at the same site?',
+    fields: ['Suspect','Repeat site','Repeat read'], values: [sites, sites, ['harmless','bleed']],
+    score: (suspect,site,read) => read==='harmless' && suspect===site,
+    explain: (suspect,site,read) => `The alert concerns the ${suspect}. The repeat examined the ${site} and found it ${read}.`,
+  },
+  {
+    number: 78, partner: 3, domain: 'autopsy-mm', title: 'Classifying a drug near miss',
+    term: 'A medication near miss is an error intercepted before the wrong drug reaches the patient.',
+    question: 'Whose drug error was a near miss: the wrong drug was drawn up but the ordered drug reached the patient?',
+    fields: ['Ordered','Prepared','Infused'], values: [drugs, drugs, drugs],
+    score: (order,prep,given) => prep!==order && given===order,
+    explain: (order,prep,given) => `${order} was ordered, ${prep} prepared and ${given} infused.`,
+  },
+  {
+    number: 79, partner: 26, domain: 'shock', title: 'From trapped air to retained urine',
+    term: 'Urine retention means urine remains in the bladder. A change in retained volume depends on both inflow and outflow.',
+    question: 'Trapped air is air in minus air out. Whose bladder gained urine in the same way? Volumes are mL.',
+    fields: ['Entered','Left','Gain'], values: [[100, 150, 200], [50, 100, 150], [0, 50, 100]],
+    score: (input,out,gain) => gain>0 && input-out===gain,
+    explain: (input,out,gain) => `${input} in minus ${out} out predicts ${input-out} mL retained. Measured gain was ${gain} mL.`,
+  },
+  {
+    number: 80, partner: 37, domain: 'hemorrhage', title: 'Blood balance before repair',
+    term: 'Replacement blood offsets part of a blood loss. Continuing loss before repair also contributes to the final deficit.',
+    question: 'Bleeding continues at its listed rate until repair. Who will still be missing most blood after replacement?',
+    fields: ['Loss mL/min','Wait min','Replaced mL'], values: [[12, 18, 24], [5, 8, 11], [50, 80, 110]],
+    score: (rate,wait,blood) => excess(rate*wait,blood),
+    explain: (rate,wait,blood) => `Over ${wait} min the predicted loss is ${rate*wait} mL. After ${blood} mL replacement, the deficit is ${excess(rate*wait,blood)} mL.`,
+  },
+];

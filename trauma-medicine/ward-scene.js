@@ -288,7 +288,8 @@ export class TraumaWardScene {
       const rem = Math.max(20, Math.round(slot.rem * tierScale) + jitter);
       const win = Math.max(rem + 8, Math.round(slot.win * tierScale));
 
-      bay.condition = getPatientCondition(bay.patient.id, this.currentPhase);
+      const record = trial.records.find(r => r.shown.some(reading => reading.id === bay.patient.id));
+      bay.condition = record.site + ' wing';
       bay.isTarget = targetSet.has(bay.patient.id);
       bay.inShortlist = !shortlistSet || shortlistSet.has(bay.patient.id);
       bay.state = 'active';

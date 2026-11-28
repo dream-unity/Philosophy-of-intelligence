@@ -10,13 +10,10 @@ import {
   REASONING_TYPE_LIST,
   getClinicalPhase,
 } from './reasoning-types.js';
-import { PATIENTS, getPatientCondition } from './roster.js';
-import {
-  NBACK_DOMAINS,
-  NBACK_ENGINES_PART1,
-  pickDomainForPhase,
-} from './nback-engines.js';
-import { NBACK_ENGINES_PART2 } from './nback-engines-extra.js';
+import { PATIENTS } from './roster.js';
+import { NBACK_DOMAINS, NBACK_DOMAIN_BY_ID } from './nback-domains.js';
+import { BEDSIDE_ENGINES } from './clinical-round.js';
+import { CLINICAL_CASES } from './clinical-evidence.js';
 
 export const NBACK_LEVELS = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const NBACK_PROMOTE_STREAK = 4;
@@ -24,10 +21,7 @@ export const NBACK_DEMOTE_MISS_STREAK = 2;
 
 export { NBACK_DOMAINS };
 
-export const NBACK_ENGINES = Object.freeze({
-  ...NBACK_ENGINES_PART1,
-  ...NBACK_ENGINES_PART2,
-});
+export const NBACK_ENGINES = BEDSIDE_ENGINES;
 
 export const NBACK_CLASH_CAPABLE_IDS = Object.freeze([
   'forensic-reasoning',
@@ -165,7 +159,7 @@ export function evaluateNBackTruth(current, nBackTrial) {
 // 80-PATTERN ADAPTIVE CLINICAL N-BACK STREAM
 // =========================================================================
 export class ClinicalNBackStream {
-  constructor(startLevel = 2, seed = 881122) {
+  constructor(startLevel = 2, seed = 881122, previousTypes = []) {
     this.startLevel = Math.max(1, Math.min(6, Math.round(Number(startLevel) || 2)));
     this.level = this.startLevel;
     this.peakLevel = this.level;
@@ -175,7 +169,11 @@ export class ClinicalNBackStream {
     this.rng = createRng(seed);
     this.history = [];
     this.bag = [];
-    this.lastReasoningId = null;
+    this.lastReasoningId = previousTypes.at(-1) || null;
+    if (previousTypes.length) {
+      this._refillBag();
+      this.bag = this.bag.filter(r => !previousTypes.includes(r.id));
+    }
     this.lastDomainId = null;
   }
 
@@ -188,7 +186,7 @@ export class ClinicalNBackStream {
     this.bag = fresh;
   }
 
-  _drawReasoningMeta({ preferredPhase = null, preferClashCapable = false } = {}) {
+  _drawReasoningMeta({ preferredPhase = null, preferredDomain = null, preferClashCapable = false } = {}) {
     if (this.bag.length === 0) this._refillBag();
 
     // Try to honor both preferences without ever repeating within the 80-type cycle
@@ -205,6 +203,11 @@ export class ClinicalNBackStream {
       pickIdx = this.bag.findIndex(
         (r) => r.id !== this.lastReasoningId && CLASH_CAPABLE_SET.has(r.id)
       );
+    }
+    if (pickIdx < 0 && preferredDomain) {
+      pickIdx = this.bag.findIndex(r => r.id !== this.lastReasoningId &&
+        CLINICAL_CASES.get(r.number).domain === preferredDomain &&
+        (!preferredPhase || r.phase === preferredPhase));
     }
     if (pickIdx < 0 && preferredPhase) {
       pickIdx = this.bag.findIndex(
@@ -263,19 +266,18 @@ export class ClinicalNBackStream {
     if (forcedReasoningId) {
       reasoningMeta =
         REASONING_TYPE_LIST.find((r) => r.id === forcedReasoningId) || REASONING_TYPE_LIST[0];
+      if (!this.bag.length) this._refillBag();
+      this.bag = this.bag.filter(r => r.id !== reasoningMeta.id);
     } else {
       const preferClashCapable = wantSameTarget && !!nBack?.isClash;
       const preferredPhase = wantSamePhase ? nBack.phase : null;
-      reasoningMeta = this._drawReasoningMeta({ preferredPhase, preferClashCapable });
+      reasoningMeta = this._drawReasoningMeta({ preferredPhase, preferredDomain: wantSameDomain ? nBack.domain.id : null, preferClashCapable });
     }
 
     const phase = reasoningMeta.phase;
     const phaseMeta = getClinicalPhase(phase);
-    const domain = pickDomainForPhase(
-      this.rng,
-      phase,
-      wantSameDomain ? nBack.domain.id : null
-    );
+    const c = CLINICAL_CASES.get(reasoningMeta.number);
+    const domain = NBACK_DOMAIN_BY_ID[c.domain];
 
     // Select 3 distinct patients from the 10-patient ward roster
     let chosenPatients = shuffle(this.rng, PATIENTS).slice(0, 3);
@@ -313,13 +315,14 @@ export class ClinicalNBackStream {
     }
 
     const names = chosenPatients.map((p) => p.name);
-    const engine = NBACK_ENGINES[reasoningMeta.id] || NBACK_ENGINES['differential-diagnosis'];
+    const engine = NBACK_ENGINES[reasoningMeta.id];
     const generated = engine({
       rng: this.rng,
       names,
       winIdx,
       domain,
       allowClash,
+      useHandoff: canClash && this.rng() < 0.65,
     });
 
     // Build 3 live patient cards with varied, zero-leakage emergency countdowns
@@ -336,7 +339,7 @@ export class ClinicalNBackStream {
         id: p.id,
         name: p.name,
         accent: p.accent,
-        condition: getPatientCondition(p.id, phase),
+        condition: domain.short,
         bpm: Math.round((p.baseBpm || 88) + progress * 44),
         remSec,
         winSec,
@@ -354,13 +357,17 @@ export class ClinicalNBackStream {
       reasoningMeta,
       names,
       patients,
+      title: generated.title, fields: generated.fields, entries: generated.entries,
+      handoff: generated.handoff, excludedPatient: generated.excludedPatient, links: generated.links,
       directive: generated.directive,
       lines: generated.lines,
       verdict: generated.verdict,
       isClash: !!generated.isClash,
       explanation: {
         proof: generated.proof,
+        term: c.term,
         rival: generated.rival,
+        partner: generated.partner,
       },
       historyTrail: this.history.slice(-6).map((h) => ({
         index: h.index,

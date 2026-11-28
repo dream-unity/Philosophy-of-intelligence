@@ -6,6 +6,7 @@ import { PATIENTS } from './roster.js';
 import { DIFFICULTY_TIERS } from './case-families.js';
 import { REASONING_TYPES } from './reasoning-types.js';
 import { ClinicalDeckScheduler } from './case-decks.js';
+import { readCaseCycle, rememberCase } from './case-cycle.js';
 import { ClinicalNBackStream } from './nback-cases.js';
 import { TraumaSession } from './trauma-session.js';
 import { TraumaWardScene } from './ward-scene.js';
@@ -343,9 +344,7 @@ function startShift({ pinnedReasoningType = null } = {}) {
     document.activeElement.blur();
   }
 
-  if (pinnedReasoningType && state.setupMode === 'nback') {
-    selectDifficulty('zero-to-hero');
-  }
+  state.pinnedNBackType = state.setupMode === 'nback' ? pinnedReasoningType : null;
 
   state.session = new TraumaSession({
     mode: state.setupMode,
@@ -353,13 +352,13 @@ function startShift({ pinnedReasoningType = null } = {}) {
     nbackLevel: state.nbackLevel,
     targetTrials: state.casesPerShift,
   });
-  state.scheduler = new ClinicalDeckScheduler(Date.now() % 1000000 + 137);
+  state.scheduler = new ClinicalDeckScheduler(Date.now() % 1000000 + 137, { previousTypes: readCaseCycle('ward') });
   if (pinnedReasoningType) {
     state.scheduler.queueReasoningType(pinnedReasoningType);
   }
   state.nbackStream =
     state.setupMode === 'nback'
-      ? new ClinicalNBackStream(state.nbackLevel, Date.now() % 1000000 + 509)
+      ? new ClinicalNBackStream(state.nbackLevel, Date.now() % 1000000 + 509, readCaseCycle('ladder'))
       : null;
 
   state.currentTrial = null;
@@ -397,6 +396,7 @@ function advanceStandardTrial() {
 
   const tierId = state.session.activeTierId();
   state.currentTrial = state.scheduler.nextTrial(tierId);
+  rememberCase('ward', state.currentTrial.reasoningType);
   state.selectedIds = [];
   state.ruledOutIds.clear();
   state.hypothesisFlips.clear();
@@ -605,7 +605,9 @@ function advanceNBackTrial() {
     endShiftSummary();
     return;
   }
-  state.nbackTrial = state.nbackStream.nextTrial();
+  state.nbackTrial = state.nbackStream.nextTrial({ forcedReasoningId: state.pinnedNBackType });
+  state.pinnedNBackType = null;
+  rememberCase('ladder', state.nbackTrial.reasoningType);
   state.nbackAnswers = { verdict: null, samePhase: false, sameTarget: false, sameDomain: false };
   state.nbackDebrief = null;
   state.trialStartTs = performance.now();

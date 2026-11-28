@@ -1911,3 +1911,12 @@ body[data-mode="nback"] .tm-dossier {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Keep each measurement attached to its patient when a compact chart wraps. */
+.tm-readings { display: flex; flex-wrap: wrap; gap: .15em .7em; line-height: 1.35; }
+.tm-reading { white-space: nowrap; }
+.tm-reading b { font-variant-numeric: tabular-nums; color: #e3edf4; }
+.tm-case-table { width: 100%; border-collapse: collapse; font-size: inherit; }
+.tm-case-table th, .tm-case-table td { text-align: left; padding: .18em .35em; overflow-wrap: anywhere; }
+.tm-case-table th { color: #a9c9cc; }
+.tm-case-table tbody th { color: #e4f3ee; }

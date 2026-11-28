@@ -6,20 +6,8 @@
 
 import { shuffle } from './case-layout.js';
 
-export const NBACK_DOMAINS = Object.freeze([
-  { id: 'airway', phase: 'before', label: 'Airway & Breathing', short: 'Airway' },
-  { id: 'triage', phase: 'before', label: 'Disaster Triage & Beds', short: 'Triage' },
-  { id: 'hemorrhage', phase: 'inside', label: 'Massive Hemorrhage', short: 'Bleed' },
-  { id: 'shock', phase: 'inside', label: 'Shock & Code Telemetry', short: 'Shock' },
-  { id: 'neuro-tox', phase: 'inside', label: 'Neuro & Tox Emergency', short: 'Neuro/Tox' },
-  { id: 'family-ethics', phase: 'after', label: 'Family Talks & Bioethics', short: 'Ethics' },
-  { id: 'autopsy-mm', phase: 'after', label: 'M&M Audit & Autopsy', short: 'Autopsy/M&M' },
-]);
-
-export const NBACK_DOMAIN_BY_ID = Object.freeze(
-  Object.fromEntries(NBACK_DOMAINS.map((d) => [d.id, d]))
-);
-
+import { NBACK_DOMAINS, NBACK_DOMAIN_BY_ID } from './nback-domains.js';
+export { NBACK_DOMAINS, NBACK_DOMAIN_BY_ID };
 export function pickDomainForPhase(rng, phase, preferredDomainId = null) {
   if (preferredDomainId && NBACK_DOMAIN_BY_ID[preferredDomainId]?.phase === phase) {
     return NBACK_DOMAIN_BY_ID[preferredDomainId];
