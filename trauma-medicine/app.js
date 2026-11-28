@@ -1,710 +1,781 @@
-// Trauma Doctor — Interactive UI controller for all 80 clinical reasoning types across 2 cycles.
+// Main Trauma Doctor game controller & state machine.
+// Mirrors state strictly onto document.body.dataset.state ('title' | 'playing' | 'paused' | 'gameover').
+// Supports ?autostart=1, ?mode=zero-to-hero|fixed|nback, ?tier=..., ?n=1..6, ?cases=20..1000, ?type=...
 
-import { FAMILIES, REASONING_TYPES, TOTAL_TYPES } from './taxonomy.js';
-import {
-  FULL_DECK,
-  getCase,
-  getTypeMeta,
-  getOrderedOptions,
-  pickHiddenTruth,
-  evaluateSingle,
-  evaluateMulti,
-  evaluateTwoStepCheck,
-  evaluateTwoStepInterpretation,
-  evaluateCommitThenTest,
-  loadProgress,
-  saveProgress,
-  createInitialProgress,
-  recordAttempt,
-  getNextDeckIndex,
-} from './engine.js';
+import { PATIENTS } from './roster.js';
+import { DIFFICULTY_TIERS } from './case-families.js';
+import { REASONING_TYPES } from './reasoning-types.js';
+import { ClinicalDeckScheduler } from './case-decks.js';
+import { ClinicalNBackStream } from './nback-cases.js';
+import { TraumaSession } from './trauma-session.js';
+import { TraumaWardScene } from './ward-scene.js';
+import { ClinicalAudio } from './audio.js';
+import { renderClinicalDossier, renderNBackView } from './case-view.js';
 
-const el = {
-  cycleBadge: document.getElementById('td-cycle-badge'),
-  caseCounter: document.getElementById('td-case-counter'),
-  masteredCounter: document.getElementById('td-mastered-counter'),
-  timerSep: document.getElementById('td-timer-sep'),
-  timerReadout: document.getElementById('td-timer-readout'),
-  timerBtn: document.getElementById('td-timer-btn'),
-  progressBtn: document.getElementById('td-progress-btn'),
-  helpBtn: document.getElementById('td-help-btn'),
-  phase: document.getElementById('td-phase'),
-  caseTitle: document.getElementById('td-case-title'),
-  replayTag: document.getElementById('td-replay-tag'),
-  clues: document.getElementById('td-clues'),
-  reveal: document.getElementById('td-reveal'),
-  revealLabel: document.getElementById('td-reveal-label'),
-  revealText: document.getElementById('td-reveal-text'),
-  decision: document.querySelector('.td-decision'),
-  question: document.getElementById('td-question'),
-  multiHint: document.getElementById('td-multi-hint'),
-  options: document.getElementById('td-options'),
-  submitRow: document.getElementById('td-submit-row'),
-  submitBtn: document.getElementById('td-submit-btn'),
-  feedback: document.getElementById('td-feedback'),
-  verdict: document.getElementById('td-verdict'),
-  typeReveal: document.getElementById('td-type-reveal'),
-  choiceNote: document.getElementById('td-fb-choice-note'),
-  fbText: document.getElementById('td-fb-text'),
-  nextBtn: document.getElementById('td-next-btn'),
-  replayBtn: document.getElementById('td-replay-btn'),
-  progressModal: document.getElementById('td-progress-modal'),
-  progressClose: document.getElementById('td-progress-close'),
-  progressBody: document.getElementById('td-progress-body'),
-  helpModal: document.getElementById('td-help-modal'),
-  helpClose: document.getElementById('td-help-close'),
+const $ = (sel) => document.querySelector(sel);
+
+const SPEED_PRESETS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0];
+
+const dom = {
+  body: document.body,
+  canvas: $('#ward-canvas'),
+  titleOverlay: $('#title-overlay'),
+  pauseModal: $('#pause-modal'),
+  summaryModal: $('#summary-modal'),
+  guideModal: $('#guide-modal'),
+
+  // Title setup controls (Friend-or-Foe style 8-card radio grid + shift controls)
+  diffCards: Array.from(document.querySelectorAll('[data-difficulty]')),
+  casesInput: $('#cases-input'),
+  speedControlCol: $('#speed-control-col'),
+  nbackControlCol: $('#nback-control-col'),
+  nbackSelect: $('#nback-select'),
+  speedDialBtn: $('#speed-dial-btn'),
+  speedDialArc: $('#speed-dial-arc'),
+  speedDialNeedle: $('#speed-dial-needle'),
+  titleSpeedVal: $('#title-speed-val'),
+  titleSpeedCrash: $('#title-speed-crash'),
+  titleSpeedSlider: $('#title-speed-slider'),
+  shortlistRow: $('#shortlist-row'),
+  shortlistCheck: $('#shortlist-checkbox'),
+  startBtn: $('#start-shift-btn'),
+  openGuideBtn: $('#open-guide-btn'),
+  closeGuideBtn: $('#close-guide-btn'),
+
+  // Playing HUD & Controls
+  hudTier: $('#hud-tier'),
+  hudCase: $('#hud-case'),
+  hudScore: $('#hud-score'),
+  hudStreak: $('#hud-streak'),
+  hudLadder: $('#hud-ladder'),
+  paceControl: document.querySelector('.tm-pace-control'),
+  paceSlider: $('#pace-slider'),
+  paceValue: $('#pace-value'),
+  muteBtn: $('#mute-btn'),
+  pauseBtn: $('#pause-btn'),
+  endRunBtn: $('#end-run-btn'),
+  wardWrap: $('#ward-stage-wrap'),
+  bayButtonsBar: $('#bay-buttons-bar'),
+  dossierContainer: $('#dossier-container'),
+
+  // Pause modal buttons
+  resumeBtn: $('#resume-btn'),
+  restartBtn: $('#restart-btn'),
+  returnTitleBtn: $('#return-title-btn'),
+
+  // Summary modal elements
+  summaryHeadline: $('#summary-headline'),
+  summaryStats: $('#summary-stats'),
+  summaryLevels: $('#summary-levels'),
+  summaryPhases: $('#summary-phases'),
+  summaryReasoning: $('#summary-reasoning'),
+  playAgainBtn: $('#play-again-btn'),
+  summaryTitleBtn: $('#summary-title-btn'),
 };
-
-let progress = loadProgress();
 
 const state = {
-  caseItem: null,
-  isReplay: false,
-  step: 1, // 1 or 2 for two-step / commit-then-test
-  hiddenTruth: null,
-  step1Choice: null,
-  step1Eval: null,
-  selectedMulti: new Set(),
-  answered: false,
-  lastResult: null,
-  renderedOptions: [],
-  elapsedSeconds: 0,
-  timerInterval: null,
-  customJump: false, // true when loaded via ?type= or Progress picker
+  screen: 'title',
+  selectedDifficulty: 'zero-to-hero', // 'zero-to-hero' | 'nback' | tierId
+  setupMode: 'zero-to-hero', // 'zero-to-hero' | 'fixed' | 'nback'
+  fixedTierId: 'super-super-easy',
+  nbackLevel: 2,
+  casesPerShift: 20,
+  useShortlist: false,
+  pace: 1.0,
+  holdDebrief: false,
+
+  session: null,
+  scheduler: null,
+  nbackStream: null,
+  currentTrial: null,
+  trialStartTs: 0,
+  selectedIds: [],
+  debrief: null,
+  debriefTimer: null,
+
+  nbackTrial: null,
+  nbackAnswers: { valid: null, samePattern: null, sameDomain: null, sameLead: null },
+  nbackFeedback: null,
 };
 
-// ── Optional subtle WebAudio chime (silent if AudioContext blocked) ──────────
+const audio = new ClinicalAudio();
+const scene = new TraumaWardScene(dom.canvas, {
+  onSelectPatient: (patientId) => handlePatientIntervention(patientId),
+  onTimeout: (patientId) => handleTrialTimeout(patientId),
+});
 
-let audioCtx = null;
-function playTone(good) {
-  if (!progress.soundEnabled) return;
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    const now = audioCtx.currentTime;
-    osc.frequency.setValueAtTime(good ? 520 : 280, now);
-    osc.frequency.exponentialRampToValueAtTime(good ? 680 : 210, now + 0.11);
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.15);
-  } catch {
-    // Ignore audio errors
-  }
+function formatPace(val) {
+  return `${val.toFixed(2).replace(/\.?0+$/, '')}×`;
 }
 
-// ── Optional Timer (Default OFF) ─────────────────────────────────────────────
-
-function formatTime(sec) {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
+function activePreviewTierRank() {
+  if (state.setupMode === 'zero-to-hero') return 1;
+  return DIFFICULTY_TIERS.find((t) => t.id === state.fixedTierId)?.rank || 1;
 }
 
-function stopTimer() {
-  if (state.timerInterval) {
-    clearInterval(state.timerInterval);
-    state.timerInterval = null;
-  }
+function updateSpeedDisplays() {
+  const pace = Math.max(0.25, Math.min(3.0, Number(state.pace) || 1.0));
+  state.pace = pace;
+  const label = formatPace(pace);
+
+  dom.titleSpeedVal.textContent = label;
+  dom.titleSpeedSlider.value = String(pace);
+  dom.paceSlider.value = String(pace);
+  dom.paceValue.textContent = label;
+
+  const tierRank = activePreviewTierRank();
+  const tierFactor = 1 - (tierRank - 1) * 0.045;
+  const baseSec = Math.max(24, 42 * tierFactor);
+  const firstCrashSec = Math.max(4, Math.round(baseSec / pace));
+  dom.titleSpeedCrash.textContent = `First crash in ${firstCrashSec} s`;
+
+  // Update SVG rotary speed dial (135 deg -> 405 deg clockwise sweep around center 32,32, radius 24)
+  const t = Math.max(0, Math.min(1, (pace - 0.25) / (3.0 - 0.25)));
+  const startDeg = 135;
+  const sweepDeg = Math.max(8, t * 270);
+  const endDeg = startDeg + sweepDeg;
+  const rad = (endDeg * Math.PI) / 180;
+  const r = 24;
+  const cx = 32;
+  const cy = 32;
+  const endX = cx + r * Math.cos(rad);
+  const endY = cy + r * Math.sin(rad);
+  const largeArc = sweepDeg > 180 ? 1 : 0;
+  dom.speedDialArc.setAttribute('d', `M 15.0 49.0 A 24 24 0 ${largeArc} 1 ${endX.toFixed(1)} ${endY.toFixed(1)}`);
+
+  const needleR = 17;
+  const nx = cx + needleR * Math.cos(rad);
+  const ny = cy + needleR * Math.sin(rad);
+  dom.speedDialNeedle.setAttribute('x2', nx.toFixed(1));
+  dom.speedDialNeedle.setAttribute('y2', ny.toFixed(1));
+
+  scene.setPaceMultiplier(pace);
 }
 
-function resetTimer() {
-  stopTimer();
-  state.elapsedSeconds = 0;
-  el.timerReadout.textContent = formatTime(0);
-  if (progress.timerEnabled && !state.answered) {
-    state.timerInterval = setInterval(() => {
-      state.elapsedSeconds += 1;
-      el.timerReadout.textContent = formatTime(state.elapsedSeconds);
-    }, 1000);
-  }
-}
-
-function syncTimerUI() {
-  const on = Boolean(progress.timerEnabled);
-  el.timerBtn.setAttribute('aria-pressed', String(on));
-  el.timerBtn.textContent = on ? 'Timer: On' : 'Timer: Off';
-  el.timerSep.hidden = !on;
-  el.timerReadout.hidden = !on;
-  if (on && !state.answered && !state.timerInterval) {
-    state.timerInterval = setInterval(() => {
-      state.elapsedSeconds += 1;
-      el.timerReadout.textContent = formatTime(state.elapsedSeconds);
-    }, 1000);
-  } else if (!on) {
-    stopTimer();
-  }
-}
-
-// ── Case Loading & Rendering ─────────────────────────────────────────────────
-
-function loadCase(caseItem, { isReplay = false, truthIndex = null, customJump = false } = {}) {
-  state.caseItem = caseItem;
-  state.isReplay = Boolean(isReplay && caseItem.replay);
-  state.step = 1;
-  state.step1Choice = null;
-  state.step1Eval = null;
-  state.selectedMulti = new Set();
-  state.answered = false;
-  state.lastResult = null;
-  state.customJump = customJump;
-
-  // Fix hidden truth BEFORE player picks Step 1 in two-step cases
-  if (caseItem.kind === 'two-step') {
-    const seed = truthIndex !== null ? truthIndex : progress.truthToggle;
-    state.hiddenTruth = pickHiddenTruth(caseItem, seed);
+function selectDifficulty(diffId) {
+  state.selectedDifficulty = diffId;
+  if (diffId === 'zero-to-hero') {
+    state.setupMode = 'zero-to-hero';
+  } else if (diffId === 'nback') {
+    state.setupMode = 'nback';
   } else {
-    state.hiddenTruth = null;
+    state.setupMode = 'fixed';
+    state.fixedTierId = diffId;
   }
-
-  resetTimer();
-  render();
+  updateSetupVisibility();
 }
 
-function renderTopBar() {
-  const c = state.caseItem;
-  const cycle = c ? c.cycle : 1;
-  const deckPosInCycle = (progress.index % TOTAL_TYPES) + 1;
-  el.cycleBadge.textContent = `Cycle ${cycle}`;
-  el.caseCounter.textContent = `Case ${deckPosInCycle}/${TOTAL_TYPES}`;
-  el.masteredCounter.textContent = `${progress.masteredTypes.length}/${TOTAL_TYPES} types`;
-  syncTimerUI();
+function setScreen(next) {
+  state.screen = next;
+  dom.body.dataset.state = next;
+  dom.titleOverlay.hidden = next !== 'title';
+  dom.pauseModal.hidden = next !== 'paused';
+  dom.summaryModal.hidden = next !== 'gameover';
+
+  if (next === 'title') {
+    scene.setMode('title');
+  } else if (next === 'paused') {
+    scene.setMode('paused');
+  } else if (next === 'gameover') {
+    scene.setMode('debrief');
+  } else if (next === 'playing') {
+    if (state.setupMode === 'nback') {
+      scene.setMode('nback');
+    } else {
+      scene.setMode(state.debrief ? 'debrief' : 'playing');
+    }
+  }
 }
 
-function renderClues() {
-  const c = state.caseItem;
-  const activeClues = state.isReplay && c.replay ? c.replay.clues : c.clues;
-  const changedIdx = state.isReplay && c.replay ? c.replay.changedClueIndex : -1;
+function clearDebriefTimer() {
+  if (state.debriefTimer) {
+    clearTimeout(state.debriefTimer);
+    state.debriefTimer = null;
+  }
+}
 
-  el.phase.textContent = c.phase;
-  el.caseTitle.textContent = c.title;
-  el.replayTag.hidden = !state.isReplay;
-
-  el.clues.innerHTML = '';
-  activeClues.forEach((text, idx) => {
-    const li = document.createElement('li');
-    li.className = 'td-clue' + (idx === changedIdx ? ' td-clue-changed' : '');
-    const num = document.createElement('span');
-    num.className = 'td-clue-num';
-    num.textContent = `${idx + 1}.`;
-    const body = document.createElement('span');
-    body.textContent = text;
-    li.append(num, body);
-    el.clues.appendChild(li);
+function updateSetupVisibility() {
+  dom.diffCards.forEach((btn) => {
+    const active = btn.dataset.difficulty === state.selectedDifficulty;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
   });
 
-  // Show Step 2 bedside reveal if we are on Step 2
-  if (state.step === 2 && (c.kind === 'two-step' || c.kind === 'commit-then-test')) {
-    el.reveal.hidden = false;
-    el.revealLabel.textContent =
-      c.kind === 'commit-then-test' ? 'Your lean — now challenge it' : 'Bedside observation';
-    el.revealText.textContent =
-      c.kind === 'commit-then-test'
-        ? c.step1.reveal[state.step1Choice] || ''
-        : state.step1Eval
-          ? state.step1Eval.revealedText
-          : '';
-  } else {
-    el.reveal.hidden = true;
-    el.revealText.textContent = '';
-  }
+  const isNback = state.setupMode === 'nback';
+  dom.speedControlCol.hidden = isNback;
+  dom.nbackControlCol.hidden = !isNback;
+
+  const tierRank = activePreviewTierRank();
+  dom.shortlistRow.hidden = isNback || tierRank > 3;
+  updateSpeedDisplays();
 }
 
-function getActiveOptionsAndQuestion() {
-  const c = state.caseItem;
-  if (state.isReplay && c.replay) {
-    const opts = c.replay.options || c.options;
-    return {
-      question: c.replay.prompt || c.question,
-      options: getOrderedOptions(c, opts, 'replay', c.fixedOrder ? true : null),
-      isMulti: false,
-      maxSelect: 1,
-    };
-  }
-  if (c.kind === 'two-step') {
-    if (state.step === 1) {
-      return {
-        question: c.question,
-        options: getOrderedOptions(c, c.step1.options, 'step1', c.step1.fixedOrder ?? true),
-        isMulti: false,
-        maxSelect: 1,
-      };
-    }
-    return {
-      question: c.step2.question,
-      options: getOrderedOptions(c, c.step2.options, 'step2', c.step2.fixedOrder ?? true),
-      isMulti: false,
-      maxSelect: 1,
-    };
-  }
-  if (c.kind === 'commit-then-test') {
-    if (state.step === 1) {
-      return {
-        question: c.question,
-        options: getOrderedOptions(c, c.step1.options, 'commit1', c.step1.fixedOrder ?? true),
-        isMulti: false,
-        maxSelect: 1,
-      };
-    }
-    return {
-      question: c.step2.question,
-      options: getOrderedOptions(c, c.step2.options, 'commit2', c.step2.fixedOrder ?? true),
-      isMulti: false,
-      maxSelect: 1,
-    };
-  }
-  if (c.kind === 'multi') {
-    return {
-      question: c.question,
-      options: getOrderedOptions(c, c.options, 'multi', c.fixedOrder ?? false),
-      isMulti: true,
-      maxSelect: c.maxSelect || null,
-    };
-  }
-  return {
-    question: c.question,
-    options: getOrderedOptions(c, c.options, 'single', c.fixedOrder ?? false),
-    isMulti: false,
-    maxSelect: 1,
-  };
+function readCasesPerShift() {
+  const raw = Number(dom.casesInput.value);
+  const clamped = Math.max(20, Math.min(1000, Number.isFinite(raw) ? Math.round(raw) : 20));
+  state.casesPerShift = clamped;
+  dom.casesInput.value = String(clamped);
+  return clamped;
 }
 
-function renderDecision() {
-  const c = state.caseItem;
-  const { question, options, isMulti, maxSelect } = getActiveOptionsAndQuestion();
-  state.renderedOptions = options;
-
-  el.decision.classList.toggle('is-answered', state.answered);
-  el.question.textContent = question;
-
-  if (isMulti && !state.answered) {
-    const count = state.selectedMulti.size;
-    el.multiHint.hidden = false;
-    el.multiHint.textContent = maxSelect
-      ? `Selected ${count} of ${maxSelect} — tap choices, then confirm.`
-      : `Selected ${count} — tap all that apply, then confirm.`;
-  } else {
-    el.multiHint.hidden = true;
-  }
-
-  el.options.innerHTML = '';
-  const correctIds = state.lastResult && state.lastResult.correctIds ? state.lastResult.correctIds : [];
-  const validSet0 =
-    state.lastResult && state.lastResult.validSets && state.lastResult.validSets[0]
-      ? state.lastResult.validSets[0]
-      : [];
-
-  options.forEach((opt, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'td-opt';
-    btn.dataset.optionId = opt.id;
-    btn.disabled = state.answered;
-
-    if (isMulti && !state.answered && state.selectedMulti.has(opt.id)) {
-      btn.classList.add('td-opt-selected');
-      btn.setAttribute('aria-pressed', 'true');
-    } else if (isMulti) {
-      btn.setAttribute('aria-pressed', 'false');
-    }
-
-    if (state.answered) {
-      const wasPicked = isMulti
-        ? state.selectedMulti.has(opt.id)
-        : state.lastResult && state.lastResult.pickedId === opt.id;
-      const isRightOpt = isMulti
-        ? validSet0.includes(opt.id)
-        : correctIds.includes(opt.id);
-
-      if (wasPicked && state.lastResult.isCorrect) {
-        btn.classList.add('td-opt-correct');
-      } else if (wasPicked && !state.lastResult.isCorrect) {
-        btn.classList.add('td-opt-wrong');
-      } else if (!state.lastResult.isCorrect && isRightOpt) {
-        btn.classList.add('td-opt-correct');
-      } else {
-        btn.classList.add('td-opt-muted');
-      }
-    }
-
-    const key = document.createElement('span');
-    key.className = 'td-opt-key';
-    key.textContent = `${idx + 1}`;
-    const label = document.createElement('span');
-    label.textContent = opt.label;
-    btn.append(key, label);
-
-    btn.addEventListener('click', () => handleOptionPick(opt.id));
-    el.options.appendChild(btn);
-  });
-
-  if (isMulti && !state.answered) {
-    el.submitRow.hidden = false;
-    el.submitBtn.disabled = state.selectedMulti.size === 0;
-    const count = state.selectedMulti.size;
-    el.submitBtn.textContent = maxSelect
-      ? `Confirm selection (${count}/${maxSelect})`
-      : `Confirm selection (${count})`;
-  } else {
-    el.submitRow.hidden = true;
-  }
-
-  // Feedback area (taxonomy name revealed ONLY here!)
-  if (state.answered && state.lastResult) {
-    const res = state.lastResult;
-    const meta = res.typeMeta || getTypeMeta(c.typeNumber);
-    el.feedback.hidden = false;
-    el.feedback.classList.toggle('is-good', Boolean(res.isCorrect));
-    el.feedback.classList.toggle('is-bad', !res.isCorrect);
-
-    if (c.kind === 'two-step') {
-      const checkLabel = res.isCheckStrong ? 'Strong check' : 'Weak check';
-      const interpLabel = res.isInterpretationCorrect ? 'Sound interpretation' : 'Missed interpretation';
-      el.verdict.textContent = `${checkLabel} · ${interpLabel}`;
-    } else if (state.isReplay) {
-      el.verdict.textContent = res.isCorrect ? 'Replay nailed' : 'Check the changed clue';
-    } else {
-      el.verdict.textContent = res.isCorrect ? 'Sound call' : 'Re-check the clinical link';
-    }
-
-    el.typeReveal.textContent = `#${String(meta.number).padStart(2, '0')} ${meta.name}`;
-
-    // Show concise picked/correct summary when options collapse on compact screens
-    if (res.choiceSummary) {
-      el.choiceNote.hidden = false;
-      el.choiceNote.textContent = res.choiceSummary;
-    } else {
-      el.choiceNote.hidden = true;
-    }
-
-    el.fbText.textContent = res.explanation;
-
-    // Show optional unscored 1-Clue Replay button when available and not already in replay
-    const canReplay = Boolean(c.replay) && !state.isReplay;
-    el.replayBtn.hidden = !canReplay;
-    el.nextBtn.textContent = state.isReplay ? 'Next case' : 'Next case';
-  } else {
-    el.feedback.hidden = true;
-  }
-}
-
-function render() {
-  renderTopBar();
-  renderClues();
-  renderDecision();
-}
-
-// ── Interactions ─────────────────────────────────────────────────────────────
-
-function buildChoiceSummary(pickedLabel, isCorrect, correctLabels) {
-  if (isCorrect) return `You chose: ${pickedLabel}`;
-  const best = correctLabels.length ? ` · Best: ${correctLabels.join(' / ')}` : '';
-  return `You chose: ${pickedLabel}${best}`;
-}
-
-function finishAttempt(result, pickedId, pickedLabel, correctLabels) {
-  stopTimer();
-  state.answered = true;
-  state.lastResult = {
-    ...result,
-    pickedId,
-    choiceSummary: buildChoiceSummary(pickedLabel, result.isCorrect, correctLabels),
-  };
-  progress = recordAttempt(progress, state.caseItem, result);
-  saveProgress(progress);
-  playTone(Boolean(result.isCorrect));
-  render();
-  el.nextBtn.focus({ preventScroll: true });
-}
-
-function handleOptionPick(optionId) {
-  if (state.answered) return;
-  const c = state.caseItem;
-
-  // Replay mode is always single choice
-  if (state.isReplay && c.replay) {
-    const res = evaluateSingle(c, optionId, true);
-    const opts = c.replay.options || c.options;
-    const picked = opts.find((o) => o.id === optionId);
-    const best = opts.filter((o) => res.correctIds.includes(o.id)).map((o) => o.label);
-    finishAttempt(res, optionId, picked ? picked.label : optionId, best);
+function renderBayButtons() {
+  if (state.setupMode === 'nback' || !state.currentTrial) {
+    dom.bayButtonsBar.innerHTML = '';
     return;
   }
+  const shortlistSet =
+    state.useShortlist && state.currentTrial.tierRank <= 3
+      ? new Set(state.currentTrial.shortlist)
+      : null;
 
-  if (c.kind === 'multi') {
-    if (state.selectedMulti.has(optionId)) {
-      state.selectedMulti.delete(optionId);
-    } else {
-      if (c.maxSelect && state.selectedMulti.size >= c.maxSelect) {
-        const first = state.selectedMulti.values().next().value;
-        state.selectedMulti.delete(first);
-      }
-      state.selectedMulti.add(optionId);
-    }
-    renderDecision();
-    return;
-  }
+  dom.bayButtonsBar.innerHTML = PATIENTS.map((p, i) => {
+    const keyNum = i === 9 ? '0' : String(i + 1);
+    const chosen = state.selectedIds.includes(p.id);
+    const dimmed = shortlistSet && !shortlistSet.has(p.id);
+    const isTarget = state.debrief && state.currentTrial.targets.includes(p.id);
+    const isWrong = state.debrief && state.debrief.wrongId === p.id;
+    let cls = 'tm-bay-btn';
+    if (chosen) cls += ' is-picked';
+    if (dimmed) cls += ' is-dimmed';
+    if (isTarget) cls += ' is-target';
+    if (isWrong) cls += ' is-wrong';
+    const disabled = !!state.debrief || chosen;
+    return `<button type="button" class="${cls}" data-patient-id="${p.id}" ${disabled ? 'disabled' : ''}>
+      <span class="tm-key-cap">${keyNum}</span>
+      <span>${p.name}</span>
+    </button>`;
+  }).join('');
 
-  if (c.kind === 'two-step') {
-    if (state.step === 1) {
-      state.step1Choice = optionId;
-      state.step1Eval = evaluateTwoStepCheck(c, optionId, state.hiddenTruth);
-      state.step = 2;
-      render();
-      return;
-    }
-    const res = evaluateTwoStepInterpretation(c, state.step1Choice, state.hiddenTruth, optionId);
-    const picked = c.step2.options.find((o) => o.id === optionId);
-    const best = c.step2.options.filter((o) => res.correctIds.includes(o.id)).map((o) => o.label);
-    finishAttempt(res, optionId, picked ? picked.label : optionId, best);
-    return;
-  }
-
-  if (c.kind === 'commit-then-test') {
-    if (state.step === 1) {
-      state.step1Choice = optionId;
-      state.step = 2;
-      render();
-      return;
-    }
-    const res = evaluateCommitThenTest(c, state.step1Choice, optionId);
-    const picked = c.step2.options.find((o) => o.id === optionId);
-    const best = c.step2.options.filter((o) => res.correctIds.includes(o.id)).map((o) => o.label);
-    finishAttempt(res, optionId, picked ? picked.label : optionId, best);
-    return;
-  }
-
-  // Standard single-choice case
-  const res = evaluateSingle(c, optionId, false);
-  const picked = c.options.find((o) => o.id === optionId);
-  const best = c.options.filter((o) => res.correctIds.includes(o.id)).map((o) => o.label);
-  finishAttempt(res, optionId, picked ? picked.label : optionId, best);
-}
-
-function handleMultiSubmit() {
-  if (state.answered || state.selectedMulti.size === 0) return;
-  const c = state.caseItem;
-  const pickedIds = Array.from(state.selectedMulti);
-  const res = evaluateMulti(c, pickedIds);
-  const pickedLabels = c.options
-    .filter((o) => pickedIds.includes(o.id))
-    .map((o) => o.label)
-    .join(' + ');
-  const bestLabels =
-    c.validSets && c.validSets[0]
-      ? [
-          c.options
-            .filter((o) => c.validSets[0].includes(o.id))
-            .map((o) => o.label)
-            .join(' + '),
-        ]
-      : [];
-  finishAttempt(res, pickedIds.join(','), pickedLabels, bestLabels);
-}
-
-function handleNextCase() {
-  if (!state.customJump) {
-    progress.index = getNextDeckIndex(progress);
-    saveProgress(progress);
-  }
-  loadCase(FULL_DECK[progress.index]);
-}
-
-function handleReplay() {
-  if (!state.caseItem || !state.caseItem.replay) return;
-  loadCase(state.caseItem, { isReplay: true, customJump: state.customJump });
-}
-
-// ── Progress Modal ───────────────────────────────────────────────────────────
-
-function openProgressModal() {
-  const overallAcc = progress.overall.total
-    ? Math.round((100 * progress.overall.correct) / progress.overall.total)
-    : 0;
-  const invAcc = progress.investigation.total
-    ? Math.round((100 * progress.investigation.strong) / progress.investigation.total)
-    : null;
-  const interpAcc = progress.interpretation.total
-    ? Math.round((100 * progress.interpretation.correct) / progress.interpretation.total)
-    : null;
-
-  let html = `
-    <div class="td-stats-row">
-      <div class="td-stat-box">
-        <span class="td-stat-label">Skills Mastered</span>
-        <span class="td-stat-val">${progress.masteredTypes.length} / ${TOTAL_TYPES}</span>
-      </div>
-      <div class="td-stat-box">
-        <span class="td-stat-label">Overall Accuracy</span>
-        <span class="td-stat-val">${overallAcc}% (${progress.overall.correct}/${progress.overall.total})</span>
-      </div>
-      <div class="td-stat-box">
-        <span class="td-stat-label">Check Selection (2-Step)</span>
-        <span class="td-stat-val">${invAcc !== null ? `${invAcc}% (${progress.investigation.strong}/${progress.investigation.total})` : '—'}</span>
-      </div>
-      <div class="td-stat-box">
-        <span class="td-stat-label">Interpretation (2-Step)</span>
-        <span class="td-stat-val">${interpAcc !== null ? `${interpAcc}% (${progress.interpretation.correct}/${progress.interpretation.total})` : '—'}</span>
-      </div>
-    </div>
-    <p style="margin:0 0 12px 0;color:var(--text-dim);font-size:15px;">Tap any reasoning skill below to practice its clinical case directly (Cycle 1 or Cycle 2).</p>
-  `;
-
-  for (const fam of FAMILIES) {
-    const types = REASONING_TYPES.filter((t) => t.familyId === fam.id);
-    const doneInFam = types.filter((t) => progress.masteredTypes.includes(t.number)).length;
-    html += `<div class="td-fam-block"><h3 class="td-fam-title">${fam.number}. ${fam.name} (${doneInFam}/${types.length})</h3><div class="td-type-grid">`;
-    for (const t of types) {
-      const mastered = progress.masteredTypes.includes(t.number);
-      const pad = String(t.number).padStart(2, '0');
-      html += `<button type="button" class="td-type-btn${mastered ? ' is-mastered' : ''}" data-jump-type="${t.number}">
-        <span>${pad}. ${t.name}</span>
-        <span class="td-type-mark">${mastered ? 'Done' : 'Open'}</span>
-      </button>`;
-    }
-    html += `</div></div>`;
-  }
-
-  html += `
-    <div class="td-modal-foot">
-      <button type="button" class="td-ctl" id="td-sound-toggle">Sound: ${progress.soundEnabled ? 'On' : 'Off'}</button>
-      <button type="button" class="td-ctl" id="td-reset-progress">Reset Progress</button>
-    </div>
-  `;
-
-  el.progressBody.innerHTML = html;
-  el.progressModal.hidden = false;
-
-  el.progressBody.querySelectorAll('[data-jump-type]').forEach((btn) => {
+  dom.bayButtonsBar.querySelectorAll('[data-patient-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const num = Number(btn.getAttribute('data-jump-type'));
-      const c1 = getCase(num, 1);
-      const c2 = getCase(num, 2);
-      const useC2 = c1 && progress.completedIds.includes(c1.id) && c2;
-      closeModals();
-      loadCase(useC2 ? c2 : c1, { customJump: true });
+      btn.blur();
+      handlePatientIntervention(btn.dataset.patientId);
     });
   });
+}
 
-  const soundBtn = document.getElementById('td-sound-toggle');
-  if (soundBtn) {
-    soundBtn.addEventListener('click', () => {
-      progress.soundEnabled = !progress.soundEnabled;
-      saveProgress(progress);
-      soundBtn.textContent = `Sound: ${progress.soundEnabled ? 'On' : 'Off'}`;
-    });
+function updateHud() {
+  if (!state.session) return;
+  if (state.setupMode === 'nback') {
+    dom.hudTier.textContent = `${state.nbackLevel}-Back`;
+    dom.hudLadder.textContent = `${state.session.accuracyPercent()}% accuracy`;
+    const currentRound = Math.min(state.session.targetTrials, state.session.total + 1);
+    dom.hudCase.textContent = `${currentRound}/${state.session.targetTrials}`;
+  } else {
+    const tierId = state.session.activeTierId();
+    const tierObj = DIFFICULTY_TIERS.find((t) => t.id === tierId) || DIFFICULTY_TIERS[0];
+    dom.hudTier.textContent = tierObj.short;
+    dom.hudLadder.textContent = state.session.ladder
+      ? state.session.ladder.progressText()
+      : 'Fixed Tier';
+    const shownCase = state.debrief
+      ? Math.min(state.session.targetTrials, state.session.total)
+      : Math.min(state.session.targetTrials, state.session.total + 1);
+    dom.hudCase.textContent = `${shownCase}/${state.session.targetTrials}`;
+  }
+  dom.hudScore.textContent = `${state.session.cleared}/${state.session.total}`;
+  dom.hudStreak.textContent = String(state.session.currentStreak);
+}
+
+function startShift({ pinnedReasoningType = null } = {}) {
+  clearDebriefTimer();
+  readCasesPerShift();
+  if (document.activeElement && document.activeElement.blur) {
+    document.activeElement.blur();
   }
 
-  const resetBtn = document.getElementById('td-reset-progress');
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      progress = createInitialProgress();
-      saveProgress(progress);
-      closeModals();
-      loadCase(FULL_DECK[0]);
-    });
+  if (pinnedReasoningType && state.setupMode === 'nback') {
+    selectDifficulty('zero-to-hero');
+  }
+
+  state.session = new TraumaSession({
+    mode: state.setupMode,
+    tierId: state.fixedTierId,
+    nbackLevel: state.nbackLevel,
+    targetTrials: state.casesPerShift,
+  });
+  state.scheduler = new ClinicalDeckScheduler(Date.now() % 1000000 + 137);
+  if (pinnedReasoningType) {
+    state.scheduler.queueReasoningType(pinnedReasoningType);
+  }
+  state.nbackStream =
+    state.setupMode === 'nback'
+      ? new ClinicalNBackStream(state.nbackLevel, Date.now() % 1000000 + 509)
+      : null;
+
+  state.currentTrial = null;
+  state.selectedIds = [];
+  state.debrief = null;
+  state.nbackFeedback = null;
+
+  const isNback = state.setupMode === 'nback';
+  dom.wardWrap.hidden = isNback;
+  dom.bayButtonsBar.hidden = isNback;
+  if (dom.paceControl) dom.paceControl.hidden = isNback;
+
+  setScreen('playing');
+  scene.setPaceMultiplier(state.pace);
+  scene.resize();
+
+  if (isNback) {
+    advanceNBackTrial();
+  } else {
+    advanceStandardTrial();
   }
 }
 
-function closeModals() {
-  el.progressModal.hidden = true;
-  el.helpModal.hidden = true;
+function advanceStandardTrial() {
+  clearDebriefTimer();
+  if (state.session && state.session.isComplete()) {
+    endShiftSummary();
+    return;
+  }
+
+  const tierId = state.session.activeTierId();
+  state.currentTrial = state.scheduler.nextTrial(tierId);
+  state.selectedIds = [];
+  state.debrief = null;
+  state.trialStartTs = performance.now();
+
+  scene.loadTrial(state.currentTrial, {
+    useShortlist: state.useShortlist && state.currentTrial.tierRank <= 3,
+  });
+  scene.setMode('playing');
+
+  updateHud();
+  renderBayButtons();
+  renderCurrentDossier();
 }
 
-// ── Event Listeners ──────────────────────────────────────────────────────────
+function renderCurrentDossier() {
+  if (!state.currentTrial) return;
+  renderClinicalDossier(dom.dossierContainer, {
+    trial: state.currentTrial,
+    useShortlist: state.useShortlist && state.currentTrial.tierRank <= 3,
+    selectedIds: state.selectedIds,
+    debrief: state.debrief,
+    isLastCase: !!(state.session && state.session.isComplete()),
+    holdDebrief: state.holdDebrief,
+    onNextTrial: () => advanceStandardTrial(),
+    onHoldToggle: () => {
+      state.holdDebrief = !state.holdDebrief;
+      if (state.holdDebrief) clearDebriefTimer();
+      renderCurrentDossier();
+    },
+  });
+}
 
-el.submitBtn.addEventListener('click', handleMultiSubmit);
-el.nextBtn.addEventListener('click', handleNextCase);
-el.replayBtn.addEventListener('click', handleReplay);
-
-el.timerBtn.addEventListener('click', () => {
-  progress.timerEnabled = !progress.timerEnabled;
-  saveProgress(progress);
-  syncTimerUI();
-});
-
-el.progressBtn.addEventListener('click', openProgressModal);
-el.progressClose.addEventListener('click', closeModals);
-el.helpBtn.addEventListener('click', () => {
-  el.helpModal.hidden = false;
-});
-el.helpClose.addEventListener('click', closeModals);
-
-el.progressModal.addEventListener('click', (e) => {
-  if (e.target === el.progressModal) closeModals();
-});
-el.helpModal.addEventListener('click', (e) => {
-  if (e.target === el.helpModal) closeModals();
-});
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    closeModals();
+function handlePatientIntervention(patientId) {
+  if (state.screen !== 'playing' || state.setupMode === 'nback' || state.debrief || !state.currentTrial) {
     return;
   }
-  if (!el.progressModal.hidden || !el.helpModal.hidden) return;
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (state.selectedIds.includes(patientId)) return;
 
-  const k = e.key.toLowerCase();
-  if (k === 't') {
-    progress.timerEnabled = !progress.timerEnabled;
-    saveProgress(progress);
-    syncTimerUI();
+  const isCorrect = state.currentTrial.targets.includes(patientId);
+  state.selectedIds.push(patientId);
+  scene.markPatientResult(patientId, isCorrect);
+  audio.playSelect(isCorrect);
+
+  if (!isCorrect) {
+    finishStandardTrial({ cleared: false, reason: 'wrong', wrongId: patientId });
     return;
   }
 
-  if (state.answered) {
-    if (k === 'enter' || k === ' ') {
+  const allFound = state.currentTrial.targets.every((id) => state.selectedIds.includes(id));
+  if (allFound) {
+    finishStandardTrial({ cleared: true, reason: 'cleared', wrongId: null });
+  } else {
+    renderBayButtons();
+    renderCurrentDossier();
+  }
+}
+
+function handleTrialTimeout(patientId) {
+  if (state.screen !== 'playing' || state.debrief || !state.currentTrial) return;
+  finishStandardTrial({ cleared: false, reason: 'timeout', wrongId: patientId });
+}
+
+function finishStandardTrial({ cleared, reason, wrongId }) {
+  const elapsedMs = Math.max(100, performance.now() - state.trialStartTs);
+  const { ladderEvent } = state.session.recordStandardTrial({
+    trial: state.currentTrial,
+    cleared,
+    elapsedMs,
+  });
+
+  state.debrief = { cleared, reason, wrongId, elapsedMs, ladderEvent };
+  scene.revealDebrief(state.currentTrial.targets, state.currentTrial.explanation.rival?.patientId);
+  scene.setMode('debrief');
+
+  if (ladderEvent?.type === 'promoted') {
+    audio.playPromote();
+  } else if (cleared) {
+    audio.playClear();
+  } else {
+    audio.playMiss();
+  }
+
+  updateHud();
+  renderBayButtons();
+  renderCurrentDossier();
+
+  if (!state.holdDebrief) {
+    const delayMs = cleared ? 5600 : 7800;
+    state.debriefTimer = setTimeout(() => {
+      if (state.screen === 'playing' && state.debrief) {
+        advanceStandardTrial();
+      }
+    }, delayMs);
+  }
+}
+
+// =========================================================================
+// CLIMB THE LADDER (N-BACK) FLOW
+// =========================================================================
+function advanceNBackTrial() {
+  if (state.session && state.session.isComplete()) {
+    endShiftSummary();
+    return;
+  }
+  state.nbackTrial = state.nbackStream.nextTrial();
+  state.nbackAnswers = { valid: true, samePattern: false, sameDomain: false, sameLead: false };
+  state.trialStartTs = performance.now();
+  updateHud();
+  renderCurrentNBack();
+}
+
+function renderCurrentNBack() {
+  if (!state.nbackTrial) return;
+  renderNBackView(dom.dossierContainer, {
+    trial: state.nbackTrial,
+    answers: state.nbackAnswers,
+    lastFeedback: state.nbackFeedback,
+    onChoose: (field, val) => {
+      state.nbackAnswers[field] = val;
+      audio.playClick();
+      renderCurrentNBack();
+    },
+    onSubmit: () => submitNBackRound(),
+  });
+}
+
+function submitNBackRound() {
+  if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.nbackTrial) return;
+  const truth = state.nbackTrial.truth;
+  const elapsedMs = Math.max(100, performance.now() - state.trialStartTs);
+
+  if (truth.isEncoding) {
+    const ok = state.nbackAnswers.valid === truth.valid;
+    state.nbackFeedback = {
+      correct: ok ? 1 : 0,
+      total: 1,
+      perfect: ok,
+      note: truth.valid ? 'Encoding round was valid' : 'Encoding round had a 3-line contradiction',
+    };
+    if (ok) audio.playClear();
+    else audio.playMiss();
+    advanceNBackTrial();
+    return;
+  }
+
+  let correct = 0;
+  if (state.nbackAnswers.valid === truth.valid) correct++;
+  if (state.nbackAnswers.samePattern === truth.samePattern) correct++;
+  if (state.nbackAnswers.sameDomain === truth.sameDomain) correct++;
+  if (state.nbackAnswers.sameLead === truth.sameLead) correct++;
+
+  state.session.recordNBackTrial({ correctCount: correct, totalChecks: 4, elapsedMs });
+  state.nbackFeedback = {
+    correct,
+    total: 4,
+    perfect: correct === 4,
+    note: truth.samePattern ? 'Structure matched N-back' : 'Structure differed from N-back',
+  };
+  if (correct === 4) audio.playClear();
+  else audio.playMiss();
+
+  advanceNBackTrial();
+}
+
+// =========================================================================
+// END RUN SUMMARY
+// =========================================================================
+function endShiftSummary() {
+  clearDebriefTimer();
+  const snap = state.session ? state.session.snapshot() : null;
+  if (!snap) {
+    setScreen('title');
+    return;
+  }
+
+  dom.summaryHeadline.textContent =
+    snap.mode === 'nback'
+      ? `Climb the Ladder (${snap.nbackLevel}-Back) Complete`
+      : snap.cleared >= Math.max(1, Math.ceil(snap.total * 0.7))
+        ? 'Shift Complete · Strong Clinical Judgment'
+        : 'Shift Review · Reasoning Breakdown';
+
+  const medText = snap.medianSec !== null ? `${snap.medianSec.toFixed(1)}s` : '—';
+  dom.summaryStats.innerHTML = `
+    <div class="tm-stat-tile">
+      <span class="tm-stat-val">${snap.accuracy}%</span>
+      <span class="tm-stat-label">Accuracy</span>
+    </div>
+    <div class="tm-stat-tile">
+      <span class="tm-stat-val">${snap.cleared}/${snap.total}</span>
+      <span class="tm-stat-label">Cleared</span>
+    </div>
+    <div class="tm-stat-tile">
+      <span class="tm-stat-val">${medText}</span>
+      <span class="tm-stat-label">Median Time</span>
+    </div>
+    <div class="tm-stat-tile">
+      <span class="tm-stat-val">${snap.bestStreak}</span>
+      <span class="tm-stat-label">Best Streak</span>
+    </div>
+  `;
+
+  if (snap.levelBreakdown.length) {
+    dom.summaryLevels.hidden = false;
+    dom.summaryLevels.innerHTML = `
+      <h4>Cognitive Reasoning Levels</h4>
+      <ul class="tm-breakdown-list">
+        ${snap.levelBreakdown
+          .map(
+            (l) => `<li>
+              <span>${l.meta.fullLabel}</span>
+              <span class="tm-tabular">${l.cleared}/${l.total}</span>
+            </li>`
+          )
+          .join('')}
+      </ul>
+    `;
+  } else {
+    dom.summaryLevels.hidden = true;
+  }
+
+  if (snap.phaseBreakdown.length) {
+    dom.summaryPhases.hidden = false;
+    dom.summaryPhases.innerHTML = `
+      <h4>Trauma Care Phases</h4>
+      <ul class="tm-breakdown-list">
+        ${snap.phaseBreakdown
+          .map(
+            (p) => `<li>
+              <span>${p.meta.label}</span>
+              <span class="tm-tabular">${p.cleared}/${p.total}</span>
+            </li>`
+          )
+          .join('')}
+      </ul>
+    `;
+  } else {
+    dom.summaryPhases.hidden = true;
+  }
+
+  if (snap.reasoningBreakdown.length) {
+    dom.summaryReasoning.hidden = false;
+    dom.summaryReasoning.innerHTML = `
+      <h4>Reasoning Patterns Practiced This Shift</h4>
+      <ul class="tm-breakdown-list">
+        ${snap.reasoningBreakdown
+          .map(
+            (r) => `<li>
+              <span>#${r.meta.number} ${r.meta.name} (${r.meta.levelLabel})</span>
+              <span class="tm-tabular">${r.cleared}/${r.total}</span>
+            </li>`
+          )
+          .join('')}
+      </ul>
+    `;
+  } else {
+    dom.summaryReasoning.hidden = true;
+  }
+
+  setScreen('gameover');
+}
+
+// =========================================================================
+// EVENT WIRING & KEYBOARD CONTROLS
+// =========================================================================
+dom.diffCards.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    selectDifficulty(btn.dataset.difficulty);
+  });
+});
+
+dom.casesInput.addEventListener('blur', () => {
+  readCasesPerShift();
+});
+
+dom.nbackSelect.addEventListener('change', () => {
+  state.nbackLevel = Number(dom.nbackSelect.value) || 2;
+});
+
+dom.speedDialBtn.addEventListener('click', () => {
+  const nextIdx = SPEED_PRESETS.findIndex((p) => p > state.pace + 0.01);
+  state.pace = nextIdx === -1 ? SPEED_PRESETS[0] : SPEED_PRESETS[nextIdx];
+  updateSpeedDisplays();
+});
+
+dom.titleSpeedSlider.addEventListener('input', () => {
+  state.pace = Number(dom.titleSpeedSlider.value);
+  updateSpeedDisplays();
+});
+
+dom.paceSlider.addEventListener('input', () => {
+  state.pace = Number(dom.paceSlider.value);
+  updateSpeedDisplays();
+});
+
+dom.shortlistCheck.addEventListener('change', () => {
+  state.useShortlist = dom.shortlistCheck.checked;
+});
+
+dom.startBtn.addEventListener('click', () => startShift());
+
+dom.openGuideBtn.addEventListener('click', () => { dom.guideModal.hidden = false; });
+dom.closeGuideBtn.addEventListener('click', () => { dom.guideModal.hidden = true; });
+
+dom.muteBtn.addEventListener('click', (e) => {
+  e.currentTarget.blur();
+  const muted = audio.toggleMute();
+  dom.muteBtn.setAttribute('aria-pressed', String(muted));
+  dom.muteBtn.dataset.muted = String(muted);
+  dom.muteBtn.title = muted ? 'Unmute audio (M)' : 'Mute audio (M)';
+});
+
+dom.pauseBtn.addEventListener('click', (e) => {
+  e.currentTarget.blur();
+  if (state.screen === 'playing') {
+    clearDebriefTimer();
+    setScreen('paused');
+  } else if (state.screen === 'paused') {
+    setScreen('playing');
+  }
+});
+
+dom.endRunBtn.addEventListener('click', (e) => {
+  e.currentTarget.blur();
+  endShiftSummary();
+});
+
+dom.resumeBtn.addEventListener('click', () => setScreen('playing'));
+dom.restartBtn.addEventListener('click', () => startShift());
+dom.returnTitleBtn.addEventListener('click', () => {
+  clearDebriefTimer();
+  setScreen('title');
+});
+
+dom.playAgainBtn.addEventListener('click', () => startShift());
+dom.summaryTitleBtn.addEventListener('click', () => setScreen('title'));
+
+window.addEventListener('keydown', (e) => {
+  if (!dom.guideModal.hidden) {
+    if (e.key === 'Escape') dom.guideModal.hidden = true;
+    return;
+  }
+
+  if (state.screen === 'title') {
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (document.activeElement && ['SELECT', 'INPUT', 'BUTTON'].includes(document.activeElement.tagName)) {
+        return;
+      }
       e.preventDefault();
-      handleNextCase();
-    } else if (k === 'r' && state.caseItem && state.caseItem.replay && !state.isReplay) {
-      e.preventDefault();
-      handleReplay();
+      startShift();
     }
     return;
   }
 
-  if (['1', '2', '3', '4'].includes(k)) {
-    const idx = Number(k) - 1;
-    if (state.renderedOptions[idx]) {
-      e.preventDefault();
-      handleOptionPick(state.renderedOptions[idx].id);
-    }
+  if (e.key === 'm' || e.key === 'M') {
+    const muted = audio.toggleMute();
+    dom.muteBtn.setAttribute('aria-pressed', String(muted));
+    dom.muteBtn.dataset.muted = String(muted);
     return;
   }
 
-  if (k === 'enter' && state.caseItem && state.caseItem.kind === 'multi' && state.selectedMulti.size > 0) {
+  if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
     e.preventDefault();
-    handleMultiSubmit();
+    if (state.screen === 'playing') {
+      clearDebriefTimer();
+      setScreen('paused');
+    } else if (state.screen === 'paused') {
+      setScreen('playing');
+    }
+    return;
+  }
+
+  if (state.screen !== 'playing') return;
+
+  if (state.setupMode === 'nback') {
+    const k = e.key.toLowerCase();
+    if (k === 'a') { state.nbackAnswers.valid = true; renderCurrentNBack(); return; }
+    if (k === 's') { state.nbackAnswers.valid = false; renderCurrentNBack(); return; }
+    if (k === 'd') { state.nbackAnswers.samePattern = true; renderCurrentNBack(); return; }
+    if (k === 'f') { state.nbackAnswers.samePattern = false; renderCurrentNBack(); return; }
+    if (k === 'h') { state.nbackAnswers.sameDomain = true; renderCurrentNBack(); return; }
+    if (k === 'j') { state.nbackAnswers.sameDomain = false; renderCurrentNBack(); return; }
+    if (k === 'k') { state.nbackAnswers.sameLead = true; renderCurrentNBack(); return; }
+    if (k === 'l') { state.nbackAnswers.sameLead = false; renderCurrentNBack(); return; }
+    if (e.key === ' ' || e.key === 'Enter' || k === 'n') {
+      e.preventDefault();
+      submitNBackRound();
+    }
+    return;
+  }
+
+  if (state.debrief) {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      advanceStandardTrial();
+    }
+    return;
+  }
+
+  if (e.key >= '1' && e.key <= '9') {
+    const idx = Number(e.key) - 1;
+    if (PATIENTS[idx]) handlePatientIntervention(PATIENTS[idx].id);
+  } else if (e.key === '0') {
+    if (PATIENTS[9]) handlePatientIntervention(PATIENTS[9].id);
   }
 });
 
-// ── Boot directly onto Patient 1 (or URL query ?type=N&cycle=1|2&replay=1&truth=0|1) ─
-
-function boot() {
+function initFromUrl() {
   const params = new URLSearchParams(window.location.search);
-  const typeParam = Number(params.get('type'));
-  const cycleParam = Number(params.get('cycle')) === 2 ? 2 : 1;
-  const replayParam = params.get('replay') === '1';
-  const truthParam = params.has('truth') ? Number(params.get('truth')) : null;
+  const modeParam = params.get('mode');
+  const tierParam = params.get('tier');
 
-  if (typeParam >= 1 && typeParam <= TOTAL_TYPES) {
-    const specific = getCase(typeParam, cycleParam);
-    if (specific) {
-      loadCase(specific, { isReplay: replayParam, truthIndex: truthParam, customJump: true });
-      return;
-    }
+  if (modeParam === 'nback') {
+    selectDifficulty('nback');
+  } else if (tierParam && DIFFICULTY_TIERS.some((t) => t.id === tierParam)) {
+    selectDifficulty(tierParam);
+  } else {
+    selectDifficulty('zero-to-hero');
   }
 
-  const startIndex = Math.max(0, Math.min(FULL_DECK.length - 1, progress.index || 0));
-  loadCase(FULL_DECK[startIndex], { truthIndex: truthParam });
+  const nParam = Number(params.get('n'));
+  if (nParam >= 1 && nParam <= 6) {
+    state.nbackLevel = nParam;
+    dom.nbackSelect.value = String(nParam);
+  }
+
+  const casesParam = Number(params.get('cases'));
+  if (casesParam >= 20 && casesParam <= 1000) {
+    state.casesPerShift = Math.round(casesParam);
+    dom.casesInput.value = String(state.casesPerShift);
+  }
+
+  const typeParam = params.get('type');
+  const pinnedType = typeParam && REASONING_TYPES[typeParam] ? typeParam : null;
+
+  updateSetupVisibility();
+  scene.startLoop();
+
+  if (params.get('autostart') === '1') {
+    startShift({ pinnedReasoningType: pinnedType });
+  } else {
+    setScreen('title');
+  }
 }
 
-boot();
+initFromUrl();

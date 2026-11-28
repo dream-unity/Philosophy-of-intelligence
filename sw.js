@@ -1,9 +1,9 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v5';
+const CACHE_NAME = 'poi-app-v4';
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
-// /common-earth and standalone games (including /trauma-medicine) are excluded from SW control.
+// /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -44,7 +44,7 @@ const PRECACHE_URLS = [
 
 function isExcludedPath(pathname) {
   return (
-    /^\/(?:common-earth|zelda-and-the-princess-zombie|friend-or-foe|trauma-medicine)(?:\/|$)/i.test(pathname) ||
+    /^\/(?:common-earth|zelda-and-the-princess-zombie|friend-or-foe)(?:\/|$)/i.test(pathname) ||
     /^\/dist(?:\/|$)/i.test(pathname) ||
     /^\/(?:server\.js|package(?:-lock)?\.json|metadata\.json)$/i.test(pathname)
   );
