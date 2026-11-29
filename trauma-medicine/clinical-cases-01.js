@@ -194,7 +194,7 @@ export const cases01 = [
   {
     number: 17, title: 'Infusion', domain: 'shock', partner: 41,
     term: 'One bag supplied the pump. An external leak can account for extra fluid leaving the bag. It cannot make the pump deliver more fluid than the entire bag loss.',
-    question: '1g=1mL. Whose pump claim fails even with leaks?',
+    question: 'One bag (1g=1mL) may leak. Whose claim fails?',
     fields: ['Start (g)', 'End (g)', 'Infused (mL)'],
     values: [[420, 450, 480], [315, 345, 375], [55, 95, 135]],
     score: (first, last, infused) => infused > first - last,

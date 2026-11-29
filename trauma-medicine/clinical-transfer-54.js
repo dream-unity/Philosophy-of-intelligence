@@ -58,7 +58,7 @@ export const transfer54 = [
   },
   {
     number: 58, domain: 'shock', partner: 37, title: 'Drug arrival',
-    question: 'Old fluid exits first. Fixed pump pause suspected. Whose changed lag fits the setup?',
+    question: 'Old fluid exits first. Whose changed lag fits clearance alone, versus a fixed pause?',
     fields: ['Old mL×', 'Flow ×', 'Lag ×'],
     values: [['½', 1, 2, 3, 4, 6], ['½', 1, 2, 3, 4], ['½', 1, 2, 3, 4]],
     score: (volume, flow, lag) => lag !== 1 && factor(flow) * factor(lag) === factor(volume),
