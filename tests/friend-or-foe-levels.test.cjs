@@ -10,7 +10,7 @@ function seeded(state) {
   };
 }
 
-test('difficulty is a single pregame choice next to the existing run settings', () => {
+test('officer ranks and game modes share one pregame choice next to the run settings', () => {
   const html = readFileSync(join(__dirname, '../friend-or-foe/index.html'), 'utf8');
   const form = html.match(/<form\b[^>]*\bid="run-form"[^>]*>([\s\S]*?)<\/form>/)?.[1];
   assert.ok(form, 'Game setup is missing');
@@ -28,7 +28,12 @@ test('difficulty is a single pregame choice next to the existing run settings', 
   assert.equal(initial.length, 1);
   assert.match(initial[0], /\bvalue="zero-to-hero"/);
   assert.match(form, /<fieldset[\s>]/);
-  assert.match(form, /<legend\b[^>]*>[^<]*difficulty[^<]*<\/legend>/i);
+  assert.match(form, /<legend>Choose your rank or mode<\/legend>/);
+  assert.deepEqual(
+    [...form.matchAll(/<strong id="[^"]+-label">([^<]+)<\/strong>/g)].map(match => match[1]),
+    ['Career Progression', 'Climb the ladder', 'Intelligence Cadet', 'Junior Analyst',
+      'Intelligence Analyst', 'Intelligence Officer', 'Senior Officer', 'Chief of Intelligence']
+  );
   assert.ok(inputs.some(input => /\bid="count"/.test(input) && /\bmin="20"/.test(input) && /\bmax="1000"/.test(input)));
   assert.ok(inputs.some(input => /\bid="master-speed"/.test(input) && /\btype="range"/.test(input) &&
     /\bmin="0.25"/.test(input) && /\bmax="3"/.test(input) && /\bstep="0.25"/.test(input)));
