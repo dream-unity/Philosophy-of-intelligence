@@ -1,8 +1,7 @@
-// Fast 64-world BigInt bitmask 2-SAT solver & leak-free coupled cross-check synthesizer.
-// Precomputes 64-bit masks per candidate clause and uses constructive shrinking search so
-// even Tier 6 (6 disputed coupled records with strict target-ID minimality) synthesizes in < 2ms.
+// Binary cross-checks for graph scenarios and reversible two-/three-chart
+// relations for clinical ward cases. Six disputed charts have 64 possible filings.
 
-import { attachUncertainty, shuffle } from './case-layout.js';
+import { attachUncertainty, createRng, shuffle } from './case-layout.js';
 import { buildClinicalGraph } from './case-graph.js';
 
 export const CLAUSE_OPS = Object.freeze([
@@ -17,7 +16,17 @@ const OP_BY_ID = Object.freeze(Object.fromEntries(CLAUSE_OPS.map((o) => [o.id, o
 
 export function evalClauseOnWorld(clause, worldMask) {
   const bitA = (worldMask >> clause.aIdx) & 1;
+  if (clause.opId === 'observation') return Boolean(bitA) === clause.matchesPrinted;
   const bitB = (worldMask >> clause.bIdx) & 1;
+  if (clause.cIdx !== undefined) {
+    const swaps = 3 - bitA - bitB - ((worldMask >> clause.cIdx) & 1);
+    switch (clause.opId) {
+      case 'odd': return swaps % 2 === 1;
+      case 'even': return swaps % 2 === 0;
+      case 'mostCorrect': return swaps <= 1;
+      case 'mostSwapped': return swaps >= 2;
+    }
+  }
   const aLit = clause.aNeg ? 1 - bitA : bitA;
   const bLit = clause.bNeg ? 1 - bitB : bitB;
   return OP_BY_ID[clause.opId].eval(aLit, bLit);
@@ -229,6 +238,149 @@ export function findMinimalCoupledSystem(rng, pairs, trueWorldMask, activeIndice
   }
 
   return null;
+}
+
+// Each shape specifies two-chart comparisons, three-chart parity checks, and
+// three-chart majority checks. Every statement can be independently reversed
+// without sacrificing unique solvability. This prevents the format of a clue
+// from giving away what it says, even on repeated exposure to the same layout.
+// Letters denote positions in a shuffled list, never fixed chart identities.
+// Several connected arrangements support each mix of relations; relabelling
+// them also varies which of the two wings a cross-check must reconcile.
+const wardDesigns = {
+  3: [
+    {pairs:['AB','AC'], parity:['ABC']},
+    {pairs:['AB','AC'], majority:['ABC']},
+  ],
+  6: [
+    {pairs:['AB','CD','BF','AE'], parity:['DEF','CDF']},
+    {pairs:['CE','BE','DF','AB'], parity:['CEF','ADF']},
+    {pairs:['AF','AC','BD','DE'], parity:['BDF','CEF']},
+    {pairs:['CD','AF','AC'], parity:['ADE','ABE','BDF']},
+    {pairs:['AD','BF','CD'], parity:['CEF','ACE','ABD']},
+    {pairs:['CE','AF','CF'], parity:['ADF','BDF','ABE']},
+    {pairs:['EF','AD','CF'], parity:['CDE','ABC'], majority:['BEF']},
+    {pairs:['AF','BE','AE'], parity:['BCF','ACD'], majority:['ABD']},
+    {pairs:['DE','AD','CF'], parity:['BDE','BEF'], majority:['ACD']},
+    {pairs:['AF','DF'], parity:['BCD','BDE','BCE','ACD']},
+    {pairs:['CD','AC'], parity:['BCF','DEF','ADF','BCE']},
+    {pairs:['BE','CE'], parity:['ADF','BCD','BEF','ABF']},
+    {pairs:['BD','CD'], parity:['ABF','BCF','AEF'], majority:['CDE']},
+    {pairs:['AE','CF'], parity:['ADE','BDE','CDE'], majority:['BCF']},
+    {pairs:['AC','AE'], parity:['ABC','ABD','BDF'], majority:['AEF']},
+    {pairs:['CF','DE'], parity:['ABF','ACE'], majority:['ACF','BDE']},
+    {pairs:['CF','BD'], parity:['ADF','ABE'], majority:['CEF','ABD']},
+  ],
+};
+const relationGroups = ['pairs', 'parity', 'majority'];
+export const WARD_RELATION_SHAPES = Object.freeze(Object.fromEntries(
+  Object.entries(wardDesigns).map(([size, designs]) => {
+    const shapes = new Map();
+    for (const design of designs) {
+      const counts = relationGroups.map(group => design[group]?.length ?? 0);
+      shapes.set(counts.join('/'), counts);
+    }
+    return [size, [...shapes.values()]];
+  })
+));
+
+const wardLayouts = new Map();
+const bitCount = n => {
+  let count = 0;
+  while (n) { n &= n - 1; count++; }
+  return count;
+};
+
+function compileWardLayout(rows, size) {
+  const count = 1 << size;
+  const inverse = new Int8Array(count).fill(-1);
+  let connected = 1;
+  for (let i = 0; i < size; i++) {
+    if (rows.filter(row => row.mask & (1 << i)).length < 2) return null;
+    for (const row of rows) if (row.mask & connected) connected |= row.mask;
+  }
+  if (connected !== count - 1) return null;
+  for (let world = 0; world < count; world++) {
+    const observed = rows.reduce((signature, row, i) => {
+      const holds = row.majority ? row.counts[world] >= 2 : row.counts[world] % 2 === 1;
+      return signature | (Number(holds) << i);
+    }, 0);
+    if (inverse[observed] !== -1) return null;
+    inverse[observed] = world;
+  }
+  const signatures = new Uint8Array(count);
+  inverse.forEach((world, signature) => { signatures[world] = signature; });
+  return { rows, inverse, signatures };
+}
+
+function wardLayoutBank(size) {
+  if (wardLayouts.has(size)) return wardLayouts.get(size);
+  const count = 1 << size;
+  const indices = Array.from({length:size}, (_, i) => i);
+  const rowCache = new Map(), bank = [], seen = new Set();
+  const rng = createRng(99391 + size);
+  function relation(subjects, majority) {
+    const mask = subjects.reduce((bits, i) => bits | (1 << i), 0);
+    const key = mask + (majority ? count : 0);
+    if (!rowCache.has(key)) {
+      const counts = Uint8Array.from({length:count}, (_, world) => bitCount(mask & world));
+      rowCache.set(key, {key, mask, subjects, counts, majority});
+    }
+    return rowCache.get(key);
+  }
+  for (const design of wardDesigns[size]) {
+    let accepted = 0;
+    for (let attempt = 0; attempt < 48 && accepted < (size === 3 ? 3 : 16); attempt++) {
+      const labels = shuffle(rng, indices);
+      const rows = relationGroups.flatMap(group => (design[group] ?? []).map(subjects => {
+        const mapped = [...subjects].map(letter => labels[letter.charCodeAt(0) - 65]);
+        return relation(mapped, group === 'majority');
+      }));
+      const key = rows.map(row => row.key).sort((a,b) => a-b).join('/');
+      if (seen.has(key)) continue;
+      const layout = compileWardLayout(rows, size);
+      if (!layout) throw new Error('Unusable ward chart relation design: ' + key);
+      bank.push(layout);
+      seen.add(key);
+      accepted++;
+    }
+  }
+  wardLayouts.set(size, bank);
+  return bank;
+}
+
+export function findWardRelations(rng, active, truth, alternatives, preferred = alternatives) {
+  const size = active.length;
+  const bank = wardLayoutBank(size);
+  // Materialise only clinically meaningful alternate worlds; each index is a
+  // different, outright patient call using complete, consistent observations.
+  const quality = Uint8Array.from({length: 1 << size}, (_, world) => {
+    const bit = 1n << BigInt(world);
+    if (preferred & bit) return 2;
+    return alternatives & bit ? 1 : 0;
+  });
+  let best, bestQuality = -1;
+  for (const layout of shuffle(rng, bank)) {
+    const signature = layout.signatures[truth];
+    let total = 0;
+    for (let i = 0; i < size; i++) {
+      const value = quality[layout.inverse[signature ^ (1 << i)]];
+      if (!value) { total = -1; break; }
+      total += value;
+    }
+    if (total > bestQuality) { best = layout; bestQuality = total; }
+    if (total === size * 2) break;
+  }
+  if (!best) return null;
+  const signature = best.signatures[truth];
+  return best.rows.map((row, i) => {
+    const positive = Boolean(signature & (1 << i));
+    const [aIdx,bIdx,cIdx] = row.subjects.map(j => active[j]);
+    if (cIdx === undefined) return {aIdx, bIdx, aNeg:false, bNeg:false, opId:positive ? 'neq' : 'eq'};
+    // A parity of three correct charts has the opposite parity of swaps.
+    const opId = row.majority ? (positive ? 'mostCorrect' : 'mostSwapped') : (positive ? 'even' : 'odd');
+    return {aIdx,bIdx,cIdx,opId};
+  });
 }
 
 export function synthesizeEpistemicLogic(rng, baseRecords, family, params, tierDisputedCount) {

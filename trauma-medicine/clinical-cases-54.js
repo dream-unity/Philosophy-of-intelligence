@@ -1,13 +1,9 @@
 // A rule decides which chart supports the claim. The debrief explains the
 // clinical term and the rival interpretation using only the displayed evidence.
-const sites = ['chest', 'belly', 'thigh'];
-const decisions = ['accept', 'defer', 'refuse'];
-const drugs = ['insulin', 'heparin', 'saline'];
 const bleedSites = ['LS', 'SK', 'KL', 'LB', 'SB', 'KB'];
 const organNames = { L: 'liver', S: 'spleen', K: 'kidney', B: 'bowel' };
 const languages = ['EN', 'AR', 'FR'];
 const trend = ['growing', 'stable', 'smaller'];
-const airway = ['clear', 'narrow', 'closed'];
 const wristTags = ['A', 'B', 'C'];
 const tubeIds = [7, 8, 9];
 const drawLog = wristTags.flatMap(wrist => tubeIds.map(tube => `${wrist}→${tube}`));
@@ -18,6 +14,22 @@ function remainingSites(first, second, excluded) {
 
 function hiddenLoss(drip, urine, fall) {
   return Math.max(0, drip + fall - urine);
+}
+
+// Keep one witness for each possible location of a unique middle peak.
+// Key 0 holds a compatible course with neither middle minute uniquely highest.
+function hiddenBleedCourses(first, last, total) {
+  const courses = new Map();
+  const remaining = total - first - last;
+  for (let second = Math.max(0, first - 10); second <= first + 10; second++) {
+    const third = remaining - second;
+    if (third < 0 || Math.abs(third - second) > 10 || Math.abs(last - third) > 10) continue;
+    const outsidePeak = Math.max(first, last);
+    const peak = second > Math.max(third, outsidePeak) ? 2
+      : third > Math.max(second, outsidePeak) ? 3 : 0;
+    if (!courses.has(peak)) courses.set(peak, [first, second, third, last]);
+  }
+  return courses;
 }
 
 function oppositeTrends(first, repeat) {
@@ -59,12 +71,16 @@ export const cases54 = [
   {
     number: 56, partner: 24, domain: 'airway', title: 'Two oxygen readings',
     term: 'A pulse oximeter estimates blood oxygen saturation at the finger. Here a simultaneous blood sample supplies the reference.',
-    question: 'Sensor reads falsely low or blood oxygen is below goal? Whose blood sample supports both explanations?',
+    question: 'Low oxygen or sensor bias? Whose two positive gaps (finger→blood→goal) differ least in points?',
     fields: ['Finger %', 'Blood %', 'Goal %'],
-    values: [[87, 92, 96], [89, 93, 96], [90, 94, 96]],
-    score: (finger, blood, goal) => finger < blood && blood < goal,
+    values: [[85, 87, 90, 92, 94, 96], [88, 89, 91, 93, 95, 96], [90, 92, 94, 96, 98]],
+    score: (finger, blood, goal) => {
+      const underreading = blood - finger;
+      const trueDeficit = goal - blood;
+      return underreading > 0 && trueDeficit > 0 ? 1 / (1 + Math.abs(underreading - trueDeficit)) : 0;
+    },
     explain: (finger, blood, goal) =>
-      `The finger reads ${finger}% against ${blood}% in blood. The blood value itself is ${blood < goal ? 'below' : 'at or above'} the patient's ${goal}% goal.`,
+      `From finger ${finger}% to blood ${blood}% is a change of ${blood - finger} percentage points. From blood to the ${goal}% goal is ${goal - blood} points. Both must be positive. Their difference in size is ${Math.abs((blood - finger) - (goal - blood))} points.`,
   },
   {
     number: 57, domain: 'shock', title: 'Burn fluid loss',
@@ -87,14 +103,23 @@ export const cases54 = [
       `The bath reveals a ${bath - 37}°C offset. Correcting ${first}°C gives ${first - (bath - 37)}°C, against the spare's ${spare}°C and the 38°C cutoff.`,
   },
   {
-    number: 59, partner: 19, domain: 'hemorrhage', title: 'Two-site bleed',
-    term: 'A maximum is the most a site could have lost. A joint explanation must be possible after both one-site explanations fail.',
-    question: 'Whose loss rules out either site alone but permits both? Each site lists its maximum.',
-    fields: ['Lost mL', 'Chest max', 'Belly max'],
-    values: [[250, 350, 450], [100, 200, 300], [100, 200, 300]],
-    score: (lost, chest, belly) => lost > Math.max(chest, belly) && lost <= chest + belly,
-    explain: (lost, chest, belly) =>
-      `The larger one-site limit is ${Math.max(chest, belly)} mL. Together the sites could lose up to ${chest + belly} mL. The observed loss is ${lost} mL.`,
+    number: 59, partner: 19, domain: 'hemorrhage', title: '4min bleed',
+    term: 'Four one-minute blood losses were measured during surgery. Only the first, last and total survived, but a separate recording bounds the change between adjacent minutes. Different possible histories can explain the same surviving chart.',
+    question: 'Whole-mL losses change ≤10/min. Whose sole peak could occupy either middle minute?',
+    fields: ['First mL', 'Last mL', 'Total mL'],
+    values: [[20, 24, 28, 32, 36], [20, 23, 26, 29, 32, 35, 38], [80, 88, 96, 104, 112, 120, 128, 136, 144]],
+    valid: (first, last, total) => hiddenBleedCourses(first, last, total).size > 0,
+    score: (first, last, total) => {
+      const courses = hiddenBleedCourses(first, last, total);
+      return courses.has(2) && courses.has(3);
+    },
+    explain: (first, last, total) => {
+      const courses = hiddenBleedCourses(first, last, total);
+      if (!courses.size) return 'No four-minute course fits the observed endpoints, total and change limit.';
+      const locations = [2, 3].filter(minute => courses.has(minute));
+      const witnesses = locations.length ? locations.map(minute => courses.get(minute)) : [courses.get(0)];
+      return `Each candidate must total ${total} mL from ${first} to ${last}, changing by at most 10 between neighbours. Compatible examples: ${witnesses.map(course => course.join('→')).join(' and ')}. Possible unique middle peaks: ${locations.join(' or ') || 'neither'}.`;
+    },
   },
   {
     number: 60, domain: 'airway', title: 'Ventilator pressure',
@@ -140,14 +165,14 @@ export const cases54 = [
     },
   },
   {
-    number: 64, domain: 'family-ethics', title: 'Surgery consent',
-    term: 'A visitor and patient may agree for many reasons. A shift toward an expressed preference can prompt a private conversation about pressure.',
-    question: "Whose change in consent follows a visitor's stated wish? Check privately before inferring pressure.",
-    fields: ['Alone', 'Visitor', 'Together'],
-    values: [decisions, decisions, decisions],
-    score: (alone, visitor, together) => alone !== together && together === visitor,
-    explain: (alone, visitor, together) =>
-      `The patient initially chose ${alone}; the visitor voiced ${visitor}. The patient then chose ${together}. Agreement after a change warrants asking how the patient decided.`,
+    number: 64, domain: 'family-ethics', title: 'Consent trials',
+    term: 'The patient separately rates the same proposed operation at baseline, with better survival odds alone, and with a family request alone. This comparison can support asking about the influence of family without assuming the patient is coerced.',
+    question: 'Family urges surgery. Whose willingness rises most only with family?',
+    fields: ['Baseline', 'Better odds', 'Family alone'],
+    values: [[1, 3, 5, 7], [2, 4, 6, 8], [1, 3, 5, 7, 9]],
+    score: (baseline, odds, family) => odds <= baseline ? Math.max(0, family - baseline) : 0,
+    explain: (baseline, odds, family) =>
+      `Willingness started at ${baseline}. Better odds alone gave ${odds}, a change of ${odds - baseline}; the family's request alone gave ${family}, a change of ${family - baseline}. The proposed motivation is singled out only when just the family request raises willingness.`,
   },
   {
     number: 65, partner: 35, domain: 'family-ethics', title: 'Scarce blood',
@@ -165,14 +190,14 @@ export const cases54 = [
     },
   },
   {
-    number: 66, partner: 14, domain: 'family-ethics', title: 'Advance refusal',
-    term: 'An advance refusal records treatment choices for a future time when the patient cannot decide. The case specifies which instruction applies.',
-    question: 'Here refusals govern if unable to decide. Others now consent. Whose order conflicts?',
-    fields: ['Refused', 'Ordered', 'Can decide?'],
-    values: [['blood', 'dialysis', 'surgery'], ['blood', 'dialysis', 'surgery'], ['yes', 'no']],
-    score: (refusal, order, able) => able === 'no' && refusal === order,
-    explain: (refusal, order, able) =>
-      `The earlier refusal covers ${refusal}. The order is for ${order}. ${able === 'yes' ? 'The patient now consents.' : 'The earlier instruction still applies to the treatment it names.'}`,
+    number: 66, partner: 14, domain: 'family-ethics', title: 'ICU refusal',
+    term: 'Each patient has stated a minimum extension of life that would make a day of intensive care acceptable. An option can extend survival and still conflict with that patient’s stated threshold for its burden.',
+    question: 'Patients require extra life-days per ICU day. Whose refusal forgoes most survival?',
+    fields: ['Min/day', 'ICU days', 'Gain'],
+    values: [[1, 2, 3, 4], [1, 2, 3, 4, 5], [2, 4, 6, 8, 10, 12]],
+    score: (minimum, days, gain) => gain < minimum * days ? gain : 0,
+    explain: (minimum, days, gain) =>
+      `The patient requires ${minimum} extra life-days for each of ${days} ICU days: at least ${minimum * days} extra days in total. The forecast gain is ${gain}. ${gain < minimum * days ? 'Honouring the refusal forgoes that gain.' : 'This offer meets the stated minimum.'}`,
   },
   {
     number: 67, partner: 35, domain: 'triage', title: 'Clamped artery',
@@ -209,7 +234,7 @@ export const cases54 = [
     term: 'Patient and nurse can observe the same current pain score yet see different trends because they began comparing it at different times.',
     question: 'Whose pain improved for the patient yet worsened since nursing handoff? Higher means worse.',
     fields: ['Patient start', 'Handoff', 'Now'],
-    values: [[4, 6, 8], [1, 3, 5], [2, 4, 7]],
+    values: [[2, 4, 6, 8], [1, 3, 5, 7], [2, 4, 6, 7]],
     score: (patientStart, handoff, now) => now < patientStart && now > handoff,
     explain: (patientStart, handoff, now) =>
       `The patient's comparison is ${patientStart} to ${now}. The nurse's comparison is ${handoff} to the same ${now}.`,
@@ -238,14 +263,14 @@ export const cases54 = [
     },
   },
   {
-    number: 73, domain: 'airway', title: 'Rethinking airway closure',
-    term: 'Hindsight can make an earlier reading look right just because it resembles a later outcome. Judge the original image against evidence from its own time.',
-    question: "Whose first airway call matches today's scan yet fails a verified reread of the original?",
-    fields: ['First', 'Reread', 'Today'],
-    values: [airway, airway, airway],
-    score: (first, reread, today) => first === today && first !== reread,
-    explain: (first, reread, today) =>
-      `The original call was ${first}, the verified reading of that image ${reread}. Today's ${today} describes a different time.`,
+    number: 73, domain: 'airway', title: 'Airway reread',
+    term: 'An image scale changes apparent size. Reviewing an earlier impression of airway narrowing means comparing widths at the same magnification.',
+    question: 'Next image multiplies width by Zoom. Whose apparent narrowing hid the most widening?',
+    fields: ['First', 'Next', 'Zoom'],
+    values: [[4, 6, 8, 10], [3, 5, 7, 9], [0.25, 0.5, 0.75, 1]],
+    score: (first, next, scale) => next < first ? Math.max(0, next / scale - first) : 0,
+    explain: (first, next, scale) =>
+      `Apparent width went from ${first} to ${next}. At the original scale, the repeat is ${next} ÷ ${scale} = ${Number((next / scale).toFixed(2))}. A reversal requires apparent narrowing and genuine widening.`,
   },
   {
     number: 74, partner: 9, domain: 'neuro-tox', title: 'Trauma scan audit',
@@ -278,24 +303,30 @@ export const cases54 = [
       `The hand was ${hand}. Refill took ${seconds} s against a limit of ${limit} s. Apply the timing screen only when cold does not explain the delay.`,
   },
   {
-    number: 77, domain: 'hemorrhage', title: 'Reviewing a bleed alert',
-    term: 'An imaging artefact is a false finding produced by the imaging process. New evidence changes an earlier claim only if it concerns its source.',
-    question: 'Artefact means a false scan finding. Whose repeat supplies grounds to withdraw the specific bleed alert?',
-    fields: ['Suspect', 'Repeat site', 'Repeat read'],
-    values: [sites, sites, ['artefact', 'bleed']],
-    score: (suspect, site, read) => read === 'artefact' && suspect === site,
-    explain: (suspect, site, read) =>
-      `The alert concerns the ${suspect}; the repeat examined the ${site} and reported ${read}. A different site leaves the original alert open.`,
+    number: 77, domain: 'hemorrhage', title: 'Revising a bleed alert',
+    term: 'An upper limit can rule out a site as the sole cause. A revised limit can invalidate an earlier explanation while leaving a competing explanation possible.',
+    question: 'Whose revised chest limit rules out chest alone but leaves thigh alone possible?',
+    fields: ['Lost mL', 'Chest max', 'Thigh max'],
+    values: [[30, 50, 70, 90], ['90→30', '70→20', '50→40', '80→60', '40→20'], [30, 50, 70, 90]],
+    score: (lost, chest, thigh) => {
+      const [old, revised] = chest.split('→').map(Number);
+      return old >= lost && revised < lost && thigh >= lost;
+    },
+    explain: (lost, chest, thigh) => {
+      const [old, revised] = chest.split('→').map(Number);
+      return `For ${lost} mL lost, the chest limit changed from ${old} to ${revised} mL; the thigh limit stayed at ${thigh} mL. Check that the old chest explanation was possible, that it now fails, and that the thigh can still account for everything.`;
+    },
   },
   {
     number: 78, partner: 3, domain: 'autopsy-mm', title: 'Drug near miss',
-    term: 'A medication near miss can involve a real preparation error intercepted before the patient receives the wrong drug.',
-    question: 'Whose wrong preparation was caught and the ordered drug infused?',
-    fields: ['Ordered', 'Prepared', 'Infused'],
-    values: [drugs, drugs, drugs],
-    score: (order, prepared, infused) => prepared !== order && infused === order,
-    explain: (order, prepared, infused) =>
-      `The order was ${order}. Preparation produced ${prepared}, and ${infused} reached the patient. Compare both stages with the order.`,
+    term: 'The prepared dose and the delivered dose are distinct. A prepared overdose intercepted before it reaches the patient differs from either an actual overdose or an underdose.',
+    question: 'Infused=made−discarded. Whose surplus yielded the exact order?',
+    fields: ['Ordered', 'Made', 'Discarded'],
+    values: [[3, 5, 7, 9], [5, 7, 9, 11], [0, 2, 4, 6]],
+    valid: (order, made, wasted) => wasted <= made,
+    score: (order, made, wasted) => made > order && made - wasted === order,
+    explain: (order, made, wasted) =>
+      `The order was ${order} mg. Of ${made} mg prepared, ${wasted} mg was discarded and ${made - wasted} mg reached the patient. Check for an excess before preparation was corrected and for the exact prescribed dose afterward.`,
   },
   {
     number: 79, partner: 26, domain: 'shock', title: 'Bladder obstruction',

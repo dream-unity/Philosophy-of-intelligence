@@ -21,19 +21,46 @@ function bestOxygenSplit(a, b, spare) {
   return best;
 }
 
-function suggestedCauses(a, b, excluded) {
-  return [...new Set(a+b)].filter(code => !excluded.includes(code));
+function graftFlow(cutA, graft, cutB) {
+  const chain = 'ABCD';
+  const reached = new Set(['A']);
+  for (const site of reached) {
+    const next = chain[chain.indexOf(site) + 1];
+    if (next && site !== cutA && site !== cutB) reached.add(next);
+    if (graft[0] === site) reached.add(graft[1]);
+  }
+  return reached;
+}
+
+// Each open port adds its calibrated loss to the circuit. A reading may fit
+// several fault sets, even when precisely the same amount of gas is missing.
+const leakPatterns = [{ open: '', loss: 0 }];
+for (const [port, flow] of Object.entries({ A: 1, B: 1, C: 2, D: 2 })) {
+  const withPort = leakPatterns.map(({ open, loss }) => ({ open: open + port, loss: loss + flow }));
+  leakPatterns.push(...withPort);
+}
+
+function possibleLeaks(loss, scan) {
+  return leakPatterns.filter(pattern =>
+    pattern.loss === loss && pattern.open.includes(scan[1]) === (scan[0] === '+'));
 }
 
 export const transfer28 = [
   {
-    number: 28, title: 'Donor blood chain', domain: 'hemorrhage', partner: 72,
-    term: 'An aliquot is a portion of a specimen. Two portions may share a donor while belonging to different collection tubes.',
-    question: 'Codes extend parents. Whose tube and portion share the draw but mismatch?',
-    fields: ['Draw', 'Tube', 'Portion'],
-    values: [['A', 'B', 'C'], ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'], ['A1x', 'A2x', 'B1x', 'B2x', 'C1x', 'C2x']],
-    score: (draw, tube, portion) => tube.startsWith(draw) && portion.startsWith(draw) && !portion.startsWith(tube),
-    explain: (draw, tube, portion) => `The recorded draw is ${draw}. Tube ${tube} comes from ${tube[0]}. Portion ${portion} comes from tube ${portion.slice(0,2)} of draw ${portion[0]}.`,
+    number: 28, title: 'Plasma alerts', domain: 'hemorrhage', partner: 22,
+    term: 'These blood-bank alert grades cover a lot, a box in that lot and a dose in that box. Each inherits its parent’s grade unless the bank records a local grade.',
+    question: 'Alert 1<2<3<4. – inherits lot→box→dose. Whose dose rises most above box?',
+    fields: ['Lot', 'Box', 'Dose'],
+    values: [[1, 2, 3, 4], [1, 2, 3, 4, '–'], [1, 2, 3, 4, '–']],
+    score: (lot, box, dose) => {
+      const boxGrade = box === '–' ? lot : box;
+      return dose === '–' ? 0 : Math.max(0, dose - boxGrade);
+    },
+    explain: (lot, box, dose) => {
+      const boxStatus = box === '–' ? lot : box;
+      const doseStatus = dose === '–' ? boxStatus : dose;
+      return `Lot ${lot}. The box ${box === '–' ? 'inherits' : 'specifies'} ${boxStatus}. The dose ${dose === '–' ? 'inherits' : 'specifies'} ${doseStatus}. Its rise above the box is ${Math.max(0, doseStatus-boxStatus)} grades.`;
+    },
   },
   {
     number: 29, title: 'Wound scan', domain: 'hemorrhage', partner: 72,
@@ -55,19 +82,22 @@ export const transfer28 = [
   },
   {
     number: 31, title: 'Torn artery', domain: 'shock', partner: 29,
-    term: 'A vascular bypass carries blood around a blocked vessel. The letters identify the ends of a one-way graft. An open outlet must receive blood from a supplied inlet.',
-    question: 'AB carries blood A→B only. Whose graft bridges the arterial break from inlet to intended outlet?',
-    fields: ['Inlet', 'Bypass', 'Outlet'],
-    values: [['A', 'B', 'C'], ['AB', 'AC', 'BA', 'BC', 'CA', 'CB'], ['A', 'B', 'C']],
-    score: (inlet, bypass, outlet) => bypass[0] === inlet && bypass[1] === outlet,
-    explain: (inlet, bypass, outlet) => `Blood enters at ${inlet} and must exit at ${outlet}. The graft conducts ${bypass[0]}→${bypass[1]}.`,
+    term: 'A graft is a new route for blood. The numbered cuts identify two observations of damage to the original artery. They can refer to the same segment.',
+    question: 'A→B→C→D. Cuts sever original outgoing links. Graft XY runs X→Y. Whose D receives blood from A?',
+    fields: ['Cut₁', 'Graft', 'Cut₂'],
+    values: [['A', 'B', 'C'], ['AB', 'AC', 'AD', 'BC', 'BD', 'CD'], ['A', 'B', 'C']],
+    score: (cutA, graft, cutB) => graftFlow(cutA, graft, cutB).has('D'),
+    explain: (cutA, graft, cutB) => {
+      const reached = graftFlow(cutA, graft, cutB);
+      return `Cut reports ${cutA} and ${cutB} interrupt their original outgoing links. Adding ${graft[0]}→${graft[1]} supplies ${[...reached].sort().join(', ')} from A. D ${reached.has('D') ? 'receives' : 'lacks'} flow.`;
+    },
   },
   {
-    number: 32, title: 'Apnea review', domain: 'airway',
+    number: 32, title: 'Apnea', domain: 'airway',
     term: 'Apnea is a breathing pause. Obstructive apnea has respiratory effort against a blocked airway. Central apnea has absent effort during the pause. These are complete pauses.',
-    question: 'Complete apnea stops airflow. Obstructive retains effort, central lacks effort. Whose label fits?',
+    question: 'Complete apnea stops airflow. Obstructive retains effort, central lacks it. Whose label fits?',
     fields: ['Label', 'Airflow', 'Effort'],
-    values: [['central', 'obstruct', 'neither'], [0, 1, 2], [0, 1, 2]],
+    values: [['central', 'obstruct', 'neither'], [0, 1, 2], [0, 1, 2, 3]],
     score: (label, flow, effort) => label === apneaType(flow, effort),
     explain: (label, flow, effort) => `Flow ${flow}, effort ${effort}: the trace fits ${apneaType(flow,effort)}. The chart's label is ${label}.`,
   },
@@ -107,7 +137,7 @@ export const transfer28 = [
     term: 'A mask leak loses part of an inspired breath. This seal change halves the measured leak while the ventilator keeps delivering the same set volume.',
     question: 'Resealing halves the leak. Whose next delivered breath falls furthest below target?',
     fields: ['Set dL', 'Leak dL', 'Target dL'],
-    values: [[4, 6, 8], [1, 2, 3], [3, 5, 7]],
+    values: [[4, 5, 6, 7, 8], [1, 2, 3, 4], [4, 5, 6, 7, 8]],
     score: (set, leak, target) => Math.max(0, target-(set-leak/2)),
     explain: (set, leak, target) => `The next leak is ${leak/2} dL. The delivered breath is ${set-leak/2} dL versus the ${target} dL goal.`,
   },
@@ -190,13 +220,16 @@ export const transfer28 = [
     },
   },
   {
-    number: 45, title: 'Hidden bleed plan', domain: 'hemorrhage', partner: 36,
-    term: 'A worst-case guarantee compares the alternatives using whichever hidden source makes the proposed plan least favourable.',
-    question: 'Whose plan guarantees most time saved versus standby, whichever hidden bleeding source appears?',
-    fields: ['Standby min', 'Source A min', 'Source B min'],
-    values: [[5, 7, 9], [2, 4, 6], [3, 5, 7]],
-    score: (standby, a, b) => Math.max(0, standby-Math.max(a,b)),
-    explain: (standby, a, b) => `The proposed plan needs up to ${Math.max(a,b)} min. Against standby at ${standby} min, its guaranteed positive saving is ${Math.max(0,standby-Math.max(a,b))} min.`,
+    number: 45, title: 'Plasma reserve', domain: 'hemorrhage', partner: 46,
+    term: 'A backup can protect one plasma cooler before a drill puts one of the remaining coolers out of use. Choose protection first. The guarantee must hold whichever unprotected cooler fails.',
+    question: 'Protect one cooler. Worst-case outage ruins another. Who guarantees most usable plasma bags?',
+    fields: ['Cooler A', 'Cooler B', 'Cooler C'],
+    values: [[2, 3, 4, 6], [2, 4, 5, 7], [1, 3, 5, 6]],
+    score: (a, b, c) => Math.max(a, b, c) + Math.min(a, b, c),
+    explain: (a, b, c) => {
+      const [small, middle, large] = [a, b, c].sort((x, y) => x - y);
+      return `Protect a ${large}-bag cooler. Losing the larger unprotected stock (${middle}) still leaves ${large}+${small}=${large+small} bags. Protecting a smaller stock would expose a ${large}-bag cooler to failure.`;
+    },
   },
   {
     number: 46, title: 'Twin oxygen circuits', domain: 'airway', partner: 45,
@@ -238,15 +271,17 @@ export const transfer28 = [
     explain: (risk, found, harm) => `Bleeding risk is ${risk}%. Of actual bleeds, ${10-found}/10 are missed. Each miss costs ${harm}, so expected harm is ${display(risk/100*(1-found/10)*harm)}.`,
   },
   {
-    number: 51, title: 'Oxygen alarm', domain: 'airway', partner: 17,
-    term: 'A probe’s oxygen gap is the shortfall from the stated goal. This alarm flags a between-probe mismatch during a weak waveform and corroborated deficits during a good one.',
-    question: 'Weak trace flags oxygen gaps differing by ≥3. Good trace needs both gaps ≥3. Whose alarm fires?',
-    fields: ['Finger', 'Ear', 'Trace'],
-    values: [[1, 3, 5], [2, 4, 6], ['good', 'weak']],
-    score: (finger, ear, trace) => trace === 'weak' ? Math.abs(finger-ear) >= 3 : finger >= 3 && ear >= 3,
-    explain: (finger, ear, trace) => trace === 'weak'
-      ? `On a weak trace this branch checks disagreement: the finger and ear gaps differ by ${Math.abs(finger-ear)}, against a threshold of 3.`
-      : `On a good trace both gaps must reach 3. The finger gap is ${finger} and the ear gap is ${ear}.`,
+    number: 51, title: 'Airway tests', domain: 'airway', partner: 33,
+    term: 'Two airway checks can identify a blocked breathing circuit. During this workup the other check is run only when the first is negative. Compare the time needed under both possible procedures.',
+    question: 'Stop at first positive. B flags 50%. Where does A-first save most expected minutes vs B-first?',
+    fields: ['A(min)', 'B(min)', 'A+/10'],
+    values: [[1, 2, 3, 4], [1, 2, 3, 4], [2, 4, 6, 8]],
+    score: (a, b, hits) => Math.max(0, b * hits - 5 * a) / 10,
+    explain: (a, b, hits) => {
+      const aFirst = a + (10-hits) * b / 10;
+      const bFirst = b + a / 2;
+      return `A first takes ${a} min plus ${b} on ${10-hits}/10 negatives, averaging ${display(aFirst)}. B first takes ${b} min plus ${a} on half, averaging ${display(bFirst)}. A-first saves ${display(Math.max(0,bFirst-aFirst))} min.`;
+    },
   },
   {
     number: 52, title: 'Lactate dilution', domain: 'shock', partner: 40,
@@ -258,15 +293,20 @@ export const transfer28 = [
     explain: (measured, factor, cutoff) => `Diluting ${factor}-fold produced the measured ${measured}. Original level was ${measured*factor}, compared with the cutoff of ${cutoff}.`,
   },
   {
-    number: 53, title: 'Shock workup', domain: 'shock', partner: 19,
-    term: 'These lists give possible causes of collapse. A cause suggested by either scan remains possible until an independent finding excludes it. Count each cause once.',
-    question: 'B=bleed, P=pump failure, A=airway block. Combine both lists. Who retains most distinct causes after exclusion?',
-    fields: ['Scan 1', 'Scan 2', 'Excluded'],
-    values: [['B', 'P', 'A', 'BP', 'BA', 'PA'], ['B', 'P', 'A', 'BP', 'BA', 'PA'], ['B', 'P', 'A', 'BP', 'BA', 'PA']],
-    score: (a, b, excluded) => suggestedCauses(a,b,excluded).length,
-    explain: (a, b, excluded) => {
-      const possible = suggestedCauses(a,b,excluded);
-      return `The scans suggest ${[...new Set(a+b)].join(', ')}. Excluding ${excluded} leaves ${possible.join(', ') || 'none'} (${possible.length} distinct).`;
+    number: 53, title: 'Oxygen leak', domain: 'airway', partner: 4,
+    term: 'In this breathing circuit, an open port A or B loses one flow unit and an open C or D loses two. Closed ports lose none. The total flow loss and inspection of one port constrain the fault sets. A probe reads one port as open or shut.',
+    question: 'Open ports leak A=B=1,C=D=2. ±=open/shut. Whose probe distinguishes the only two possible patterns?',
+    fields: ['Loss', 'Scan', 'Probe'],
+    values: [[1, 2, 3, 4, 5], ['+A', '−A', '+B', '−B', '+C', '−C', '+D', '−D'], ['A', 'B', 'C', 'D']],
+    valid: (loss, scan) => possibleLeaks(loss, scan).length > 0,
+    score: (loss, scan, probe) => {
+      const possible = possibleLeaks(loss, scan);
+      return possible.length === 2 && possible[0].open.includes(probe) !== possible[1].open.includes(probe);
+    },
+    explain: (loss, scan, probe) => {
+      const possible = possibleLeaks(loss, scan);
+      const predictions = possible.map(({ open }) => `${open} predicts ${open.includes(probe) ? 'open' : 'shut'}`);
+      return `Loss ${loss} and finding ${scan} allow open ports ${possible.map(p => p.open).join(' or ')}. For probe ${probe}, ${predictions.join(' and ')}. Only different predictions can distinguish two alternatives.`;
     },
   },
 ];

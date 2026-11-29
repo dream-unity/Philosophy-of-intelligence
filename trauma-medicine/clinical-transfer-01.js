@@ -1,38 +1,50 @@
 // Alternate presentations exercise the same primary reasoning operations through
 // different clinical relationships. All thresholds are part of the printed case.
-const spread = values => Math.max(...values) - Math.min(...values);
-
 function markerConflicts(a, b, label) {
   return [a, b].filter((result, index) =>
     result !== '?' && (result === '+') !== label.includes(index === 0 ? 'A' : 'B')
   ).length;
 }
 
-function offsets(pairs) {
-  return pairs.map(pair => {
-    const [a, b] = pair.split('/').map(Number);
-    return b - a;
-  });
+function symptomsAfter(exposure, times) {
+  return times.split('/').map(Number).filter(time => time >= exposure + 1 && time <= exposure + 4).length;
+}
+
+function matchingTrialOrders(pairs) {
+  const trials = pairs.map(pair => pair.split('/').map(Number));
+  let matches = 0;
+  for (let first = 0; first < trials.length; first++) {
+    for (let second = first + 1; second < trials.length; second++) {
+      const [pressure, flow] = trials[first];
+      const [otherPressure, otherFlow] = trials[second];
+      if (Math.sign(pressure - otherPressure) === Math.sign(flow - otherFlow)) matches++;
+    }
+  }
+  return matches;
 }
 
 export const transfer01 = [
   {
-    number: 1, title: 'Hidden abdominal bleeding?', domain: 'hemorrhage', partner: 59,
-    term: 'Haemorrhage means bleeding. Chest and wound measurements may explain the total together. If they leave a residual, an unmeasured source such as abdominal bleeding remains possible. These figures alone cannot locate it.',
-    question: 'Whose total loss most exceeds measured chest and wound bleeding, supporting another source?',
-    fields: ['Total mL', 'Chest mL', 'Wound mL'],
-    values: [[120, 150, 180], [30, 50, 70], [20, 40, 60]],
-    score: (total, chest, wound) => Math.max(0, total - chest - wound),
-    explain: (total, chest, wound) => `Chest and wound account for ${chest + wound} mL together. The total was ${total} mL, leaving ${Math.max(0, total - chest - wound)} mL outside that explanation.`,
+    number: 1, title: 'Simulated oxygen trials', domain: 'airway', partner: 59,
+    term: 'Each trial starts from the same oxygen level. Suction is the targeted test for an obstructing mucus plug and venting for trapped air compressing the lung. Compare how much each intervention improves oxygen.',
+    question: 'Suction clears mucus, venting trapped air. Whose improvements favour air by most points?',
+    fields: ['Start %', 'Suction %', 'Vent %'],
+    values: [[82, 86, 90], [82, 86, 90, 94], [82, 86, 90, 94]],
+    score: (start, suction, vent) => Math.max(0, vent - start - Math.max(0, suction - start)),
+    explain: (start, suction, vent) => {
+      const mucusGain = Math.max(0, suction - start);
+      const airGain = Math.max(0, vent - start);
+      return `From ${start}% oxygen, suction adds ${mucusGain} points and venting adds ${airGain}. The gain favouring trapped air over mucus is ${Math.max(0, airGain - mucusGain)} points.`;
+    },
   },
   {
-    number: 2, title: 'Lost dialysis fluid', domain: 'shock', partner: 17,
-    term: 'Dialysate is the fluid used in dialysis. Fluid caught in a dressing can account for some or all of the difference between the volume put in and the volume returned.',
-    question: 'Whose recorded leak is closest to (in−out)?',
-    fields: ['In mL', 'Out mL', 'Dressing mL'],
-    values: [[60, 70, 80], [35, 45, 55], [12, 22, 32, 42]],
-    score: (input, returned, caught) => -Math.abs(input - returned - caught),
-    explain: (input, returned, caught) => `Delivery minus return is ${input - returned} mL. The dressing caught ${caught} mL, an absolute mismatch of ${Math.abs(input - returned - caught)} mL.`,
+    number: 2, title: 'Audit lag 1–4min', domain: 'shock', partner: 17,
+    term: 'Dye and antibiotic are alternative suspected triggers for a rash and wheeze. This audit checks whether both symptoms began one to four minutes after a single injection. A competing trigger may explain just one symptom.',
+    question: 'Whose dye fits both, antibiotic the fewest?',
+    fields: ['Dye', 'Antibiotic', 'Rash/wheeze'],
+    values: [[1, 2, 4, 6], [1, 3, 5, 7], ['3/5', '4/6', '5/8', '6/7', '7/9', '8/5']],
+    score: (dye, antibiotic, times) => symptomsAfter(dye, times) === 2 ? 2 - symptomsAfter(antibiotic, times) : 0,
+    explain: (dye, antibiotic, times) => `Rash/wheeze times are ${times} min. Dye at ${dye} fits ${symptomsAfter(dye, times)} of the two onsets. Antibiotic at ${antibiotic} fits ${symptomsAfter(antibiotic, times)}. Dye must explain both before its advantage over the other possible trigger counts.`,
   },
   {
     number: 3, title: 'Bleeding artery ID', domain: 'hemorrhage', partner: 54,
@@ -110,13 +122,13 @@ export const transfer01 = [
     explain: (total, rinse, limit) => `Even allowing all ${rinse} mL of possible rinse, ${total - rinse} mL is blood. The stated limit is ${limit} mL.`,
   },
   {
-    number: 12, title: 'Turns during shock', domain: 'airway', partner: 39,
-    term: 'Repeated oxygen alarms can reveal an association with turning a patient. Comparing with the resting alarm rate matters when a patient also triggers frequent alarms while still.',
-    question: 'Whose alarm rate during turns most exceeds their resting rate? Each counted alarm occurred on a different turn.',
-    fields: ['Turns', 'Alarms', 'Rest %'],
-    values: [[4, 6, 8], [1, 2, 3], [10, 20, 30]],
-    score: (turns, alarms, resting) => 100 * alarms / turns - resting,
-    explain: (turns, alarms, resting) => `There were alarms on ${alarms}/${turns} turns (${Number((100 * alarms / turns).toFixed(1))}%). Subtract the resting rate of ${resting}% to compare the excess in percentage points.`,
+    number: 12, title: 'Oxygen alarms', domain: 'airway', partner: 39,
+    term: 'Each patient previously had ten oxygen checks on their side and ten on their back. Infer the risk difference associated with their next posture from that patient’s own history.',
+    question: 'Past alarms per ten checks by posture. Whose next posture predicts the largest increase over its alternative?',
+    fields: ['S=side', 'B=back', 'Next'],
+    values: [[2, 4, 6, 8], [1, 3, 5, 7], ['S', 'B']],
+    score: (side, back, next) => Math.max(0, next === 'S' ? side - back : back - side),
+    explain: (side, back, next) => `Past alarms per ten checks: side ${side}, back ${back}. The next posture is ${next === 'S' ? 'side' : 'back'}, with ${next === 'S' ? side - back : back - side} more alarms per ten than the other posture in this patient’s history.`,
   },
   {
     number: 14, title: 'Shunt valve audit', domain: 'neuro-tox', partner: 75,
@@ -222,7 +234,7 @@ export const transfer01 = [
   {
     number: 25, title: 'Bypass response', domain: 'shock', partner: 40,
     term: 'A multiplier compares a final value to its initial value. Here the pressure and flow changes have different units, so compare their multipliers.',
-    question: 'Whose pressure multiplier most exceeds their flow multiplier (last/first)?',
+    question: 'Who maximises pressure multiplier minus flow multiplier (last/first)?',
     fields: ['Pressure ×', 'First flow', 'Last flow'],
     values: [[2, 3, 4], [2, 3, 4], [4, 6, 8]],
     score: (pressureFactor, first, last) => pressureFactor - last / first,
@@ -238,15 +250,13 @@ export const transfer01 = [
     explain: (a, b, bypass) => `The serial route is capped at ${Math.min(a, b)}. The parallel bypass adds ${bypass}, giving a maximum total of ${Math.min(a, b) + bypass} flow units.`,
   },
   {
-    number: 27, title: 'Paired pressure probes', domain: 'shock', partner: 2,
-    term: 'A fixed measurement bias adds the same amount on every sample. Compare the difference within each pair across all three times.',
-    question: 'Probes read A/B. Whose three pressure gaps best fit a fixed offset? Compare largest minus smallest.',
-    fields: ['Pair 1', 'Pair 2', 'Pair 3'],
-    values: [['2/4', '5/4', '4/4', '6/7'], ['4/6', '3/2', '7/7', '2/3'], ['6/8', '8/7', '5/5', '7/8']],
-    score: (...pairs) => -spread(offsets(pairs)),
-    explain: (...pairs) => {
-      const differences = offsets(pairs);
-      return `The offsets B−A are ${differences.join(', ')}. Largest minus smallest is ${spread(differences)}. An exactly fixed bias gives zero spread.`;
-    },
+    number: 27, title: 'Shock flow trials', domain: 'shock', partner: 2,
+    term: 'Pressure and flow have different units. A shared ordering means that whenever one trial has higher pressure, it also has higher flow. A pressure tie agrees only with a flow tie.',
+    question: 'Trials show pressure/flow. Whose rankings agree on most trial pairs, ties included?',
+    fields: ['Trial A', 'Trial B', 'Trial C'],
+    values: Array.from({ length: 3 }, () => ['4/2', '4/6', '6/4', '8/2', '8/6', '8/7']),
+    valid: (a, b, c) => a !== b || b !== c,
+    score: (...pairs) => matchingTrialOrders(pairs),
+    explain: (...pairs) => `For ${pairs.join(', ')}, compare A with B, A with C, and B with C. Pressure and flow give the same order for ${matchingTrialOrders(pairs)} of those three comparisons, counting shared ties.`,
   },
 ];

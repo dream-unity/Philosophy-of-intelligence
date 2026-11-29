@@ -75,7 +75,7 @@ export const cases28 = [
     term: 'A graft is transplanted tissue. Each of its two feeding arteries connects to the same outlet, which limits total blood flow in this model.',
     question: 'Two arteries feed one capped graft outlet. Whose flow stays unchanged if either artery closes?',
     fields: ['Artery A', 'Artery B', 'Outlet cap'],
-    values: [[2, 4, 6], [2, 4, 6], [3, 4, 6]],
+    values: [[2, 4, 6, 8], [2, 4, 6, 8], [3, 4, 6, 7]],
     score: (a, b, cap) => a >= cap && b >= cap,
     explain: (a, b, cap) => `Together the arteries deliver ${Math.min(a+b,cap)}. With A closed the flow is ${Math.min(b,cap)}, and with B closed it is ${Math.min(a,cap)} (outlet limit ${cap}).`,
   },
@@ -137,20 +137,24 @@ export const cases28 = [
     explain: (now, limit, gain) => `${limit-now} mL separates the current ${now} mL from review at ${limit} mL. At ${gain} mL/h the gap closes in ${fixed((limit-now)/gain)} h.`,
   },
   {
-    number: 38, title: 'Rebleed prognosis', domain: 'hemorrhage', partner: 33,
-    term: 'Untraced patients have unknown outcomes. The observed group places lower and upper bounds on how often bleeding could have recurred.',
-    question: 'If untraced stayed well, whose rebleed rate falls most in percentage points?',
-    fields: ['Rebled', 'Group size', 'Untraced'],
-    values: [[5, 7, 8], [14, 16, 18], [1, 3, 5]],
-    score: (rebled, total, missing) => rebled/(total-missing) - rebled/total,
-    explain: (rebled, total, missing) => `Among traced patients ${rebled}/${total-missing} rebled. If the others stayed well, the rate falls from ${percent(rebled/(total-missing))} to ${percent(rebled/total)}.`,
+    number: 38, title: 'Rebleed forecast', domain: 'hemorrhage', partner: 33,
+    term: 'Rebleeding means bleeding starts again. Each day’s risk applies only to patients who have not yet rebled. The expected number can include a fraction of a patient.',
+    question: 'Daily risks apply while bleed-free. Which group expects most first rebleeds?',
+    fields: ['Patients', 'Day₁/10', 'Day₂/10'],
+    values: [[4, 6, 8, 9], [1, 3, 5, 7], [1, 3, 5, 7]],
+    score: (stable, first, second) => stable * (100 - (10 - first) * (10 - second)) / 100,
+    explain: (stable, first, second) => {
+      const dayOne = stable * first / 10;
+      const dayTwo = (stable - dayOne) * second / 10;
+      return `Day one predicts ${fixed(dayOne)} first rebleeds from ${stable} stable patients. Only the remaining ${fixed(stable-dayOne)} face the second risk, adding ${fixed(dayTwo)}. Expected total: ${fixed(dayOne+dayTwo)}.`;
+    },
   },
   {
     number: 39, title: 'Chest drain trend', domain: 'hemorrhage', partner: 37,
     term: 'A chest drain can collect blood around a lung. The forecast assumes only that the most recent hourly change repeats once.',
     question: 'If the last change repeats, whose next loss most exceeds its previous peak?',
     fields: ['2h ago', '1h ago', 'Now dL/h'],
-    values: [[3, 5, 7], [2, 4, 6], [3, 5, 7]],
+    values: [[2, 3, 5, 7], [2, 3, 4, 6], [3, 5, 7, 8]],
     score: (first, second, now) => Math.max(0, now + (now-second) - Math.max(first, second, now)),
     explain: (first, second, now) => `The latest change was ${now-second} dL/h. Repeating it predicts ${2*now-second} dL/h, against the recorded peak of ${Math.max(first,second,now)} dL/h.`,
   },
@@ -228,12 +232,19 @@ export const cases28 = [
   },
   {
     number: 47, title: 'Blocked airway tube', domain: 'airway', partner: 29,
-    term: 'This suction catheter draws material through side holes set back from its tip. Deeper insertion can carry every opening beyond a blockage.',
-    question: 'Suction acts 1–3cm behind the tip. Whose running catheter draws only beyond the plug?',
-    fields: ['Plug depth cm', 'Tip depth cm', 'Pump'],
-    values: [[8, 10, 12], [10, 12, 14], ['draws', 'stalled']],
-    score: (plug, tip, pump) => pump === 'draws' && tip-3 > plug,
-    explain: (plug, tip, pump) => `The plug is at ${plug} cm. The holes cover ${tip-3}–${tip-1} cm and the pump ${pump === 'draws' ? 'is drawing' : 'has stalled'}.`,
+    term: 'This device model has a working suction zone behind the tip. A signed change in tip depth moves the entire zone. The desired move brings suction to a plug it previously missed.',
+    question: 'Suction here spans 1–3cm behind tip. Which move gains plug contact? + advances.',
+    fields: ['Plug cm', 'Tip cm', 'Move cm'],
+    values: [[8, 10, 12], [8, 9, 10, 11, 12, 13, 14], ['-4', '-2', '+2', '+4']],
+    score: (plug, tip, move) => {
+      const before = tip - plug;
+      const after = before + Number(move);
+      return (before < 1 || before > 3) && after >= 1 && after <= 3;
+    },
+    explain: (plug, tip, move) => {
+      const next = tip + Number(move);
+      return `The plug is at ${plug} cm. Suction spans ${tip-3}–${tip-1} cm before the move and ${next-3}–${next-1} cm afterward. Check whether the move gains contact.`;
+    },
   },
   {
     number: 48, title: 'Brain injury fever', domain: 'neuro-tox', partner: 42,

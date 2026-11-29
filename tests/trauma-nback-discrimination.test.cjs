@@ -79,7 +79,7 @@ test('N-back clinical rounds resist reading frequencies and permit a changed cal
   }
 });
 
-test('deeper N-back rounds prefer ambiguity that recurs in the playable deck', async () => {
+test('every form has a playable counterexample for each omitted finding and deeper N-back rounds favour them', async () => {
   const { CLINICAL_CASES } = await import('../trauma-medicine/clinical-evidence.js');
   const { clinicalForms } = await import('../trauma-medicine/clinical-forms.js');
   const { drawTriad, triadDeck } = await import('../trauma-medicine/clinical-triads.js');
@@ -103,6 +103,15 @@ test('deeper N-back rounds prefer ambiguity that recurs in the playable deck', a
           }
         }
       }
+      // Check the playable charts themselves. For every hidden finding,
+      // the two visible fields must sometimes permit different named winners.
+      // All these panels retain positive probability at every memory depth.
+      for (const [hidden, views] of masked.entries()) {
+        const hasCounterexample = [...views].some(([key, winners]) =>
+          JSON.parse(key).filter(visible => winners.has(visible)).length >= 2);
+        assert.ok(hasCounterexample, c.title + ': the other fields always reveal the answer with ' +
+          c.fields[hidden] + ' hidden');
+      }
       const depthScore = (seed, level) => {
         const panel = drawTriad(c, createRng(seed), level);
         return masked.filter((view,f) => {
@@ -121,43 +130,124 @@ test('deeper N-back rounds prefer ambiguity that recurs in the playable deck', a
   assert.ok(strengthened > 0, 'at least some deeper rounds must require extra discrimination');
 });
 
-test('depth weighting keeps any single clinical field within its shallow accuracy or a two-thirds ceiling', async () => {
+test('the balanced draw limits single-field guessing and keeps every clinical panel reachable at every depth', async () => {
   const { CLINICAL_CASES } = await import('../trauma-medicine/clinical-evidence.js');
   const { clinicalForms } = await import('../trauma-medicine/clinical-forms.js');
-  const { triadDeck } = await import('../trauma-medicine/clinical-triads.js');
+  const { triadDeck, triadDistribution } = await import('../trauma-medicine/clinical-triads.js');
 
-  function singleFieldAccuracy(deck, isDeep) {
-    const fields = [new Map(), new Map(), new Map()];
-    for (const group of deck) {
-      const bias = isDeep ? group.maxDeepFraction : 0;
-      for (const role of group.roles) {
-        const pools = [[group.choices.get(role), 1-bias], [group.advanced.get(role).panels, bias]];
-        for (const [panels, weight] of pools) {
-          const probability = weight / (deck.length * group.roles.length * panels.length);
-          for (const panel of panels) {
-            fields.forEach((field, axis) => {
-              const values = panel.map(row => row.coordinates[axis]);
-              const visible = values.slice().sort((a,b) => a-b).join(',');
-              const winning = values[0];
-              const indistinguishable = values.filter(value => value === winning).length;
-              if (!field.has(visible)) field.set(visible,new Map());
-              const answers = field.get(visible);
-              answers.set(winning, (answers.get(winning) || 0) + probability / indistinguishable);
-            });
-          }
-        }
+  function oracle(distribution, supported, description) {
+    const views = [new Map(), new Map(), new Map(), new Map()];
+    const strata = new Set();
+    let total = 0, count = 0;
+    for (const {panel, probability, stratum} of distribution) {
+      if (!strata.has(stratum)) {
+        strata.add(stratum);
+        const costs = stratum.map(rows => {
+          const text = rows.flatMap(r => r.values).join(' ').trim().replace(/\s+/gu,' ');
+          return [text.split(' ').length,[...text].length].join('/');
+        });
+        assert.equal(new Set(costs).size,1,description + ': a reachable substitution changes printed length');
       }
+      assert.ok(probability > 0 && supported.has(panel), description + ': previously certified panel lost');
+      total += probability;
+      count++;
+      const rows = panel.map(row => row.values);
+      const pattern = repeatedValues(rows).role;
+      views.forEach((field, axis) => {
+        const values = axis === 3 ? pattern : rows.map(row => row[axis]);
+        const key = JSON.stringify(values.slice().sort());
+        const winning = values[0];
+        const same = values.filter(value => value === winning).length;
+        if (!field.has(key)) field.set(key,new Map());
+        const answers = field.get(key);
+        answers.set(winning, (answers.get(winning) || 0) + probability/same);
+      });
     }
-    return fields.map(field => [...field.values()].reduce((sum, answers) => sum + Math.max(...answers.values()), 0));
+    assert.equal(count,supported.size,description + ': closed support changed');
+    assert.ok(Math.abs(total-1) < 1e-9, description + ': probabilities must sum to one');
+    return views.map(field => [...field.values()].reduce((sum, answers) => sum + Math.max(...answers.values()), 0));
   }
 
-  for (const number of CLINICAL_CASES.keys()) {
-    for (const c of clinicalForms(number)) {
-      const deck = triadDeck(c);
-      const shallow = singleFieldAccuracy(deck,false);
-      const deep = singleFieldAccuracy(deck,true);
-      deep.forEach((risk, axis) => assert.ok(risk <= Math.max(2/3,shallow[axis]) + 1e-9,
-        c.title + ': weighting lets one clinical column carry too many rounds'));
+  const worstColumn = [0,0];
+  let forms = 0;
+  for (const number of CLINICAL_CASES.keys()) for (const c of clinicalForms(number)) {
+    const supported = new Set();
+    for (const group of triadDeck(c)) for (const pool of group.choices.values()) {
+      for (const panel of pool) supported.add(panel);
+    }
+    const endpoints = [1,6].map(level => oracle(triadDistribution(c,level), supported,c.title));
+    endpoints.forEach((risk, depth) => {
+      worstColumn[depth] += Math.max(...risk.slice(0,3));
+      assert.ok(risk[3] < .53, c.title + ': repeated readings identify the answer too often');
+    });
+    endpoints[1].slice(0,3).forEach((risk, axis) => assert.ok(risk <= Math.max(2/3,endpoints[0][axis]) + 1e-9,
+      c.title + ': deep weighting lets one field carry too many rounds'));
+    forms++;
+  }
+  assert.ok(worstColumn[0]/forms < .50 && worstColumn[1]/forms < .51,
+    'even with the complete bank, the best clinical column should perform near or below half');
+});
+
+test('fresh draws agree with the balanced probabilities, including text length and clinical difficulty', async () => {
+  const { clinicalForms } = await import('../trauma-medicine/clinical-forms.js');
+  const { drawTriad, triadDeck, triadDistribution } = await import('../trauma-medicine/clinical-triads.js');
+  const { createRng, pick, shuffle } = await import('../trauma-medicine/case-layout.js');
+  const asText = panel => {
+    const text = panel.flatMap(row => row.values).join(' ').trim().replace(/\s+/gu,' ');
+    return [text.split(' ').length,[...text].length];
+  };
+  const panelKey = panel => panel.map(row => row.id).sort((a,b) => a-b).join('/');
+  function clinicalDemand(c, deck) {
+    const panels = new Set(deck.flatMap(g => [...g.choices.values()].flat()));
+    const masked = [new Map(),new Map(),new Map()];
+    const visible = (panel, axis) => panel.map(row => JSON.stringify(row.values.filter((_,i) => i !== axis)));
+    for (const panel of panels) for (let axis = 0; axis < 3; axis++) {
+      const view = visible(panel,axis), key = JSON.stringify(view.slice().sort());
+      if (!masked[axis].has(key)) masked[axis].set(key,new Set());
+      masked[axis].get(key).add(view[0]);
+    }
+    const demand = new Map();
+    for (const panel of panels) {
+      const rows = panel.map(row => row.values);
+      const counts = [0,0];
+      for (let axis = 0; axis < 3; axis++) {
+        const view = visible(panel,axis), wins = masked[axis].get(JSON.stringify(view.slice().sort()));
+        counts[0] += Number(view.filter(value => wins.has(value)).length >= 2);
+        counts[1] += Number(reorderings.some(order => {
+          const swapped = rows.map((r,i) => r.map((value,f) => f === axis ? rows[order[i]][axis] : value));
+          return winner(c,swapped) > 0;
+        }));
+      }
+      demand.set(panelKey(panel),counts);
+    }
+    return demand;
+  }
+  for (const number of [5,21,37,60,71,79]) for (const c of clinicalForms(number)) {
+    const deck = triadDeck(c);
+    const demand = clinicalDemand(c,deck);
+    for (const level of [1,3,6]) {
+      const rng = createRng(6713+number*3271+level), reference = createRng(6713+number*3271+level);
+      const expected = [0,0,0], observed = [0,0,0];
+      // Each field supplies a distinct fixed event measured independently of
+      // the inverse-CDF sampler. This catches a stale or ignored weight table.
+      const events = panel => panel[0].coordinates.map((value, axis) => Number(value === c.values[axis].length-1));
+      for (const {panel,probability} of triadDistribution(c,level)) {
+        events(panel).forEach((flag,i) => { expected[i] += flag*probability; });
+      }
+      for (let j=0;j<1024;j++) {
+        const group = pick(reference,deck), role = pick(reference,group.roles);
+        const advanced = reference() < (level-1)/5*group.maxDeepFraction;
+        const pool = advanced ? group.advanced.get(role).panels : group.choices.get(role);
+        const initial = pick(reference,pool);
+        shuffle(reference,initial.slice(1));
+        const panel = drawTriad(c,rng,level);
+        assert.deepEqual(asText(panel),asText(initial),c.title + ': clinical reading footprint changed');
+        assert.deepEqual(demand.get(panelKey(panel)),demand.get(panelKey(initial)),c.title + ': clinical relationships changed in number');
+        events(panel).forEach((flag,i) => { observed[i] += flag; });
+      }
+      assert.equal(rng(),reference(),c.title + ': roster and timer randomness shifted');
+      observed.forEach((count,i) => assert.ok(Math.abs(count/1024-expected[i]) < .065,
+        c.title + ': fresh draws disagree with the calibrated probabilities'));
     }
   }
 });

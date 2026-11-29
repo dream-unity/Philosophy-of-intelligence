@@ -4,6 +4,10 @@ const letterPairs = ['AB', 'AC', 'AD', 'BC', 'BD', 'CD'];
 const orders = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'];
 const ratePairs = ['2/4', '3/5', '2/5', '3/6'];
 
+function factor(value) {
+  return value === '½' ? 0.5 : value;
+}
+
 function commonInterval(a, b, c) {
   const limits = [a, b, c].map(window => window.split('–').map(Number));
   return [Math.max(...limits.map(range => range[0])), Math.min(...limits.map(range => range[1]))];
@@ -53,14 +57,19 @@ export const transfer54 = [
     term: 'Dilution changes concentration by adding fluid. Cell amount equals the fraction occupied by cells times the total volume.',
   },
   {
-    number: 58, domain: 'shock', partner: 37, title: 'Drug delivery lag',
-    question: 'Old fluid exits tubing first. Whose running pump has yet to push new drug into the vein?',
-    fields: ['Tube mL', 'mL/min', 'Minutes'],
-    values: [[3, 5, 7, 9], [1, 2, 3, 4], [1, 2, 3, 5]],
-    score: (tube, rate, time) => rate * time <= tube,
-    explain: (tube, rate, time) =>
-      `The pump has displaced ${rate * time} mL; the tube held ${tube} mL of the previous fluid. Only volume beyond that reaches the vein as the new drug.`,
-    term: 'Tubing dead space is the volume already in a line. In this case the fluids travel in sequence, so a running pump alone cannot establish drug delivery.',
+    number: 58, domain: 'shock', partner: 37, title: 'Drug arrival',
+    question: 'Old fluid exits first. Fixed pump pause suspected. Whose changed lag fits the setup?',
+    fields: ['Old mL×', 'Flow ×', 'Lag ×'],
+    values: [['½', 1, 2, 3, 4, 6], ['½', 1, 2, 3, 4], ['½', 1, 2, 3, 4]],
+    score: (volume, flow, lag) => lag !== 1 && factor(flow) * factor(lag) === factor(volume),
+    explain: (volume, flow, lag) => {
+      const expected = factor(volume) / factor(flow);
+      const matches = [];
+      if (lag === 1) matches.push('a fixed pump pause');
+      if (factor(flow) * factor(lag) === factor(volume)) matches.push('old fluid clearing the tube');
+      return `A fixed pause predicts an unchanged lag (×1). With ${volume} times the old fluid at ${flow} times the flow, clearing it takes ${Number(expected.toFixed(3))} times as long. The observed ×${lag} matches ${matches.join(' and ') || 'neither model'}.`;
+    },
+    term: 'The entries compare a repeat infusion with the original setup. The tube initially holds old fluid: a larger volume takes longer to clear, while a faster flow clears the same volume sooner. A pump pause of fixed duration makes a different prediction.',
   },
   {
     number: 59, domain: 'hemorrhage', partner: 19, title: 'Two wounds',
@@ -126,18 +135,20 @@ export const transfer54 = [
     term: 'Analgesia means pain relief. Here the chart gives the forecast for each plan. A choice can suggest a priority without proving the person’s private motive.',
   },
   {
-    number: 65, domain: 'family-ethics', title: 'ICU fairness',
-    question: 'Highest first. Whose ICU recipient trails the same rival in both need and benefit?',
-    fields: ['Need', 'Gain', 'Bed to'],
-    values: [orders, orders, ['A', 'B', 'C']],
-    score: (need, gain, bed) => [...need].some(rival =>
-      need.indexOf(rival) < need.indexOf(bed) && gain.indexOf(rival) < gain.indexOf(bed)),
-    explain: (need, gain, bed) => {
-      const rival = [...need].find(person => need.indexOf(person) < need.indexOf(bed) && gain.indexOf(person) < gain.indexOf(bed));
-      return rival ? `Need ${need}, gain ${gain}: ${rival} outranks bed recipient ${bed} on both.`
-        : `Need ${need}, gain ${gain}: no single rival beats recipient ${bed} on both. The leaders on the two rankings can differ.`;
+    number: 65, domain: 'family-ethics', title: 'ICU transfer',
+    question: 'Occupant may lose ≤2 survival points. Which blocked swap gains most overall?',
+    fields: ['Kept', 'Moved', 'Other gain'],
+    values: [[5, 6, 7, 8, 9], [1, 2, 3, 4, 5, 6], [2, 3, 4, 5, 6, 7, 8, 9]],
+    valid: (kept, moved) => moved <= kept,
+    score: (kept, moved, otherGain) => {
+      const occupantLoss = kept - moved;
+      return occupantLoss > 2 ? Math.max(0, otherGain - occupantLoss) : 0;
     },
-    term: 'An intensive care unit (ICU) may have a scarce bed. This exercise identifies when the same alternative has greater need and greater benefit, without imposing a rule for trade-offs.',
+    explain: (kept, moved, otherGain) => {
+      const loss = kept - moved;
+      return `The occupant's survival changes from ${kept} points to ${moved}, a loss of ${loss}. The other patient would gain ${otherGain}, so the two patients together gain ${otherGain - loss} points. The stated protection ${loss > 2 ? 'blocks' : 'permits'} this swap.`;
+    },
+    term: 'A scarce intensive care bed pits protecting its present occupant against increasing total expected survival. This case states how much loss the occupant may be asked to bear. All forecasts use the same survival scale.',
   },
   {
     number: 66, domain: 'family-ethics', partner: 14, title: 'Caregiver briefing',
@@ -175,14 +186,15 @@ export const transfer54 = [
     term: 'Faceup means lying on the back. The two measurements show how a reading can meet the patient’s goal in one position and miss it in another.',
   },
   {
-    number: 69, domain: 'neuro-tox', partner: 30, title: 'Head injury review',
-    question: 'Who briefly improved after head injury yet finished less alert than on arrival? Higher=better.',
-    fields: ['Arrival', 'Repeat', 'Handoff'],
-    values: [[2, 4, 6, 8], [3, 5, 7, 9], [1, 3, 5, 7]],
-    score: (arrival, repeat, handoff) => repeat > arrival && handoff < arrival,
-    explain: (arrival, repeat, handoff) =>
-      `Alertness moved from ${arrival} to ${repeat}, then to ${handoff}. An interim improvement alone leaves the end of the story unresolved.`,
-    term: 'A handoff is the transfer of care. A period of better alertness can interrupt an overall deterioration, so the sequence matters.',
+    number: 69, domain: 'neuro-tox', partner: 30, title: 'Airflow stops 3min apart',
+    question: 'Who fits blockage alone then sedation alone? Airway starts blocked; sedation persists.',
+    fields: ['First', 'Opened', 'Sedated'],
+    values: [[1, 2, 3, 4, 5, 6], [2, 3, 4, 5, 6, 7, 8, 9], [2, 3, 4, 5, 6, 7, 8, 9]],
+    score: (first, opened, sedated) =>
+      first < opened && first < sedated && first + 3 >= opened && first + 3 >= sedated,
+    explain: (first, opened, sedated) =>
+      `Airflow stopped at minutes ${first} and ${first + 3}. Blockage ended at ${opened}, and sedation took effect at ${sedated}. To support this sequence, only blockage may be present at the first pause and only sedation at the second. Timing indicates compatibility, not proof of cause.`,
+    term: 'A pause in breathing can have more than one explanation. Opening the airway ends this obstruction. The timing of observed sedation, rather than the time a drug was ordered, determines whether that effect was present.',
   },
   {
     number: 70, domain: 'family-ethics', title: 'Trauma goals',
@@ -195,14 +207,14 @@ export const transfer54 = [
     term: 'Two people can agree on outcome forecasts while ranking plans differently. These clinical priorities belong to this particular patient and surgeon.',
   },
   {
-    number: 71, domain: 'neuro-tox', partner: 40, title: 'Seizure count audit',
-    question: 'I counted seizures. Whose rising count masks falling frequency? First observation: one hour.',
-    fields: ['First #', 'Next #', 'Next h'],
-    values: [[1, 3, 5, 7], [2, 4, 6, 8], [1, 2, 3, 4]],
-    score: (first, next, hours) => next > first && next / hours < first,
-    explain: (first, next, hours) =>
-      `First: ${first} seizures in one hour. Next: ${next} in ${hours} h, or ${Number((next / hours).toFixed(2))} per hour. Monitoring longer changes the meaning of the raw total.`,
-    term: 'Reasoning about the method means asking whether the comparison needs a denominator. The chart concerns seizure frequency; it does not give seizure duration.',
+    number: 71, domain: 'neuro-tox', partner: 40, title: 'Seizure rehab',
+    question: 'Each seizure costs one visit. Prior V=4 lost,M=16min seizing. Whose goal alone improved?',
+    fields: ['Now #', 'Min each', 'Goal'],
+    values: [[3, 5, 6, 9], [1, 2, 3, 6, 7, 9], ['V', 'M']],
+    score: (count, each, goal) => goal === 'V' ? count < 4 && count * each > 16 : count > 4 && count * each < 16,
+    explain: (count, each, goal) =>
+      `This patient prioritises ${goal === 'V' ? 'fewer cancelled visits, so count the seizures that cancel them' : 'less time seizing, so combine count and duration'}. There were ${count} cancelled visits (previously 4) and ${count * each} affected minutes (previously 16). Judging the other outcome alone can reverse the conclusion.`,
+    term: 'In these equally long rehabilitation periods, each seizure cancelled a different scheduled visit. A patient seeking fewer cancelled sessions needs a different measure from one prioritising less time spent seizing.',
   },
   {
     number: 72, domain: 'neuro-tox', partner: 30, title: 'Dating a bleed',
@@ -257,24 +269,27 @@ export const transfer54 = [
   },
   {
     number: 78, domain: 'shock', title: 'Local oxygen failure',
-    question: 'Hypoxaemia is low arterial oxygen; hypoxia is starved tissue. Who has hypoxia alone?',
-    fields: ['Arterial O₂', 'Normal min', 'Tissue'],
-    values: [[60, 75, 85, 96], [67, 73, 80, 88], ['starved', 'adequate']],
-    score: (blood, lowerLimit, tissue) => blood >= lowerLimit && tissue === 'starved',
-    explain: (blood, lowerLimit, tissue) =>
-      `Arterial oxygen pressure is ${blood} mmHg; its lower reference bound is ${lowerLimit} mmHg. Tissue is ${tissue}. These findings describe different sites.`,
-    term: 'Hypoxaemia describes abnormally low oxygen pressure in arterial blood. Tissue hypoxia concerns oxygen available to cells. The chart supplies the lower reference bound for each case.',
+    question: 'Hypoxaemia=O₂<80 here; hypoxia=unmet need. Whose isolated tissue deficit is largest?',
+    fields: ['Arterial O₂', 'Delivered', 'Needed'],
+    values: [[60, 75, 80, 85, 96], [3, 5, 7, 9], [4, 6, 8, 10]],
+    score: (arterial, delivered, needed) => arterial >= 80 ? Math.max(0, needed - delivered) : 0,
+    explain: (arterial, delivered, needed) =>
+      `Arterial oxygen is ${arterial} mmHg against this case's 80 mmHg lower bound. The tissue needs ${needed} oxygen units but receives ${delivered}, leaving ${Math.max(0, needed - delivered)} unmet. The deficit is isolated only when arterial oxygen is adequate.`,
+    term: 'Hypoxaemia is low arterial oxygen pressure. Tissue hypoxia can occur with normal arterial oxygen if too little oxygen reaches the cells. Here tissue delivery and need use identical units over the same interval.',
   },
   {
     number: 79, domain: 'hemorrhage', partner: 40, title: 'Mask and drain',
-    question: 'Mask returns 4/10. Which drain recovers less blood proportionally? Rinse also drains.',
-    fields: ['Lost mL', 'Drained', 'Rinse'],
-    values: [[100, 150, 200, 250], [70, 100, 130, 160], [0, 20, 40, 60]],
-    valid: (lost, drained, rinse) => drained - rinse <= lost,
-    score: (lost, drained, rinse) => 10 * (drained - rinse) < 4 * lost,
-    explain: (lost, drained, rinse) =>
-      `The drain contains ${drained - rinse} mL of blood after removing rinse. Compare ${drained - rinse}/${lost} of lost blood with the mask's recovered fraction, 4/10.`,
-    term: 'Recovery fraction compares the desired amount recovered with the amount originally present. Rinse in the drain has no counterpart in the returned breath.',
+    question: 'Mask returns 4/10→?/20mL. Fraction or deficit fixed? Which drain follows suit?',
+    fields: ['Mask ?', 'Lost', 'Back'],
+    values: [[8, 14], [5, 10, 15, 20, 25], [2, 4, 6, 8, 9, 12, 14]],
+    valid: (second, lost, back) => back <= lost,
+    score: (second, lost, back) => second === 8 ? back * 10 === lost * 4 : lost - back === 6,
+    explain: (second, lost, back) => {
+      const relation = second === 8 ? '4/10 and 8/20 both return 40%; the missing amount changes'
+        : '4/10 and 14/20 each leave 6 missing; the fraction changes';
+      return `For the mask, ${relation}. The drain returns ${back}/${lost} mL, leaving ${lost - back} mL missing. Transfer the relationship the mask actually preserved.`;
+    },
+    term: 'A bench test sends first 10 and then 20 mL of gas through a mask and measures how much returns. A blood drain can match its recovered fraction or its absolute deficit. Compare the rule that fits both mask observations.',
   },
   {
     number: 80, domain: 'neuro-tox', partner: 75, title: 'Occult bleed timeline',

@@ -63,18 +63,35 @@ test('Identical ward repetition patterns and shortlists support different unique
   }
 });
 
-function agrees(clause, mask) {
-  const literal = (i, negate) => Boolean(mask & (1 << i)) !== negate;
-  const a = literal(clause.aIdx, clause.aNeg), b = literal(clause.bIdx, clause.bNeg);
-  if (clause.opId === 'eq') return a === b;
-  if (clause.opId === 'neq') return a !== b;
-  if (clause.opId === 'imp') return !a || b;
-  if (clause.opId === 'nand') return !(a && b);
-  assert.equal(clause.opId, 'or');
-  return a || b;
+// Decode the printed words rather than reuse the production predicate. This
+// catches a swapped label, polarity error, or unusable corroborating reading.
+function agrees(clause, mask, records) {
+  const labels = 'ABCDEF';
+  const held = letter => Boolean(mask & (1 << labels.indexOf(letter)));
+  const pair = /^([A-F]),([A-F]) (match|differ)\.$/.exec(clause.text);
+  if (pair) return (held(pair[1]) === held(pair[2])) === (pair[3] === 'match');
+  const three = /^([A-F]),([A-F]),([A-F]): (odd swaps|even swaps|most swapped|most correct)\.$/.exec(clause.text);
+  if (three) {
+    const swapped = three.slice(1,4).filter(label => !held(label)).length;
+    if (three[4] === 'odd swaps') return swapped === 1 || swapped === 3;
+    if (three[4] === 'even swaps') return swapped === 0 || swapped === 2;
+    return three[4] === 'most swapped' ? swapped >= 2 : swapped <= 1;
+  }
+  const chart = /^([A-F]): (.+)\.$/.exec(clause.text);
+  assert.ok(chart, 'unrecognised bedside corroboration: ' + clause.text);
+  const record = records.find(r => r.channelId === chart[1]);
+  const entries = held(chart[1]) ? record.shown : record.alternate;
+  const value = name => entries.find(p => p.id === name.toLowerCase()).value;
+  const direct = /^(\w+) = (.+)$/.exec(chart[2]);
+  if (direct) return String(value(direct[1])) === direct[2];
+  const comparison = /^(\w+) > (\w+)$/.exec(chart[2]);
+  if (comparison) return value(comparison[1]) > value(comparison[2]);
+  const agreement = /^(\w+),(\w+) (match|differ)$/.exec(chart[2]);
+  assert.ok(agreement, 'unrecognised comparison: ' + clause.text);
+  return (value(agreement[1]) === value(agreement[2])) === (agreement[3] === 'match');
 }
 
-function wingCalls(c, records, mask) {
+function wingCalls(c, records, mask, distinctPatients = true) {
   const wings = [new Map(), new Map()];
   for (const record of records) {
     const field = c.fields.indexOf(record.label);
@@ -89,6 +106,7 @@ function wingCalls(c, records, mask) {
   for (const wing of wings) {
     const ids = [...wing.keys()], rows = [...wing.values()];
     if (c.valid && rows.some(values => !c.valid(...values))) return null;
+    if (distinctPatients && new Set(rows.map(values => JSON.stringify(values))).size !== rows.length) return null;
     const winner = scoreWinner(c, rows);
     if (winner < 0) return null;
     calls.push(ids[winner]);
@@ -110,15 +128,23 @@ test('Every ward form has a usable reserve at every tier; each disputed clue can
       const kept = chart.records.reduce((mask, r) => r.disputed ? mask : mask | (1 << r.index), 0);
       const correct = wingCalls(c, chart.records, chart.truth);
       assert.ok(correct, id + ' must have unique wing calls');
-      const essential = new Set();
+      const essential = new Set(), signatures = new Set();
+      if (tier.rank === 5) assert.equal(new Set(chart.records.filter(r => r.disputed).map(r => r.siteIdx)).size, 2);
+      if (tier.rank >= 5) assert.ok(chart.checks.some(clue => clue.cIdx !== undefined), id + ' needs three-chart evidence');
       for (let mask = 0; mask < 64; mask++) {
         if ((mask & kept) !== kept) continue;
-        const failed = chart.checks.flatMap((clause, i) => agrees(clause, mask) ? [] : [i]);
+        const failed = chart.checks.flatMap((clause, i) => agrees(clause, mask, chart.records) ? [] : [i]);
+        signatures.add(failed.join('/'));
+        if (mask === chart.truth) assert.equal(failed.length, 0, id + ' printed clue contradicts its truth');
         if (failed.length !== 1) continue;
-        const answer = wingCalls(c, chart.records, mask);
+        // The single Attending chart keeps the original ten patients/readings.
+        // Some fixed rosters only admit a distinct winner with two tied distractors.
+        const answer = wingCalls(c, chart.records, mask, tier.rank >= 5);
         if (answer && answer !== correct) essential.add(failed[0]);
       }
       assert.equal(essential.size, chart.checks.length, id + ' a clue depends only on a tie');
+      assert.equal(signatures.size, 2 ** tier.disputed,
+        id + ' a clue polarity is recoverable just by assuming a unique solution');
     }
   }
 });

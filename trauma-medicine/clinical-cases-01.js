@@ -12,9 +12,8 @@ function unopposedDraws(reports) {
   return [...growing].filter(letter => !reports.includes(letter.toLowerCase()));
 }
 
-function potassiumSteps(early, mid, late) {
-  // Store gains in tenths so equivalent decimal observations compare exactly.
-  return [Math.round(10 * (mid - early)), Math.round(10 * (late - mid))];
+function calibratedGlucose(atTwo, atFour, current) {
+  return atFour === atTwo + 2 ? current - (atTwo - 2) : current * 2 / atTwo;
 }
 
 function plasmaMix(small, large, required) {
@@ -33,25 +32,22 @@ const oneSizeFits = (small, large, required) =>
 
 export const cases01 = [
   {
-    number: 1, title: 'Suspected postoperative bleeding', domain: 'hemorrhage', partner: 40,
-    term: 'Haemoglobin is the oxygen-carrying pigment in red cells. Added fluid can dilute it. An unexplained fall leaves bleeding possible and needs corroboration.',
-    question: 'Whose haemoglobin (blood pigment) falls furthest beyond predicted dilution alone?',
-    fields: ['First g/L', 'Repeat g/L', 'Dilution %'],
-    values: [[120, 130, 140], [90, 100, 110], [5, 10, 15]],
-    score: (first, repeat, dilution) => first - repeat - first * dilution / 100,
-    explain: (first, repeat, dilution) => {
-      const expected = first * (1 - dilution / 100);
-      return `Dilution predicts ${Number(expected.toFixed(1))} g/L. The repeat was ${repeat}. The extra fall was ${Number((expected - repeat).toFixed(1))} g/L.`;
-    },
+    number: 1, title: 'Haemoglobin forecasts', domain: 'hemorrhage', partner: 40,
+    term: 'Haemoglobin is the oxygen-carrying pigment in blood. The two chart forecasts predict its concentration under bleeding or fluid dilution. Compare each forecast with the observed measurement.',
+    question: 'Whose absolute blood-pigment errors favour bleeding over dilution most?',
+    fields: ['If bleeding', 'If dilution', 'Observed'],
+    values: [[6, 7, 8, 9], [6, 7, 8, 9], [6, 7, 8, 9]],
+    score: (bleed, dilution, observed) => Math.max(0, Math.abs(dilution - observed) - Math.abs(bleed - observed)),
+    explain: (bleed, dilution, observed) => `Haemoglobin measured ${observed} g/dL. The bleeding forecast misses by ${Math.abs(bleed - observed)} and the dilution forecast by ${Math.abs(dilution - observed)} g/dL. Compare how much error bleeding removes.`,
   },
   {
-    number: 2, title: 'Levelling a shock gauge', domain: 'shock', partner: 4,
-    term: 'A pressure transducer converts pressure into a reading. Changing its height can create an apparent drop that disappears when it returns to the reference level.',
-    question: 'Whose pressure drop fully reverses on releveling?',
-    fields: ['Level', 'Raised', 'Relevel'],
-    values: [[60, 72, 84], [56, 68, 80], [60, 72, 84]],
-    score: (level, raised, relevel) => raised < level && relevel === level,
-    explain: (level, raised, relevel) => `At reference height the gauge read ${level}, then ${raised} when raised, then ${relevel} back at reference. A fully reversible drop supports a height effect.`,
+    number: 2, title: 'Gauge errors', domain: 'shock', partner: 4,
+    term: 'Bias is a systematic offset. A common zeroing error would shift both pressure gauges together. Each chart proposes one bias to explain both observed errors.',
+    question: 'Which shared bias minimises worst absolute error?',
+    fields: ['Left', 'Right', 'Bias'],
+    values: [[-5, -1, 3, 6], [-4, 0, 2, 5], [-4, -1, 2, 5]],
+    score: (a, b, bias) => -Math.max(Math.abs(a - bias), Math.abs(b - bias)),
+    explain: (a, b, bias) => `The proposed common bias is ${bias} mmHg. It misses the observed errors by ${Math.abs(a - bias)} and ${Math.abs(b - bias)} mmHg. Its worse mismatch is ${Math.max(Math.abs(a - bias), Math.abs(b - bias))} mmHg.`,
   },
   {
     number: 3, title: 'Transfusion fever', domain: 'hemorrhage', partner: 30,
@@ -76,27 +72,27 @@ export const cases01 = [
     term: 'A rhythm is the pattern of heartbeats. Timing distinguishes two proposed causes when only one happened before the response.',
     question: 'Rhythm recovery or fluid? Whose pressure rise could follow only rhythm recovery?',
     fields: ['Rhythm min', 'Rise min', 'Fluid min'],
-    values: [[3, 7, 13], [5, 10, 15], [6, 12, 18]],
+    values: [[2, 4, 7, 9], [3, 5, 7, 10], [4, 6, 8, 12]],
     score: (rhythm, rise, fluid) => rhythm < rise && rise < fluid,
     explain: (rhythm, rise, fluid) => `Rhythm recovered at ${rhythm}, pressure rose at ${rise}, and fluid arrived at ${fluid} minutes. Each proposed cause must precede the rise.`,
   },
   {
-    number: 6, title: 'Shock infusion failure', domain: 'autopsy-mm', partner: 8,
-    term: 'An infusion pump delivers a continuous drip. Backup time starts when mains power is lost. An early stop leaves an unexplained interruption in the supply.',
-    question: 'Power loss starts backup. Whose pressure-support drip stopped furthest before its reserve should have expired?',
-    fields: ['Power cut min', 'Reserve min', 'Stop min'],
-    values: [[2, 6, 10], [4, 8, 12], [10, 14, 18]],
-    score: (cut, reserve, stop) => Math.max(0, cut + reserve - stop),
-    explain: (cut, reserve, stop) => `Power failed at ${cut}, leaving backup until ${cut + reserve} min. At the recorded stop (${stop} min), ${Math.max(0, cut + reserve - stop)} min of expected backup remained.`,
+    number: 6, title: 'Rival pump faults', domain: 'autopsy-mm', partner: 8,
+    term: 'The fault review considers a kink or loss of electrical power. This pump retains power for three minutes after a cut. A line kink can interrupt delivery immediately or within the following two minutes.',
+    question: 'Here kinks stop flow in 0–2min. Whose compatible stop most precedes battery expiry (cut+3min)?',
+    fields: ['Cut? min', 'Kink? min', 'Stop min'],
+    values: [[2, 4, 6, 8], [3, 5, 6, 8], [4, 6, 8, 9]],
+    score: (cut, kink, stop) => kink <= stop && stop <= kink + 2 ? Math.max(0, cut + 3 - stop) : 0,
+    explain: (cut, kink, stop) => `The kink can stop flow from minute ${kink} through ${kink + 2}; backup expires at ${cut + 3}. The recorded stop at ${stop} must fit the kink window and occur before that expiry.`,
   },
   {
-    number: 7, title: 'Brain under pressure', domain: 'neuro-tox', partner: 35,
-    term: 'Brain perfusion pressure is the pressure driving blood through the brain. A rise in skull pressure can cancel part or all of an arterial pressure gain.',
-    question: 'Whose final brain perfusion is lowest? Add arterial rise to starting perfusion, then subtract skull rise.',
-    fields: ['Start perfusion', 'Artery +', 'Skull +'],
-    values: [[45, 50, 55], [5, 10, 15], [8, 9, 12]],
-    score: (start, arteryRise, skullRise) => -(start + arteryRise - skullRise),
-    explain: (start, arteryRise, skullRise) => `Arterial pressure adds ${arteryRise} mmHg and skull pressure takes away ${skullRise}. Starting at ${start}, the final perfusion pressure is ${start + arteryRise - skullRise} mmHg.`,
+    number: 7, title: 'Brain drainage', domain: 'neuro-tox', partner: 35,
+    term: 'In this simplified model the higher of skull pressure and venous pressure sets the backpressure opposing brain outflow. Skull drainage cannot relieve the portion maintained by the veins.',
+    question: 'Backpressure equals the higher skull or vein pressure. Whose skull drainage relieves most backpressure?',
+    fields: ['Skull', 'After', 'Vein'],
+    values: [[12, 16, 20, 24], [6, 9, 12], [6, 9, 12, 15, 18]],
+    score: (before, after, vein) => Math.max(before, vein) - Math.max(after, vein),
+    explain: (before, after, vein) => `Venous pressure stays at ${vein} mmHg. Effective backpressure was ${Math.max(before, vein)} before drainage and is ${Math.max(after, vein)} afterward. The decrease is ${Math.max(before, vein) - Math.max(after, vein)} mmHg.`,
   },
   {
     number: 8, title: 'Uncertain arrest timing', domain: 'autopsy-mm', partner: 30,
@@ -133,33 +129,36 @@ export const cases01 = [
     term: 'Oxygen saturation expresses the percentage of oxygen-binding sites occupied in blood. A patient already below the specified floor has no new crossing on the repeat.',
     question: 'Whose oxygen newly falls below their alarm floor?',
     fields: ['First O₂ %', 'Last O₂ %', 'Floor'],
-    values: [[88, 92, 96], [86, 90, 94], [88, 92, 96]],
+    values: [[86, 88, 92, 96], [86, 88, 90, 94], [86, 88, 92, 96]],
     score: (first, last, floor) => first >= floor && last < floor,
     explain: (first, last, floor) => `Relative to the floor of ${floor}%, the first margin was ${signed(first - floor)} points and the last ${signed(last - floor)}. A new crossing starts at or above zero and ends below zero.`,
   },
   {
-    number: 12, title: 'One stored draw', domain: 'shock', partner: 39,
-    term: 'Potassium is a dissolved salt measured in blood. These three portions came from one draw. A trend in stored samples concerns the specimens and cannot establish a trend inside the patient.',
-    question: 'Equal intervals. Next change falls between past changes. Whose potassium must then exceed 6?',
-    fields: ['Early mmol/L', 'Middle', 'Late'],
-    values: [[3.6, 4, 4.4, 4.8], [4.2, 4.6, 5, 5.4], [4.8, 5.2, 5.6, 5.8]],
-    score: (early, mid, late) => {
-      const [first, second] = potassiumSteps(early, mid, late);
-      return Math.round(late * 10) + Math.min(first, second) > 60;
-    },
-    explain: (early, mid, late) => {
-      const [first, second] = potassiumSteps(early, mid, late);
-      return `The observed changes were ${first / 10} and ${second / 10}. Extending those limits from ${late} gives a next-reading range of ${(late + Math.min(first, second) / 10).toFixed(1)}–${(late + Math.max(first, second) / 10).toFixed(1)} mmol/L. The lower bound must exceed 6.`;
+    number: 12, title: 'Glucose meter', domain: 'shock', partner: 39,
+    term: 'Glucose is blood sugar. Calibration measures samples with known true concentrations. Infer the meter’s error from both earlier samples before interpreting the new reading.',
+    question: 'Meter adds or multiplies by a fixed number. Whose current glucose is most overstated?',
+    fields: ['True=2', 'True=4', 'Current'],
+    values: [[2, 3, 4, 5], [4, 5, 6, 7, 8, 10], [5, 6, 8, 9]],
+    valid: (atTwo, atFour) => atFour === atTwo + 2 || atFour === 2 * atTwo,
+    score: (atTwo, atFour, current) => current - calibratedGlucose(atTwo, atFour, current),
+    explain: (atTwo, atFour, current) => {
+      const model = atFour === atTwo + 2 ? `adds ${atTwo - 2}` : `multiplies by ${atTwo / 2}`;
+      const actual = calibratedGlucose(atTwo, atFour, current);
+      const display = value => {
+        const rounded = Number(value.toFixed(2));
+        return rounded === value ? String(value) : 'about ' + rounded;
+      };
+      return `True 2 and 4 read ${atTwo} and ${atFour}. The matching meter ${model}. A display of ${current} therefore corresponds to ${display(actual)} mmol/L, an overstatement of ${display(current - actual)}.`;
     },
   },
   {
-    number: 13, title: 'Cast flow alert', domain: 'triage', partner: 14,
-    term: 'A vascular alert concerns blood flow. This ward rule gives a requirement for its flow label. The rule alone does not say that every weak pulse must receive that label.',
-    question: 'Here every flow alert requires a weaker pulse beyond the cast. Whose chart contradicts that rule?',
-    fields: ['Pulse above', 'Pulse beyond', 'Alert'],
-    values: [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4], ['flow', 'skin', 'none']],
-    score: (above, beyond, alert) => alert === 'flow' && beyond >= above,
-    explain: (above, beyond, alert) => `Pulse strength goes from ${above} above the cast to ${beyond} beyond it. The chart records ${alert}. Only a flow alert without weakening contradicts the stated requirement.`,
+    number: 13, title: 'Graft dye audit', domain: 'triage', partner: 14,
+    term: 'In this audit every confirmed graft tear underwent a contrast scan. The scan used a recorded amount of dye. A missing required dose can rule out a tear claim even with incomplete logs.',
+    question: 'All tears were scanned; scans used 8mL dye. Which tear claim has largest guaranteed shortfall?',
+    fields: ['Logged mL', 'Extra ≤', 'Claim'],
+    values: [[0, 2, 4, 6], [0, 1, 3, 5], ['tear', 'kink', 'both']],
+    score: (logged, extra, claim) => claim === 'kink' ? 0 : Math.max(0, 8 - logged - extra),
+    explain: (logged, extra, claim) => `The chart claims ${claim}. A tear implies a scan and hence 8 mL of dye. Even allowing unlogged dye, at most ${logged + extra} mL was available; the shortfall against a tear claim is ${claim === 'kink' ? 0 : Math.max(0, 8 - logged - extra)} mL.`,
   },
   {
     number: 14, title: 'Fixed-flow airway trial', domain: 'airway', partner: 75,
@@ -175,28 +174,22 @@ export const cases01 = [
     explain: (tube, first, last) => `The tube was ${tube}. Pressure changed by ${signed(last - first)}. The opposite direction is a fall after narrowing or a rise after widening.`,
   },
   {
-    number: 15, title: 'Graft pressures (mmHg)', domain: 'hemorrhage', partner: 7,
-    term: 'A vascular graft is a replacement channel for blood. An overall pressure drop between its ends does not guarantee that pressure drops across each individual junction.',
-    question: 'Across artery→graft→vein, whose net drop hides the steepest pressure rise?',
-    fields: ['Artery', 'Graft', 'Vein'],
-    values: [[36, 48, 60], [30, 42, 54], [24, 38, 50]],
-    score: (artery, graft, vein) => artery > vein ? Math.max(0, graft - artery, vein - graft) : 0,
-    explain: (artery, graft, vein) => `The overall artery-to-vein drop is ${signed(artery - vein)} mmHg. The two individual drops are ${signed(artery - graft)} and ${signed(graft - vein)}. A negative segment runs uphill.`,
+    number: 15, title: 'Artery→graft→capillaries→vein', domain: 'hemorrhage', partner: 7,
+    term: 'Each differential pressure sensor compares two nearby sites. To infer the unmeasured artery-to-vein difference, orient each local comparison along the same path from artery through graft and capillary bed to vein.',
+    question: 'Which chain gives the highest artery-minus-vein pressure difference?',
+    fields: ['G−A', 'G−C', 'V−C'],
+    values: [[-8, -4, 2], [-2, 3, 6], [-7, -2, 4]],
+    score: (graftMinusArtery, graftMinusCapillaries, veinMinusCapillaries) => -graftMinusArtery + graftMinusCapillaries - veinMinusCapillaries,
+    explain: (ga, gb, vb) => `Artery minus graft is ${-ga}; graft minus bed is ${gb}; bed minus vein is ${-vb}. The linked differences give an unmeasured artery-minus-vein pressure of ${-ga + gb - vb} mmHg.`,
   },
   {
-    number: 16, title: 'Recurrent bleeding', domain: 'hemorrhage', partner: 3,
-    term: 'A recurrence is bleeding seen again. An originally left-sided bleed and an originally right-sided bleed require opposite comparisons. A bilateral bleed has no single opposite side.',
-    question: 'Whose previously unaffected side now leads by the largest volume?',
-    fields: ['Left mL', 'Right mL', 'First side'],
-    values: [[20, 40, 60, 80], [20, 40, 60, 80], ['left', 'right', 'both']],
-    score: (left, right, first) => {
-      if (first === 'left') return Math.max(0, right - left);
-      if (first === 'right') return Math.max(0, left - right);
-      return 0;
-    },
-    explain: (left, right, first) => first === 'both'
-      ? 'The original bleed was bilateral. There is no single opposite side.'
-      : `Originally ${first}. The opposite side now holds ${first === 'left' ? right : left} mL against ${first === 'left' ? left : right} mL on the old side. Its margin is ${signed(first === 'left' ? right - left : left - right)} mL.`,
+    number: 16, title: 'Blood infusion', domain: 'hemorrhage', partner: 3,
+    term: 'Two independent lines are available for transfusing blood. Exactly one will clot. Checking each possible failure gives the guaranteed supply above or below this patient’s need.',
+    question: 'One line clots. Whose guaranteed margin (flow−need) is highest?',
+    fields: ['Line A', 'Line B', 'Need'],
+    values: [[20, 40, 60, 80], [20, 40, 60, 80], [25, 35, 55, 65]],
+    score: (a, b, need) => Math.min(a, b) - need,
+    explain: (a, b, need) => `If line A clots, B can supply ${b} mL/min. If B clots, A can supply ${a}. The smaller surviving supply is ${Math.min(a, b)}, leaving ${Math.min(a, b) - need} mL/min relative to need.`,
   },
   {
     number: 17, title: 'Infusion', domain: 'shock', partner: 41,
@@ -239,11 +232,11 @@ export const cases01 = [
     },
   },
   {
-    number: 20, title: 'Post-arrest EEG', domain: 'neuro-tox', partner: 30,
+    number: 20, title: 'After arrest', domain: 'neuro-tox', partner: 30,
     term: 'An EEG records electrical activity in the brain. This review asks for a specified observation window. Timestamp order determines whether the entire recording lies inside it.',
-    question: 'Whose 4-min EEG (brain trace) fits between sedative clearance and recooling?',
+    question: 'Whose 4-min EEG (brain trace) fits between drug clearance and recooling?',
     fields: ['Drug clears', 'EEG start', 'Recool min'],
-    values: [[3, 7, 11], [4, 8, 12], [9, 13, 17]],
+    values: [[3, 5, 7, 9, 11], [2, 4, 6, 8, 12], [6, 8, 9, 13, 17]],
     score: (clear, start, recool) => start >= clear && start + 4 <= recool,
     explain: (clear, start, recool) => `The trace ran from minute ${start} to ${start + 4}. The allowed window opened at ${clear} and closed at ${recool}. Both ends of the recording must fit.`,
   },
@@ -269,18 +262,18 @@ export const cases01 = [
     explain: (first, mid, last) => `The first interval drained ${mid - first} mL and the second ${last - mid} mL. Their difference is ${Math.abs((mid - first) - (last - mid))} mL.`,
   },
   {
-    number: 23, title: 'Disputed transfusion', domain: 'hemorrhage', partner: 8,
+    number: 23, title: 'Bag audit', domain: 'hemorrhage', partner: 8,
     term: 'A transfusion gives blood through a line. A sealed bag of blood cannot already have been emptied into a patient. The two timestamps determine whether the records can both hold.',
     question: 'Which recorded transfusion conflicts with a later return of that bag still sealed?',
     fields: ['Infused min', 'Back min', 'Bag on return'],
-    values: [[50, 70, 90], [40, 75, 100], ['sealed', 'open', 'empty']],
+    values: [[35, 55, 65, 70, 90], [35, 45, 50, 75], ['sealed', 'open', 'empty']],
     score: (infused, returned, bag) => returned > infused && bag === 'sealed',
     explain: (infused, returned, bag) => `Infusion was charted at minute ${infused}. The same bag returned ${bag} at minute ${returned}. A later sealed return contradicts the claim that this bag had been infused.`,
   },
   {
     number: 24, title: 'Opposing shock models', domain: 'shock', partner: 40,
     term: 'Pulse and pressure are separate measurements. These competing models make equal but opposite predictions for the pulse change. The recorded pulse provides an independent check.',
-    question: 'Pulse should mirror pressure’s percentage change or reverse it. Whose readings most favour reversal by absolute error?',
+    question: 'Pulse mirrors or reverses pressure’s % change. Who maximises absolute mirror error minus absolute reversal error?',
     fields: ['Pressure Δ%', 'First bpm', 'Last bpm'],
     values: [[-20, -10, 10, 20], [50, 80, 100], [60, 80, 100]],
     score: (pressure, first, last) => {
@@ -295,7 +288,7 @@ export const cases01 = [
   {
     number: 25, title: 'Oxygen after haemorrhage', domain: 'shock', partner: 41,
     term: 'Arterial blood carries oxygen toward tissue. Venous blood returns from it. The difference between their oxygen saturations is measured in percentage points.',
-    question: 'Oxygen gap = artery minus vein. Whose gap widened most?',
+    question: 'Gap=artery−vein. Whose change (now−prior) is highest?',
     fields: ['Artery %', 'Vein %', 'Prior gap'],
     values: [[90, 95, 99], [68, 73, 78], [15, 20, 25]],
     score: (artery, vein, prior) => artery - vein - prior,
