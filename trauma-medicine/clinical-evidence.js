@@ -41,53 +41,119 @@ export function clinicalProfiles(c) {
 // Keep every observation on this chart exactly once. Can one of the other patients
 // take the lead if only these labels are reassigned? Reserve their reading, then
 // match all other patients to available readings with strictly lower scores.
-function assignChart(scores, winner, reading) {
-  const limit = scores[winner][reading];
-  if (!Number.isFinite(limit)) return null;
-  const n = scores.length;
-  const occupant = Array(n).fill(-1);
-  const labels = Array(n);
-  const visited = Array(n).fill(-1);
-
-  function findReading(patient, turn) {
-    for (let i = 0; i < n; i++) {
-      if (i === reading || visited[i] === turn || !(scores[patient][i] < limit)) continue;
-      visited[i] = turn;
-      if (occupant[i] !== -1 && !findReading(occupant[i], turn)) continue;
-      occupant[i] = patient;
-      labels[patient] = i;
+function assignChart(allowed, winner, reading, occupants, labels) {
+  const reserved = 1 << reading;
+  const n = allowed.length;
+  for (let patient = 0; patient < n; patient++) {
+    if (patient !== winner && !(allowed[patient] & ~reserved)) return null;
+  }
+  occupants.fill(-1);
+  let visited;
+  function findReading(patient) {
+    let available = allowed[patient] & ~visited;
+    while (available) {
+      const bit = available & -available;
+      available ^= bit;
+      // A recursive reassignment may have visited another bit in this local list.
+      if (visited & bit) continue;
+      visited |= bit;
+      const index = 31 - Math.clz32(bit);
+      if (occupants[index] !== -1 && !findReading(occupants[index])) continue;
+      occupants[index] = patient;
+      labels[patient] = index;
       return true;
     }
     return false;
   }
-
-  for (let i = 0; i < n; i++) {
-    if (i !== winner && !findReading(i, i)) return null;
+  for (let patient = 0; patient < n; patient++) {
+    if (patient === winner) continue;
+    visited = reserved;
+    if (!findReading(patient)) return null;
   }
   labels[winner] = reading;
-  return labels;
+  return labels.slice();
 }
 
-function alternativesByField(model, rows, winner, rng) {
+// A field always shuffles the rival order once and the readings once for
+// every other patient. On an impossible field, consume exactly those same
+// draws so a seed produces the same next chart, cohort, and shortlist.
+function skipFieldShuffles(rng, size, fields) {
+  for (let i = fields * size * (size - 1); i > 0; i--) rng();
+}
+
+function alternativesByField(model, rows, winner, rng, shortlist) {
   const indices = rows.map((_, i) => i);
-  return FIELDS.map(f => {
-    const scores = rows.map(row => rows.map(source => {
-      const delta = source.coordinates[f] - row.coordinates[f];
-      return model.grid[row.id + delta * model.stride[f]].score;
-    }));
+  const n = rows.length;
+  const occupants = new Int8Array(n);
+  const labels = new Array(n);
+  const findings = [];
+  for (const f of FIELDS) {
+    const scores = new Float64Array(n * n);
+    const lowest = new Float64Array(n).fill(Infinity);
+    const highest = new Float64Array(n).fill(-Infinity);
+    const equivalent = new Uint32Array(n);
+    for (let patient = 0; patient < n; patient++) {
+      for (let source = 0; source < n; source++) {
+        const delta = rows[source].coordinates[f] - rows[patient].coordinates[f];
+        const value = model.grid[rows[patient].id + delta * model.stride[f]].score;
+        scores[patient * n + source] = value;
+        if (value < lowest[patient]) lowest[patient] = value;
+        if (value > highest[patient]) highest[patient] = value;
+        if (delta === 0) equivalent[patient] |= 1 << source;
+      }
+    }
+    // Even with the labels assigned independently, a rival must be able to
+    // exceed every other patient's lowest possible score.
+    let possible = 0;
+    for (let patient = 0; patient < n; patient++) {
+      if (patient === winner) continue;
+      if (lowest.every((bound, peer) => patient === peer || highest[patient] > bound)) {
+        possible |= 1 << patient;
+      }
+    }
+    if (!possible) {
+      skipFieldShuffles(rng, n, 3 - f);
+      return null;
+    }
+    const byThreshold = new Map();
     const alternatives = [];
     for (const rival of shuffle(rng, indices)) {
       if (rival === winner) continue;
+      if (!(possible & (1 << rival))) {
+        for (let draw = 1; draw < n; draw++) rng();
+        continue;
+      }
+      let failed = 0;
       for (const reading of shuffle(rng, indices)) {
-        const labels = assignChart(scores, rival, reading);
-        if (labels) {
-          alternatives.push({ rival, labels });
+        const limit = scores[rival * n + reading];
+        if (!Number.isFinite(limit) || (failed & (1 << reading))) continue;
+        let allowed = byThreshold.get(limit);
+        if (!allowed) {
+          allowed = new Uint32Array(n);
+          for (let patient = 0; patient < n; patient++) {
+            for (let source = 0; source < n; source++) {
+              if (scores[patient * n + source] < limit) allowed[patient] |= 1 << source;
+            }
+          }
+          byThreshold.set(limit, allowed);
+        }
+        const matched = assignChart(allowed, rival, reading, occupants, labels);
+        if (matched) {
+          alternatives.push({rival, labels:matched});
           break;
         }
+        // Equal observations yield identical scores for every patient.
+        // If reserving this copy fails, reserving another copy cannot help.
+        failed |= equivalent[reading];
       }
     }
-    return alternatives;
-  });
+    if (!alternatives.length || (shortlist && !alternatives.some(o => shortlist.includes(o.rival)))) {
+      skipFieldShuffles(rng, n, 2 - f);
+      return null;
+    }
+    findings.push(alternatives);
+  }
+  return findings;
 }
 
 const shortlistMasks = new Map();
@@ -141,8 +207,8 @@ function additionalVariant(model, rows, winner, shortlist, rng) {
     const mapped = rows.map(row => model.grid[FIELDS.reduce(
       (id, f) => id + meanings[f][row.coordinates[f]] * model.stride[f], 0)]);
     if (mapped.some((row, i) => i !== winner && !(row.score < pivot.score))) continue;
-    const alternatives = alternativesByField(model, mapped, winner, rng);
-    if (alternatives.every(options => options.some(option => shortlist.includes(option.rival)))) {
+    const alternatives = alternativesByField(model, mapped, winner, rng, shortlist);
+    if (alternatives) {
       return { rows: mapped, winner, alternatives };
     }
   }
@@ -173,9 +239,18 @@ function matchedPanels(model, size, shortlistSize, rng) {
   const masks = shuffle(rng, candidateMasks(size, shortlistSize).filter(mask => (mask & 3) === 3));
   for (let attempt = 0; attempt < 8; attempt++) {
     const rows = [first, second, ...shuffle(rng, eligible).slice(0, size - 2)];
-    const variants = [rows, rows.map(exchange)].map((version, winner) => ({
-      rows: version, winner, alternatives: alternativesByField(model, version, winner, rng),
-    }));
+    const firstAlternatives = alternativesByField(model, rows, 0, rng);
+    if (!firstAlternatives) {
+      skipFieldShuffles(rng, size, 3);
+      continue;
+    }
+    const exchanged = rows.map(exchange);
+    const secondAlternatives = alternativesByField(model, exchanged, 1, rng);
+    if (!secondAlternatives) continue;
+    const variants = [
+      { rows, winner: 0, alternatives: firstAlternatives },
+      { rows: exchanged, winner: 1, alternatives: secondAlternatives },
+    ];
     const mask = usableShortlist(variants, masks);
     if (!mask) continue;
     const shortlist = rows.flatMap((_, i) => mask & (1 << i) ? [i] : []);
