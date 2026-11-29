@@ -116,13 +116,14 @@ test('All 160 forms pass reserveWardChart across ALL 6 tiers (T1 Intern – T6 C
   assert.deepEqual(failures, [], `Ward chart failures:\n${failures.join('\n')}`);
 });
 
-test('All 51 WING_COUPLED_MODELS span all 8 families & 3 phases and pass T3–T6 cross-checks & debrief contrasts', async () => {
+test('All 80 WING_COUPLED_MODELS span all 8 families & 3 phases, vary across seeds (0 static), and pass T3–T6 cross-checks & debrief contrasts', async () => {
   const { wingCoupled, caseFamilies, caseLayout, caseLogic, clinicalBoard, wardDebrief, reasoningTypes } = await loadMedicalGames();
-  assert.equal(wingCoupled.WING_COUPLED_MODELS.length, 51);
+  assert.equal(wingCoupled.WING_COUPLED_MODELS.length, 80);
   const familiesCovered = new Set();
   const phasesCovered = new Set();
   const tiers = caseFamilies.DIFFICULTY_TIERS.filter((t) => t.rank >= 3);
   const failures = [];
+  const staticModels = [];
 
   for (const model of wingCoupled.WING_COUPLED_MODELS) {
     const family = caseFamilies.CASE_FAMILIES.find((f) => f.number === model.number);
@@ -130,6 +131,13 @@ test('All 51 WING_COUPLED_MODELS span all 8 families & 3 phases and pass T3–T6
     const meta = reasoningTypes.getReasoningType(family.reasoningType);
     familiesCovered.add(meta.familyId);
     phasesCovered.add(meta.phase);
+
+    const sigs = new Set();
+    for (let s = 1; s <= 12; s++) {
+      const rng = caseLayout.createRng(model.number * 1009 + s * 7919);
+      sigs.add(JSON.stringify(model.buildWing(rng)));
+    }
+    if (sigs.size < 2) staticModels.push(`#${model.number}:${model.id}`);
 
     for (const tier of tiers) {
       for (let s = 1; s <= 3; s++) {
@@ -190,15 +198,17 @@ test('All 51 WING_COUPLED_MODELS span all 8 families & 3 phases and pass T3–T6
 
   assert.equal(familiesCovered.size, 8, `Wing-coupled models must span all 8 families, got ${familiesCovered.size}`);
   assert.equal(phasesCovered.size, 3, `Wing-coupled models must span all 3 phases, got ${phasesCovered.size}`);
+  assert.deepEqual(staticModels, [], `Static wing-coupled models found: ${staticModels.join(', ')}`);
   assert.deepEqual(failures, [], `Wing-coupled failures:\n${failures.join('\n')}`);
 });
 
-test('All 38 NBACK_COUPLED_MODELS span all 8 families & 3 phases and pass symmetric 3-patient generation + clashes + nbackRival', async () => {
+test('All 80 NBACK_COUPLED_MODELS span all 8 families & 3 phases, vary across seeds (0 static), and pass symmetric 3-patient generation + clashes + nbackRival', async () => {
   const { nbackCoupled, reasoningTypes, caseLayout, clinicalRound } = await loadMedicalGames();
-  assert.equal(nbackCoupled.NBACK_COUPLED_MODELS.length, 38);
+  assert.equal(nbackCoupled.NBACK_COUPLED_MODELS.length, 80);
   const familiesCovered = new Set();
   const phasesCovered = new Set();
   const failures = [];
+  const staticModels = [];
   const names = ['Avery', 'Blake', 'Casey'];
 
   for (const model of nbackCoupled.NBACK_COUPLED_MODELS) {
@@ -206,6 +216,21 @@ test('All 38 NBACK_COUPLED_MODELS span all 8 families & 3 phases and pass symmet
     assert.ok(meta, `Missing reasoning meta for #${model.number}`);
     familiesCovered.add(meta.familyId);
     phasesCovered.add(meta.phase);
+
+    const sigs = new Set();
+    for (let s = 1; s <= 12; s++) {
+      const rng = caseLayout.createRng(model.number * 2027 + s * 6131);
+      const gen = nbackCoupled.generateCoupledNBackRound(model, {
+        rng,
+        names,
+        winIdx: 0,
+        domain: { id: model.domain },
+        allowClash: false,
+        useHandoff: false,
+      });
+      sigs.add(JSON.stringify(gen.lines));
+    }
+    if (sigs.size < 2) staticModels.push(`#${model.number}:${model.id}`);
 
     for (const winIdx of [0, 1, 2]) {
       for (const mode of [
@@ -230,7 +255,7 @@ test('All 38 NBACK_COUPLED_MODELS span all 8 families & 3 phases and pass symmet
         if (gen.verdict !== expectedVerdict) {
           failures.push(`${model.id} winIdx=${winIdx} clash=${mode.allowClash}: verdict ${gen.verdict} !== ${expectedVerdict}`);
         }
-        const trialText = [gen.directive, ...gen.fields, ...gen.lines].join(' ');
+        const trialText = [gen.directive, gen.exclusionText || '', ...gen.fields, ...gen.lines].join(' ');
         if (wordCount(trialText) > 45) {
           failures.push(`${model.id} clash=${mode.allowClash}: rendered trial ${wordCount(trialText)}w > 45w`);
         }
@@ -240,6 +265,7 @@ test('All 38 NBACK_COUPLED_MODELS span all 8 families & 3 phases and pass symmet
           isClash: gen.isClash,
           handoff: gen.handoff,
           excludedPatient: gen.excludedPatient,
+          exclusionText: gen.exclusionText || null,
           nbackCoupledId: gen.nbackCoupledId,
           coupledBedsideWinner: gen.coupledBedsideWinner,
           rowReasons: gen.rowReasons,
@@ -261,13 +287,14 @@ test('All 38 NBACK_COUPLED_MODELS span all 8 families & 3 phases and pass symmet
 
   assert.equal(familiesCovered.size, 8, `N-Back coupled models must span all 8 families, got ${familiesCovered.size}`);
   assert.equal(phasesCovered.size, 3, `N-Back coupled models must span all 3 phases, got ${phasesCovered.size}`);
+  assert.deepEqual(staticModels, [], `Static N-Back coupled models found: ${staticModels.join(', ')}`);
   assert.deepEqual(failures, [], `N-Back coupled failures:\n${failures.join('\n')}`);
 });
 
-test('ClinicalDeckScheduler visits all 80 types with strict tier-load gating & high T3–T6 wing-coupled rates', async () => {
+test('ClinicalDeckScheduler visits all 80 types with strict tier-load gating & calibrated T1–T6 wing-coupled rates', async () => {
   const { caseDecks, clinicalFormsMod } = await loadMedicalGames();
 
-  for (const tierId of ['super-super-easy', 'very-easy', 'medium', 'hard']) {
+  for (const tierId of ['super-super-easy', 'super-easy', 'very-easy', 'medium', 'hard']) {
     const scheduler = new caseDecks.ClinicalDeckScheduler(123456);
     const seen = new Set();
     let prevType = null;
@@ -298,21 +325,23 @@ test('ClinicalDeckScheduler visits all 80 types with strict tier-load gating & h
     }));
     assert.equal(seen.size, 80, `${tierId} must visit all 80 reasoning types in 80 cases`);
     if (tierId === 'super-super-easy') {
-      assert.equal(coupledCount, 0, 'T1 Intern should not emit coupled boards');
-      assert.ok(singleOrZeroCount >= 60, `T1 Intern should be >=75% single-step/zero-grind, got ${singleOrZeroCount}/80`);
+      assert.equal(coupledCount, 0, 'T1 Intern should not emit dual-wing coupled boards');
+      assert.ok(singleOrZeroCount >= 76, `T1 Intern should be >=95% single-step/zero-grind, got ${singleOrZeroCount}/80`);
+    } else if (tierId === 'super-easy') {
+      assert.equal(coupledCount, 0, 'T2 Resident stays single-target across both wings');
     } else if (tierId === 'medium' || tierId === 'hard') {
-      assert.ok(coupledCount >= 36, `${tierId} should emit >=45% wing-coupled boards, got ${coupledCount}/80`);
-      assert.ok(zeroOrCoupledCount >= 68, `${tierId} should be >=85% zero-grind/coupled, got ${zeroOrCoupledCount}/80`);
+      assert.ok(coupledCount >= 64, `${tierId} should emit >=80% wing-coupled boards, got ${coupledCount}/80`);
+      assert.ok(zeroOrCoupledCount >= 76, `${tierId} should be >=95% zero-grind/coupled, got ${zeroOrCoupledCount}/80`);
     } else {
-      assert.ok(coupledCount >= 24, `${tierId} should emit >=30% wing-coupled boards, got ${coupledCount}/80`);
+      assert.ok(coupledCount >= 48, `${tierId} should emit >=60% wing-coupled boards, got ${coupledCount}/80`);
     }
   }
 });
 
-test('ClinicalNBackStream visits all 80 types across 1-Back & 5-Back with peer-coupled tables, expanded handoffs, & <=45w budget', async () => {
+test('ClinicalNBackStream visits all 80 types across L1–L6 with balanced memory locks, active partner exclusions, high L5–L6 coupling, & <=45w budget', async () => {
   const { nbackCases, clinicalRound, clinicalFormsMod } = await loadMedicalGames();
 
-  for (const level of [1, 5]) {
+  for (const level of [1, 2, 3, 4, 5, 6]) {
     const stream = new nbackCases.ClinicalNBackStream(level, 555000 + level * 19);
     const seen = new Set();
     let prevType = null;
@@ -321,11 +350,16 @@ test('ClinicalNBackStream visits all 80 types across 1-Back & 5-Back with peer-c
     let peerCoupledCount = 0;
     let lowGrindCount = 0;
     let maxTrialWords = 0;
+    let scored = 0;
+    let phaseMatch = 0;
+    let targetMatch = 0;
+    let domainMatch = 0;
+    const exclusionFamilies = new Set();
 
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 160; i++) {
       const trial = stream.nextTrial();
       assert.notEqual(trial.reasoningType, prevType, `N-Back L${level} consecutive repeat at ${i}`);
-      seen.add(trial.reasoningType);
+      if (i < 80) seen.add(trial.reasoningType);
       prevType = trial.reasoningType;
 
       if (trial.isClash) clashCount++;
@@ -341,39 +375,62 @@ test('ClinicalNBackStream visits all 80 types across 1-Back & 5-Back with peer-c
         const joined = trial.entries.map((e) => e.report).join(' ');
         assert.equal(/\b(Page|Note)\b/.test(joined), false, `Found legacy Page/Note in handoff: ${joined}`);
       }
+      if (trial.exclusionText) {
+        exclusionFamilies.add(trial.exclusionText.split(' ').slice(0, 2).join(' '));
+      }
 
-      const trialText = [trial.directive, ...trial.fields, ...trial.lines].join(' ');
+      if (!trial.truth.isEncoding) {
+        scored++;
+        if (trial.truth.samePhase) phaseMatch++;
+        if (trial.truth.sameTarget) targetMatch++;
+        if (trial.truth.sameDomain) domainMatch++;
+      }
+
+      const trialText = [trial.directive, trial.exclusionText || '', ...trial.fields, ...trial.lines].join(' ');
       maxTrialWords = Math.max(maxTrialWords, wordCount(trialText));
 
-      for (const v of [0, 1, 2, 'clash']) {
-        if (v === trial.verdict) continue;
-        const rivalText = clinicalRound.nbackRival(trial, v);
-        assert.ok(typeof rivalText === 'string' && rivalText.length > 10, `Invalid nbackRival on L${level} trial ${i}`);
+      if (i < 80) {
+        for (const v of [0, 1, 2, 'clash']) {
+          if (v === trial.verdict) continue;
+          const rivalText = clinicalRound.nbackRival(trial, v);
+          assert.ok(typeof rivalText === 'string' && rivalText.length > 10, `Invalid nbackRival on L${level} trial ${i}`);
+        }
       }
     }
 
+    const phaseMatchPct = Math.round((phaseMatch / scored) * 1000) / 10;
+    const targetMatchPct = Math.round((targetMatch / scored) * 1000) / 10;
+    const domainMatchPct = Math.round((domainMatch / scored) * 1000) / 10;
+
     console.log(`NBACK_L${level}_STATS`, JSON.stringify({
-      seen: seen.size,
-      peerCoupledCount,
-      peerCoupledPct: Math.round((peerCoupledCount / 80) * 1000) / 10,
-      lowGrindPct: Math.round((lowGrindCount / 80) * 1000) / 10,
+      seen80: seen.size,
+      peerCoupledPct: Math.round((peerCoupledCount / 160) * 1000) / 10,
+      lowGrindPct: Math.round((lowGrindCount / 160) * 1000) / 10,
+      phaseMatchPct,
+      targetMatchPct,
+      domainMatchPct,
       clashCount,
       handoffCount,
+      exclusionFamilies: [...exclusionFamilies],
       maxTrialWords,
     }));
 
-    assert.equal(seen.size, 80, `N-Back L${level} must visit all 80 reasoning types in 80 rounds`);
-    assert.ok(clashCount >= 5, `N-Back L${level} should include >=5 Clinical Clash rounds, got ${clashCount}`);
-    assert.ok(handoffCount >= 14, `N-Back L${level} should include >=14 handoff rounds, got ${handoffCount}`);
+    assert.equal(seen.size, 80, `N-Back L${level} must visit all 80 reasoning types in first 80 rounds`);
+    assert.ok(clashCount >= 10, `N-Back L${level} should include >=10 Clinical Clash rounds in 160, got ${clashCount}`);
+    assert.ok(handoffCount >= 30, `N-Back L${level} should include >=30 handoff rounds in 160, got ${handoffCount}`);
+    assert.ok(exclusionFamilies.size >= 3, `N-Back L${level} should emit active partner exclusion families, got ${[...exclusionFamilies].join(',')}`);
     assert.ok(maxTrialWords <= 45, `N-Back L${level} maxTrialWords ${maxTrialWords} exceeds 45 words`);
-    if (level === 5) {
-      assert.ok(peerCoupledCount >= 26, `5-Back should have >=26/80 (32.5%) peer-coupled rounds, got ${peerCoupledCount}`);
-      assert.ok(lowGrindCount >= 68, `5-Back should be >=85% zero-grind/peer-coupled, got ${lowGrindCount}/80`);
+    assert.ok(phaseMatchPct >= 38 && phaseMatchPct <= 60, `L${level} phaseMatchPct ${phaseMatchPct}% out of 38–60% band`);
+    assert.ok(targetMatchPct >= 38 && targetMatchPct <= 60, `L${level} targetMatchPct ${targetMatchPct}% out of 38–60% band`);
+    assert.ok(domainMatchPct >= 38 && domainMatchPct <= 60, `L${level} domainMatchPct ${domainMatchPct}% out of 38–60% band`);
+    if (level >= 5) {
+      assert.ok(peerCoupledCount >= 128, `${level}-Back should have >=80% peer-coupled rounds, got ${peerCoupledCount}/160`);
+      assert.ok(lowGrindCount >= 152, `${level}-Back should be >=95% zero-grind/peer-coupled, got ${lowGrindCount}/160`);
     }
   }
 });
 
-test('Prompt budgets (<= 20 words, <= 131 chars) & inline medical-term gloss coverage (>= 92%) across ALL 249 prompts', async () => {
+test('Prompt budgets (<= 20 words, <= 131 chars) & 100% inline medical-term gloss coverage across ALL 320 prompts', async () => {
   const { clinicalFormsMod, wingCoupled, nbackCoupled } = await loadMedicalGames();
   const allPrompts = [];
 
@@ -412,7 +469,8 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & inline medical-term gloss cov
 
   const overWords = allPrompts.filter((p) => p.words > 20);
   const overChars = allPrompts.filter((p) => p.chars > 131);
-  const glossCount = allPrompts.filter((p) => p.glossed).length;
+  const unglossed = allPrompts.filter((p) => !p.glossed);
+  const glossCount = allPrompts.length - unglossed.length;
   const glossPct = Math.round((glossCount / allPrompts.length) * 1000) / 10;
   const maxWords = Math.max(...allPrompts.map((p) => p.words));
   const maxChars = Math.max(...allPrompts.map((p) => p.chars));
@@ -440,10 +498,14 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & inline medical-term gloss cov
   if (overChars.length) {
     console.log('OVER_CHARS:', overChars.map((p) => `${p.id} [${p.words}w/${p.chars}c]: ${p.question}`).join('\n'));
   }
+  if (unglossed.length) {
+    console.log('UNGLOSSED:', unglossed.map((p) => `${p.id}: ${p.question}`).join('\n'));
+  }
 
+  assert.equal(allPrompts.length, 320, `Expected 320 total prompts (160 base/transfer + 80 wing + 80 N-Back), got ${allPrompts.length}`);
   assert.equal(overWords.length, 0, `${overWords.length} prompts exceed 20 words`);
   assert.equal(overChars.length, 0, `${overChars.length} prompts exceed 131 chars`);
-  assert.ok(glossPct >= 92, `Inline medical-term gloss coverage ${glossPct}% is below 92% target`);
+  assert.equal(unglossed.length, 0, `${unglossed.length} prompts lack inline medical-term gloss`);
 });
 
 test('Isolation & UI contract: no link to /medical-games on homepage or /games, exact ladder copy present', () => {

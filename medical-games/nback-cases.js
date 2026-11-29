@@ -28,28 +28,46 @@ export const NBACK_CLASH_CAPABLE_IDS = Object.freeze([
   'differential-diagnosis',
   'abductive-reasoning',
   'eliminative-reasoning',
+  'hypothetico-deductive',
   'root-cause-analysis',
+  'mechanistic-reasoning',
   'forensic-reasoning',
   'evidential-reasoning',
   'deductive-reasoning',
+  'syllogistic-reasoning',
   'conditional-reasoning',
   'transitive-reasoning',
+  'disjunctive-reasoning',
   'contradiction-based',
+  'recursive-reasoning',
   'constraint-based',
   'antinomic-reasoning',
   'temporal-reasoning',
+  'structural-reasoning',
+  'semantic-reasoning',
   'counterfactual-reasoning',
   'strategic-reasoning',
   'game-theoretic-reasoning',
   'adversarial-reasoning',
+  'optimisation-reasoning',
+  'algorithmic-reasoning',
   'reverse-reasoning',
   'convergent-reasoning',
   'synthetic-reasoning',
+  'lateral-reasoning',
   'interpersonal-reasoning',
+  'mentalistic-reasoning',
+  'motivational-reasoning',
+  'moral-reasoning',
   'ethical-reasoning',
+  'narrative-reasoning',
+  'perspectival-reasoning',
+  'metacognitive-reasoning',
   'epistemic-reasoning',
+  'reflective-reasoning',
   'critical-reasoning',
   'falsification-based',
+  'heuristic-reasoning',
   'non-monotonic-reasoning',
 ]);
 
@@ -204,9 +222,10 @@ export class ClinicalNBackStream {
   }
 
   _coupledProb() {
-    if (this.level <= 1) return 0.28;
-    if (this.level <= 3) return 0.58;
-    return 0.92;
+    if (this.level <= 1) return 0.30;
+    if (this.level <= 3) return 0.62;
+    if (this.level === 4) return 0.85;
+    return 0.94;
   }
 
   _drawCase(anchor, formIndex) {
@@ -218,10 +237,12 @@ export class ClinicalNBackStream {
       const m = coupledFor(type);
       return m && this.rng() < this._coupledProb() ? m : null;
     };
+    // Keep loadFit strictly <= 1.0 so it acts as a tie-breaker and NEVER overrides
+    // Phase/Domain N-Back memory-lock balance (which carry +4.0 each).
     const loadFit = (candidate, hasCoupled) => {
-      if (preferredLoad === 'single-step') return candidate.loadClass === 'single-step' ? 1.2 : isZeroGrindForm(candidate) ? 0.5 : 0;
-      if (preferredLoad === 'zero-grind') return (hasCoupled ? 1.5 : 0) + (isZeroGrindForm(candidate) ? 1.2 : candidate.loadClass === 'single-step' ? 0.6 : 0);
-      if (preferredLoad === 'quant-rel') return (hasCoupled ? 0.6 : 0) + (candidate.loadClass === 'quant-rel' ? 0.8 : 0.3);
+      if (preferredLoad === 'single-step') return candidate.loadClass === 'single-step' ? 0.9 : isZeroGrindForm(candidate) ? 0.5 : 0;
+      if (preferredLoad === 'zero-grind') return (hasCoupled ? 0.5 : 0) + (isZeroGrindForm(candidate) ? 0.45 : candidate.loadClass === 'single-step' ? 0.25 : 0);
+      if (preferredLoad === 'quant-rel') return (hasCoupled ? 0.45 : 0) + (candidate.loadClass === 'quant-rel' ? 0.45 : 0.2);
       return 0;
     };
 
@@ -236,7 +257,7 @@ export class ClinicalNBackStream {
           index = i;
           form = candidate;
           bestFit = fit;
-          if (fit >= 1.5) break;
+          if (fit >= 0.9) break;
         }
       }
       const chosenType = this.bag.splice(index, 1)[0];
@@ -244,9 +265,9 @@ export class ClinicalNBackStream {
     }
     // Ask for each memory comparison independently. The phase of a type and
     // the domain of the clinical form (or peer-coupled model) actually played determine the locks.
-    const matchPhase = this.rng() < 0.47;
-    const matchDomain = this.rng() < 0.45;
-    const preferClashCase = anchor.isClash && this.rng() < 0.5;
+    const matchPhase = this.rng() < 0.48;
+    const matchDomain = this.rng() < 0.56;
+    const preferClashCase = anchor.isClash && this.rng() < 0.65;
     const wantCoupled = this.rng() < this._coupledProb();
     let index = 0, best = -1, form, chosenCoupled = null;
     for (let i = 0; i < this.bag.length; i++) {
@@ -258,10 +279,12 @@ export class ClinicalNBackStream {
       const samePhase = type.phase === anchor.phase;
       const sameDomain = effDomain === anchor.domain.id;
       const loadBonus = loadFit(candidate, Boolean(coupled));
-      const score = Number(samePhase === matchPhase) + Number(sameDomain === matchDomain)
-        + Number(preferClashCase && CLASH_CAPABLE_SET.has(type.id)) + loadBonus;
+      const score = (samePhase === matchPhase ? 4 : 0)
+        + (sameDomain === matchDomain ? 4 : 0)
+        + (preferClashCase && CLASH_CAPABLE_SET.has(type.id) ? 1.5 : 0)
+        + loadBonus;
       if (score > best) { index = i; best = score; form = candidate; chosenCoupled = coupled; }
-      if (best >= 3.5 + Number(preferClashCase)) break;
+      if (best >= 8.9 + (preferClashCase ? 1.5 : 0)) break;
     }
     return { type: this.bag.splice(index, 1)[0], form, coupledModel: chosenCoupled };
   }
@@ -323,7 +346,7 @@ export class ClinicalNBackStream {
     let chosenPatients;
     if (nBack) {
       const previous = PATIENTS.filter(p => nBack.names.includes(p.name));
-      const carry = shuffle(this.rng, previous).slice(0, this.rng() < 0.55 ? 2 : 3);
+      const carry = shuffle(this.rng, previous).slice(0, this.rng() < 0.35 ? 2 : 3);
       if (carry.length < 3) carry.push(pick(this.rng, PATIENTS.filter(p => !nBack.names.includes(p.name))));
       chosenPatients = shuffle(this.rng, carry);
     } else {
@@ -331,13 +354,16 @@ export class ClinicalNBackStream {
     }
     const names = chosenPatients.map(p => p.name);
     const oldTarget = nBack && !nBack.isClash ? names.indexOf(nBack.names[nBack.verdict]) : -1;
-    const slots = [0,1,2];
-    const winIdx = oldTarget < 0 ? pick(this.rng, slots) : this.rng() < 0.50
+    const slots = [0, 1, 2];
+    const winIdx = oldTarget < 0 ? pick(this.rng, slots) : this.rng() < 0.62
       ? oldTarget : pick(this.rng, slots.filter(i => i !== oldTarget));
-    const useHandoff = CLASH_CAPABLE_SET.has(reasoningMeta.id) && this.rng() < 0.85;
+    const clashCapable = CLASH_CAPABLE_SET.has(reasoningMeta.id);
+    const anchorWasClash = Boolean(nBack && nBack.isClash);
+    const useHandoff = clashCapable && (anchorWasClash ? this.rng() < 0.85 : this.rng() < 0.68);
+    const allowClash = useHandoff && (anchorWasClash ? this.rng() < 0.58 : this.rng() < 0.32);
     const generated = NBACK_ENGINES[reasoningMeta.id]({
-      rng:this.rng, names, winIdx, domain, formIndex:c.formIndex, level:this.level,
-      useHandoff, allowClash:useHandoff && this.rng() < 0.48, coupledModel,
+      rng: this.rng, names, winIdx, domain, formIndex: c.formIndex, level: this.level,
+      useHandoff, allowClash, coupledModel,
     });
 
     // Build 3 live patient cards with varied, zero-leakage emergency countdowns
@@ -378,7 +404,8 @@ export class ClinicalNBackStream {
       names,
       patients,
       title: generated.title, fields: generated.fields, entries: generated.entries,
-      handoff: generated.handoff, excludedPatient: generated.excludedPatient, links: generated.links,
+      handoff: generated.handoff, excludedPatient: generated.excludedPatient,
+      exclusionText: generated.exclusionText || null, links: generated.links,
       directive: generated.directive,
       lines: generated.lines,
       verdict: generated.verdict,

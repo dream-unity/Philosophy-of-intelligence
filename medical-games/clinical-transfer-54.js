@@ -292,13 +292,18 @@ export const transfer54 = [
     term: 'A bench test sends first 10 and then 20 mL of gas through a mask and measures how much returns. A chest drain can match its recovered fraction or its absolute deficit. Compare the rule that fits both mask observations.',
   },
   {
-    number: 80, domain: 'neuro-tox', partner: 75, title: 'Occult bleed timeline',
-    question: 'CT spots ≥5mL. Whose prior clear scan refutes today’s occult (hidden) bleed even at max growth?',
-    fields: ['Now mL', 'Max mL/h', 'Gap hours'],
-    values: [[8, 13, 18, 23], [1, 2, 3, 4], [2, 3, 4, 6]],
-    score: (now, rate, gap) => now - rate * gap >= 5,
-    explain: (now, rate, gap) =>
-      `At most ${rate * gap} mL could have grown since the old scan. Today's ${now} mL requires at least ${Math.max(0, now - rate * gap)} mL then. The detection limit was 5 mL.`,
-    term: 'Occult means hidden. Reconstructing the smallest earlier bleed combines the time gap, a growth bound and the scanner’s stated detection limit.',
+    number: 80, domain: 'shock', partner: 75, title: 'Multi-organ collapse',
+    question: 'Holistic triage counts organ hypoxia (O₂<92) and shock (MAP<65) jointly. Whose charted failure tier matches?',
+    fields: ['O₂ %', 'MAP', 'Tier'],
+    values: [[86, 90, 95, 98], [56, 62, 70, 78], ['0-fail', '1-fail', '2-fail']],
+    score: (o2, map, tier) => {
+      const fails = (o2 < 92 ? 1 : 0) + (map < 65 ? 1 : 0);
+      return tier === `${fails}-fail`;
+    },
+    explain: (o2, map, tier) => {
+      const fails = (o2 < 92 ? 1 : 0) + (map < 65 ? 1 : 0);
+      return `O₂ ${o2}% (${o2 < 92 ? 'hypoxic' : 'ok'}) and MAP ${map} (${map < 65 ? 'shock' : 'ok'}) give ${fails}-fail jointly; chart lists ${tier}.`;
+    },
+    term: 'Holistic multi-organ triage integrates respiratory (O₂<92%) and circulatory (MAP<65 mmHg) failure counts together rather than isolating one vital sign.',
   },
 ];

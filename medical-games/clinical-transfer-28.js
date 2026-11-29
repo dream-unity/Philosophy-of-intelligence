@@ -149,7 +149,7 @@ export const transfer28 = [
     term: 'A mask leak loses part of an inspired breath. This seal change halves the measured leak while the ventilator keeps delivering the same set volume.',
     question: 'Resealing halves mask leak. Whose next ventilation (delivered breath) falls furthest below target?',
     fields: ['Set dL', 'Leak dL', 'Target dL'],
-    values: [[4, 5, 6, 7, 8], [1, 2, 3, 4], [4, 5, 6, 7, 8]],
+    values: [[6, 7, 8, 9, 10], [2, 4, 6, 8], [5, 6, 7, 8, 9]],
     score: (set, leak, target) => Math.max(0, target-(set-leak/2)),
     explain: (set, leak, target) => `The next leak is ${leak/2} dL. The delivered breath is ${set-leak/2} dL versus the ${target} dL goal.`,
   },
@@ -239,8 +239,8 @@ export const transfer28 = [
   {
     number: 44, title: 'Two bleeding sites', domain: 'hemorrhage', partner: 43,
     term: 'Two teams treat the same patient. Allowing for the other team’s predictable choice reveals the extra blood loss the proposed site control would avert.',
-    question: 'Partner treats larger bleed (ties chest). We seal one site too. Whose proposed target adds most extra bleeding control?',
-    fields: ['Chest C mL/min', 'Belly B mL/min', 'Our target'],
+    question: 'Partner seals larger bleed (ties chest). We seal one site. Whose target adds most extra control?',
+    fields: ['Chest mL/m', 'Belly mL/m', 'Target'],
     values: [[2, 4, 6], [2, 4, 6], ['C', 'B']],
     score: (chest, belly, ours) => {
       const partner = chest >= belly ? 'C' : 'B';
@@ -268,7 +268,7 @@ export const transfer28 = [
   {
     number: 46, title: 'Twin oxygen circuits', domain: 'airway', partner: 45,
     term: 'Each circuit has its own hypoxia (oxygen shortfall). Spare flow comes in whole units. Evenly splitting the available supply need not minimise the worst remaining shortage.',
-    question: 'Split whole O₂ units between two hypoxia (O₂) deficits. Whose best split minimises the larger deficit?',
+    question: 'Split whole O₂ units between two hypoxia (low O₂) deficits. Whose best split minimises the larger deficit?',
     fields: ['A lacks', 'B lacks', 'Spare'],
     values: [[2, 4, 6], [3, 5, 7], [2, 4, 6]],
     score: (a, b, spare) => -bestOxygenSplit(a,b,spare).gap,

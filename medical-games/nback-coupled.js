@@ -1,181 +1,26 @@
-// 38 Symmetric 3-Patient Peer-Coupled N-Back Clinical Models spanning all 8 reasoning
-// families and all 3 clinical phases for "Climb the Ladder" (1-Back to 6-Back).
+// 80 Symmetric 3-Patient Peer-Coupled N-Back Clinical Models spanning all 80
+// reasoning types, all 8 families, and all 3 clinical phases for "Climb the Ladder".
 // Every patient row is 100% structurally symmetric (no dead anchor labels that shrink
-// guesses from 3 to 2), blocks single-column shortcuts, respects winIdx for zero
-// positional bias, and composes seamlessly with Clinical Handoffs & Clashes.
+// guesses from 3 to 2), blocks single-column shortcuts, varies across seeds, respects
+// winIdx for zero positional bias, and composes seamlessly with Clinical Handoffs & Partner Constraints.
 import { pick, shuffle } from './case-layout.js';
 import { REASONING_TYPE_LIST } from './reasoning-types.js';
-import { makeClinicalHandoff, reportsAgree } from './nback-clashes.js';
-
-function assignSlots(winIdx, winnerRow, r1Row, r2Row, rng) {
-  const rivals = shuffle(rng, [0, 1, 2].filter(i => i !== winIdx));
-  const out = [];
-  out[winIdx] = winnerRow;
-  out[rivals[0]] = r1Row;
-  out[rivals[1]] = r2Row;
-  return { rows: out, r1: rivals[0], r2: rivals[1] };
-}
-
-// Architecture A helper: Condorcet 3-axis dominance (randomizes which 1 axis holds W's extreme)
-function buildCondorcet(rng, winIdx, { axes, worseHigh }) {
-  // axisRank[row][col] in {0=best, 1=mid, 2=worst}:
-  // W holds worst on exactly 1 randomly chosen axis and mid on the other 2 -> beats BOTH rivals 2-1!
-  // R1 holds worst on axis b and mid on a; R2 holds worst on axis c and best on a,b.
-  const perm = shuffle(rng, [0, 1, 2]);
-  const [a, b, c] = perm;
-  const wRanks = [1, 1, 1]; wRanks[a] = 2;
-  const r1Ranks = [0, 0, 0]; r1Ranks[a] = 1; r1Ranks[b] = 2;
-  const r2Ranks = [0, 0, 0]; r2Ranks[c] = 2;
-
-  const val = (col, rank) => {
-    const arr = axes[col]; // sorted best -> worst
-    return arr[rank];
-  };
-  const makeVals = ranks => [val(0, ranks[0]), val(1, ranks[1]), val(2, ranks[2])];
-  const wVals = makeVals(wRanks);
-  const r1Vals = makeVals(r1Ranks);
-  const r2Vals = makeVals(r2Ranks);
-
-  const beatsCount = (u, v) => [0, 1, 2].reduce((n, i) =>
-    n + ((worseHigh[i] ? u[i] > v[i] : u[i] < v[i]) ? 1 : 0), 0);
-
-  return {
-    wVals, r1Vals, r2Vals,
-    explain(vals, peers) {
-      const wins = peers.map(p => beatsCount(vals, p));
-      if (wins.every(w => w >= 2)) {
-        return `Condorcet leader (${vals.join(' / ')}): beats both peers on ≥2 of 3 axes.`;
-      }
-      return `(${vals.join(' / ')}): fails majority dominance against at least one peer.`;
-    },
-  };
-}
-
-// Architecture B helper: Mill's 3-Bay Cyclic Shared-Culprit (XY, XZ, YZ)
-function buildMillsTriad(rng, winIdx, { letters, metricName, tieName, highVals, lowVal, tieVals }) {
-  const [x, y, z] = shuffle(rng, letters);
-  const [h1, h2] = shuffle(rng, highVals); // randomize whether W or R1 has highest raw metric!
-  // W = culprit carrier with higher tieVal; R1 = culprit carrier with lower tieVal;
-  // R2 = non-carrier with HIGHEST raw tieVal (trap!) and lowest metric!
-  const w = { values: [x + y, h1, tieVals[1]], culprit: x };
-  const r1 = { values: [x + z, h2, tieVals[0]], culprit: x };
-  const r2 = { values: [y + z, lowVal, tieVals[2]], culprit: x };
-  const { rows } = assignSlots(winIdx, w, r1, r2, rng);
-  return {
-    rows: rows.map(r => r.values),
-    reasons: rows.map((r, i) => {
-      const [pair, m, t] = r.values;
-      if (i === winIdx) return `Top-2 ${metricName} (${m}) isolate culprit ${x}; ${pair} carries ${x} with higher ${tieName} (${t}).`;
-      if (pair.includes(x)) return `Carries shared culprit ${x} (${pair}, ${metricName} ${m}), but lower ${tieName} (${t}) than winner.`;
-      return `Highest raw ${tieName} (${t}), but lowest ${metricName} (${m}) excludes ${pair} from culprit ${x}.`;
-    }),
-  };
-}
-
-// Architecture D helper: Epistemic 3-Bay Corrupted-Monitor Triangle
-function buildTriangle(rng, names, winIdx, { unit, baseVals, corruptShift }) {
-  const sorted = shuffle(rng, baseVals);
-  const rivals = shuffle(rng, [0, 1, 2].filter(i => i !== winIdx));
-  const [r1, r2] = rivals;
-  // True readings: assign baseVals to [r1, winIdx, r2]
-  const trueVal = [];
-  trueVal[r1] = sorted[0];
-  trueVal[winIdx] = sorted[1];
-  trueVal[r2] = sorted[2];
-  // Corrupt ONLY winIdx's printed value so r1->r2 holds, while r2->W and W->r1 both fail!
-  const shownVal = trueVal.slice();
-  const delta = pick(rng, corruptShift);
-  shownVal[winIdx] = Math.round((trueVal[winIdx] + delta) * 10) / 10;
-
-  // Cyclic peer pointers: r1 -> r2 (true), r2 -> winIdx (uses trueVal[winIdx]), winIdx -> r1 (uses trueVal[winIdx])
-  const peerOf = [];
-  peerOf[r1] = r2;
-  peerOf[r2] = winIdx;
-  peerOf[winIdx] = r1;
-
-  const fmtDiff = d => {
-    const v = Math.round(d * 10) / 10;
-    return v >= 0 ? `+${v}` : `${v}`;
-  };
-
-  const rows = [0, 1, 2].map(i => {
-    const p = peerOf[i];
-    const trueDiff = trueVal[p] - trueVal[i];
-    return [shownVal[i], names[p], fmtDiff(trueDiff)];
-  });
-
-  const reasons = [0, 1, 2].map(i => {
-    if (i === winIdx) {
-      return `Printed ${shownVal[i]}${unit} breaks both verified peer gaps touching ${names[i]} (true ${trueVal[i]}${unit}), while ${names[r1]}↔${names[r2]} agrees.`;
-    }
-    return `Verified consistent: ${names[r1]} (${shownVal[r1]}) + (${fmtDiff(trueVal[r2] - trueVal[r1])}) = ${names[r2]} (${shownVal[r2]}).`;
-  });
-
-  return { rows, reasons };
-}
-
-// Architecture F helper: Feasible-Pair Resource Bottleneck (winner MIDDLE on all 3 cols!)
-function buildFeasiblePair(rng, winIdx, { cap, needTriplet, prioTriplet, auxTriplet, higherPrioWins = true, unit, prioName }) {
-  // needTriplet = [r1Need, wNeed, r2Need] where r1Need + wNeed <= cap, wNeed + r2Need > cap, r1Need + r2Need > cap
-  // prioTriplet = [r1Prio, wPrio, r2Prio] where r2 has trap extreme, W beats R1, so W is MIDDLE on prio!
-  // auxTriplet = [r1Aux, wAux, r2Aux] where W is MIDDLE!
-  const wRow = [needTriplet[1], prioTriplet[1], auxTriplet[1]];
-  const r1Row = [needTriplet[0], prioTriplet[0], auxTriplet[0]];
-  const r2Row = [needTriplet[2], prioTriplet[2], auxTriplet[2]];
-  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
-  return {
-    rows,
-    reasons: rows.map((vals, i) => {
-      if (i === winIdx) {
-        return `Only pair fitting ≤${cap}${unit} is ${vals[0]}+${rows[r1][0]}=${vals[0] + rows[r1][0]}${unit}; beats partner on ${prioName} (${vals[1]} vs ${rows[r1][1]}).`;
-      }
-      if (i === r1) {
-        return `Fits the unique ≤${cap}${unit} pair (${vals[0]}+${rows[winIdx][0]}=${vals[0] + rows[winIdx][0]}${unit}), but loses on ${prioName} (${vals[1]} vs ${rows[winIdx][1]}).`;
-      }
-      return `Needs ${vals[0]}${unit}: exceeds ${cap}${unit} with either peer (${vals[0]}+${rows[r1][0]} and ${vals[0]}+${rows[winIdx][0]}), despite extreme ${prioName} (${vals[1]}).`;
-    }),
-  };
-}
-
-// Architecture G helper: Rival-Team Sequential Game (winner MIDDLE on all 3 cols!)
-function buildRivalGame(rng, winIdx, { rivalTakesMin, colA, colB, colC, rivalName, colALabel, colBLabel, higherBWins = true, diffScore = false }) {
-  // r2 is taken by rival (extreme on colA, trap extreme on colB); W beats R1 on colB (or colB-colC).
-  const wRow = [colA[1], colB[1], colC[1]];
-  const r1Row = [colA[0], colB[0], colC[0]];
-  const r2Row = [colA[2], colB[2], colC[2]];
-  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
-  return {
-    rows,
-    reasons: rows.map((vals, i) => {
-      const scoreOf = v => diffScore ? v[1] - v[2] : v[1];
-      if (i === r2) {
-        return `Claimed first by ${rivalName} (${rivalTakesMin ? 'lowest' : 'highest'} ${colALabel}: ${vals[0]}).`;
-      }
-      if (i === winIdx) {
-        return `Unclaimed after ${rivalName} takes ${colALabel} ${rows[r2][0]}; beats remaining peer on ${colBLabel} (${scoreOf(vals)} vs ${scoreOf(rows[r1])}).`;
-      }
-      return `Unclaimed, but loses to winner on ${colBLabel} (${scoreOf(vals)} vs ${scoreOf(rows[winIdx])}).`;
-    }),
-  };
-}
-
-// Architecture I helper: Discrepancy-Drop + Compare (winner MIDDLE on all 3 cols!)
-function buildDiscrepancyDrop(rng, winIdx, { r2Row, wRow, r1Row, higherWins = true, gapLabel, scoreLabel }) {
-  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
-  const gap = v => Math.abs(v[0] - v[1]);
-  return {
-    rows,
-    reasons: rows.map((vals, i) => {
-      if (i === r2) {
-        return `Dropped: largest ${gapLabel} gap (${gap(vals)} = |${vals[0]}−${vals[1]}|), despite extreme ${scoreLabel} (${vals[2]}).`;
-      }
-      if (i === winIdx) {
-        return `Reliable (${gapLabel} gap ${gap(vals)}); beats other reliable bay on ${scoreLabel} (${vals[2]} vs ${rows[r1][2]}).`;
-      }
-      return `Reliable (${gapLabel} gap ${gap(vals)}), but loses to winner on ${scoreLabel} (${vals[2]} vs ${rows[winIdx][2]}).`;
-    }),
-  };
-}
+import {
+  makeClinicalHandoff,
+  reportsAgree,
+  supportsPartnerExclusion,
+  formatPartnerExclusion,
+} from './nback-clashes.js';
+import {
+  assignSlots,
+  buildCondorcet,
+  buildMillsTriad,
+  buildTriangle,
+  buildFeasiblePair,
+  buildRivalGame,
+  buildDiscrepancyDrop,
+} from './nback-coupled-helpers.js';
+import { EXTRA_NBACK_COUPLED_MODELS } from './nback-coupled-extra.js';
 
 export const NBACK_COUPLED_MODELS = Object.freeze([
   // =========================================================================
@@ -330,10 +175,12 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Lab', 'Scan', 'Lac'],
     term: 'Evidential screening removes the single discordant chart whose lab and scan diverge widest before comparing true lactate.',
     build(rng, names, winIdx) {
+      const s = pick(rng, [0, 2, 4]);
+      const lS = pick(rng, [0, 1, 2]);
       return buildDiscrepancyDrop(rng, winIdx, {
-        r2Row: [24, 12, 10], // gap 12 (dropped!), trap highest Lac 10
-        wRow: [16, 14, 8],   // gap 2, MIDDLE on Lab/Scan/Lac!
-        r1Row: [15, 16, 5],  // gap 1, lower Lac 5
+        r2Row: [24 + s, 12 + s, 10 + lS],
+        wRow: [16 + s, 14 + s, 8 + lS],
+        r1Row: [15 + s, 16 + s, 5 + lS],
         gapLabel: 'Lab−Scan',
         scoreLabel: 'Lactate',
       });
@@ -394,11 +241,14 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Need U', 'Shock', 'Crash m'],
     term: 'Combinatorial resource triage pairs two compatible patients inside a 10-unit blood cap, rejecting the unpairable extreme-shock bay.',
     build(rng, names, winIdx) {
+      const need = pick(rng, [[4, 6, 7], [3, 7, 8], [4, 5, 7]]);
+      const pS = pick(rng, [0, 1, 2]);
+      const aS = pick(rng, [0, 2, 4]);
       return buildFeasiblePair(rng, winIdx, {
         cap: 10,
-        needTriplet: [4, 6, 7],
-        prioTriplet: [6, 8, 10],
-        auxTriplet: [18, 12, 8],
+        needTriplet: need,
+        prioTriplet: [6 + pS, 8 + pS, 10 + pS],
+        auxTriplet: [18 + aS, 12 + aS, 8 + aS],
         unit: ' U',
         prioName: 'Shock',
       });
@@ -411,14 +261,17 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'triage',
     title: 'Shared 20-min OR slot',
     question: 'One OR (theatre) has 20 min left. Find the unique pair with Op sum ≤20 min; higher Risk?',
-    fields: ['Op m', 'Risk', 'Wait m'],
+    fields: ['Op', 'Risk', 'Wait'],
     term: 'Multi-constraint surgical scheduling finds the lone feasible 2-patient pair inside the 20-minute window before ranking risk.',
     build(rng, names, winIdx) {
+      const need = pick(rng, [[8, 12, 13], [7, 13, 14], [9, 11, 13]]);
+      const pS = pick(rng, [0, 1, 2]);
+      const aS = pick(rng, [0, 2, 4]);
       return buildFeasiblePair(rng, winIdx, {
         cap: 20,
-        needTriplet: [8, 12, 13],
-        prioTriplet: [5, 8, 10],
-        auxTriplet: [16, 10, 6],
+        needTriplet: need,
+        prioTriplet: [5 + pS, 8 + pS, 10 + pS],
+        auxTriplet: [16 + aS, 10 + aS, 6 + aS],
         unit: ' m',
         prioName: 'Risk',
       });
@@ -537,9 +390,11 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Cuff', 'Art BP', 'HR'],
     term: 'Statistical outlier rejection removes the widest cuff-versus-arterial discrepancy before treating true hypotension.',
     build(rng, names, winIdx) {
-      const r2Row = [96, 66, 142]; // gap 30 (dropped!), trap lowest Art BP 66
-      const wRow = [80, 78, 128];  // gap 2, lower Art BP 78 -> winner (MIDDLE Art BP!)
-      const r1Row = [90, 88, 112]; // gap 2, higher Art BP 88
+      const bS = pick(rng, [0, 4, 8]);
+      const hS = pick(rng, [0, 4, 8]);
+      const r2Row = [96 + bS, 66 + bS, 142 + hS];
+      const wRow = [80 + bS, 78 + bS, 128 + hS];
+      const r1Row = [90 + bS, 88 + bS, 112 + hS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -559,18 +414,21 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'hemorrhage',
     title: 'Shared 8-U platelet pool',
     question: 'Pool has 8 platelet (clotting) U. Find unique pair with Need sum ≤8 U; lower Plt count?',
-    fields: ['Need U', 'Plt k', 'Bleed'],
+    fields: ['Need', 'Plt', 'Bleed'],
     term: 'Counterfactual pooling identifies the sole two-patient pair fitting 8 platelet units, bypassing an unpairable low-platelet bay.',
     build(rng, names, winIdx) {
-      const r1Row = [3, 34, 400];
-      const wRow = [5, 24, 650];   // 3+5=8 <= 8; lower Plt 24 -> winner (MIDDLE on all 3!)
-      const r2Row = [6, 14, 900];  // 6+3=9>8, 6+5=11>8 -> unpairable trap!
+      const need = pick(rng, [[3, 5, 6], [2, 6, 7], [3, 4, 6]]);
+      const pS = pick(rng, [0, 3, 6]);
+      const bS = pick(rng, [0, 50, 100]);
+      const r1Row = [need[0], 34 + pS, 400 + bS];
+      const wRow = [need[1], 24 + pS, 650 + bS];
+      const r2Row = [need[2], 14 + pS, 900 + bS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          if (i === winIdx) return `Only ≤8 U pair is ${v[0]}+${rows[r1][0]}=8 U; lower Plt (${v[1]}k vs ${rows[r1][1]}k).`;
-          if (i === r1) return `Fits ≤8 U pair (${v[0]}+${rows[winIdx][0]}=8 U), but higher Plt (${v[1]}k vs ${rows[winIdx][1]}k).`;
+          if (i === winIdx) return `Only ≤8 U pair is ${v[0]}+${rows[r1][0]}=${v[0] + rows[r1][0]} U; lower Plt (${v[1]}k vs ${rows[r1][1]}k).`;
+          if (i === r1) return `Fits ≤8 U pair (${v[0]}+${rows[winIdx][0]}=${v[0] + rows[winIdx][0]} U), but higher Plt (${v[1]}k vs ${rows[winIdx][1]}k).`;
           return `Needs ${v[0]} U: exceeds 8 U with either peer, despite lowest Plt (${v[1]}k).`;
         }),
       };
@@ -583,12 +441,14 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'shock',
     title: 'Two-hour crash forecast',
     question: 'Drop bay with safest 2h BP (Now − 2×Drop). Between the other 2, who has higher Lactate (acid)?',
-    fields: ['Now BP', 'Drop/h', 'Lac'],
+    fields: ['Now', 'Drop', 'Lac'],
     term: 'Predictive triage projects each patient’s blood pressure 2 hours ahead to rule out the stabilizing bay before ranking shock acid.',
     build(rng, names, winIdx) {
-      const r2Row = [104, 6, 11]; // 2h BP = 92 (safest -> dropped!), trap highest Lac 11!
-      const wRow = [90, 12, 8];   // 2h BP = 66, Lac 8 -> winner (MIDDLE on all 3!)
-      const r1Row = [82, 10, 5];  // 2h BP = 62, Lac 5
+      const bS = pick(rng, [0, 4, 8]);
+      const lS = pick(rng, [0, 1, 2]);
+      const r2Row = [104 + bS, 6, 11 + lS];
+      const wRow = [90 + bS, 12, 8 + lS];
+      const r1Row = [82 + bS, 10, 5 + lS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -641,15 +501,18 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Flow L', 'SpO₂', 'RR'],
     term: 'Strategic airway allocation selects the lone pair fitting shared manifold flow before prioritizing the more hypoxic bay.',
     build(rng, names, winIdx) {
-      const r1Row = [6, 90, 22];
-      const wRow = [10, 86, 28];  // 6+10=16 <=16; lower SpO2 -> winner (MIDDLE on all 3!)
-      const r2Row = [11, 80, 34]; // 11+6=17>16 -> unpairable trap!
+      const need = pick(rng, [[6, 10, 11], [5, 11, 12], [7, 9, 11]]);
+      const oS = pick(rng, [-2, 0, 2]);
+      const rS = pick(rng, [0, 2, 4]);
+      const r1Row = [need[0], 90 + oS, 22 + rS];
+      const wRow = [need[1], 86 + oS, 28 + rS];
+      const r2Row = [need[2], 80 + oS, 34 + rS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          if (i === winIdx) return `Only ≤16L pair is ${v[0]}+${rows[r1][0]}=16L; lower SpO₂ (${v[1]}% vs ${rows[r1][1]}%).`;
-          if (i === r1) return `Fits ≤16L pair (${v[0]}+${rows[winIdx][0]}=16L), but higher SpO₂ (${v[1]}% vs ${rows[winIdx][1]}%).`;
+          if (i === winIdx) return `Only ≤16L pair is ${v[0]}+${rows[r1][0]}=${v[0] + rows[r1][0]}L; lower SpO₂ (${v[1]}% vs ${rows[r1][1]}%).`;
+          if (i === r1) return `Fits ≤16L pair (${v[0]}+${rows[winIdx][0]}=${v[0] + rows[winIdx][0]}L), but higher SpO₂ (${v[1]}% vs ${rows[winIdx][1]}%).`;
           return `Needs ${v[0]}L: exceeds 16L manifold with either peer, despite lowest SpO₂ (${v[1]}%).`;
         }),
       };
@@ -662,14 +525,17 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'triage',
     title: 'Rival surgical crew',
     question: 'Fast crew takes shortest OR (surgery) min. Between remaining 2 bays, who has higher Bleed mL?',
-    fields: ['OR m', 'Bleed', 'Crash m'],
+    fields: ['OR', 'Bleed', 'Crash'],
     term: 'Game-theoretic triage anticipates the rival team’s fastest-case claim so your team covers the worst remaining haemorrhage.',
     build(rng, names, winIdx) {
+      const oS = pick(rng, [0, 2, 4]);
+      const bS = pick(rng, [0, 50, 100]);
+      const cS = pick(rng, [0, 2, 4]);
       return buildRivalGame(rng, winIdx, {
         rivalTakesMin: true,
-        colA: [26, 18, 10],     // r2=10 taken by Fast crew; W=18 MIDDLE!
-        colB: [550, 800, 950],  // r2=950 trap; W=800 MIDDLE!
-        colC: [24, 15, 9],      // W=15 MIDDLE!
+        colA: [26 + oS, 18 + oS, 10 + oS],
+        colB: [550 + bS, 800 + bS, 950 + bS],
+        colC: [24 + cS, 15 + cS, 9 + cS],
         rivalName: 'Fast crew',
         colALabel: 'OR min',
         colBLabel: 'Bleed mL',
@@ -683,12 +549,15 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'shock',
     title: 'Evac helicopter claim',
     question: 'Air-evac takes highest Surv % (survival). Between remaining 2 bays, who has lower BP (shock)?',
-    fields: ['Surv %', 'BP', 'HR'],
+    fields: ['Surv', 'BP', 'HR'],
     term: 'Adversarial/sequential triage removes the highest-survival evacuation pick to focus bedside resuscitation on the deeper shock left behind.',
     build(rng, names, winIdx) {
-      const r2Row = [92, 68, 146]; // taken by Air-evac (highest Surv 92%), trap lowest BP 68!
-      const wRow = [80, 76, 130];  // MIDDLE on all 3! Lower BP among remaining 2!
-      const r1Row = [70, 88, 114];
+      const sS = pick(rng, [-4, 0, 4]);
+      const bS = pick(rng, [0, 4, 8]);
+      const hS = pick(rng, [0, 4, 8]);
+      const r2Row = [92 + sS, 68 + bS, 146 + hS];
+      const wRow = [80 + sS, 76 + bS, 130 + hS];
+      const r1Row = [70 + sS, 88 + bS, 114 + hS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -707,14 +576,17 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'triage',
     title: '12-min surge prep cap',
     question: 'Team has 12 min before surge (mass arrival). Find unique pair with Prep ≤12; higher Acuity?',
-    fields: ['Prep m', 'Acuity', 'Wait m'],
+    fields: ['Prep', 'Acuity', 'Wait'],
     term: 'Optimisation under a surge deadline identifies the only two bays that finish preparation before arrival, then prioritizes acuity.',
     build(rng, names, winIdx) {
+      const need = pick(rng, [[5, 7, 8], [4, 8, 9], [5, 6, 8]]);
+      const pS = pick(rng, [0, 1, 2]);
+      const aS = pick(rng, [0, 2, 4]);
       return buildFeasiblePair(rng, winIdx, {
         cap: 12,
-        needTriplet: [5, 7, 8],
-        prioTriplet: [6, 8, 10],
-        auxTriplet: [20, 14, 7],
+        needTriplet: need,
+        prioTriplet: [6 + pS, 8 + pS, 10 + pS],
+        auxTriplet: [20 + aS, 14 + aS, 7 + aS],
         unit: ' m',
         prioName: 'Acuity',
       });
@@ -727,14 +599,17 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'hemorrhage',
     title: 'Fast-team utility split',
     question: 'Fast team takes lowest Need U (blood). Between remaining 2 bays, who has higher Net Gain?',
-    fields: ['Need U', 'Gain', 'Hgb'],
+    fields: ['Need', 'Gain', 'Hgb'],
     term: 'Decision-theoretic coordination assigns your senior bay to maximize net survival gain after the rapid crew clears the low-volume case.',
     build(rng, names, winIdx) {
+      const nS = pick(rng, [0, 1, 2]);
+      const gS = pick(rng, [0, 1, 2]);
+      const hS = pick(rng, [0, 1, 2]);
       return buildRivalGame(rng, winIdx, {
         rivalTakesMin: true,
-        colA: [6, 4, 2],      // r2=2 taken by Fast team; W=4 MIDDLE!
-        colB: [5, 8, 10],     // r2=10 trap; W=8 MIDDLE!
-        colC: [9, 7, 6],      // W=7 MIDDLE!
+        colA: [6 + nS, 4 + nS, 2 + nS],
+        colB: [5 + gS, 8 + gS, 10 + gS],
+        colC: [9 + hS, 7 + hS, 6 + hS],
         rivalName: 'Fast team',
         colALabel: 'Need U',
         colBLabel: 'Net Gain',
@@ -845,15 +720,18 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Need U', 'Hgb', 'BP'],
     term: 'Emergent reserve limits couple clotting-factor allocation across bays so the viable pair is treated instead of an unpairable outlier.',
     build(rng, names, winIdx) {
-      const r1Row = [4, 9, 92];
-      const wRow = [6, 7, 82];   // 4+6=10 <=10; lower Hgb 7 -> winner (MIDDLE on all 3!)
-      const r2Row = [7, 5, 70];  // 7+4=11>10 -> unpairable trap!
+      const need = pick(rng, [[4, 6, 7], [3, 7, 8], [4, 5, 7]]);
+      const hS = pick(rng, [0, 1, 2]);
+      const bS = pick(rng, [0, 4, 8]);
+      const r1Row = [need[0], 9 + hS, 92 + bS];
+      const wRow = [need[1], 7 + hS, 82 + bS];
+      const r2Row = [need[2], 5 + hS, 70 + bS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          if (i === winIdx) return `Only ≤10U pair is ${v[0]}+${rows[r1][0]}=10U; lower Hgb (${v[1]} vs ${rows[r1][1]}).`;
-          if (i === r1) return `Fits ≤10U pair (${v[0]}+${rows[winIdx][0]}=10U), but higher Hgb (${v[1]} vs ${rows[winIdx][1]}).`;
+          if (i === winIdx) return `Only ≤10U pair is ${v[0]}+${rows[r1][0]}=${v[0] + rows[r1][0]}U; lower Hgb (${v[1]} vs ${rows[r1][1]}).`;
+          if (i === r1) return `Fits ≤10U pair (${v[0]}+${rows[winIdx][0]}=${v[0] + rows[winIdx][0]}U), but higher Hgb (${v[1]} vs ${rows[winIdx][1]}).`;
           return `Needs ${v[0]}U: exceeds 10U with either peer, despite lowest Hgb (${v[1]}).`;
         }),
       };
@@ -948,11 +826,13 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Pain', 'HR', 'BP'],
     term: 'Metacognitive triage sets aside the loudest pain complaint to compare objective shock gap (HR − BP) between the quiet bays.',
     build(rng, names, winIdx) {
+      const hS = pick(rng, [0, 4, 8]);
+      const bS = pick(rng, [0, 4, 8]);
       return buildRivalGame(rng, winIdx, {
         rivalTakesMin: false,
-        colA: [3, 6, 10],       // r2=10 loudest Pain -> dropped! W=6 MIDDLE!
-        colB: [118, 134, 148],  // W=134 MIDDLE!
-        colC: [88, 78, 70],     // W=78 MIDDLE! Gaps: r1=30, W=56, r2=78(trap)
+        colA: [3, 6, 10],
+        colB: [118 + hS, 134 + hS, 148 + hS],
+        colC: [88 + bS, 78 + bS, 70 + bS],
         rivalName: 'Anchoring drop',
         colALabel: 'Pain',
         colBLabel: 'HR−BP',
@@ -1007,9 +887,11 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Est mL', 'Meas mL', 'BP'],
     term: 'Falsifying visual blood-loss estimates excludes the wildly misjudged chart before prioritizing verified haemorrhage volume.',
     build(rng, names, winIdx) {
-      const r2Row = [350, 950, 72]; // gap 600 (dropped!), trap highest Meas 950
-      const wRow = [720, 750, 82];  // gap 30, MIDDLE Est/Meas/BP! Higher Meas 750!
-      const r1Row = [520, 500, 94]; // gap 20, lower Meas 500
+      const mS = pick(rng, [0, 50, 100]);
+      const bS = pick(rng, [0, 4, 8]);
+      const r2Row = [350 + mS, 950 + mS, 72 + bS];
+      const wRow = [720 + mS, 750 + mS, 82 + bS];
+      const r1Row = [520 + mS, 500 + mS, 94 + bS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -1029,13 +911,15 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'neuro-tox',
     title: 'Re-scan withdrawal rule',
     question: 'Withdraw bay improving most (Old−New ICP, skull pressure). Between remaining 2, higher New ICP?',
-    fields: ['Old ICP', 'New ICP', 'Shift'],
+    fields: ['Old', 'New', 'Shift'],
     term: 'Non-monotonic reassessment withdraws the fastest-improving head injury before escalating care on refractory skull pressure.',
     build(rng, names, winIdx) {
-      const r2Row = [32, 24, 9]; // drop +8 (withdrawn!), trap highest New ICP 24!
-      const wRow = [22, 21, 7];  // drop +1, MIDDLE on all 3! Higher New ICP 21!
-      const r1Row = [18, 17, 5]; // drop +1? Wait: make r1 drop +2 (19->17) so r2 is unique max drop!
-      const { rows, r1, r2 } = assignSlots(winIdx, [22, 21, 7], [19, 17, 5], r2Row, rng);
+      const iS = pick(rng, [0, 2, 4]);
+      const shS = pick(rng, [0, 1, 2]);
+      const r2Row = [32 + iS, 24 + iS, 9 + shS];
+      const wRow = [22 + iS, 21 + iS, 7 + shS];
+      const r1Row = [19 + iS, 17 + iS, 5 + shS];
+      const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
@@ -1057,8 +941,11 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Bleed', 'HR', 'Deficit'],
     term: 'Integrative bedside triage synthesizes haemorrhage, heart rate, and oxygen deficit pairwise to isolate the dominant trauma priority.',
     build(rng, names, winIdx) {
+      const bS = pick(rng, [0, 50, 100]);
+      const hS = pick(rng, [0, 4, 8]);
+      const dS = pick(rng, [0, 1, 2]);
       const built = buildCondorcet(rng, winIdx, {
-        axes: [[400, 700, 1000], [105, 128, 148], [3, 6, 10]],
+        axes: [[400 + bS, 700 + bS, 1000 + bS], [105 + hS, 128 + hS, 148 + hS], [3 + dS, 6 + dS, 10 + dS]],
         worseHigh: [true, true, true],
       });
       const { rows } = assignSlots(winIdx, built.wVals, built.r1Vals, built.r2Vals, rng);
@@ -1068,6 +955,7 @@ export const NBACK_COUPLED_MODELS = Object.freeze([
       };
     },
   },
+  ...EXTRA_NBACK_COUPLED_MODELS,
 ]);
 
 export const NBACK_COUPLED_BY_NUMBER = Object.freeze(
@@ -1083,12 +971,13 @@ export function generateCoupledNBackRound(model, { rng, names, winIdx, domain, a
   const rivals = [0, 1, 2].filter(i => i !== winIdx);
 
   const checkHandoff = allowClash || useHandoff;
-  const readback = checkHandoff && [8, 15, 17, 20, 52, 72].includes(model.number) && rng() < 0.30;
+  const readback = checkHandoff && supportsPartnerExclusion(model.number) && rng() < 0.42;
   const handoff = checkHandoff && !readback;
   const steps = handoff
     ? makeClinicalHandoff(rng, winIdx, rivals, allowClash, names, domain?.id || model.domain, model.number)
     : null;
   const excluded = readback ? (allowClash ? winIdx : pick(rng, rivals)) : null;
+  const exclusionMeta = readback ? formatPartnerExclusion(model.number, names[excluded]) : null;
   const links = steps?.links || [];
   const clash = readback ? excluded === winIdx : !reportsAgree(links, winIdx);
 
@@ -1102,7 +991,7 @@ export function generateCoupledNBackRound(model, { rng, names, winIdx, domain, a
   const rowReasons = Object.fromEntries(names.map((name, i) => [name, `${name}: ${built.reasons[i]}`]));
   const closestRival = rivals[0];
   const deduction = `${names[winIdx]}: ${built.reasons[winIdx]}`;
-  const extraProof = handoff ? steps.proof : readback ? `Handoff excluded ${names[excluded]}.` : '';
+  const extraProof = handoff ? steps.proof : exclusionMeta ? exclusionMeta.text : '';
 
   return {
     nbackCoupledId: model.id,
@@ -1118,12 +1007,13 @@ export function generateCoupledNBackRound(model, { rng, names, winIdx, domain, a
     handoff,
     formIndex: 0,
     excludedPatient: readback ? names[excluded] : null,
+    exclusionText: exclusionMeta ? exclusionMeta.text : null,
     verdict: clash ? 'clash' : winIdx,
     isClash: clash,
     proof: [deduction, extraProof].filter(Boolean).join(' '),
     rival: rowReasons[names[closestRival]],
-    partner: readback
-      ? 'Independent corroboration'
+    partner: exclusionMeta
+      ? exclusionMeta.partner
       : handoff
         ? 'Temporal reconstruction'
         : REASONING_TYPE_LIST.find(t => t.number === model.partner)?.shortName,

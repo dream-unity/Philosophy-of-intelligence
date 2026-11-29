@@ -1,0 +1,151 @@
+// Shared builders for symmetric 3-patient peer-coupled N-Back models.
+import { pick, shuffle } from './case-layout.js';
+
+export function assignSlots(winIdx, winnerRow, r1Row, r2Row, rng) {
+  const rivals = shuffle(rng, [0, 1, 2].filter(i => i !== winIdx));
+  const out = [];
+  out[winIdx] = winnerRow;
+  out[rivals[0]] = r1Row;
+  out[rivals[1]] = r2Row;
+  return { rows: out, r1: rivals[0], r2: rivals[1] };
+}
+
+export function buildCondorcet(rng, winIdx, { axes, worseHigh }) {
+  const perm = shuffle(rng, [0, 1, 2]);
+  const [a, b, c] = perm;
+  const wRanks = [1, 1, 1]; wRanks[a] = 2;
+  const r1Ranks = [0, 0, 0]; r1Ranks[a] = 1; r1Ranks[b] = 2;
+  const r2Ranks = [0, 0, 0]; r2Ranks[c] = 2;
+
+  const val = (col, rank) => axes[col][rank];
+  const makeVals = ranks => [val(0, ranks[0]), val(1, ranks[1]), val(2, ranks[2])];
+  const wVals = makeVals(wRanks);
+  const r1Vals = makeVals(r1Ranks);
+  const r2Vals = makeVals(r2Ranks);
+
+  const beatsCount = (u, v) => [0, 1, 2].reduce((n, i) =>
+    n + ((worseHigh[i] ? u[i] > v[i] : u[i] < v[i]) ? 1 : 0), 0);
+
+  return {
+    wVals, r1Vals, r2Vals,
+    explain(vals, peers) {
+      const wins = peers.map(p => beatsCount(vals, p));
+      if (wins.every(w => w >= 2)) {
+        return `Condorcet leader (${vals.join(' / ')}): beats both peers on ≥2 of 3 axes.`;
+      }
+      return `(${vals.join(' / ')}): fails majority dominance against at least one peer.`;
+    },
+  };
+}
+
+export function buildMillsTriad(rng, winIdx, { letters, metricName, tieName, highVals, lowVal, tieVals }) {
+  const [x, y, z] = shuffle(rng, letters);
+  const [h1, h2] = shuffle(rng, highVals);
+  const w = { values: [x + y, h1, tieVals[1]], culprit: x };
+  const r1 = { values: [x + z, h2, tieVals[0]], culprit: x };
+  const r2 = { values: [y + z, lowVal, tieVals[2]], culprit: x };
+  const { rows } = assignSlots(winIdx, w, r1, r2, rng);
+  return {
+    rows: rows.map(r => r.values),
+    reasons: rows.map((r, i) => {
+      const [pair, m, t] = r.values;
+      if (i === winIdx) return `Top-2 ${metricName} (${m}) isolate culprit ${x}; ${pair} carries ${x} with higher ${tieName} (${t}).`;
+      if (pair.includes(x)) return `Carries shared culprit ${x} (${pair}, ${metricName} ${m}), but lower ${tieName} (${t}) than winner.`;
+      return `Highest raw ${tieName} (${t}), but lowest ${metricName} (${m}) excludes ${pair} from culprit ${x}.`;
+    }),
+  };
+}
+
+export function buildTriangle(rng, names, winIdx, { unit, baseVals, corruptShift }) {
+  const sorted = shuffle(rng, baseVals);
+  const rivals = shuffle(rng, [0, 1, 2].filter(i => i !== winIdx));
+  const [r1, r2] = rivals;
+  const trueVal = [];
+  trueVal[r1] = sorted[0];
+  trueVal[winIdx] = sorted[1];
+  trueVal[r2] = sorted[2];
+  const shownVal = trueVal.slice();
+  const delta = pick(rng, corruptShift);
+  shownVal[winIdx] = Math.round((trueVal[winIdx] + delta) * 10) / 10;
+
+  const peerOf = [];
+  peerOf[r1] = r2;
+  peerOf[r2] = winIdx;
+  peerOf[winIdx] = r1;
+
+  const fmtDiff = d => {
+    const v = Math.round(d * 10) / 10;
+    return v >= 0 ? `+${v}` : `${v}`;
+  };
+
+  const rows = [0, 1, 2].map(i => {
+    const p = peerOf[i];
+    const trueDiff = trueVal[p] - trueVal[i];
+    return [shownVal[i], names[p], fmtDiff(trueDiff)];
+  });
+
+  const reasons = [0, 1, 2].map(i => {
+    if (i === winIdx) {
+      return `Printed ${shownVal[i]}${unit} breaks both verified peer gaps touching ${names[i]} (true ${trueVal[i]}${unit}), while ${names[r1]}↔${names[r2]} agrees.`;
+    }
+    return `Verified consistent: ${names[r1]} (${shownVal[r1]}) + (${fmtDiff(trueVal[r2] - trueVal[r1])}) = ${names[r2]} (${shownVal[r2]}).`;
+  });
+
+  return { rows, reasons };
+}
+
+export function buildFeasiblePair(rng, winIdx, { cap, needTriplet, prioTriplet, auxTriplet, unit, prioName }) {
+  const wRow = [needTriplet[1], prioTriplet[1], auxTriplet[1]];
+  const r1Row = [needTriplet[0], prioTriplet[0], auxTriplet[0]];
+  const r2Row = [needTriplet[2], prioTriplet[2], auxTriplet[2]];
+  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  return {
+    rows,
+    reasons: rows.map((vals, i) => {
+      if (i === winIdx) {
+        return `Only pair fitting ≤${cap}${unit} is ${vals[0]}+${rows[r1][0]}=${vals[0] + rows[r1][0]}${unit}; beats partner on ${prioName} (${vals[1]} vs ${rows[r1][1]}).`;
+      }
+      if (i === r1) {
+        return `Fits the unique ≤${cap}${unit} pair (${vals[0]}+${rows[winIdx][0]}=${vals[0] + rows[winIdx][0]}${unit}), but loses on ${prioName} (${vals[1]} vs ${rows[winIdx][1]}).`;
+      }
+      return `Needs ${vals[0]}${unit}: exceeds ${cap}${unit} with either peer (${vals[0]}+${rows[r1][0]} and ${vals[0]}+${rows[winIdx][0]}), despite extreme ${prioName} (${vals[1]}).`;
+    }),
+  };
+}
+
+export function buildRivalGame(rng, winIdx, { rivalTakesMin, colA, colB, colC, rivalName, colALabel, colBLabel, diffScore = false }) {
+  const wRow = [colA[1], colB[1], colC[1]];
+  const r1Row = [colA[0], colB[0], colC[0]];
+  const r2Row = [colA[2], colB[2], colC[2]];
+  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  return {
+    rows,
+    reasons: rows.map((vals, i) => {
+      const scoreOf = v => diffScore ? v[1] - v[2] : v[1];
+      if (i === r2) {
+        return `Claimed first by ${rivalName} (${rivalTakesMin ? 'lowest' : 'highest'} ${colALabel}: ${vals[0]}).`;
+      }
+      if (i === winIdx) {
+        return `Unclaimed after ${rivalName} takes ${colALabel} ${rows[r2][0]}; beats remaining peer on ${colBLabel} (${scoreOf(vals)} vs ${scoreOf(rows[r1])}).`;
+      }
+      return `Unclaimed, but loses to winner on ${colBLabel} (${scoreOf(vals)} vs ${scoreOf(rows[winIdx])}).`;
+    }),
+  };
+}
+
+export function buildDiscrepancyDrop(rng, winIdx, { r2Row, wRow, r1Row, gapLabel, scoreLabel }) {
+  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  const gap = v => Math.abs(v[0] - v[1]);
+  return {
+    rows,
+    reasons: rows.map((vals, i) => {
+      if (i === r2) {
+        return `Dropped: largest ${gapLabel} gap (${gap(vals)} = |${vals[0]}−${vals[1]}|), despite extreme ${scoreLabel} (${vals[2]}).`;
+      }
+      if (i === winIdx) {
+        return `Reliable (${gapLabel} gap ${gap(vals)}); beats other reliable bay on ${scoreLabel} (${vals[2]} vs ${rows[r1][2]}).`;
+      }
+      return `Reliable (${gapLabel} gap ${gap(vals)}), but loses to winner on ${scoreLabel} (${vals[2]} vs ${rows[winIdx][2]}).`;
+    }),
+  };
+}

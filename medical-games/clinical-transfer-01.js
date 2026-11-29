@@ -104,13 +104,24 @@ export const transfer01 = [
     explain: (a, b, error) => `The upper bounds are ${a + error}% and ${b + error}%. Relative to 90%, both samples support a deficit of at least ${Math.max(0, 90 - Math.max(a, b) - error)} points.`,
   },
   {
-    number: 10, title: 'Embolus (clot) screen', domain: 'shock', partner: 33,
-    term: 'An embolus is material carried in the circulation, often a clot. Compare the positive rate among clot cases with the positive rate among non-cases to update the prior odds.',
-    question: 'Which positive embolus (clot) screen favours clot most? Multiply prior odds by true/false rates.',
-    fields: ['Odds to 1', 'True /10', 'False /10'],
-    values: [[1, 2, 3], [4, 6, 8], [1, 2, 4]],
-    score: (prior, trueRate, falseRate) => prior * trueRate / falseRate,
-    explain: (prior, trueRate, falseRate) => `A positive result occurs ${trueRate}/10 with a clot and ${falseRate}/10 without one. Updated odds are ${prior} × ${trueRate}/${falseRate} = ${Number((prior * trueRate / falseRate).toFixed(2))} to 1.`,
+    number: 10, title: 'Embolus likelihood shift', domain: 'shock', partner: 33,
+    term: 'D-dimer screens for blood clots (emboli). A positive result shifts pre-test probability up one tier; a negative result shifts it down one tier (clamped low–high).',
+    question: 'D-dimer (clot test) shifts prior clot tier +1 (pos), 0 (flat), or −1 (neg), clamped low–high. Whose chart matches?',
+    fields: ['Prior', 'D-dimer', 'Chart'],
+    values: [['low', 'mod', 'high'], ['neg', 'flat', 'pos'], ['low', 'mod', 'high']],
+    score: (prior, test, chart) => {
+      const m = { low: 1, mod: 2, high: 3 };
+      const d = { neg: -1, flat: 0, pos: 1 };
+      const expected = Math.max(1, Math.min(3, m[prior] + d[test]));
+      return expected === m[chart];
+    },
+    explain: (prior, test, chart) => {
+      const m = { low: 1, mod: 2, high: 3 };
+      const d = { neg: -1, flat: 0, pos: 1 };
+      const names = ['', 'low', 'mod', 'high'];
+      const exp = names[Math.max(1, Math.min(3, m[prior] + d[test]))];
+      return `Prior ${prior} with ${test} D-dimer shifts to ${exp} post-test risk; chart records ${chart}.`;
+    },
   },
   {
     number: 11, title: 'Blood plus rinse', domain: 'hemorrhage', partner: 54,
@@ -124,7 +135,7 @@ export const transfer01 = [
   {
     number: 12, title: 'Oxygen alarms', domain: 'airway', partner: 39,
     term: 'Each patient previously had ten hypoxia (low-oxygen) checks on their side and ten on their back. Infer the risk difference associated with their next posture from that patient’s own history.',
-    question: 'Past hypoxia (O₂) alarms per 10 checks by posture. Whose next posture adds most alarms over the other?',
+    question: 'Past hypoxia (low O₂) alarms per 10 checks by posture. Whose next posture adds most alarms over the other?',
     fields: ['S=side', 'B=back', 'Next'],
     values: [[2, 4, 6, 8], [1, 3, 5, 7], ['S', 'B']],
     score: (side, back, next) => Math.max(0, next === 'S' ? side - back : back - side),
@@ -167,13 +178,21 @@ export const transfer01 = [
     explain: (a, b, label) => `The label lists ${label}. A tested ${a} and B tested ${b}, producing ${markerConflicts(a, b, label)} definite disagreement(s).`,
   },
   {
-    number: 18, title: 'Contaminated IV line', domain: 'shock', partner: 27,
-    term: 'Reflux is backflow. Dye returning after the first rinse joins the residue affected by the second rinse. Dye returning after the second rinse has not undergone either rinse.',
-    question: 'Each flush halves remaining dye. Listed reflux (backflow) then adds dye. Who finishes highest?',
-    fields: ['Initial', 'Reflux 1', 'Reflux 2'],
-    values: [[12, 20, 28], [2, 4, 6], [1, 3, 5]],
-    score: (initial, first, second) => (initial / 2 + first) / 2 + second,
-    explain: (initial, first, second) => `After one flush, ${initial}/2 + ${first} = ${initial / 2 + first} units remain. That whole amount undergoes the next flush, leaving ${(initial / 2 + first) / 2 + second} after the second backflow.`,
+    number: 18, title: 'IV line flush cascade', domain: 'shock', partner: 27,
+    term: 'Flushing an intravenous (IV) catheter advances a clot one segment downstream (hub→valve→tip→clear) unless a line kink stalls the flush in place.',
+    question: 'Each IV (vein) flush advances a clot one step (hub→valve→tip→clear) unless kinked. Whose next state matches?',
+    fields: ['Start', 'Line', 'Next'],
+    values: [['hub', 'valve', 'tip'], ['open', 'kinked'], ['hub', 'valve', 'tip', 'clear']],
+    score: (start, line, next) => {
+      const order = ['hub', 'valve', 'tip', 'clear'];
+      const exp = line === 'kinked' ? start : order[order.indexOf(start) + 1];
+      return next === exp;
+    },
+    explain: (start, line, next) => {
+      const order = ['hub', 'valve', 'tip', 'clear'];
+      const exp = line === 'kinked' ? start : order[order.indexOf(start) + 1];
+      return `Starting at ${start} with an ${line} line predicts ${exp} after one flush; chart records ${next}.`;
+    },
   },
   {
     number: 19, title: 'Crush injury numbness', domain: 'neuro-tox', partner: 54,

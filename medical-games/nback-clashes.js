@@ -15,8 +15,46 @@ export const DOMAIN_MILESTONES = Object.freeze({
 });
 
 const CROSS_PATIENT_TYPES = new Set([
-  1, 2, 3, 6, 8, 11, 14, 15, 17, 20, 23, 30, 35, 43, 44, 45, 52, 54, 55, 62, 66, 72, 74, 75,
+  1, 2, 3, 4, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 20, 23, 30, 31, 32,
+  35, 43, 44, 45, 46, 51, 52, 54, 55, 58, 62, 63, 65, 66, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80,
 ]);
+
+const ETHICAL_VETO_TYPES = new Set([32, 62, 63, 64, 65, 66, 69, 70]);
+const EPISTEMIC_FAULT_TYPES = new Set([9, 17, 23, 58, 71, 72, 73, 74, 75, 77]);
+const PROTOCOL_BAR_TYPES = new Set([3, 11, 13, 14, 16, 20, 43, 46, 51, 76]);
+const HANDOFF_READBACK_TYPES = new Set([6, 8, 15, 18, 30, 52]);
+
+export function supportsPartnerExclusion(caseNumber) {
+  return ETHICAL_VETO_TYPES.has(caseNumber)
+    || EPISTEMIC_FAULT_TYPES.has(caseNumber)
+    || PROTOCOL_BAR_TYPES.has(caseNumber)
+    || HANDOFF_READBACK_TYPES.has(caseNumber);
+}
+
+export function formatPartnerExclusion(caseNumber, patientName) {
+  if (ETHICAL_VETO_TYPES.has(caseNumber)) {
+    return {
+      text: `Veto barred ${patientName}.`,
+      partner: 'Ethical constraint',
+    };
+  }
+  if (EPISTEMIC_FAULT_TYPES.has(caseNumber)) {
+    return {
+      text: `Probe fault cleared ${patientName}.`,
+      partner: 'Epistemic audit',
+    };
+  }
+  if (PROTOCOL_BAR_TYPES.has(caseNumber)) {
+    return {
+      text: `Protocol barred ${patientName}.`,
+      partner: 'Protocol constraint',
+    };
+  }
+  return {
+    text: `Handoff excluded ${patientName}.`,
+    partner: 'Independent corroboration',
+  };
+}
 
 export function handoffOrder(links, calledPatient) {
   const edges = links.map(pair => pair.map(key => key === 'call' ? calledPatient : key));

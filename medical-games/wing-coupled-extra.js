@@ -369,12 +369,15 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'Units', 'Hgb g/dL'],
     term: 'Combinatorial pooling checks whether the wing’s reserve plasma combines with a bay’s ready units to hit the 10-unit resuscitation threshold.',
     buildWing(rng) {
+      const pool = pick(rng, [2, 3, 4]);
+      const need = 10 - pool;
+      const hs = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        ['Reserve', 4, 13],
-        ['Trauma', 6, 7], // 4+6=10, Hgb 7 -> winner
-        ['Trauma', 7, 8], // 4+7=11, Hgb 8 -> runner-up
-        ['Trauma', 5, 6], // 4+5=9 < 10 -> trap lowest Hgb
-        ['Trauma', 8, 9],
+        ['Reserve', pool, 13 + hs],
+        ['Trauma', need, 7 + hs],      // exact 10 -> winner
+        ['Trauma', need + 1, 8 + hs],  // >=10 -> runner-up
+        ['Trauma', need - 1, 6 + hs],  // <10 -> trap lowest Hgb
+        ['Trauma', need + 2, 9 + hs],
       ]);
     },
     scoreWing(rows) {
@@ -446,7 +449,7 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     partner: 34,
     domain: 'airway',
     title: 'Paradoxical tachypnoea',
-    question: 'Anomaly: breathing fast (RR) usually drops O₂. Which bay exceeds wing median on BOTH RR and O₂ with highest HR?',
+    question: 'Anomaly: fast RR (breaths/min) usually drops O₂. Which bay exceeds wing median on BOTH RR and O₂ with highest HR?',
     fields: ['RR /min', 'O₂ %', 'HR bpm'],
     term: 'Rapid breathing with high oxygen saturation breaks the typical hypoxia pattern, pointing to pain, anxiety, or metabolic acidosis.',
     buildWing(rng) {
@@ -638,13 +641,12 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'Base', 'Mult×'],
     term: 'Multiplying baseline risk by a clinical multiplier estimates clotting odds relative to the wing’s safe treatment ceiling.',
     buildWing(rng) {
-      return shuffle(rng, [
-        ['Control', 5, 3], // cap 15
-        ['Patient', 7, 2], // 14 < 15 -> winner
-        ['Patient', 4, 3], // 12 < 15 -> runner-up
-        ['Patient', 8, 2], // 16 >= 15 -> trap over cap
-        ['Patient', 3, 3], // 9 < 15
+      const tpl = pick(rng, [
+        [['Control', 5, 3], ['Patient', 7, 2], ['Patient', 4, 3], ['Patient', 8, 2], ['Patient', 3, 3]],
+        [['Control', 6, 3], ['Patient', 8, 2], ['Patient', 5, 3], ['Patient', 9, 2], ['Patient', 4, 3]],
+        [['Control', 4, 4], ['Patient', 5, 3], ['Patient', 7, 2], ['Patient', 6, 3], ['Patient', 3, 4]],
       ]);
+      return shuffle(rng, tpl.map(r => r.slice()));
     },
     scoreWing(rows) {
       const ctrl = rows.filter(r => r.values[0] === 'Control');
@@ -676,12 +678,15 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'Need U', 'Plt k'],
     term: 'Counterfactual allocation subtracts the first bleeding bay’s platelet draw to reveal which waiting bay still fits the pool.',
     buildWing(rng) {
+      const take = pick(rng, [2, 3]);
+      const left = 8 - take;
+      const ps = pick(rng, [0, 2, 4, 6]);
       return shuffle(rng, [
-        ['Bleed-1', 3, 45], // leaves 5 U
-        ['Wait', 5, 22],    // fits <=5, Plt 22 -> winner
-        ['Wait', 4, 30],    // fits <=5, Plt 30 -> runner-up
-        ['Wait', 6, 14],    // exceeds 5 -> trap lowest Plt
-        ['Wait', 2, 38],
+        ['Bleed-1', take, 45 + ps],
+        ['Wait', left, 22 + ps],
+        ['Wait', left - 1, 30 + ps],
+        ['Wait', left + 1, 14 + ps],
+        ['Wait', take === 2 ? 4 : 2, 38 + ps],
       ]);
     },
     scoreWing(rows) {
@@ -749,12 +754,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Admit', 'Now', 'ICP'],
     term: 'Comparing Glasgow Coma Scale (GCS) trajectories against the wing median flags non-recovering head injuries with elevated skull pressure.',
     buildWing(rng) {
+      const s = pick(rng, [0, 1, 2]);
+      const icpS = pick(rng, [0, 2, 4]);
       return shuffle(rng, [
-        [6, 8, 24],  // gain +2 < med +3 -> winner (ICP 24)
-        [5, 6, 19],  // gain +1 < med +3 -> runner-up (ICP 19)
-        [7, 10, 27], // gain +3 = med -> trap
-        [8, 12, 29], // gain +4 > med -> trap highest ICP
-        [9, 14, 15], // gain +5 > med
+        [6 + s, 8 + s, 24 + icpS],
+        [5 + s, 6 + s, 19 + icpS],
+        [7 + s, 10 + s, 27 + icpS],
+        [8 + s, 12 + s, 29 + icpS],
+        [9 + s, 14 + s, 15 + icpS],
       ]);
     },
     scoreWing(rows) {
@@ -783,13 +790,12 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'PaO₂', 'O₂ L'],
     term: 'Dividing arterial oxygen (PaO₂) by delivered oxygen flow measures gas-exchange efficiency across the wing.',
     buildWing(rng) {
-      return shuffle(rng, [
-        ['Index', 120, 4],  // ratio 30
-        ['Trauma', 140, 5], // ratio 28 < 30 -> winner
-        ['Trauma', 150, 6], // ratio 25 < 30 -> runner-up
-        ['Trauma', 96, 3],  // ratio 32 >= 30 -> safe trap
-        ['Trauma', 70, 2],  // ratio 35 >= 30
+      const tpl = pick(rng, [
+        [['Index', 120, 4], ['Trauma', 140, 5], ['Trauma', 150, 6], ['Trauma', 96, 3], ['Trauma', 70, 2]],
+        [['Index', 100, 4], ['Trauma', 120, 5], ['Trauma', 132, 6], ['Trauma', 84, 3], ['Trauma', 60, 2]],
+        [['Index', 140, 4], ['Trauma', 165, 5], ['Trauma', 180, 6], ['Trauma', 114, 3], ['Trauma', 80, 2]],
       ]);
+      return shuffle(rng, tpl.map(r => r.slice()));
     },
     scoreWing(rows) {
       const idx = rows.filter(r => r.values[0] === 'Index');
@@ -825,12 +831,15 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Urine mL', 'Pressor', 'Lactate'],
     term: 'Escalating vasopressors paired with falling urine output signal a dangerous organ-perfusion feedback loop.',
     buildWing(rng) {
+      const uS = pick(rng, [0, 5, 10]);
+      const pS = pick(rng, [0, 2, 4]);
+      const lS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        [15, 16, 8], // Urine<30, Pressor>10 -> winner
-        [20, 14, 6], // Urine<30, Pressor>10 -> runner-up
-        [30, 10, 9], // median anchor
-        [45, 4, 11], // trap highest lactate
-        [50, 6, 5],
+        [15 + uS, 16 + pS, 8 + lS],
+        [20 + uS, 14 + pS, 6 + lS],
+        [30 + uS, 10 + pS, 9 + lS],
+        [45 + uS, 4 + pS, 11 + lS],
+        [50 + uS, 6 + pS, 5 + lS],
       ]);
     },
     scoreWing(rows) {
@@ -858,12 +867,15 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['OR min', 'Bleed', 'Risk'],
     term: 'Strategic triage predicts which cases rival surgical teams will claim first so your team secures the highest-risk leftover bay.',
     buildWing(rng) {
+      const oS = pick(rng, [0, 2, 4]);
+      const bS = pick(rng, [0, 50, 100]);
+      const rS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        [10, 900, 9],  // Fast takes (shortest OR 10)
-        [25, 850, 10], // Senior takes (highest rem Bleed 850)
-        [20, 600, 8],  // Left -> winner (Risk 8)
-        [30, 700, 6],  // Left -> runner-up (Risk 6)
-        [15, 500, 4],  // Left
+        [10 + oS, 900 + bS, 9 + rS],
+        [25 + oS, 850 + bS, 10 + rS],
+        [20 + oS, 600 + bS, 8 + rS],
+        [30 + oS, 700 + bS, 6 + rS],
+        [15 + oS, 500 + bS, 4 + rS],
       ]);
     },
     scoreWing(rows) {
@@ -929,12 +941,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'Clot', 'Bleed'],
     term: 'Risk-based thrombolysis balances stroke severity against haemorrhage danger relative to the wing’s calibrated index case.',
     buildWing(rng) {
+      const cS = pick(rng, [0, 1, 2]);
+      const bS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        ['Index', 5, 6],
-        ['Bay', 8, 4], // 8>5, 4<6 -> winner
-        ['Bay', 7, 3], // 7>5, 3<6 -> runner-up
-        ['Bay', 9, 7], // Bleed>=6 -> trap highest Clot
-        ['Bay', 4, 8], // Clot<=5 -> enables Role swap!
+        ['Index', 5 + cS, 6 + bS],
+        ['Bay', 8 + cS, 4 + bS],
+        ['Bay', 7 + cS, 3 + bS],
+        ['Bay', 9 + cS, 7 + bS],
+        ['Bay', 4 + cS, 8 + bS],
       ]);
     },
     scoreWing(rows) {
@@ -966,12 +980,15 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Surv %', 'OR min', 'Utility'],
     term: 'Decision-theoretic triage computes remaining net utility after higher-priority crews absorb the most survivable and fastest cases.',
     buildWing(rng) {
+      const sS = pick(rng, [-4, 0, 4]);
+      const oS = pick(rng, [0, 2, 4]);
+      const uS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        [92, 24, 9],  // Fast takes (highest Surv 92%)
-        [76, 12, 10], // Lead takes (shortest rem OR 12m)
-        [80, 20, 8],  // Left -> winner (Utility 8)
-        [70, 28, 6],  // Left -> runner-up (Utility 6)
-        [84, 18, 5],  // Left
+        [92 + sS, 24 + oS, 9 + uS],
+        [76 + sS, 12 + oS, 10 + uS],
+        [80 + sS, 20 + oS, 8 + uS],
+        [70 + sS, 28 + oS, 6 + uS],
+        [84 + sS, 18 + oS, 5 + uS],
       ]);
     },
     scoreWing(rows) {
@@ -1048,12 +1065,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'Need', 'Gain'],
     term: 'Dialectical synthesis bridges competing ethical priorities by enforcing both clinical Need and survival Gain floors simultaneously.',
     buildWing(rng) {
+      const nS = pick(rng, [0, 1, 2]);
+      const gS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        ['Thesis', 7, 4], // Need floor 7
-        ['Anti', 3, 6],   // Gain floor 6
-        ['Case', 8, 9],   // >=7 & >=6, sum 17 -> winner
-        ['Case', 9, 7],   // >=7 & >=6, sum 16 -> runner-up (Need 9 enables Thesis swap!)
-        ['Case', 10, 5],  // Gain<6 -> trap highest Need
+        ['Thesis', 7 + nS, 4 + gS],
+        ['Anti', 3 + nS, 6 + gS],
+        ['Case', 8 + nS, 9 + gS],
+        ['Case', 9 + nS, 7 + gS],
+        ['Case', 10 + nS, 5 + gS],
       ]);
     },
     scoreWing(rows) {
@@ -1086,13 +1105,12 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'Flow L', 'Hgb g/dL'],
     term: 'First-principles physiology couples cardiac Flow and haemoglobin (Hgb) to quantify oxygen delivery against the wing’s safe floor.',
     buildWing(rng) {
-      return shuffle(rng, [
-        ['Index', 5, 10], // floor 50
-        ['Shock', 6, 8],  // 48 < 50 -> winner
-        ['Shock', 4, 11], // 44 < 50 -> runner-up
-        ['Shock', 7, 9],  // 63 >= 50 -> safe trap
-        ['Shock', 3, 13], // 39 < 50
+      const tpl = pick(rng, [
+        [['Index', 5, 10], ['Shock', 6, 8], ['Shock', 4, 11], ['Shock', 7, 9], ['Shock', 3, 13]],
+        [['Index', 6, 10], ['Shock', 7, 8], ['Shock', 5, 11], ['Shock', 8, 9], ['Shock', 4, 13]],
+        [['Index', 5, 11], ['Shock', 6, 9], ['Shock', 4, 13], ['Shock', 7, 8], ['Shock', 3, 14]],
       ]);
+      return shuffle(rng, tpl.map(r => r.slice()));
     },
     scoreWing(rows) {
       const idx = rows.filter(r => r.values[0] === 'Index');
@@ -1124,12 +1142,15 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Role', 'Need L', 'SpO₂ %'],
     term: 'Emergent wall-oxygen capacity limits couple every waiting patient’s airway rescue to what the ventilated bay leaves in the manifold.',
     buildWing(rng) {
+      const vNeed = pick(rng, [16, 18, 20]);
+      const left = 40 - vNeed;
+      const oS = pick(rng, [-2, 0, 2]);
       return shuffle(rng, [
-        ['Vent-1', 18, 95], // leaves 22 L/min
-        ['Wait', 20, 86],   // <=22 -> winner (SpO2 86%)
-        ['Wait', 15, 89],   // <=22 -> runner-up (SpO2 89%)
-        ['Wait', 25, 81],   // >22 -> trap lowest SpO2
-        ['Wait', 12, 92],
+        ['Vent-1', vNeed, 95 + oS],
+        ['Wait', left - 2, 86 + oS],
+        ['Wait', left - 7, 89 + oS],
+        ['Wait', left + 3, 81 + oS],
+        ['Wait', left - 10, 92 + oS],
       ]);
     },
     scoreWing(rows) {
@@ -1205,12 +1226,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Code', 'Need', 'Gain'],
     term: 'Respecting Do-Not-Resuscitate (DNR) orders protects autonomy while directing scarce ICU beds to consenting patients with superior need and gain.',
     buildWing(rng) {
+      const nS = pick(rng, [0, 1, 2]);
+      const gS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        ['DNR', 6, 9],   // max DNR Need = 6
-        ['DNR', 4, 8],
-        ['Full', 8, 7],  // >6, Gain 7 -> winner
-        ['Full', 9, 5],  // >6, Gain 5 -> runner-up (Need 9 enables Code swap)
-        ['Full', 5, 10], // <=6 -> trap highest Gain
+        ['DNR', 6 + nS, 9 + gS],
+        ['DNR', 4 + nS, 8 + gS],
+        ['Full', 8 + nS, 7 + gS],
+        ['Full', 9 + nS, 5 + gS],
+        ['Full', 5 + nS, 10 + gS],
       ]);
     },
     scoreWing(rows) {
@@ -1242,12 +1265,15 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Prep m', 'Impact', 'Acuity'],
     term: 'Pragmatic triage balances feasibility (fast setup) against clinical impact across the active wing before ranking acuity.',
     buildWing(rng) {
+      const pS = pick(rng, [0, 2, 4]);
+      const iS = pick(rng, [0, 1, 2]);
+      const aS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        [4, 9, 8],  // Prep<8, Impact>6 -> winner (Acuity 8)
-        [6, 8, 6],  // Prep<8, Impact>6 -> runner-up (Acuity 6)
-        [8, 6, 9],  // median anchor
-        [12, 4, 10], // trap highest acuity
-        [10, 5, 5],
+        [4 + pS, 9 + iS, 8 + aS],
+        [6 + pS, 8 + iS, 6 + aS],
+        [8 + pS, 6 + iS, 9 + aS],
+        [12 + pS, 4 + iS, 10 + aS],
+        [10 + pS, 5 + iS, 5 + aS],
       ]);
     },
     scoreWing(rows) {
@@ -1317,12 +1343,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Pain', 'HR bpm', 'BP mmHg'],
     term: 'Metacognitive triage deliberately sets aside the loudest pain complaint to audit objective haemodynamic shock across the rest of the wing.',
     buildWing(rng) {
+      const hS = pick(rng, [0, 4, 8]);
+      const bS = pick(rng, [0, 4, 8]);
       return shuffle(rng, [
-        [10, 148, 72], // loudest pain -> dropped! (gap 76 trap)
-        [6, 134, 78],  // gap 56 -> winner
-        [8, 128, 82],  // gap 46 -> runner-up
-        [4, 118, 90],  // gap 28
-        [2, 110, 96],  // gap 14
+        [10, 148 + hS, 72 + bS],
+        [6, 134 + hS, 78 + bS],
+        [8, 128 + hS, 82 + bS],
+        [4, 118 + hS, 90 + bS],
+        [2, 110 + hS, 96 + bS],
       ]);
     },
     scoreWing(rows) {
@@ -1354,12 +1382,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Signal %', 'O₂ %', 'Goal %'],
     term: 'Critical monitoring rejects the weakest pulse-oximeter waveform before prioritising true oxygen deficits.',
     buildWing(rng) {
+      const sS = pick(rng, [0, 3, 6]);
+      const oS = pick(rng, [-2, 0, 2]);
       return shuffle(rng, [
-        [35, 78, 96], // lowest signal -> ignored! (def 18 trap)
-        [82, 85, 95], // def 10 -> winner
-        [74, 88, 94], // def 6 -> runner-up
-        [91, 90, 93], // def 3
-        [68, 90, 90], // def 0
+        [35 + sS, 78 + oS, 96 + oS],
+        [82 + sS, 85 + oS, 95 + oS],
+        [74 + sS, 88 + oS, 94 + oS],
+        [91 + sS, 90 + oS, 93 + oS],
+        [68 + sS, 90 + oS, 90 + oS],
       ]);
     },
     scoreWing(rows) {
@@ -1429,12 +1459,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     fields: ['Old ICP', 'New ICP', 'Shift mm'],
     term: 'Non-monotonic reassessment withdraws patients responding faster than the wing median to focus neurosurgery on refractory brain shift.',
     buildWing(rng) {
+      const iS = pick(rng, [0, 2, 4]);
+      const shS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        [22, 24, 9],  // drop -2 <= med +1 -> kept, Shift 9 (winner)
-        [20, 21, 7],  // drop -1 <= med +1 -> kept, Shift 7 (runner-up)
-        [18, 17, 5],  // drop +1 = med +1 -> kept, Shift 5
-        [24, 19, 11], // drop +5 > med -> withdrawn! (Shift 11 trap)
-        [26, 20, 10], // drop +6 > med -> withdrawn! (Shift 10 trap)
+        [22 + iS, 24 + iS, 9 + shS],
+        [20 + iS, 21 + iS, 7 + shS],
+        [18 + iS, 17 + iS, 5 + shS],
+        [24 + iS, 19 + iS, 11 + shS],
+        [26 + iS, 20 + iS, 10 + shS],
       ]);
     },
     scoreWing(rows) {

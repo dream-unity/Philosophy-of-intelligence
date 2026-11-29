@@ -2,7 +2,12 @@ import { drawTriad } from './clinical-triads.js';
 import { clinicalForm } from './clinical-forms.js';
 import { pick, shuffle } from './case-layout.js';
 import { REASONING_TYPE_LIST } from './reasoning-types.js';
-import { makeClinicalHandoff, reportsAgree } from './nback-clashes.js';
+import {
+  makeClinicalHandoff,
+  reportsAgree,
+  supportsPartnerExclusion,
+  formatPartnerExclusion,
+} from './nback-clashes.js';
 import { generateCoupledNBackRound } from './nback-coupled.js';
 
 export { reportsAgree };
@@ -18,10 +23,11 @@ export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHan
   rivals.forEach((id, i) => { readings[id] = alternatives[i]; });
 
   const checkHandoff = allowClash || useHandoff;
-  const readback = checkHandoff && [8, 11, 14, 15, 17, 20].includes(c.number) && rng() < 0.35;
+  const readback = checkHandoff && supportsPartnerExclusion(c.number) && rng() < 0.42;
   const handoff = checkHandoff && !readback;
   const steps = handoff ? makeClinicalHandoff(rng, winIdx, rivals, allowClash, names, domain?.id || c.domain, c.number) : null;
   const excluded = readback ? (allowClash ? winIdx : pick(rng, rivals)) : null;
+  const exclusionMeta = readback ? formatPartnerExclusion(c.number, names[excluded]) : null;
   const links = steps?.links || [];
   const clash = readback ? excluded === winIdx : !reportsAgree(links, winIdx);
   const entries = shuffle(rng, [0,1,2]).map((id, i) => ({
@@ -31,14 +37,15 @@ export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHan
   const lines = entries.map(row => [row.label, ...row.values, row.report].filter(v => v !== '').join(' '));
   const closest = rivals.reduce((best,id) => readings[id].score > readings[best].score ? id : best);
   const deduction = names[winIdx] + ': ' + c.explain(...winning.values);
-  const extraProof = handoff ? steps.proof : readback ? 'Handoff excluded ' + names[excluded] + '.' : '';
+  const extraProof = handoff ? steps.proof : exclusionMeta ? exclusionMeta.text : '';
   return {
     directive:c.question, title:c.title, fields:c.fields, entries, lines, links, handoff,
     formIndex:c.formIndex || 0, excludedPatient:readback ? names[excluded] : null,
+    exclusionText: exclusionMeta ? exclusionMeta.text : null,
     verdict:clash ? 'clash' : winIdx, isClash:clash,
     proof:[deduction, extraProof].filter(Boolean).join(' '),
     rival:names[closest] + ': ' + c.explain(...readings[closest].values),
-    partner:readback ? 'Independent corroboration' : handoff ? 'Temporal reconstruction' :
+    partner: exclusionMeta ? exclusionMeta.partner : handoff ? 'Temporal reconstruction' :
       REASONING_TYPE_LIST.find(t => t.number === c.partner)?.shortName,
   };
 }
@@ -48,10 +55,12 @@ export function nbackRival(trial, verdict) {
   const chosePatient = Number.isInteger(verdict) && trial.names[verdict] !== undefined;
   if ((!chosePatient && verdict !== 'clash') || verdict === trial.verdict) return fallback;
 
+  const exclLine = trial.exclusionText || (trial.excludedPatient ? 'Handoff excluded ' + trial.excludedPatient + '.' : '');
+
   if (trial.nbackCoupledId && trial.rowReasons) {
     const name = trial.coupledBedsideWinner || trial.names[0];
     if (verdict === 'clash') {
-      if (trial.excludedPatient) return 'The handoff excludes ' + trial.excludedPatient + '. The findings select ' + name + ', so both records can hold.';
+      if (trial.excludedPatient) return exclLine + ' The findings select ' + name + ', so both records can hold.';
       if (trial.handoff) return 'With ' + name + ' as Call, the three reports admit the order shown above. The handoffs agree.';
       return 'The peer-coupled findings select ' + name + '. This case contains no conflicting handoff.';
     }
@@ -59,7 +68,7 @@ export function nbackRival(trial, verdict) {
     const reason = trial.rowReasons[chosenName] || fallback;
     if (!trial.isClash) return reason;
     const conflict = trial.excludedPatient
-      ? 'The handoff excludes ' + name + '.'
+      ? exclLine
       : 'The three reports require ' + name + '’s handoff to precede itself.';
     if (chosenName === name) return name + ' fits the peer-coupled findings. ' + conflict + ' That conflict calls for Clinical Clash.';
     return reason + ' The findings select ' + name + '. ' + conflict + ' The verdict is Clinical Clash.';
@@ -70,7 +79,7 @@ export function nbackRival(trial, verdict) {
     Number(c.score(...best.values)) ? row : best);
   const name = bedside.label;
   if (verdict === 'clash') {
-    if (trial.excludedPatient) return 'The handoff excludes '+trial.excludedPatient+'. The findings select '+name+', so both records can hold.';
+    if (trial.excludedPatient) return exclLine + ' The findings select ' + name + ', so both records can hold.';
     if (trial.handoff) return 'With '+name+' as Call, the three reports admit the order shown above. The handoffs agree.';
     return 'The findings select '+name+'. This case contains no conflicting handoff.';
   }
@@ -80,7 +89,7 @@ export function nbackRival(trial, verdict) {
   const reason = chosen.label + ': ' + c.explain(...chosen.values);
   if (!trial.isClash) return reason;
   const conflict = trial.excludedPatient
-    ? 'The handoff excludes '+name+'.'
+    ? exclLine
     : 'The three reports require '+name+'’s handoff to precede itself.';
   if (chosen.label === name) return name+' fits the bedside findings. '+conflict+' That conflict calls for Clinical Clash.';
   return reason + ' The findings select '+name+'. '+conflict+' The verdict is Clinical Clash.';

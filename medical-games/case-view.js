@@ -558,7 +558,7 @@ export function renderNBackView(container, {
       </section>
 
       <section class="tm-nb-briefing" aria-label="Clinical case briefing">
-        <div class="tm-nb-directive">${esc(trial.directive)}${trial.excludedPatient ? ` <strong>Handoff excluded ${esc(trial.excludedPatient)}.</strong>` : ''}</div>
+        <div class="tm-nb-directive">${esc(trial.directive)}${trial.excludedPatient ? ` <strong>${esc(trial.exclusionText || `Handoff excluded ${trial.excludedPatient}.`)}</strong>` : ''}</div>
         <table class="tm-case-table">
           <thead><tr><th scope="col">Patient</th>
             ${trial.fields.map(f => `<th scope="col">${esc(f)}</th>`).join('')}

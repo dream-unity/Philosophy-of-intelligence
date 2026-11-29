@@ -118,6 +118,10 @@ const ZERO_GRIND_TITLES = new Set([
   'Two wounds', 'Rhythm audit', 'Analgesia trade-off', 'Chest drain fit',
   'Prone lung recruitment', 'Rechecking brain signs', 'Local oxygen failure',
   'Bleed log', 'Brain bleed maps', 'Bypass blood flow', 'Two bleeding sites',
+  'Bypass circuit collapse', 'Embolus likelihood shift', 'IV line flush cascade',
+  'Graft and bypass', 'Platelet audit', 'Shock reassessment', 'Mask resealing',
+  'Last O-negative unit', 'Chest drain trend', 'Head trauma', 'Plasma reserve',
+  'Cooling feedback reversal', 'Two oxygen readings', 'Scarce blood', 'Multi-organ collapse',
 ]);
 
 const SINGLE_STEP_TITLES = new Set([
@@ -139,6 +143,10 @@ const SINGLE_STEP_TITLES = new Set([
   'Toxidrome abduction', 'Autonomic polarity', 'Vascular resistance law',
   'VTE clot vs bleed gate', 'ATLS scan vs OR gate', 'Difficult airway flowchart',
   'Monro-Kellie skull budget', 'Aortic bleed control', 'Bronchial stent recoil',
+  'Bypass circuit collapse', 'Embolus likelihood shift', 'IV line flush cascade',
+  'Graft and bypass', 'Platelet audit', 'Shock reassessment', 'Mask resealing',
+  'Last O-negative unit', 'Chest drain trend', 'Head trauma', 'Plasma reserve',
+  'Cooling feedback reversal', 'Two oxygen readings', 'Scarce blood', 'Multi-organ collapse',
 ]);
 
 export function classifyLoadClass(form) {

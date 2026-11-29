@@ -10,6 +10,7 @@ import { findWardRelations } from './case-logic.js';
 import { wardLabelOrders } from './clinical-evidence.js';
 import { getReasoningType, REASONING_TYPE_LIST, getClinicalPhase } from './reasoning-types.js';
 import { EXTRA_WING_COUPLED_MODELS } from './wing-coupled-extra.js';
+import { EXTRA_WING_COUPLED_MODELS_2 } from './wing-coupled-extra2.js';
 
 const BAY_ORDER = new Map(PATIENTS.map((p, i) => [p.id, i]));
 const LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -516,6 +517,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
     },
   },
   ...EXTRA_WING_COUPLED_MODELS,
+  ...EXTRA_WING_COUPLED_MODELS_2,
 ]);
 
 export const WING_COUPLED_BY_ID = Object.freeze(

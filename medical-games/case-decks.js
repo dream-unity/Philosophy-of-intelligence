@@ -9,10 +9,10 @@ import { WING_COUPLED_BY_NUMBER } from './wing-coupled.js';
 const LEVEL_ROTATION = Object.freeze(['atomic', 'composite', 'meta']);
 
 const COUPLED_RATE_BY_RANK = Object.freeze({
-  3: 0.62,
-  4: 0.72,
-  5: 0.84,
-  6: 0.90,
+  3: 0.70,
+  4: 0.80,
+  5: 0.88,
+  6: 0.94,
 });
 
 /**

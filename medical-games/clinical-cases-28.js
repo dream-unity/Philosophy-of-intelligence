@@ -211,8 +211,8 @@ export const cases28 = [
   {
     number: 44, title: 'Two arterial bleeds', domain: 'hemorrhage', partner: 43,
     term: 'Coiling seals a bleeding vessel through a catheter. Each suite can take only one case in this scenario. The other team books before this team.',
-    question: 'Other team books quicker suite (ties open). Our coiling (sealing) takes double open surgery. Whose free route stops bleeding first?',
-    fields: ['Other open min', 'Other coil min', 'Our open min'],
+    question: 'Rivals book quicker suite (ties open). Our coiling (sealing) takes 2× open. Whose free route wins first?',
+    fields: ['Rival open', 'Rival coil', 'Ours'],
     values: [[4, 6, 8], [4, 6, 8], [3, 5, 7]],
     score: (open, coil, ours) => -(open <= coil ? 2*ours : ours),
     explain: (open, coil, ours) => open <= coil
@@ -260,13 +260,19 @@ export const cases28 = [
     },
   },
   {
-    number: 48, title: 'Brain injury fever', domain: 'neuro-tox', partner: 42,
-    term: 'Shivering generates heat through muscle activity. In this case measured heat removal can trigger enough shivering to reverse the intended cooling effect.',
-    question: 'Cooling fever (neuro-hyperthermia) triggers shivers. Whose shivers add more heat/min than removed?',
-    fields: ['Heat removed', 'Shivers/min', 'Heat/shiver'],
-    values: [[12, 20, 28], [2, 3, 4], [3, 6, 9]],
-    score: (removed, rate, heat) => rate*heat > removed,
-    explain: (removed, rate, heat) => `Shivering returns ${rate}×${heat}=${rate*heat} heat units each minute. Cooling removes ${removed}, leaving a net change of ${rate*heat-removed}.`,
+    number: 48, title: 'Cooling feedback reversal', domain: 'neuro-tox', partner: 42,
+    term: 'Active surface cooling for neurogenic fever can trigger vigorous shivering that produces more heat than cooling removes, reversing temperature direction.',
+    question: 'Cooling neuro-fever (brain heat) triggers shiver rebound. Whose Core Δ matches sign of Shiver − Cooling?',
+    fields: ['Cooling', 'Shiver', 'Core Δ'],
+    values: [[0, 1, 2], [0, 1, 2], ['cool', 'flat', 'warm']],
+    score: (cool, shiver, delta) => {
+      const exp = shiver > cool ? 'warm' : shiver < cool ? 'cool' : 'flat';
+      return delta === exp;
+    },
+    explain: (cool, shiver, delta) => {
+      const exp = shiver > cool ? 'warm' : shiver < cool ? 'cool' : 'flat';
+      return `Shiver rebound (${shiver}) versus cooling (${cool}) predicts ${exp} core trend; chart reads ${delta}.`;
+    },
   },
   {
     number: 49, title: 'Clot prevention', domain: 'hemorrhage', partner: 50,
