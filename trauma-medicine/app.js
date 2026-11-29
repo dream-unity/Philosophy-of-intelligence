@@ -418,6 +418,15 @@ function advanceStandardTrial() {
   renderCurrentDossier();
 }
 
+function scheduleWardAdvance() {
+  clearDebriefTimer();
+  const result = state.debrief;
+  if (!result || state.holdDebrief) return;
+  state.debriefTimer = setTimeout(() => {
+    if (state.screen === 'playing' && state.debrief === result) advanceStandardTrial();
+  }, result.cleared ? 5800 : 8000);
+}
+
 function renderCurrentDossier() {
   if (!state.currentTrial) return;
   renderClinicalDossier(dom.dossierContainer, {
@@ -460,10 +469,11 @@ function renderCurrentDossier() {
       renderCurrentDossier();
     },
     onNextTrial: () => advanceStandardTrial(),
+    onReviewCheck: open => open ? clearDebriefTimer() : scheduleWardAdvance(),
     onHoldToggle: () => {
       state.holdDebrief = !state.holdDebrief;
-      if (state.holdDebrief) clearDebriefTimer();
       renderCurrentDossier();
+      scheduleWardAdvance();
     },
   });
 }
@@ -537,14 +547,7 @@ function finishStandardTrial({ cleared, reason, wrongId }) {
   renderBayButtons();
   renderCurrentDossier();
 
-  if (!state.holdDebrief) {
-    const delayMs = cleared ? 5800 : 8000;
-    state.debriefTimer = setTimeout(() => {
-      if (state.screen === 'playing' && state.debrief) {
-        advanceStandardTrial();
-      }
-    }, delayMs);
-  }
+  scheduleWardAdvance();
 }
 
 // =========================================================================
@@ -983,6 +986,8 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (state.debrief) {
+    // A focused disclosure or Hold button keeps its native keyboard action.
+    if (e.target.closest?.('.tm-cc-why summary, [data-action="hold-debrief"]')) return;
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       advanceStandardTrial();

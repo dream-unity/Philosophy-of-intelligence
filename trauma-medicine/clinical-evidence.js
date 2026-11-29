@@ -3,6 +3,7 @@ import { cases01 } from './clinical-cases-01.js';
 import { cases28 } from './clinical-cases-28.js';
 import { cases54 } from './clinical-cases-54.js';
 import { createRng, pick, shuffle } from './case-layout.js';
+import { fitsWardReadings, wardPanelDemand } from './ward-comparison.js';
 
 export const CLINICAL_CASES = new Map([...cases01, ...cases28, ...cases54].map(c => [c.number, { ...c, formIndex: 0 }]));
 
@@ -120,6 +121,10 @@ function clinicalPivots(model) {
   return model.pivots;
 }
 
+export function wardPivotProfiles(c) {
+  return clinicalPivots(clinicalModel(c));
+}
+
 // A third or fourth patient can often be the clinical answer on exactly the same
 // display pattern. Bind their readings to a plausible profile, then use the
 // remaining meanings once each so the table retains the same equality relations.
@@ -194,7 +199,8 @@ function matchedPanels(model, size, shortlistSize, rng) {
 
 // Lazy slots make a seed reproducible irrespective of which other shifts were played.
 // Reuse a validated pair on later visits; names and chart presentation vary each time.
-function panelSlot(c, model, size, shortlistSize, slot) {
+function wardPanelSlot(c, size, shortlistSize, slot) {
+  const model = clinicalModel(c);
   const key = [size, shortlistSize, slot].join('/');
   const recent = model.decks.get(key);
   if (recent) {
@@ -204,7 +210,8 @@ function panelSlot(c, model, size, shortlistSize, slot) {
   }
   const seed = 71333 * c.number + 5171 * size + 211 * shortlistSize + 9587 * slot;
   const rng = createRng(seed);
-  for (let attempt = 0; attempt < 4096; attempt++) {
+  const reserve = slot < WARD_PANEL_SLOTS;
+  for (let attempt = 0; attempt < (reserve ? 4096 : 48); attempt++) {
     const panel = matchedPanels(model, size, shortlistSize, rng);
     if (panel) {
       // Old slots reproduce from their seeds. Retaining only recent panels bounds
@@ -214,19 +221,50 @@ function panelSlot(c, model, size, shortlistSize, slot) {
       return panel;
     }
   }
+  if (!reserve) return null;
   throw new Error('No counterbalanced ' + size + '-patient panel for ' + c.title);
 }
 
-export function drawWardPanel(c, rng, size, shortlistSize, harder) {
-  const model = clinicalModel(c);
-  const left = panelSlot(c, model, size, shortlistSize, Math.floor(rng() * WARD_PANEL_SLOTS));
-  const right = panelSlot(c, model, size, shortlistSize, Math.floor(rng() * WARD_PANEL_SLOTS));
-  // Under pressure, prefer panels with more clinically viable rival calls when
-  // a finding is hidden. Choose difficulty before selecting the winning version.
+function chooseByAmbiguity(left, right, harder) {
   if (left.ambiguity === right.ambiguity) return left;
   return (left.ambiguity > right.ambiguity) === harder ? left : right;
 }
 
+export function drawWardPanel(c, rng, size, shortlistSize, harder, tier, firstWing) {
+  const model = clinicalModel(c);
+  const first = rng(), second = rng();
+  const left = wardPanelSlot(c, size, shortlistSize, Math.floor(first * WARD_PANEL_SLOTS));
+  const right = wardPanelSlot(c, size, shortlistSize, Math.floor(second * WARD_PANEL_SLOTS));
+  const original = chooseByAmbiguity(left, right, harder);
+  if (!tier) return original;
+
+  // The same two draws still establish the released item’s reading budget.
+  // Independent sub-seeds widen the supply of layouts without advancing the
+  // live stream that assigns patients, times, shortlists and chart labels.
+  const variantsRng = createRng((first * 0x100000000) ^ (second * 0x7fffffff) ^ (tier * 8191));
+  let best = original;
+  const baseline = wardPanelDemand(best, model, tier, firstWing);
+  let demand = baseline;
+  const attempts = [0, 1, 3, 10, 5, 6, 6][tier];
+  for (let i = 0; i < attempts; i++) {
+    const slot = WARD_PANEL_SLOTS + Math.floor(variantsRng() * 65536);
+    const candidate = wardPanelSlot(c, size, shortlistSize, slot);
+    if (!candidate || !fitsWardReadings(candidate, original)) continue;
+    const next = wardPanelDemand(candidate, model, tier, firstWing);
+    // Cap the Intern change in either aid state. Resident and up must clear
+    // both original thresholds before a candidate can win on overall quality.
+    const aided = next.withShortlist - baseline.withShortlist;
+    const unaided = next.withoutShortlist - baseline.withoutShortlist;
+    const fitsTier = tier === 1
+      ? Math.abs(aided) <= 1 && Math.abs(unaided) <= 1
+      : aided >= 0 && unaided >= 0 && next.quality >= demand.quality;
+    if (fitsTier) {
+      best = candidate;
+      demand = next;
+    }
+  }
+  return best;
+}
 
 // Five labels have only 120 possible filings. Inspect the actual observations so
 // repeated values cannot make nominally different arrangements count twice.
@@ -235,6 +273,7 @@ function permutations(items) {
   return items.flatMap((item, i) => permutations(items.filter((_, j) => j !== i)).map(tail => [item, ...tail]));
 }
 const wingOrders = permutations([0, 1, 2, 3, 4]);
+export const wardLabelOrders = wingOrders;
 const disputeOptions = new WeakMap();
 
 function uniqueWinner(model, rows, shifts) {

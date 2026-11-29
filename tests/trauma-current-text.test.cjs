@@ -140,7 +140,19 @@ test('rendered ward briefs fit the current item at all 480 type/tier pairings, w
           }
           if (trial.crossChecks.length) {
             parts.push('Cross-Checks', 'Flip disputed charts to check combinations');
-            for (const rule of trial.crossChecks) parts.push('✓', oldChartConstraint(rule, tier.rank === 4));
+            const novel = trial.crossChecks.some(rule => rule.opId === 'observation' || rule.cIdx !== undefined);
+            if (novel) {
+              // The new evidence has no one-clause counterpart. Use the least
+              // expensive possible complete 6b98e9f system at this tier.
+              const ops = tier.rank === 4 ? ['eq'] : ['eq','neq','imp','or','nand'];
+              const clauses = ops.map(opId => oldChartConstraint({ opId, aIdx:0, bIdx:1 }, tier.rank === 4))
+                .sort((a,b) => measure([a])[metric] - measure([b])[metric]);
+              const distinct = [1,2,3][tier.rank - 4];
+              const cheapest = [...clauses.slice(0,distinct), ...Array(trial.crossChecks.length-distinct).fill(clauses[0])];
+              for (const clause of cheapest) parts.push('✓',clause);
+            } else {
+              for (const rule of trial.crossChecks) parts.push('✓',oldChartConstraint(rule,tier.rank === 4));
+            }
           }
           return measure(parts)[metric];
         });
@@ -242,21 +254,6 @@ function maximumWardData(item, size, shortlistSize, drawWardPanel, slots) {
   return max;
 }
 
-function longestChecks(count, metric, formatCheck) {
-  if (!count) return [];
-  const ops = count === 1 ? ['eq', 'neq'] : ['eq', 'neq', 'imp', 'or', 'nand'];
-  const size = check => add([check.symbol, check.text], metric);
-  const byLength = ops.map(opId => {
-    const forms = [];
-    for (const aNeg of [false, true]) for (const bNeg of [false, true]) {
-      forms.push(formatCheck({ aIdx: 0, bIdx: 1, aNeg, bNeg, opId }, count === 1));
-    }
-    return forms.sort((a, b) => size(b) - size(a))[0];
-  }).sort((a, b) => size(b) - size(a));
-  const distinct = count === 1 ? 1 : count === 3 ? 2 : 3;
-  return [...byLength.slice(0, distinct), ...Array(count - distinct).fill(byLength[0])];
-}
-
 // Phase, target and domain are themselves tested. The same three people and
 // clock state appear in both views, so their repeated names, BPMs and controls
 // cancel. The real rendering counts the domain on all three bays and again in
@@ -284,6 +281,8 @@ test('every reachable ward and N-back panel stays within the shortest original d
   const { DIFFICULTY_TIERS } = await load('case-families');
   const { drawWardPanel, WARD_PANEL_SLOTS } = await load('clinical-evidence');
   const { formatWardCheck } = await load('clinical-board');
+  const { WARD_RELATION_SHAPES } = await load('case-logic');
+  const { wardClauseSets } = await import('./helpers/trauma-release-text.mjs');
   const { triadDeck } = await load('clinical-triads');
   const { PATIENTS, PATIENT_BY_ID } = await load('roster');
   const { renderClinicalDossier, renderNBackView } = await load('case-view');
@@ -305,7 +304,10 @@ test('every reachable ward and N-back panel stays within the shortest original d
       const names = trial.shortlist.map(pid => PATIENT_BY_ID[pid].name);
       for (const useShortlist of tier.rank <= 3 ? [false, true] : [false]) {
         const upper = dimensions.map(metric => {
-          const crossChecks = longestChecks(tier.disputed, metric, formatWardCheck);
+          const cost = checks => measure(checks.flatMap(check => [check.symbol, check.text]))[metric];
+          const sets = wardClauseSets({ formatWardCheck, WARD_RELATION_SHAPES, PATIENTS,
+            cost:text => measure([text]) }, item, tier.disputed);
+          const crossChecks = sets.reduce((a,b) => cost(a) >= cost(b) ? a : b);
           const out = container();
           renderClinicalDossier(out, { trial: {...trial, crossChecks}, selectedIds: [], useShortlist });
           const html = out.innerHTML;

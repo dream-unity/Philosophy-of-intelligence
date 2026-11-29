@@ -717,6 +717,14 @@ body[data-mode="nback"] .tm-dossier {
   color: var(--ink-primary);
 }
 
+.tm-cc-why summary {
+  cursor: pointer;
+}
+
+.tm-cc-why[open] summary {
+  margin-bottom: 4px;
+}
+
 .tm-cc-status {
   font-family: var(--font-mono);
   font-size: 11px;

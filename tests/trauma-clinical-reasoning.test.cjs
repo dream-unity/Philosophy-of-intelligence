@@ -8,13 +8,13 @@ const load = name => import('../trauma-medicine/' + name + '.js');
 test('Clinical scoring examples distinguish the primary operation in each of the eight families', async () => {
   const { CLINICAL_CASES } = await load('clinical-evidence');
   const examples = [
-    [1, [140, 100, 10], 26],                     // 40 g/L observed loss minus 14 predicted from dilution.
+    [1, [6, 9, 7], 1],                         // The bleed forecast misses by one, the dilution forecast by two.
     [18, [104, 64, 76], 1], [18, [72, 64, 76], 0], // Display 84→80 while raw pulse rises 64→76.
     [26, [78, 50, 4], 7],                        // Pressure difference 28, flow 4.
     [35, [16, 6, 5], 50],                        // Relative to continued bleeding, 10 mL/min saved for 5 min.
     [44, [4, 4, 5], -10], [44, [8, 4, 5], -5],  // Other crew's choice changes our available route.
-    [56, [87, 93, 94], 1], [56, [96, 93, 94], 0],
-    [66, ['blood', 'blood', 'no'], 1], [66, ['blood', 'blood', 'yes'], 0],
+    [56, [87, 93, 94], 1/6], [56, [90, 93, 96], 1], [56, [96, 93, 94], 0],
+    [66, [3, 4, 10], 10], [66, [2, 5, 10], 0], // Ten extra days fall short of twelve; equality meets the second patient’s minimum.
     [80, [18, 8, 5], 90], [80, [24, 11, 3], 164], // Peak can precede transfusion or occur at repair.
   ];
   for (const [id, findings, expected] of examples) {
@@ -36,6 +36,15 @@ test('a larger total bleed and final deficit can both point to the wrong peak sh
 });
 
 function consistent(check, mask) {
+  if (check.opId === 'observation') return Boolean(mask & (1 << check.aIdx)) === check.matchesPrinted;
+  if (check.cIdx !== undefined) {
+    const swapped = [check.aIdx, check.bIdx, check.cIdx].filter(index => !(mask & (1 << index))).length;
+    if (check.opId === 'odd') return swapped === 1 || swapped === 3;
+    if (check.opId === 'even') return swapped === 0 || swapped === 2;
+    if (check.opId === 'mostCorrect') return swapped <= 1;
+    if (check.opId === 'mostSwapped') return swapped >= 2;
+    throw new Error('Unknown three-chart check: ' + check.opId);
+  }
   const literal = (field, negated) => Boolean(mask & (1 << field)) !== negated;
   const a = literal(check.aIdx, check.aNeg);
   const b = literal(check.bIdx, check.bNeg);

@@ -1,6 +1,7 @@
 // Ward record, disputed-chart scratchpad, and three-patient N-back views.
 import { PATIENT_BY_ID } from './roster.js';
 import { evalClauseOnWorld } from './case-logic.js';
+import { wardCheckContrasts } from './ward-debrief.js';
 import { nbackRival } from './clinical-round.js';
 import { TOTAL_REASONING_TYPES } from './reasoning-types.js';
 import { canSubmitNBack } from './trauma-session.js';
@@ -53,6 +54,7 @@ export function renderClinicalDossier(container, {
   isLastCase,
   onNextTrial,
   onHoldToggle,
+  onReviewCheck,
   holdDebrief,
   highlightedPatientId = null,
   ruledOutIds = null,
@@ -120,11 +122,12 @@ export function renderClinicalDossier(container, {
           <span class="tm-rec-metrics">${flipBtn}</span>
         </div>
         <div class="tm-readings">${renderReadings(readings)}</div>
-        ${!debrief && rec.disputed ? `<div class="tm-uncertain-note">Labels disputed</div>` : resolvedNote}
+        ${!debrief && rec.disputed ? `<div class="tm-uncertain-note">Disputed</div>` : resolvedNote}
       </article>`;
     })
     .join('');
 
+  const contrasts = debrief && hasCrossChecks ? wardCheckContrasts(trial) : [];
   const crossChecksHtml = hasCrossChecks
     ? `<aside class="tm-crosschecks" aria-label="Chart cross-checks">
          <div class="tm-section-head">
@@ -132,12 +135,12 @@ export function renderClinicalDossier(container, {
            <span class="tm-meta-sub">${
              debrief
                ? 'Checks on your final chart view'
-               : 'Each chart is correct or swapped.'
+               : 'Labels: correct or swapped.'
            }</span>
          </div>
          <ul class="tm-cc-list">
            ${trial.crossChecks
-             .map((cc) => {
+             .map((cc, i) => {
                let checkMark = '';
                if (debrief) {
                  const matched = evalClauseOnWorld(cc, debrief.chartMask);
@@ -146,8 +149,9 @@ export function renderClinicalDossier(container, {
                }
                return `<li class="tm-cc-item">
                  ${checkMark}
-                 <span class="tm-cc-op">${esc(cc.symbol)}</span>
-                 <span class="tm-cc-text">${esc(cc.text)}</span>
+                 ${cc.symbol ? `<span class="tm-cc-op">${esc(cc.symbol)}</span>` : ''}
+                 ${contrasts[i] ? `<details class="tm-cc-why"><summary class="tm-cc-text">${esc(cc.text)}</summary>
+                   <span>${esc(contrasts[i])}</span></details>` : `<span class="tm-cc-text">${esc(cc.text)}</span>`}
                </li>`;
              })
              .join('')}
@@ -270,6 +274,13 @@ export function renderClinicalDossier(container, {
 
   applyPatientBoardHighlight(container, highlightedPatientId, ruledOutIds);
 
+  if (debrief && onReviewCheck) {
+    container.querySelectorAll('.tm-cc-why').forEach(detail => {
+      detail.addEventListener('toggle', () => {
+        if (container.contains(detail)) onReviewCheck(Boolean(container.querySelector('.tm-cc-why[open]')));
+      });
+    });
+  }
   const nextBtn = container.querySelector('[data-action="next-trial"]');
   if (nextBtn && onNextTrial) nextBtn.addEventListener('click', onNextTrial);
   const holdBtn = container.querySelector('[data-action="hold-debrief"]');

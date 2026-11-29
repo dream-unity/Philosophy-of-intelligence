@@ -13,7 +13,7 @@ test('transfer cases change the decisive clinical relationship, including its bo
     [24, [8, 12, 18], 1, [4, 12, 18], 0],     // Intracranial pressure rises six in both cases.
     [35, [4, 3, 2], 3, [2, 3, 1], 0],         // Compare to the untreated forecast, including deterioration.
     [50, [50, 6, 2], 1, [20, 6, 2], -0.8],    // Half of six minus two, then one fifth of six minus two.
-    [56, [20, 14, 11], 1, [12, 14, 11], 0],   // Inflow exceeds removal in both. Only one misses its ordered dose.
+    [56, [9, 4, 3], 1, [9, 4, 2], 0],         // A weaker sample carries more drug only when the outflow rises enough.
     [63, [5, 4, 7], 1, [5, 4, 1], 0],         // The planned and actual start agree across rows. The patient's belief changes.
     [75, [4, 6, 2], 1, [4, 6, 3], 0],         // Simultaneous cannot be earlier. A longer lag permits an earlier bleed.
   ];

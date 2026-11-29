@@ -2,8 +2,8 @@
 // possible label assignments. Both are built from the same bedside readings.
 import { PATIENTS, PATIENT_BY_ID } from './roster.js';
 import { shuffle, pick, createRng } from './case-layout.js';
-import { findMinimalCoupledSystem } from './case-logic.js';
-import { drawWardPanel, disputedWardFilings } from './clinical-evidence.js';
+import { findWardRelations } from './case-logic.js';
+import { drawWardPanel, disputedWardFilings, wardPivotProfiles, wardLabelOrders } from './clinical-evidence.js';
 import { clinicalForm } from './clinical-forms.js';
 import { getReasoningType, REASONING_TYPE_LIST, getClinicalPhase } from './reasoning-types.js';
 
@@ -15,12 +15,14 @@ function makeRecords(c, rng, tier, active) {
   const oneCall = tier.rank < 3;
   const shortlist = [];
   const records = [];
+  let firstWing;
 
   for (let wing = 0; wing < (oneCall ? 1 : 2); wing++) {
     const size = oneCall ? 10 : 5;
     const shortlistSize = oneCall ? 4 : tier.rank === 3 ? 3 : size;
-    const panel = drawWardPanel(c, rng, size, shortlistSize, tier.rank > 1);
+    const panel = drawWardPanel(c, rng, size, shortlistSize, tier.rank > 1, tier.rank, tier.rank === 3 ? firstWing : undefined);
     const version = pick(rng, panel.variants);
+    firstWing ??= version;
     const disputed = active.filter(i => Math.floor(i / 3) === wing).map(i => i % 3);
     const alts = disputed.length ? disputedWardFilings(c, version, disputed, rng) : {};
     const shortlisted = new Set(panel.shortlist);
@@ -78,46 +80,162 @@ function bestPerWing(ranks) {
 }
 
 export function formatWardCheck(clause, confirmed = false) {
-  const {aIdx, bIdx, aNeg, bNeg, opId} = clause;
-  const a = LABELS[aIdx], b = (confirmed ? 'confirmed ' : '') + LABELS[bIdx];
-  const lhs = a + (aNeg ? ' is swapped' : ' is correct');
-  const rhs = b + (bNeg ? ' is swapped' : ' is correct');
-  const wording = {
-    eq:   ['=', a + ' matches ' + b + '.'],
-    neq:  ['≠', a + ' differs from ' + b + '.'],
-    imp:  ['⇒', 'If ' + lhs + ', ' + rhs + '.'],
-    or:   ['or', lhs + ' or ' + rhs + ', or both.'],
-    nand: ['not both', 'Rule out ' + a + (aNeg ? ' swapped' : ' correct') + ' with ' + b + (bNeg ? ' swapped.' : ' correct.')],
-  };
-  const [symbol, text] = wording[opId];
-  return {aIdx,bIdx,aNeg,bNeg,opId,symbol,text};
+  const {aIdx,bIdx,cIdx,opId} = clause;
+  const a = LABELS[aIdx], b = LABELS[bIdx];
+  let text;
+  if (opId === 'observation') {
+    const first = PATIENT_BY_ID[clause.patient].name;
+    if (clause.relation === 'value') text = a + ': ' + first + ' = ' + clause.value + '.';
+    else {
+      const other = PATIENT_BY_ID[clause.peer].name;
+      if (clause.relation === 'more') text = a + ': ' + first + ' > ' + other + '.';
+      else text = a + ': ' + first + ',' + other + (clause.relation === 'same' ? ' match.' : ' differ.');
+    }
+  } else if (cIdx !== undefined) {
+    const meanings = {odd:'odd swaps.', even:'even swaps.', mostCorrect:'most correct.', mostSwapped:'most swapped.'};
+    text = [a,b,LABELS[cIdx]].join(',') + ': ' + meanings[opId];
+  } else if (opId === 'eq' || opId === 'neq') {
+    text = confirmed ? a + (opId === 'eq' ? ' matches confirmed ' : ' differs from confirmed ') + b + '.'
+      : a + ',' + b + (opId === 'eq' ? ' match.' : ' differ.');
+  } else {
+    // Retained for older callers that format an existing two-input ward clue.
+    const lhs = a + (clause.aNeg ? ' is swapped' : ' is correct');
+    const rhs = b + (clause.bNeg ? ' is swapped' : ' is correct');
+    if (opId === 'imp') text = 'If ' + lhs + ', ' + rhs + '.';
+    if (opId === 'or') text = lhs + ' or ' + rhs + ', or both.';
+    if (opId === 'nand') text = 'Rule out ' + a + (clause.aNeg ? ' swapped' : ' correct') +
+      ' with ' + b + (clause.bNeg ? ' swapped.' : ' correct.');
+  }
+  return {...clause, symbol:'', text};
+}
+
+// An independently identified patient's observation settles a real label
+// dispute. Prefer a relation between two readings when both filings distinguish it.
+function bedsideCorroboration(record, truth, winner, rng, required = false) {
+  const matchesPrinted = Boolean(truth & (1 << record.index));
+  const actual = matchesPrinted ? record.shown : record.alternate;
+  const other = matchesPrinted ? record.alternate : record.shown;
+  const pairs = [], single = [];
+  for (let i = 0; i < actual.length; i++) {
+    const {id:patient, value} = actual[i];
+    if (value !== other[i].value) single.push({relation:'value', patient, value});
+    for (let j = 0; j < i; j++) {
+      const peer = actual[j].id, v = actual[j].value;
+      if ((value === v) !== (other[i].value === other[j].value)) {
+        pairs.push({relation:value === v ? 'same' : 'different', patient, peer});
+      }
+      if (typeof value === 'number' && typeof v === 'number' && value !== v) {
+        const high = value > v ? i : j, low = high === i ? j : i;
+        if (other[high].value <= other[low].value) {
+          pairs.push({relation:'more', patient:actual[high].id, peer:actual[low].id});
+        }
+      }
+    }
+  }
+  // Reading a name in corroboration must not make that name a better guess.
+  // For each printable relation we need a witness for every possible role:
+  // the clinical winner is first, second, or one of the unmentioned patients.
+  const groups = new Map();
+  const reversed = pairs.filter(p => p.relation !== 'more').map(p => ({...p, patient:p.peer, peer:p.patient}));
+  for (const option of [...single, ...pairs, ...reversed]) {
+    if (!groups.has(option.relation)) groups.set(option.relation, [[], [], []]);
+    const position = option.patient === winner ? 0 : option.peer === winner ? 1 : 2;
+    groups.get(option.relation)[position].push(option);
+  }
+  const usable = [...groups].filter(([relation, roles]) =>
+    roles[0].length && roles[2].length && (relation === 'value' || roles[1].length));
+  if (!usable.length) {
+    if (!required) return null;
+    return formatWardCheck({aIdx:record.index, opId:'observation', matchesPrinted, ...pick(rng, single)});
+  }
+  const comparisons = usable.filter(([relation]) => relation !== 'value');
+  const singleValue = usable.filter(([relation]) => relation === 'value');
+  const pairPreferred = comparisons.length && (!singleValue.length || rng() < .75);
+  const [relation, roles] = pick(rng, pairPreferred ? comparisons : singleValue);
+  const role = Math.floor(rng() * actual.length);
+  const position = role === 0 ? 0 : role === 1 && relation !== 'value' ? 1 : 2;
+  return formatWardCheck({aIdx:record.index, opId:'observation', matchesPrinted, ...pick(rng, roles[position])});
+}
+
+const pivotKeys = new WeakMap();
+function profileKeys(c) {
+  if (!pivotKeys.has(c)) {
+    pivotKeys.set(c, new Set(wardPivotProfiles(c).map(row => JSON.stringify(row.values))));
+  }
+  return pivotKeys.get(c);
+}
+
+// Evaluate each wing at most eight times even when all six charts are disputed.
+// Like the actual generated board, each alternative must contain five genuinely
+// different patients and an outright, clinically possible winner.
+function wingCall(c, records, mask, requireDistinct = true) {
+  const ranked = scoreClinicalRecords(c, records, mask);
+  if (!ranked.every(r => r.possible) || ranked[0].score === ranked[1].score) return null;
+  const keys = ranked.map(r => JSON.stringify(r.values));
+  const distinct = new Set(keys).size === ranked.length;
+  if (requireDistinct && !distinct) return null;
+  return {id:ranked[0].id, distinct, sensitive:profileKeys(c).has(keys[0])};
+}
+
+// Keep the first ten patients and all their readings. Only the assignment of
+// the same five observations in the disputed chart's alternative can change.
+function attendingCheck(c, records, record, truth, rng) {
+  const wing = records.filter(r => r.siteIdx === record.siteIdx);
+  const winner = scoreClinicalRecords(c, wing, truth)[0].id;
+  const held = Boolean(truth & (1 << record.index));
+  const actual = held ? record.shown : record.alternate;
+  const alternative = held ? 'alternate' : 'shown';
+  const original = record[alternative];
+  let best = original, bestCheck, bestQuality = -1;
+  const seen = new Set();
+  for (const order of [null, ...shuffle(rng, wardLabelOrders)]) {
+    const readings = order ? actual.map((r, i) => ({id:r.id, value:actual[order[i]].value})) : original;
+    const key = JSON.stringify(readings.map(r => r.value));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    record[alternative] = readings;
+    const rival = wingCall(c, wing, truth ^ (1 << record.index), false);
+    if (!rival || rival.id === winner) continue;
+    const check = bedsideCorroboration(record, truth, winner, rng);
+    const quality = Number(rival.distinct) * 4 + Number(rival.sensitive) * 2 + Number(Boolean(check));
+    if (quality > bestQuality) { best = readings; bestCheck = check; bestQuality = quality; }
+    if (quality === 7) break;
+  }
+  record[alternative] = best;
+  return bestCheck ?? bedsideCorroboration(record, truth, winner, rng, true);
 }
 
 function coupledChecks(c, rng, records, active, truth) {
-  const targetKey = bestPerWing(scoreClinicalRecords(c, records, truth)).join(',');
-  let alternatives = 0n, trueSubWorld = 0;
+  const wings = [0,1].map(wing => {
+    const charts = records.filter(r => r.siteIdx === wing);
+    const confirmed = charts.reduce((bits, r) => r.disputed ? bits : bits | (1 << (r.index % 3)), 0);
+    return Array.from({length:8}, (_, filing) => (filing & confirmed) === confirmed
+      ? wingCall(c, charts, filing << (3 * wing)) : null);
+  });
+  const actual = [wings[0][truth & 7], wings[1][truth >> 3]];
+  if (actual.some(call => !call)) return null;
+  let alternatives = 0n, preferred = 0n, trueSubWorld = 0;
   for (let sub = 0; sub < 1 << active.length; sub++) {
     let world = 63;
     active.forEach((id, bit) => { if (!(sub & (1 << bit))) world &= ~(1 << id); });
     if (world === truth) { trueSubWorld = sub; continue; }
-    const rows = scoreClinicalRecords(c, records, world);
-    const unambiguous = [0, 1].every(wing => {
-      const peers = rows.filter(r => r.wing === wing);
-      return peers[0].score > peers[1].score;
-    });
-    if (unambiguous && rows.every(r => r.possible) && bestPerWing(rows).join(',') !== targetKey) {
-      alternatives |= 1n << BigInt(sub);
-    }
+    const east = wings[0][world & 7], west = wings[1][world >> 3];
+    if (!east || !west || (east.id === actual[0].id && west.id === actual[1].id)) continue;
+    const bit = 1n << BigInt(sub);
+    alternatives |= bit;
+    if (east.sensitive && west.sensitive) preferred |= bit;
   }
   if (!alternatives) return null;
-  const pairs = active.map((id, i) => [id, active[(i + 1) % active.length]]);
-  const chosen = findMinimalCoupledSystem(rng, pairs, truth, active, trueSubWorld,
-    alternatives, active.length === 6 ? 3 : 2);
+  const chosen = findWardRelations(rng, active, trueSubWorld, alternatives, preferred);
   return chosen ? shuffle(rng, chosen).map(clause => formatWardCheck(clause)) : null;
 }
 
 function prepareChart(c, tier, rng) {
-  const active = shuffle(rng, [0,1,2,3,4,5]).slice(0, tier.disputed);
+  const all = shuffle(rng, [0,1,2,3,4,5]);
+  const active = all.slice(0, tier.disputed);
+  if (tier.disputed === 3 && active.every(i => Math.floor(i / 3) === Math.floor(active[0] / 3))) {
+    active[2] = all[3];
+  }
   const { records, shortlist } = makeRecords(c, rng, tier, active);
   let truth = 63;
   for (const i of active) {
@@ -130,12 +248,10 @@ function prepareChart(c, tier, rng) {
   }
   if (!active.length) return { records, shortlist, truth, checks: [] };
   if (active.length === 1) {
-    const i = active[0], j = pick(rng, records.filter(r => !r.disputed)).index;
-    const holds = Boolean(truth & (1 << i));
-    const check = formatWardCheck({
-      aIdx: i, bIdx: j, aNeg: false, bNeg: false, opId: holds ? 'eq' : 'neq',
-    }, true);
-    return { records, shortlist, truth, checks: [check] };
+    // The previous confirmed-chart anchor consumed one draw after the roster.
+    const clueRng = createRng(Math.floor(rng() * 2 ** 32));
+    const check = attendingCheck(c, records, records[active[0]], truth, clueRng);
+    return { records, shortlist, truth, checks:[check] };
   }
   const checks = coupledChecks(c, rng, records, active, truth);
   return checks ? { records, shortlist, truth, checks } : null;
