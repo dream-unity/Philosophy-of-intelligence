@@ -3,40 +3,60 @@
 import { PATIENTS, PATIENT_BY_ID } from './roster.js';
 import { shuffle, pick, createRng } from './case-layout.js';
 import { findMinimalCoupledSystem } from './case-logic.js';
-import { drawGroup } from './clinical-evidence.js';
+import { drawWardPanel, disputedWardFilings } from './clinical-evidence.js';
+import { clinicalForm } from './clinical-forms.js';
 import { getReasoningType, REASONING_TYPE_LIST, getClinicalPhase } from './reasoning-types.js';
 
 const BAY_ORDER = new Map(PATIENTS.map((p, i) => [p.id, i]));
 const LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-function makeRecords(c, rng, rank) {
+function makeRecords(c, rng, tier, active) {
   const ids = shuffle(rng, PATIENTS.map(p => p.id));
-  const active = drawGroup(c, rng, rank < 3 ? 10 : 5, rank >= 2);
-  const all = rank < 3 ? shuffle(rng, active.rows) : active.rows;
-  const groups = rank < 3
-    ? [all.slice(0, 5), all.slice(5)]
-    : [all, drawGroup(c, rng, 5).rows];
-  return groups.flatMap((group, wing) => {
-    const patients = ids.slice(wing * 5, wing * 5 + 5);
-    return c.fields.map((label, field) => {
-      const index = field + wing * 3;
-      const readings = group.map((p, i) => ({ id: patients[i], value: p.values[field] }));
-      const ordered = rank === 1 ? readings.slice().sort((a,b) => BAY_ORDER.get(a.id) - BAY_ORDER.get(b.id)) : shuffle(rng, readings);
-      // Mix the other labels too: intersecting a succession of named swaps
-      // would otherwise identify the most important bay without reading any finding.
-      const rest = shuffle(rng, [1, 2, 3, 4].filter(i => i !== 1 + field));
-      const permutation = [0, 1, 2, 3, 4];
-      permutation[0] = 1 + field;
-      permutation[1 + field] = 0;
-      rest.forEach((i, j) => { permutation[i] = rest[(j + 1) % rest.length]; });
-      const alt = ordered.map(x => ({ ...x, value: readings[permutation[patients.indexOf(x.id)]].value }));
-      return {
-        index, channelId: LABELS[index], label, shortLabel: LABELS[index], siteIdx: wing,
-        site: wing ? 'West' : 'East', timeRank: field,
-        shown: ordered, alternate: alt, disputed: false,
-      };
-    });
-  });
+  const oneCall = tier.rank < 3;
+  const shortlist = [];
+  const records = [];
+
+  for (let wing = 0; wing < (oneCall ? 1 : 2); wing++) {
+    const size = oneCall ? 10 : 5;
+    const shortlistSize = oneCall ? 4 : tier.rank === 3 ? 3 : size;
+    const panel = drawWardPanel(c, rng, size, shortlistSize, tier.rank > 1);
+    const version = pick(rng, panel.variants);
+    const disputed = active.filter(i => Math.floor(i / 3) === wing).map(i => i % 3);
+    const alts = disputed.length ? disputedWardFilings(c, version, disputed, rng) : {};
+    const shortlisted = new Set(panel.shortlist);
+    const inOrder = shuffle(rng, panel.shortlist);
+    const outOrder = shuffle(rng, version.rows.map((_, i) => i).filter(i => !shortlisted.has(i)));
+    // In single-call tiers, divide eligible patients evenly between the wings.
+    const order = oneCall
+      ? [...shuffle(rng, [...inOrder.slice(0, 2), ...outOrder.slice(0, 3)]),
+         ...shuffle(rng, [...inOrder.slice(2), ...outOrder.slice(3)])]
+      : shuffle(rng, [...inOrder, ...outOrder]);
+    const patients = new Map(order.map((row, i) => [row, ids[5 * wing + i]]));
+    shortlist.push(...inOrder.map(i => patients.get(i)));
+
+    for (let start = 0; start < size; start += 5) {
+      const siteIdx = oneCall ? start / 5 : wing;
+      const local = order.slice(start, start + 5);
+      for (const [field, label] of c.fields.entries()) {
+        const index = field + siteIdx * 3;
+        const filed = tier.rank === 1
+          ? local.slice().sort((a,b) => BAY_ORDER.get(patients.get(a)) - BAY_ORDER.get(patients.get(b)))
+          : shuffle(rng, local);
+        const readings = filed.map(i => ({ id: patients.get(i), value: version.rows[i].values[field] }));
+        // Reassign the SAME readings. This particular rival can win uniquely with
+        // the other two charts untouched; a disputed label can change a real call.
+        const alternate = alts[field] ? filed.map(i => ({
+          id: patients.get(i), value: version.rows[alts[field][i]].values[field],
+        })) : readings;
+        records.push({
+          index, channelId: LABELS[index], label, shortLabel: LABELS[index], siteIdx,
+          site: siteIdx ? 'West' : 'East', timeRank: field,
+          shown: readings, alternate, disputed: false,
+        });
+      }
+    }
+  }
+  return { records, shortlist: shuffle(rng, shortlist) };
 }
 
 export function scoreClinicalRecords(c, records, mask) {
@@ -57,17 +77,17 @@ function bestPerWing(ranks) {
   return [0, 1].map(i => ranks.find(r => r.wing === i).id).sort();
 }
 
-function printedCheck(clause) {
+export function formatWardCheck(clause, confirmed = false) {
   const {aIdx, bIdx, aNeg, bNeg, opId} = clause;
-  const a = LABELS[aIdx], b = LABELS[bIdx];
-  const lhs = a + (aNeg ? ' was swapped' : ' is correct');
-  const rhs = b + (bNeg ? ' was swapped' : ' is correct');
+  const a = LABELS[aIdx], b = (confirmed ? 'confirmed ' : '') + LABELS[bIdx];
+  const lhs = a + (aNeg ? ' is swapped' : ' is correct');
+  const rhs = b + (bNeg ? ' is swapped' : ' is correct');
   const wording = {
-    eq:   ['=', a + ' and ' + b + ' have matching label status.'],
-    neq:  ['≠', 'Exactly one of ' + a + ' and ' + b + ' was swapped.'],
-    imp:  ['⇒', 'If ' + lhs + ', then ' + rhs + '.'],
-    or:   ['or', lhs + ' or ' + rhs + ' (possibly both).'],
-    nand: ['not both', 'Cannot both hold: ' + lhs + ', ' + rhs + '.'],
+    eq:   ['=', a + ' matches ' + b + '.'],
+    neq:  ['≠', a + ' differs from ' + b + '.'],
+    imp:  ['⇒', 'If ' + lhs + ', ' + rhs + '.'],
+    or:   ['or', lhs + ' or ' + rhs + ', or both.'],
+    nand: ['not both', 'Rule out ' + a + (aNeg ? ' swapped' : ' correct') + ' with ' + b + (bNeg ? ' swapped.' : ' correct.')],
   };
   const [symbol, text] = wording[opId];
   return {aIdx,bIdx,aNeg,bNeg,opId,symbol,text};
@@ -81,7 +101,11 @@ function coupledChecks(c, rng, records, active, truth) {
     active.forEach((id, bit) => { if (!(sub & (1 << bit))) world &= ~(1 << id); });
     if (world === truth) { trueSubWorld = sub; continue; }
     const rows = scoreClinicalRecords(c, records, world);
-    if (rows.every(r => r.possible) && bestPerWing(rows).join(',') !== targetKey) {
+    const unambiguous = [0, 1].every(wing => {
+      const peers = rows.filter(r => r.wing === wing);
+      return peers[0].score > peers[1].score;
+    });
+    if (unambiguous && rows.every(r => r.possible) && bestPerWing(rows).join(',') !== targetKey) {
       alternatives |= 1n << BigInt(sub);
     }
   }
@@ -89,12 +113,12 @@ function coupledChecks(c, rng, records, active, truth) {
   const pairs = active.map((id, i) => [id, active[(i + 1) % active.length]]);
   const chosen = findMinimalCoupledSystem(rng, pairs, truth, active, trueSubWorld,
     alternatives, active.length === 6 ? 3 : 2);
-  return chosen ? shuffle(rng, chosen).map(printedCheck) : null;
+  return chosen ? shuffle(rng, chosen).map(clause => formatWardCheck(clause)) : null;
 }
 
 function prepareChart(c, tier, rng) {
-  const records = makeRecords(c, rng, tier.rank);
   const active = shuffle(rng, [0,1,2,3,4,5]).slice(0, tier.disputed);
+  const { records, shortlist } = makeRecords(c, rng, tier, active);
   let truth = 63;
   for (const i of active) {
     const r = records[i];
@@ -104,27 +128,35 @@ function prepareChart(c, tier, rng) {
       [r.shown, r.alternate] = [r.alternate, r.shown];
     }
   }
-  if (!active.length) return { records, truth, checks: [] };
+  if (!active.length) return { records, shortlist, truth, checks: [] };
   if (active.length === 1) {
     const i = active[0], j = pick(rng, records.filter(r => !r.disputed)).index;
     const holds = Boolean(truth & (1 << i));
-    return { records, truth, checks: [{ aIdx:i,bIdx:j,aNeg:false,bNeg:false,
-      opId:holds?'eq':'neq',symbol:holds?'=':'≠',
-      text:`${LABELS[i]} and confirmed ${LABELS[j]} have ${holds?'matching':'opposite'} label status.` }] };
+    const check = formatWardCheck({
+      aIdx: i, bIdx: j, aNeg: false, bNeg: false, opId: holds ? 'eq' : 'neq',
+    }, true);
+    return { records, shortlist, truth, checks: [check] };
   }
   const checks = coupledChecks(c, rng, records, active, truth);
-  return checks ? { records, truth, checks } : null;
+  return checks ? { records, shortlist, truth, checks } : null;
+}
+
+// This independent draw sequence is exercised for every form and tier. It gives
+// every gameplay seed a known-good continuation, including rare coupled boards.
+export function reserveWardChart(c, tier) {
+  const rng = createRng(424242 + c.number + 1009 * (c.formIndex ?? 0));
+  for (let i = 0; i < 128; i++) {
+    const chart = prepareChart(c, tier, rng);
+    if (chart) return chart;
+  }
+  throw new Error('No verified chart for ' + c.title + ' at ' + tier.label);
 }
 
 export function generateWardCase(c, family, tier, rng, seed) {
   let chart;
-  // The reserve sequence is regression-tested for every case and tier.
-  const reserve = createRng(424242 + c.number);
-  for (let i = 0; !chart && i < 40; i++) {
-    chart = prepareChart(c, tier, i < 12 ? rng : reserve);
-  }
-  if (!chart) throw new Error('No verified chart for ' + c.title + ' at ' + tier.label);
-  const {records,truth,checks} = chart;
+  for (let i = 0; !chart && i < 8; i++) chart = prepareChart(c, tier, rng);
+  chart ??= reserveWardChart(c, tier);
+  const {records,shortlist,truth,checks} = chart;
   const filing = tier.rank === 1 ? records : shuffle(rng, records);
   filing.forEach((record, index) => { record.filingOrder = index; });
   const ranks = scoreClinicalRecords(c, records, truth);
@@ -134,29 +166,25 @@ export function generateWardCase(c, family, tier, rng, seed) {
   const rival = tier.rank < 3 ? rivals[0] : rivals.find(r => r.wing === winnerRows[0].wing);
   const name = id => PATIENT_BY_ID[id].name;
   const proof = winnerRows.map(r => name(r.id) + ': ' + c.explain(...r.values)).join(' ');
-  // A shortlist still needs real near misses. With two calls, include competing
-  // patients from BOTH wings so a lone highlighted bay never gives away a call.
-  const shortlist = [...targets];
-  const axisOrder = shuffle(rng, [0, 1, 2]);
-  for (const [wingIndex, winner] of winnerRows.entries()) {
-    const pool = rivals.filter(r => targets.length === 1 || r.wing === winner.wing);
-    const axes = targets.length === 1 ? axisOrder : axisOrder.slice(wingIndex, wingIndex + 2);
-    for (const axis of axes) {
-      const close = pool.filter(r => r.values[axis] !== winner.values[axis] &&
-        r.values.every((v, i) => i === axis || v === winner.values[i]));
-      shortlist.push(pick(rng, close).id);
-    }
-  }
   const partner = tier.disputed ? (family.number === 72 ? 17 : 72) : c.partner;
   return {
     id:`${tier.id}-${family.id}-${seed}`, tierId:tier.id, tierRank:tier.rank, tierLabel:tier.label,
-    familyId:family.id, reasoningType:family.reasoningType, reasoningMeta:getReasoningType(family.reasoningType),
+    formIndex:c.formIndex ?? 0, familyId:family.id, reasoningType:family.reasoningType, reasoningMeta:getReasoningType(family.reasoningType),
     phase:family.phase, phaseMeta:getClinicalPhase(family.phase), scenario:{title:c.title},
-    order:c.question, detail:tier.rank < 3 ? 'One patient across both wings.' : tier.disputed ? 'One per wing. Ties go to the lower bay number.' : 'One patient per wing.',
+    order:c.question, detail:tier.rank < 3 ? 'One across both wings.' : 'One per wing.',
     records, trueWorldMask:truth, crossChecks:checks, targets,
-    shortlist:shuffle(rng, shortlist),
+    shortlist,
     explanation:{ proof, term:c.term, rival:{patientId:rival.id,patientName:name(rival.id),reason:c.explain(...rival.values)},
       decisiveChannels:records.filter(r => r.disputed).map(r => r.channelId),
       partner:REASONING_TYPE_LIST.find(t => t.number === partner)?.shortName },
   };
+}
+
+// Explain the readings the learner actually selected, from the resolved charts.
+export function wardRival(trial, patientId) {
+  if (!patientId || !PATIENT_BY_ID[patientId]) return trial.explanation.rival;
+  const c = clinicalForm(trial.reasoningMeta.number, trial.formIndex);
+  const row = scoreClinicalRecords(c, trial.records, trial.trueWorldMask).find(r => r.id === patientId);
+  if (!row) return trial.explanation.rival;
+  return { patientId, patientName: PATIENT_BY_ID[patientId].name, reason: c.explain(...row.values) };
 }

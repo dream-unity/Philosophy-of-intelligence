@@ -1,7 +1,9 @@
 // Ward record, disputed-chart scratchpad, and three-patient N-back views.
 import { PATIENT_BY_ID } from './roster.js';
 import { evalClauseOnWorld } from './case-logic.js';
+import { nbackRival } from './clinical-round.js';
 import { TOTAL_REASONING_TYPES } from './reasoning-types.js';
+import { canSubmitNBack } from './trauma-session.js';
 
 function esc(str) {
   return String(str)
@@ -67,12 +69,6 @@ export function renderClinicalDossier(container, {
   const flipSet = hypothesisFlips instanceof Set ? hypothesisFlips : new Set();
   const hasMarks = (ruledOutIds && ruledOutIds.size > 0) || flipSet.size > 0;
 
-  // Build player's current scratchpad world mask (purely from player's own Test Flip toggles — zero leakage)
-  let hypothesisMask = 0b111111;
-  for (const idx of flipSet) {
-    hypothesisMask &= ~(1 << idx);
-  }
-
   const slotsHtml = Array.from({ length: targetCount }, (_, i) => {
     const filled = i < selectedIds.length;
     return `<span class="tm-slot ${filled ? 'is-used' : 'is-ready'}" aria-hidden="true">${filled ? '●' : '○'}</span>`;
@@ -135,18 +131,20 @@ export function renderClinicalDossier(container, {
            <span class="tm-meta-label">Cross-Checks</span>
            <span class="tm-meta-sub">${
              debrief
-               ? 'Resolved disputed charts'
-               : 'Flip disputed charts to check combinations'
+               ? 'Checks on your final chart view'
+               : 'Each chart is correct or swapped.'
            }</span>
          </div>
          <ul class="tm-cc-list">
            ${trial.crossChecks
              .map((cc) => {
-               const satisfied = evalClauseOnWorld(cc, debrief ? trial.trueWorldMask : hypothesisMask);
-               const checkMark = `<span class="tm-cc-status ${satisfied ? 'is-ok' : 'is-clash'}" title="${
-                 satisfied ? 'Matches current chart view' : 'Clashes with current chart view'
-               }">${satisfied ? '✓' : '✕'}</span>`;
-               return `<li class="tm-cc-item ${satisfied ? 'is-ok' : 'is-clash'}">
+               let checkMark = '';
+               if (debrief) {
+                 const matched = evalClauseOnWorld(cc, debrief.chartMask);
+                 const label = matched ? 'Matched your chart view' : 'Contradicted your chart view';
+                 checkMark = `<span class="tm-cc-status ${matched ? 'is-ok' : 'is-clash'}" aria-label="${label}" title="${label}">${matched ? '✓' : '✕'}</span>`;
+               }
+               return `<li class="tm-cc-item">
                  ${checkMark}
                  <span class="tm-cc-op">${esc(cc.symbol)}</span>
                  <span class="tm-cc-text">${esc(cc.text)}</span>
@@ -179,8 +177,8 @@ export function renderClinicalDossier(container, {
       : debrief.reason === 'timeout'
         ? 'Code Blue · Patient Crashed'
         : `Wrong Intervention (${esc(patientName(debrief.wrongId))})`;
-    const rivalHtml = trial.explanation.rival
-      ? `<div class="tm-debrief-rival"><strong>Why not ${esc(trial.explanation.rival.patientName)}?</strong> ${esc(trial.explanation.rival.reason)}</div>`
+    const rivalHtml = debrief.rival
+      ? `<div class="tm-debrief-rival"><strong>Why not ${esc(debrief.rival.patientName)}?</strong> ${esc(debrief.rival.reason)}</div>`
       : '';
     const ladderBanner = debrief.ladderEvent
       ? `<span class="tm-ladder-note">${
@@ -451,7 +449,7 @@ export function renderNBackView(container, {
            </div>
          </div>`;
 
-    const canSubmit = answers.verdict !== null;
+    const canSubmit = canSubmitNBack(trial, answers);
     consoleHtml = `
       <section class="tm-nb-console" aria-label="Clinical decision console">
         ${verdictButtonsHtml}
@@ -514,13 +512,13 @@ export function renderNBackView(container, {
         <div class="tm-debrief-cols">
           <div class="tm-debrief-col">
             <div class="tm-debrief-proof">${esc(trial.explanation.proof)}</div>
-            <div class="tm-debrief-rival">${esc(trial.explanation.rival)}</div>
+            <div class="tm-debrief-rival">${esc(nbackRival(trial, answers.verdict))}</div>
             ${echoChipsHtml}
           </div>
           <div class="tm-debrief-col tm-lesson-col">
             <div class="tm-lesson-head tm-debrief-type-badge">#${r.number}/${TOTAL_REASONING_TYPES} ${esc(r.name)} · ${esc(r.levelLabel)} · ${esc(r.familyShort)}</div>
             <div class="tm-lesson-copy">${esc(trial.explanation.term)}</div>
-          <div class="tm-lesson-copy"><strong>${esc(r.coreOperation)}</strong> ${trial.explanation.partner ? `Also used: ${esc(trial.explanation.partner)}.` : ''}</div>
+            <div class="tm-lesson-copy"><strong>${esc(r.coreOperation)}</strong> ${trial.explanation.partner ? `Also used: ${esc(trial.explanation.partner)}.` : ''}</div>
           </div>
         </div>
       </section>

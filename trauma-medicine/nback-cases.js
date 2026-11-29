@@ -5,7 +5,7 @@
 // with varied per-patient emergency countdowns, irreducible 3-line clinical clashes,
 // balanced Phase/Target/Domain N-Back channels, and adaptive 1-Back -> 6-Back ladder climbing.
 
-import { createRng, shuffle } from './case-layout.js';
+import { createRng, pick, shuffle } from './case-layout.js';
 import {
   REASONING_TYPE_LIST,
   getClinicalPhase,
@@ -13,7 +13,7 @@ import {
 import { PATIENTS } from './roster.js';
 import { NBACK_DOMAINS, NBACK_DOMAIN_BY_ID } from './nback-domains.js';
 import { BEDSIDE_ENGINES } from './clinical-round.js';
-import { CLINICAL_CASES } from './clinical-evidence.js';
+import { chooseClinicalForm } from './clinical-forms.js';
 
 export const NBACK_LEVELS = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const NBACK_PROMOTE_STREAK = 4;
@@ -159,7 +159,7 @@ export function evaluateNBackTruth(current, nBackTrial) {
 // 80-PATTERN ADAPTIVE CLINICAL N-BACK STREAM
 // =========================================================================
 export class ClinicalNBackStream {
-  constructor(startLevel = 2, seed = 881122, previousTypes = []) {
+  constructor(startLevel = 2, seed = 881122, previousTypes = [], previousForms = {}) {
     this.startLevel = Math.max(1, Math.min(6, Math.round(Number(startLevel) || 2)));
     this.level = this.startLevel;
     this.peakLevel = this.level;
@@ -168,13 +168,13 @@ export class ClinicalNBackStream {
 
     this.rng = createRng(seed);
     this.history = [];
+    this.previousForms = { ...previousForms };
     this.bag = [];
     this.lastReasoningId = previousTypes.at(-1) || null;
     if (previousTypes.length) {
       this._refillBag();
       this.bag = this.bag.filter(r => !previousTypes.includes(r.id));
     }
-    this.lastDomainId = null;
   }
 
   _refillBag() {
@@ -186,41 +186,31 @@ export class ClinicalNBackStream {
     this.bag = fresh;
   }
 
-  _drawReasoningMeta({ preferredPhase = null, preferredDomain = null, preferClashCapable = false } = {}) {
-    if (this.bag.length === 0) this._refillBag();
-
-    // Try to honor both preferences without ever repeating within the 80-type cycle
-    let pickIdx = -1;
-    if (preferClashCapable && preferredPhase) {
-      pickIdx = this.bag.findIndex(
-        (r) =>
-          r.id !== this.lastReasoningId &&
-          r.phase === preferredPhase &&
-          CLASH_CAPABLE_SET.has(r.id)
-      );
+  _drawCase(anchor, formIndex) {
+    if (!this.bag.length) this._refillBag();
+    const chooseForm = type => chooseClinicalForm(type.number, this.rng, formIndex, this.previousForms[type.id]);
+    if (!anchor) {
+      const type = this.bag.shift();
+      return {type, form:chooseForm(type)};
     }
-    if (pickIdx < 0 && preferClashCapable) {
-      pickIdx = this.bag.findIndex(
-        (r) => r.id !== this.lastReasoningId && CLASH_CAPABLE_SET.has(r.id)
-      );
+    // Ask for each memory comparison independently. The phase of a type and
+    // the domain of the clinical form actually played determine the locks.
+    const matchPhase = this.rng() < 0.47;
+    const matchDomain = this.rng() < 0.45;
+    const preferClashCase = anchor.isClash && this.rng() < 0.5;
+    let index = 0, best = -1, form;
+    for (let i = 0; i < this.bag.length; i++) {
+      const type = this.bag[i];
+      if (type.id === this.lastReasoningId && this.bag.length > 1) continue;
+      const candidate = chooseForm(type);
+      const samePhase = type.phase === anchor.phase;
+      const sameDomain = candidate.domain === anchor.domain.id;
+      const score = Number(samePhase === matchPhase) + Number(sameDomain === matchDomain)
+        + Number(preferClashCase && CLASH_CAPABLE_SET.has(type.id));
+      if (score > best) { index = i; best = score; form = candidate; }
+      if (best === 2 + Number(preferClashCase)) break;
     }
-    if (pickIdx < 0 && preferredDomain) {
-      pickIdx = this.bag.findIndex(r => r.id !== this.lastReasoningId &&
-        CLINICAL_CASES.get(r.number).domain === preferredDomain &&
-        (!preferredPhase || r.phase === preferredPhase));
-    }
-    if (pickIdx < 0 && preferredPhase) {
-      pickIdx = this.bag.findIndex(
-        (r) => r.id !== this.lastReasoningId && r.phase === preferredPhase
-      );
-    }
-    if (pickIdx < 0) {
-      pickIdx = this.bag.findIndex((r) => r.id !== this.lastReasoningId);
-    }
-    if (pickIdx < 0) pickIdx = 0;
-
-    const [chosen] = this.bag.splice(pickIdx, 1);
-    return chosen;
+    return {type:this.bag.splice(index, 1)[0], form};
   }
 
   recordRoundResult(perfect) {
@@ -253,76 +243,45 @@ export class ClinicalNBackStream {
     return `${this.climbStreak}/${NBACK_PROMOTE_STREAK} to ${this.level + 1}-Back`;
   }
 
-  nextTrial({ forcedReasoningId = null } = {}) {
+  nextTrial({ forcedReasoningId = null, formIndex } = {}) {
     const idx = this.history.length;
     const nBack = idx >= this.level ? this.history[idx - this.level] : null;
 
-    // Steer balanced ~45% match probabilities across Phase, Target, and Domain
-    const wantSamePhase = !!(nBack && this.rng() < 0.45);
-    const wantSameDomain = !!(nBack && wantSamePhase && this.rng() < 0.78);
-    const wantSameTarget = !!(nBack && this.rng() < 0.44);
-
-    let reasoningMeta;
+    let reasoningMeta, c;
     if (forcedReasoningId) {
       reasoningMeta =
         REASONING_TYPE_LIST.find((r) => r.id === forcedReasoningId) || REASONING_TYPE_LIST[0];
       if (!this.bag.length) this._refillBag();
       this.bag = this.bag.filter(r => r.id !== reasoningMeta.id);
+      c = chooseClinicalForm(reasoningMeta.number, this.rng, formIndex, this.previousForms[reasoningMeta.id]);
     } else {
-      const preferClashCapable = wantSameTarget && !!nBack?.isClash;
-      const preferredPhase = wantSamePhase ? nBack.phase : null;
-      reasoningMeta = this._drawReasoningMeta({ preferredPhase, preferredDomain: wantSameDomain ? nBack.domain.id : null, preferClashCapable });
+      ({type:reasoningMeta, form:c} = this._drawCase(nBack, formIndex));
     }
 
     const phase = reasoningMeta.phase;
     const phaseMeta = getClinicalPhase(phase);
-    const c = CLINICAL_CASES.get(reasoningMeta.number);
     const domain = NBACK_DOMAIN_BY_ID[c.domain];
 
-    // Select 3 distinct patients from the 10-patient ward roster
-    let chosenPatients = shuffle(this.rng, PATIENTS).slice(0, 3);
-    let winIdx = Math.floor(this.rng() * 3);
-    let allowClash = false;
-
-    const canClash = CLASH_CAPABLE_SET.has(reasoningMeta.id);
-
-    if (nBack && wantSameTarget) {
-      if (nBack.isClash && canClash) {
-        allowClash = true;
-      } else if (!nBack.isClash) {
-        const targetName = nBack.names[nBack.verdict];
-        const targetObj = PATIENTS.find((p) => p.name === targetName);
-        if (targetObj) {
-          const rest = shuffle(
-            this.rng,
-            PATIENTS.filter((p) => p.id !== targetObj.id)
-          ).slice(0, 2);
-          chosenPatients = shuffle(this.rng, [targetObj, rest[0], rest[1]]);
-          winIdx = chosenPatients.findIndex((p) => p.id === targetObj.id);
-          allowClash = false;
-        }
-      }
-    } else if (canClash) {
-      // Natural high clash probability on the 10 clash-capable engines (yields ~6–8 clashes per 80 rounds)
-      if (
-        reasoningMeta.id === 'contradiction-based' ||
-        reasoningMeta.id === 'antinomic-reasoning'
-      ) {
-        allowClash = this.rng() < 0.85;
-      } else {
-        allowClash = this.rng() < 0.72;
-      }
+    // Follow a small cohort across shifts in attention. Which names return is
+    // decided before looking at the anchor's verdict, on matches and misses.
+    let chosenPatients;
+    if (nBack) {
+      const previous = PATIENTS.filter(p => nBack.names.includes(p.name));
+      const carry = shuffle(this.rng, previous).slice(0, this.rng() < 0.55 ? 2 : 3);
+      if (carry.length < 3) carry.push(pick(this.rng, PATIENTS.filter(p => !nBack.names.includes(p.name))));
+      chosenPatients = shuffle(this.rng, carry);
+    } else {
+      chosenPatients = shuffle(this.rng, PATIENTS).slice(0, 3);
     }
-
-    const names = chosenPatients.map((p) => p.name);
-    const engine = NBACK_ENGINES[reasoningMeta.id];
-    const generated = engine({
-      rng: this.rng,
-      names,
-      winIdx,
-      domain,
-      allowClash,
-      useHandoff: canClash && this.rng() < 0.65,
+    const names = chosenPatients.map(p => p.name);
+    const oldTarget = nBack && !nBack.isClash ? names.indexOf(nBack.names[nBack.verdict]) : -1;
+    const slots = [0,1,2];
+    const winIdx = oldTarget < 0 ? pick(this.rng, slots) : this.rng() < 0.50
+      ? oldTarget : pick(this.rng, slots.filter(i => i !== oldTarget));
+    const useHandoff = CLASH_CAPABLE_SET.has(reasoningMeta.id) && this.rng() < 0.9;
+    const generated = NBACK_ENGINES[reasoningMeta.id]({
+      rng:this.rng, names, winIdx, domain, formIndex:c.formIndex, level:this.level,
+      useHandoff, allowClash:useHandoff && this.rng() < 0.52,
     });
 
     // Build 3 live patient cards with varied, zero-leakage emergency countdowns
@@ -354,6 +313,7 @@ export class ClinicalNBackStream {
       phaseMeta,
       domain,
       reasoningType: reasoningMeta.id,
+      formIndex: generated.formIndex,
       reasoningMeta,
       names,
       patients,
@@ -377,8 +337,8 @@ export class ClinicalNBackStream {
 
     trial.truth = evaluateNBackTruth(trial, nBack);
 
+    this.previousForms[reasoningMeta.id] = trial.formIndex;
     this.lastReasoningId = reasoningMeta.id;
-    this.lastDomainId = domain.id;
     this.history.push(trial);
     return trial;
   }

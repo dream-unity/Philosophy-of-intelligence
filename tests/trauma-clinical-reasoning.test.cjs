@@ -9,17 +9,30 @@ test('Clinical scoring examples distinguish the primary operation in each of the
   const { CLINICAL_CASES } = await load('clinical-evidence');
   const examples = [
     [1, [140, 100, 10], 26],                     // 40 g/L observed loss minus 14 predicted from dilution.
-    [18, [104, 64, 60], -72],                    // First average 84, next 72; lowest displayed pulse wins.
+    [18, [104, 64, 76], 1], [18, [72, 64, 76], 0], // Display 84→80 while raw pulse rises 64→76.
     [26, [78, 50, 4], 7],                        // Pressure difference 28, flow 4.
     [35, [16, 6, 5], 50],                        // Relative to continued bleeding, 10 mL/min saved for 5 min.
     [44, [4, 4, 5], -10], [44, [8, 4, 5], -5],  // Other crew's choice changes our available route.
     [56, [87, 93, 94], 1], [56, [96, 93, 94], 0],
     [66, ['blood', 'blood', 'no'], 1], [66, ['blood', 'blood', 'yes'], 0],
-    [80, [18, 8, 110], 34],                      // Repair after 144 mL loss, 110 replaced.
+    [80, [18, 8, 5], 90], [80, [24, 11, 3], 164], // Peak can precede transfusion or occur at repair.
   ];
   for (const [id, findings, expected] of examples) {
     assert.equal(Number(CLINICAL_CASES.get(id).score(...findings)), expected, 'type ' + id);
   }
+});
+
+test('a larger total bleed and final deficit can both point to the wrong peak shortfall', async () => {
+  const { clinicalForm } = await load('clinical-forms');
+  const c = clinicalForm(80);
+  // Both repairs occur at minute 11, with a single 100 mL transfusion.
+  // The first patient loses 264 mL in total versus 198, yet the second reaches
+  // a greater shortfall before the later transfusion. Moving that transfusion
+  // earlier reverses the call while preserving both totals and final deficits.
+  const fastBleed = c.score(24, 11, 3);
+  const lateBlood = c.score(18, 11, 10);
+  const earlyBlood = c.score(18, 11, 3);
+  assert.deepEqual([fastBleed, lateBlood, earlyBlood], [164, 180, 98]);
 });
 
 function consistent(check, mask) {
@@ -61,47 +74,43 @@ function reconstruct(trial, clinicalCase, mask, bayOrder) {
 }
 
 test('Every clinical type at every ward tier has the displayed answer and every disputed check affects it', async () => {
-  const { CLINICAL_CASES } = await load('clinical-evidence');
+  const { clinicalForms } = await load('clinical-forms');
   const { synthesizeTrial } = await load('case-decks');
   const { DIFFICULTY_TIERS } = await load('case-families');
   const { REASONING_TYPE_LIST } = await load('reasoning-types');
   const { PATIENTS } = await load('roster');
   const bayOrder = new Map(PATIENTS.map((p, i) => [p.id, i]));
   for (const type of REASONING_TYPE_LIST) {
-    const c = CLINICAL_CASES.get(type.number);
-    for (const tier of DIFFICULTY_TIERS) {
-      const description = '#' + type.number + ' ' + tier.id;
-      const trial = synthesizeTrial({ pinnedReasoningType: type.id, tierId: tier.id, seed: 4081 + 113 * type.number + tier.rank });
-      assert.equal(trial.order, c.question, description);
-      const confirmed = trial.records.reduce((mask, r) => r.disputed ? mask : mask | (1 << r.index), 0);
-      const expected = [...trial.targets].sort().join('/');
-      const solutions = [];
-      const indispensable = new Set();
-      for (let mask = 0; mask < (1 << trial.records.length); mask++) {
-        if ((mask & confirmed) !== confirmed) continue;
-        const failed = trial.crossChecks.flatMap((check, i) => consistent(check, mask) ? [] : [i]);
-        if (failed.length > 1) continue;
-        const chart = reconstruct(trial, c, mask, bayOrder);
-        if (failed.length === 0) {
-          assert.ok(chart, description + ' has impossible confirmed readings');
-          solutions.push(mask);
-          assert.equal(chart.key, expected, description + ' incorrect patient selection');
-          // Every winner has three different rivals, each identical on two findings.
-          for (const winner of chart.winners) {
-            const peers = chart.rows.filter(row => trial.tierRank < 3 || row.wing === winner.wing);
-            for (let field = 0; field < 3; field++) {
-              assert.ok(peers.some(row => row.score < winner.score &&
-                row.values.every((v, j) => (v !== winner.values[j]) === (j === field))),
-              description + ' lacks a near miss for ' + c.fields[field]);
+    for (const c of clinicalForms(type.number)) {
+      for (const tier of DIFFICULTY_TIERS) {
+        const description = '#' + type.number + '/' + c.formIndex + ' ' + tier.id;
+        const trial = synthesizeTrial({ pinnedReasoningType: type.id, tierId: tier.id, formIndex: c.formIndex, seed: 4081 + 113 * type.number + tier.rank });
+        assert.equal(trial.order, c.question, description);
+        const confirmed = trial.records.reduce((mask, r) => r.disputed ? mask : mask | (1 << r.index), 0);
+        const expected = [...trial.targets].sort().join('/');
+        const solutions = [];
+        const indispensable = new Set();
+        for (let mask = 0; mask < (1 << trial.records.length); mask++) {
+          if ((mask & confirmed) !== confirmed) continue;
+          const failed = trial.crossChecks.flatMap((check, i) => consistent(check, mask) ? [] : [i]);
+          if (failed.length > 1) continue;
+          const chart = reconstruct(trial, c, mask, bayOrder);
+          if (failed.length === 0) {
+            assert.ok(chart, description + ' has impossible confirmed readings');
+            solutions.push(mask);
+            assert.equal(chart.key, expected, description + ' incorrect patient selection');
+            for (const winner of chart.winners) {
+              const peers = chart.rows.filter(row => row.id !== winner.id && (trial.tierRank < 3 || row.wing === winner.wing));
+              assert.ok(peers.every(row => row.score < winner.score), description + ' tied clinical answer');
+              assert.ok(trial.shortlist.includes(winner.id), description + ' missing shortlist winner');
             }
-            assert.ok(trial.shortlist.includes(winner.id), description + ' missing shortlist winner');
+          } else if (chart && chart.key !== expected) {
+            indispensable.add(failed[0]);
           }
-        } else if (chart && chart.key !== expected) {
-          indispensable.add(failed[0]);
         }
+        assert.deepEqual(solutions, [trial.trueWorldMask], description + ' check truth');
+        assert.equal(indispensable.size, trial.crossChecks.length, description + ' redundant check');
       }
-      assert.deepEqual(solutions, [trial.trueWorldMask], description + ' check truth');
-      assert.equal(indispensable.size, trial.crossChecks.length, description + ' redundant check');
     }
   }
 });
@@ -127,57 +136,58 @@ function possibleOrders(labels, edges, order = []) {
 }
 
 test('N-back answers follow all three findings; signed exclusions and each link of a conflicting handoff can independently be checked', async () => {
-  const { CLINICAL_CASES } = await load('clinical-evidence');
+  const { clinicalForms } = await load('clinical-forms');
   const { NBACK_ENGINES, NBACK_CLASH_CAPABLE_IDS } = await load('nback-cases');
   const { REASONING_TYPE_LIST } = await load('reasoning-types');
   const { createRng } = await load('case-layout');
   const names = ['Gideon', 'Nadia', 'Caleb'];
   const formats = new Set();
   for (const type of REASONING_TYPE_LIST) {
-    const c = CLINICAL_CASES.get(type.number);
-    const settings = NBACK_CLASH_CAPABLE_IDS.includes(type.id) ? ['plain', 'consistent', 'conflict'] : ['plain'];
-    for (const format of settings) {
-      for (let patient = 0; patient < 3; patient++) {
-        const round = NBACK_ENGINES[type.id]({ rng: createRng(4093 + type.number * 41 + patient),
-          names, winIdx: patient, allowClash: format === 'conflict', useHandoff: format === 'consistent' });
-        const description = '#' + type.number + ' ' + format;
-        assert.equal(round.directive, c.question, description);
-        const scores = round.entries.map(entry => Number(c.score(...entry.values)));
-        const winners = round.entries.filter((entry, i) => scores[i] === Math.max(...scores));
-        assert.equal(winners.length, 1, description + ' unique bedside answer');
-        const call = winners[0].label;
-        assert.equal(call, names[patient], description + ' patient identity');
-        for (let field = 0; field < 3; field++) {
-          assert.ok(possibleWinners(c, round.entries, field) >= 2, description + ': optional ' + c.fields[field]);
-        }
-        let conflict = false;
-        if (round.handoff) {
-          formats.add('sequence');
-          const edges = round.entries.map(entry => entry.report.split(' before ').map(label => label === 'Call' ? call : label));
-          const labels = [...new Set(edges.flat())];
-          conflict = !possibleOrders(labels, edges);
-          if (conflict) {
-            for (let i = 0; i < edges.length; i++) {
-              assert.ok(possibleOrders(labels, edges.filter((_, j) => j !== i)), description + ' redundant report');
-            }
+    for (const c of clinicalForms(type.number)) {
+      const settings = NBACK_CLASH_CAPABLE_IDS.includes(type.id) ? ['plain', 'consistent', 'conflict'] : ['plain'];
+      for (const format of settings) {
+        for (let patient = 0; patient < 3; patient++) {
+          const round = NBACK_ENGINES[type.id]({ rng: createRng(4093 + type.number * 41 + patient),
+            names, formIndex: c.formIndex, winIdx: patient, allowClash: format === 'conflict', useHandoff: format === 'consistent' });
+          const description = '#' + type.number + '/' + c.formIndex + ' ' + format;
+          assert.equal(round.directive, c.question, description);
+          const scores = round.entries.map(entry => Number(c.score(...entry.values)));
+          const winners = round.entries.filter((entry, i) => scores[i] === Math.max(...scores));
+          assert.equal(winners.length, 1, description + ' unique bedside answer');
+          const call = winners[0].label;
+          assert.equal(call, names[patient], description + ' patient identity');
+          for (let field = 0; field < 3; field++) {
+            assert.ok(possibleWinners(c, round.entries, field) >= 2, description + ': optional ' + c.fields[field]);
           }
-        } else if (round.excludedPatient) {
-          formats.add('signed');
-          conflict = round.excludedPatient === call;
-        } else {
-          formats.add('plain');
-          assert.equal(format, 'plain', description + ' missing handoff');
+          let conflict = false;
+          if (round.handoff) {
+            formats.add('sequence');
+            const edges = round.entries.map(entry => entry.report.split(' before ').map(label => label === 'Call' ? call : label));
+            const labels = [...new Set(edges.flat())];
+            conflict = !possibleOrders(labels, edges);
+            if (conflict) {
+              for (let i = 0; i < edges.length; i++) {
+                assert.ok(possibleOrders(labels, edges.filter((_, j) => j !== i)), description + ' redundant report');
+              }
+            }
+          } else if (round.excludedPatient) {
+            formats.add('signed');
+            conflict = round.excludedPatient === call;
+          } else {
+            formats.add('plain');
+            assert.equal(format, 'plain', description + ' missing handoff');
+          }
+          assert.equal(conflict, format === 'conflict', description);
+          assert.equal(round.verdict, conflict ? 'clash' : names.indexOf(call), description + ' verdict');
         }
-        assert.equal(conflict, format === 'conflict', description);
-        assert.equal(round.verdict, conflict ? 'clash' : names.indexOf(call), description + ' verdict');
       }
     }
   }
   assert.deepEqual([...formats].sort(), ['plain', 'sequence', 'signed']);
 });
 
-test('Four resumed twenty-case shifts complete separate ward and N-back rotations', async () => {
-  const { readCaseCycle, rememberCase } = await load('case-cycle');
+test('Eight resumed twenty-case shifts visit all 160 forms in each mode and restart the memory window', async () => {
+  const { readCaseCycle, readCaseForms, rememberCase } = await load('case-cycle');
   const { ClinicalDeckScheduler } = await load('case-decks');
   const { ClinicalNBackStream } = await load('nback-cases');
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -186,23 +196,32 @@ test('Four resumed twenty-case shifts complete separate ward and N-back rotation
     value: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) } });
   try {
     for (const mode of ['ward', 'ladder']) {
-      const seen = [];
-      for (let shift = 0; shift < 5; shift++) {
+      const seen = new Set();
+      let rotation = [];
+      for (let shift = 0; shift < 8; shift++) {
         const history = readCaseCycle(mode);
-        assert.deepEqual(history, seen, mode + ' persisted rotation');
+        const previousForms = readCaseForms(mode);
+        assert.deepEqual(history, rotation, mode + ' resumes its rotation');
         const deck = mode === 'ward'
-          ? new ClinicalDeckScheduler(197 + shift, { previousTypes: history })
-          : new ClinicalNBackStream(2, 271 + shift, history);
-        for (let i = 0; i < (shift === 4 ? 1 : 20); i++) {
+          ? new ClinicalDeckScheduler(197 + shift, { previousTypes: history, previousForms })
+          : new ClinicalNBackStream(2, 271 + shift, history, previousForms);
+        for (let i = 0; i < 20; i++) {
           const trial = mode === 'ward' ? deck.nextTrial('super-super-easy') : deck.nextTrial();
-          if (shift === 4) assert.notEqual(trial.reasoningType, seen.at(-1), mode + ' repeated cycle boundary');
-          else assert.ok(!seen.includes(trial.reasoningType), mode + ' repeated within cycle');
-          if (mode === 'ladder' && i === 0) assert.ok(trial.truth.isEncoding, 'n-back memory should restart each shift');
-          rememberCase(mode, trial.reasoningType);
-          seen.push(trial.reasoningType);
+          if (rotation.length === 80) {
+            assert.notEqual(trial.reasoningType, rotation.at(-1), mode + ' repeated a cycle boundary');
+            rotation = [];
+          }
+          assert.ok(!rotation.includes(trial.reasoningType), mode + ' repeated within a cycle');
+          const form = trial.reasoningType + '/' + trial.formIndex;
+          assert.ok(!seen.has(form), mode + ' repeated an already played clinical form ' + form);
+          if (mode === 'ladder' && i === 0) assert.ok(trial.truth.isEncoding, 'memory starts fresh each shift');
+          rememberCase(mode, trial.reasoningType, trial.formIndex);
+          rotation.push(trial.reasoningType);
+          seen.add(form);
         }
       }
-      assert.deepEqual(readCaseCycle(mode), [seen.at(-1)], mode + ' new rotation');
+      assert.equal(seen.size, 160);
+      assert.equal(Object.keys(readCaseForms(mode)).length, 80);
     }
   } finally {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);

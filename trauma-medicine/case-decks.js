@@ -2,7 +2,7 @@
 import { createRng, shuffle } from './case-layout.js';
 import { familiesForTier, FAMILY_BY_REASONING_ID, TIER_BY_ID } from './case-families.js';
 import { PHASE_ORDER } from './reasoning-types.js';
-import { CLINICAL_CASES } from './clinical-evidence.js';
+import { chooseClinicalForm } from './clinical-forms.js';
 import { generateWardCase } from './clinical-board.js';
 
 const LEVEL_ROTATION = Object.freeze(['atomic', 'composite', 'meta']);
@@ -15,6 +15,8 @@ export function synthesizeTrial({
   tierId = 'super-super-easy',
   seed = Date.now(),
   pinnedReasoningType = null,
+  formIndex,
+  previousForms = {},
   excludeReasoningType = null,
   excludeFamilyId = null,
   preferredPhase = null,
@@ -62,7 +64,7 @@ export function synthesizeTrial({
   const ranked = shuffle(rng, primaryPool).sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
 
   const family = ranked[0];
-  const c = CLINICAL_CASES.get(family.number);
+  const c = chooseClinicalForm(family.number, rng, formIndex, previousForms[family.reasoningType]);
   let trial = generateWardCase(c, family, tier, rng, seed);
   if (trial.targets.join(',') === prevTargetKey) trial = generateWardCase(c, family, tier, rng, seed);
   return trial;
@@ -76,7 +78,7 @@ export function synthesizeTrial({
  *    and 3 clinical phases (Before / Inside / After).
  */
 export class ClinicalDeckScheduler {
-  constructor(baseSeed = 424242, { familyFilter = 'all', levelFilter = 'all', previousTypes = [] } = {}) {
+  constructor(baseSeed = 424242, { familyFilter = 'all', levelFilter = 'all', previousTypes = [], previousForms = {} } = {}) {
     this.seedCursor = baseSeed >>> 0;
     this.familyFilter = familyFilter;
     this.levelFilter = levelFilter;
@@ -84,6 +86,7 @@ export class ClinicalDeckScheduler {
     this.lastFamilyId = null;
     this.lastTargetKey = null;
     this.seenCycle = new Set(previousTypes);
+    this.lastForms = { ...previousForms };
     this.trialIndex = 0;
     this.queuedReasoningType = null;
   }
@@ -123,6 +126,7 @@ export class ClinicalDeckScheduler {
       familyFilter: this.familyFilter,
       levelFilter: this.levelFilter,
       seenTypes: this.seenCycle,
+      previousForms: this.lastForms,
       prevTargetKey: this.lastTargetKey,
     });
 
@@ -130,6 +134,7 @@ export class ClinicalDeckScheduler {
     this.lastFamilyId = trial.reasoningMeta.familyId;
     this.lastTargetKey = trial.targets.join(',');
     this.seenCycle.add(trial.reasoningType);
+    this.lastForms[trial.reasoningType] = trial.formIndex;
     this.trialIndex++;
     return trial;
   }

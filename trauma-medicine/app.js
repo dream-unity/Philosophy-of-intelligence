@@ -6,9 +6,10 @@ import { PATIENTS } from './roster.js';
 import { DIFFICULTY_TIERS } from './case-families.js';
 import { REASONING_TYPES } from './reasoning-types.js';
 import { ClinicalDeckScheduler } from './case-decks.js';
-import { readCaseCycle, rememberCase } from './case-cycle.js';
+import { wardRival } from './clinical-board.js';
+import { readCaseCycle, readCaseForms, rememberCase } from './case-cycle.js';
 import { ClinicalNBackStream } from './nback-cases.js';
-import { TraumaSession } from './trauma-session.js';
+import { canSubmitNBack, missedNBackDeadline, TraumaSession } from './trauma-session.js';
 import { TraumaWardScene } from './ward-scene.js';
 import { ClinicalAudio } from './audio.js';
 import {
@@ -104,7 +105,7 @@ const state = {
   debriefTimer: null,
 
   nbackTrial: null,
-  nbackAnswers: { verdict: null, samePhase: false, sameTarget: false, sameDomain: false },
+  nbackAnswers: null,
   nbackDebrief: null,
   nbackTickTimer: null,
 };
@@ -112,7 +113,7 @@ const state = {
 const audio = new ClinicalAudio();
 const scene = new TraumaWardScene(dom.canvas, {
   onSelectPatient: (patientId) => handlePatientIntervention(patientId),
-  onTimeout: (patientId) => handleTrialTimeout(patientId),
+  onTimeout: handleTrialTimeout,
   onLayout: (bays, w, h) => syncBayOverlayPositions(bays, w, h),
 });
 
@@ -352,13 +353,15 @@ function startShift({ pinnedReasoningType = null } = {}) {
     nbackLevel: state.nbackLevel,
     targetTrials: state.casesPerShift,
   });
-  state.scheduler = new ClinicalDeckScheduler(Date.now() % 1000000 + 137, { previousTypes: readCaseCycle('ward') });
+  state.scheduler = new ClinicalDeckScheduler(Date.now() % 1000000 + 137, {
+    previousTypes: readCaseCycle('ward'), previousForms: readCaseForms('ward'),
+  });
   if (pinnedReasoningType) {
     state.scheduler.queueReasoningType(pinnedReasoningType);
   }
   state.nbackStream =
     state.setupMode === 'nback'
-      ? new ClinicalNBackStream(state.nbackLevel, Date.now() % 1000000 + 509, readCaseCycle('ladder'))
+      ? new ClinicalNBackStream(state.nbackLevel, Date.now() % 1000000 + 509, readCaseCycle('ladder'), readCaseForms('ladder'))
       : null;
 
   state.currentTrial = null;
@@ -396,7 +399,7 @@ function advanceStandardTrial() {
 
   const tierId = state.session.activeTierId();
   state.currentTrial = state.scheduler.nextTrial(tierId);
-  rememberCase('ward', state.currentTrial.reasoningType);
+  rememberCase('ward', state.currentTrial.reasoningType, state.currentTrial.formIndex);
   state.selectedIds = [];
   state.ruledOutIds.clear();
   state.hypothesisFlips.clear();
@@ -471,6 +474,12 @@ function handlePatientIntervention(patientId) {
   }
   if (state.selectedIds.includes(patientId)) return;
 
+  const missed = state.currentTrial.targets.some(id => !state.selectedIds.includes(id) && scene.deadlinePassed(id));
+  if (missed) {
+    handleTrialTimeout();
+    return;
+  }
+
   const isCorrect = state.currentTrial.targets.includes(patientId);
   state.selectedIds.push(patientId);
   state.ruledOutIds.delete(patientId);
@@ -491,9 +500,9 @@ function handlePatientIntervention(patientId) {
   }
 }
 
-function handleTrialTimeout(patientId) {
+function handleTrialTimeout() {
   if (state.screen !== 'playing' || state.debrief || !state.currentTrial) return;
-  finishStandardTrial({ cleared: false, reason: 'timeout', wrongId: patientId });
+  finishStandardTrial({ cleared: false, reason: 'timeout', wrongId: null });
 }
 
 function finishStandardTrial({ cleared, reason, wrongId }) {
@@ -504,13 +513,16 @@ function finishStandardTrial({ cleared, reason, wrongId }) {
     elapsedMs,
   });
 
+  const chartMask = state.currentTrial.records.reduce((mask, record) =>
+    state.hypothesisFlips.has(record.index) ? mask : mask | (1 << record.index), 0);
+  const rival = reason === 'wrong' ? wardRival(state.currentTrial, wrongId) : state.currentTrial.explanation.rival;
   state.ruledOutIds.clear();
   state.hypothesisFlips.clear();
   state.pinnedHighlightId = null;
   state.highlightedPatientId = null;
   scene.setHighlightedPatient(null);
-  state.debrief = { cleared, reason, wrongId, elapsedMs, ladderEvent };
-  scene.revealDebrief(state.currentTrial.targets, state.currentTrial.explanation.rival?.patientId);
+  state.debrief = { cleared, reason, wrongId, elapsedMs, ladderEvent, chartMask, rival };
+  scene.revealDebrief(state.currentTrial.targets, rival?.patientId);
   scene.setMode('debrief');
 
   if (ladderEvent?.type === 'promoted') {
@@ -563,7 +575,6 @@ function startNBackClock() {
     lastTick = now;
 
     const trial = state.nbackTrial;
-    let targetExpired = false;
 
     for (const pt of trial.patients) {
       pt.remSec = Math.max(0, pt.remSec - dt * state.pace);
@@ -587,12 +598,9 @@ function startNBackClock() {
         barEl.classList.toggle('is-ok', pt.remSec > 38);
       }
 
-      if (pt.remSec <= 0 && (trial.verdict === pt.index || trial.isClash)) {
-        targetExpired = true;
-      }
     }
 
-    if (targetExpired) {
+    if (trial.patients.every(patient => patient.remSec <= 0)) {
       submitNBackRound({ timedOut: true });
     }
   }, 120);
@@ -607,8 +615,8 @@ function advanceNBackTrial() {
   }
   state.nbackTrial = state.nbackStream.nextTrial({ forcedReasoningId: state.pinnedNBackType });
   state.pinnedNBackType = null;
-  rememberCase('ladder', state.nbackTrial.reasoningType);
-  state.nbackAnswers = { verdict: null, samePhase: false, sameTarget: false, sameDomain: false };
+  rememberCase('ladder', state.nbackTrial.reasoningType, state.nbackTrial.formIndex);
+  state.nbackAnswers = { verdict: null, samePhase: null, sameTarget: null, sameDomain: null };
   state.nbackDebrief = null;
   state.trialStartTs = performance.now();
   updateHud();
@@ -651,11 +659,12 @@ function submitNBackRound({ timedOut = false } = {}) {
   if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.nbackTrial || state.nbackDebrief) {
     return;
   }
-  if (!timedOut && state.nbackAnswers.verdict === null) return;
+  if (!timedOut && !canSubmitNBack(state.nbackTrial, state.nbackAnswers)) return;
 
   stopNBackClock();
   const trial = state.nbackTrial;
   const truth = trial.truth;
+  timedOut ||= missedNBackDeadline(trial);
   const elapsedMs = Math.max(100, performance.now() - state.trialStartTs);
 
   const verdictCorrect = !timedOut && state.nbackAnswers.verdict === truth.verdict;
