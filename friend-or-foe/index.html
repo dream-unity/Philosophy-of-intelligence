@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="covert-gallery.css?v=fof20">
   <link rel="stylesheet" href="difficulty.css?v=fof23">
   <link rel="stylesheet" href="case-view.css?v=fof24">
-  <script type="module" src="dossier-gallery.js?v=fof24"></script>
+  <script type="module" src="dossier-gallery.js?v=fof25"></script>
 </head>
 <body data-phase="ready">
   <header class="mast">
@@ -41,12 +41,12 @@
         </div>
         <form id="run-form">
           <fieldset class="levels">
-            <legend>Choose a difficulty</legend>
+            <legend>Choose your rank or mode</legend>
             <div class="level-options">
               <label class="level-choice level-choice-featured">
                 <input type="radio" id="difficulty-zero-to-hero" name="difficulty" value="zero-to-hero" checked aria-labelledby="zero-to-hero-label" aria-describedby="zero-to-hero-description">
-                <strong id="zero-to-hero-label">From Zero to Hero</strong>
-                <span id="zero-to-hero-description">Start at Super-super Easy. 6 consecutive clears climb a tier; 2 consecutive misses drop one.</span>
+                <strong id="zero-to-hero-label">Career Progression</strong>
+                <span id="zero-to-hero-description">Start as an Intelligence Cadet. 6 consecutive clears advance a rank; 2 consecutive misses return one rank.</span>
               </label>
               <label class="level-choice level-choice-featured">
                 <input type="radio" id="difficulty-climb-the-ladder" name="difficulty" value="climb-the-ladder" aria-labelledby="climb-the-ladder-label" aria-describedby="climb-the-ladder-description">
@@ -55,32 +55,32 @@
               </label>
               <label class="level-choice">
                 <input type="radio" id="difficulty-super-super-easy" name="difficulty" value="super-super-easy" aria-labelledby="super-super-easy-label" aria-describedby="super-super-easy-description">
-                <strong id="super-super-easy-label">Super-super Easy</strong>
+                <strong id="super-super-easy-label">Intelligence Cadet</strong>
                 <span id="super-super-easy-description">Confirmed intelligence, single-step calls and optional shortlist.</span>
               </label>
               <label class="level-choice">
                 <input type="radio" id="difficulty-super-easy" name="difficulty" value="super-easy" aria-labelledby="super-easy-label" aria-describedby="super-easy-description">
-                <strong id="super-easy-label">Super Easy</strong>
+                <strong id="super-easy-label">Junior Analyst</strong>
                 <span id="super-easy-description">Confirmed intelligence, direct operational calls and optional shortlist.</span>
               </label>
               <label class="level-choice">
                 <input type="radio" id="difficulty-very-easy" name="difficulty" value="very-easy" aria-labelledby="very-easy-label" aria-describedby="very-easy-description">
-                <strong id="very-easy-label">Very Easy</strong>
+                <strong id="very-easy-label">Intelligence Analyst</strong>
                 <span id="very-easy-description">Confirmed intelligence, connected leads across roles and optional shortlist.</span>
               </label>
               <label class="level-choice">
                 <input type="radio" id="difficulty-easy" name="difficulty" value="easy" aria-labelledby="easy-label" aria-describedby="easy-description">
-                <strong id="easy-label">Easy</strong>
+                <strong id="easy-label">Intelligence Officer</strong>
                 <span id="easy-description">Ten suspects. Settle one disputed dispatch.</span>
               </label>
               <label class="level-choice">
                 <input type="radio" id="difficulty-medium" name="difficulty" value="medium" aria-labelledby="medium-label" aria-describedby="medium-description">
-                <strong id="medium-label">Moderate</strong>
+                <strong id="medium-label">Senior Officer</strong>
                 <span id="medium-description">Three disputed dispatches with coupled cross-checks.</span>
               </label>
               <label class="level-choice">
                 <input type="radio" id="difficulty-hard" name="difficulty" value="hard" aria-labelledby="hard-label" aria-describedby="hard-description">
-                <strong id="hard-label">Hard</strong>
+                <strong id="hard-label">Chief of Intelligence</strong>
                 <span id="hard-description">All six dispatches disputed in coupled cycles.</span>
               </label>
             </div>
