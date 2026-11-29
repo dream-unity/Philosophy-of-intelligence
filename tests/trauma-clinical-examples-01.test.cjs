@@ -11,6 +11,9 @@ test('diagnostic, formal and relational ward calls have independently worked cli
     [2, 0, [72, 56, 72], true],
     [2, 0, [72, 56, 84], false],
     [2, 1, [70, 45, 22], -3],
+    // An over-recorded dressing volume can also have the smallest absolute mismatch.
+    [2, 1, [70, 45, 32], -7],
+    [2, 1, [70, 55, 32], -17],
     // A 5-minute delay qualifies at the upper edge of the review window.
     [3, 0, [1, 7, 2], true],
     [3, 0, [6, 7, 2], false],
@@ -25,6 +28,9 @@ test('diagnostic, formal and relational ward calls have independently worked cli
     [6, 1, [5, 3, 3], 2],
     [6, 1, [5, 3, 2], 0],
     [7, 0, [50, 10, 12], -48],
+    // A 4-point difference in skull rise offsets four of the five extra arterial points.
+    [7, 0, [55, 15, 12], -58],
+    [7, 0, [55, 10, 8], -57],
     // 90 carriers at 88% occupy 79.2, down from 84.
     [7, 1, [10, 84, 4], 4.8],
     [8, 0, [48, 6, 45], true],

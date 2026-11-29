@@ -83,7 +83,7 @@ export const transfer28 = [
   {
     number: 34, title: 'Platelet audit', domain: 'hemorrhage', partner: 72,
     term: 'Platelets are blood cells involved in clotting. This repeatability check compares two repeat counts before treating the initial low count as an outlier.',
-    question: 'Platelet (clotting cell) repeats agree within 5. Whose first count falls furthest below both?',
+    question: 'Among platelet (clotting cell) repeats within 5, whose first count falls furthest below both?',
     fields: ['First', 'Repeat A', 'Repeat B'],
     values: [[34, 40, 46], [38, 44, 50], [35, 41, 47]],
     score: (first, a, b) => Math.abs(a-b) <= 5 ? Math.max(0,Math.min(a,b)-first) : 0,

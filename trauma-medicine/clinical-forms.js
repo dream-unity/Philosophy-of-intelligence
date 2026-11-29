@@ -47,7 +47,7 @@ const transferCases = [
     question: 'Scan delay costs everyone. Only changed surgery gains benefit. Whose scan offers the greatest expected net gain?',
     fields: ['Change %', 'Gain', 'Cost'],
     values: [[20, 50, 80], [4, 6, 8], [1, 2, 3]],
-    score: (chance, gain, cost) => chance * gain / 100 - cost,
+    score: (chance, gain, cost) => (chance * gain - 100 * cost) / 100,
     explain: (chance, gain, cost) => `The scan changes the operation in ${chance}% of comparable cases. Its average gain is ${chance}% of ${gain} points. Subtract the ${cost}-point delay cost in every case.`,
     term: 'The value of a test depends on whether its result changes the decision. Here the stated costs and gains use the same scale.',
   },

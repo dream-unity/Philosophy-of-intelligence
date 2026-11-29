@@ -43,6 +43,8 @@ test('Quantitative calls apply the clinical reference, counterfactual and denomi
     [37, 0, [3, 9, 2], -3],
     [37, 1, [6, 2, 7], 2],      // Half the leak leaves five delivered versus seven needed.
     [38, 0, [7, 14, 3], 3/22], // From 7/11 traced to 7/14 overall.
+    [38, 0, [7, 16, 5], 35/176], // Larger percentage-point decrease despite a smaller relative decrease.
+    [38, 0, [5, 14, 5], 25/126],
     [38, 1, [2, 10, 3], 7/15],
     [39, 0, [7, 2, 5], 1],      // Eight projected versus previous peak seven.
     [39, 0, [7, 4, 5], 0],      // The last rise repeats, yet six is below seven.
@@ -74,6 +76,8 @@ test('Interacting systems, competing teams, guarantees and optimal allocations',
     [45, 0, [1, 6, 5], 6],
     [45, 1, [9, 6, 3], 3],
     [46, 0, [180, 12, 32], 380], // Fastest-per-minute alone gives 360; one plus two standard bags gives 380.
+    [46, 0, [220, 12, 26], 440], // Two listed bags alone beat every mix using a standard bag.
+    [46, 0, [150, 18, 45], 400], // Four standard bags alone beat every mix using a listed bag.
     [46, 1, [2, 7, 4], -3],     // All four to the larger deficit leaves gaps of two and three.
     [47, 0, [10, 14, 'draws'], true],
     [47, 0, [10, 12, 'draws'], false],

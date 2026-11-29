@@ -139,7 +139,7 @@ export const cases28 = [
   {
     number: 38, title: 'Rebleed prognosis', domain: 'hemorrhage', partner: 33,
     term: 'Untraced patients have unknown outcomes. The observed group places lower and upper bounds on how often bleeding could have recurred.',
-    question: 'From traced outcomes, whose rebleed rate falls most if all untraced stayed well?',
+    question: 'If untraced stayed well, whose rebleed rate falls most in percentage points?',
     fields: ['Rebled', 'Group size', 'Untraced'],
     values: [[5, 7, 8], [14, 16, 18], [1, 3, 5]],
     score: (rebled, total, missing) => rebled/(total-missing) - rebled/total,
@@ -217,7 +217,7 @@ export const cases28 = [
   {
     number: 46, title: 'Plasma (blood fluid)', domain: 'hemorrhage', partner: 19,
     term: 'Plasma is the liquid component of blood. In this case one thawer handles one bag at a time, and a partially thawed bag contributes nothing by surgery.',
-    question: 'Mix whole standard bags (100mL/10min) and listed bags in one thawer. Who gets most by surgery?',
+    question: 'One thawer, whole bags, either kind or mixed. Standard 100mL/10min. Who gets most by surgery?',
     fields: ['mL/bag', 'Min/bag', 'Min left'],
     values: [[150, 180, 220], [12, 15, 18], [26, 32, 45]],
     score: (volume, minutes, left) => bestPlasmaMix(volume, minutes, left).volume,
@@ -229,7 +229,7 @@ export const cases28 = [
   {
     number: 47, title: 'Blocked airway tube', domain: 'airway', partner: 29,
     term: 'This suction catheter draws material through side holes set back from its tip. Deeper insertion can carry every opening beyond a blockage.',
-    question: 'Suction acts 1–3cm behind the tip. Whose running catheter passed the plug but now draws beyond it?',
+    question: 'Suction acts 1–3cm behind the tip. Whose running catheter draws only beyond the plug?',
     fields: ['Plug depth cm', 'Tip depth cm', 'Pump'],
     values: [[8, 10, 12], [10, 12, 14], ['draws', 'stalled']],
     score: (plug, tip, pump) => pump === 'draws' && tip-3 > plug,

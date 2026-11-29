@@ -1,6 +1,7 @@
 'use strict';
 
 const test = require('node:test');
+const assert = require('node:assert/strict');
 const { checkClinicalExamples } = require('./helpers/trauma-clinical-examples.cjs');
 
 test('Clinical and competing explanations in the synthesis and relationship cases, 54–62', async () => {
@@ -53,6 +54,8 @@ test('Social, ethical and contextual reasoning compares people, counterfactuals 
     // The rival's need is 5 without blood and gain is 3. Best alternatives 3 and 4 give gains 2 and 3.
     [65, 0, [2, 3, 5], true], [65, 0, [4, 1, 7], false],
     [65, 0, [6, 3, 7], false],
+    // A smaller positive gain qualifies; harm or no benefit cannot.
+    [65, 0, [2, 1, 3], true], [65, 0, [4, 1, 3], false], [65, 0, [2, 3, 3], false],
     // B outranks C on both. In the second case, A and C separately outrank B, on different criteria.
     [65, 1, ['ABC', 'BCA', 'C'], true], [65, 1, ['ABC', 'CBA', 'B'], false],
     [66, 0, ['blood', 'blood', 'no'], true], [66, 0, ['blood', 'surgery', 'no'], false],
@@ -97,6 +100,8 @@ test('Clinical uncertainty and metacognition distinguish possibility, corroborat
     [77, 1, [95, 3, 6], true], [77, 1, [95, 7, 6], false], [77, 1, [105, 3, 6], false],
     [78, 0, ['insulin', 'heparin', 'insulin'], true], [78, 0, ['heparin', 'heparin', 'heparin'], false],
     [78, 0, ['insulin', 'heparin', 'heparin'], false],
+    // Replacing one incorrect preparation with another is still a wrong-drug infusion.
+    [78, 0, ['saline', 'heparin', 'insulin'], false],
     [78, 1, [85, 80, 'starved'], true], [78, 1, [75, 80, 'starved'], false],
     [78, 1, [85, 80, 'adequate'], false],
     [79, 0, [2, 9, 4], true], [79, 0, [5, 9, 4], false], [79, 0, [5, 6, 7], false],
@@ -106,4 +111,14 @@ test('Clinical uncertainty and metacognition distinguish possibility, corroborat
     [80, 0, [18, 8, 3], 54], [80, 0, [24, 11, 3], 164], [80, 0, [18, 5, 7], 90],
     [80, 1, [13, 2, 4], true], [80, 1, [13, 3, 4], false], [80, 1, [8, 4, 6], false],
   ]);
+});
+
+test('A blood drain can return all of the original loss, but cannot return more', async () => {
+  const { clinicalForm } = await import('../trauma-medicine/clinical-forms.js');
+  const { clinicalProfiles } = await import('../trauma-medicine/clinical-evidence.js');
+  const drain = clinicalForm(79, 1);
+  const profiles = clinicalProfiles(drain);
+  assert.ok(profiles.some(({ values: [lost, collected, rinse] }) => collected - rinse === lost));
+  assert.ok(!profiles.some(({ values: [lost, collected, rinse] }) => collected - rinse > lost));
+  assert.equal(drain.valid(100, 160, 40), false);
 });

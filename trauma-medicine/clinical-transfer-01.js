@@ -28,7 +28,7 @@ export const transfer01 = [
   {
     number: 2, title: 'Lost dialysis fluid', domain: 'shock', partner: 17,
     term: 'Dialysate is the fluid used in dialysis. Fluid caught in a dressing can account for some or all of the difference between the volume put in and the volume returned.',
-    question: 'Whose dressing leak best explains missing fluid?',
+    question: 'Whose recorded leak is closest to (in−out)?',
     fields: ['In mL', 'Out mL', 'Dressing mL'],
     values: [[60, 70, 80], [35, 45, 55], [12, 22, 32, 42]],
     score: (input, returned, caught) => -Math.abs(input - returned - caught),
@@ -195,8 +195,9 @@ export const transfer01 = [
     values: [[8, 9, 10], [3, 4, 5], [4, 6, 8]],
     score: (first, narrow, after) => {
       if (after <= narrow) return 0;
-      const fraction = (after - narrow) / (first - narrow);
-      return 1 / (1 + Math.abs(fraction - 0.5));
+      const lost = first - narrow;
+      const regained = after - narrow;
+      return 2 * lost / (2 * lost + Math.abs(2 * regained - lost));
     },
     explain: (before, narrow, after) => `The vein regained 2 of 4 lost units (one half). The airway regained ${after - narrow} of ${before - narrow} lost units. Compare that fraction with one half.`,
   },
