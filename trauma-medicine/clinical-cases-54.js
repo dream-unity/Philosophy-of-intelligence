@@ -46,7 +46,7 @@ export const cases54 = [
   {
     number: 54, domain: 'hemorrhage', title: 'Hidden bleed',
     term: 'An imaging study can leave several organs as possible sources of internal bleeding. Another finding can exclude one.',
-    question: 'L=liver, S=spleen, K=kidney, B=bowel. Whose scans leave exactly one unexcluded source?',
+    question: 'L=liver, S=spleen, K=kidney, B=bowel. Whose shortlists share one unexcluded site?',
     fields: ['Scan A', 'Scan B', 'Excluded'],
     values: [bleedSites, bleedSites, ['L', 'S', 'K', 'B']],
     score: (first, second, excluded) => remainingSites(first, second, excluded).length === 1,
@@ -95,7 +95,7 @@ export const cases54 = [
   {
     number: 58, partner: 4, domain: 'triage', title: 'Fever after transfusion',
     term: 'A reference bath has a known temperature. A probe error that carries across settings can mimic a change in the patient.',
-    question: 'Fever exceeds 38°C. First probe errs equally in a 37°C bath. Whose spare confirms false fever?',
+    question: 'Fever>38°C. Probe errs equally in 37°C bath. Which false fever corrects to the spare reading?',
     fields: ['First °C', 'Spare °C', 'Bath °C'],
     values: [[38, 39, 40], [37, 38, 39], [37, 38, 39]],
     score: (first, spare, bath) => first > 38 && spare <= 38 && first - (bath - 37) === spare,
