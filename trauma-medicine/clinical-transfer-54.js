@@ -270,6 +270,7 @@ export const transfer54 = [
     question: 'Mask returns 4/10. Which drain recovers less blood proportionally? Rinse also drains.',
     fields: ['Lost mL', 'Drained', 'Rinse'],
     values: [[100, 150, 200, 250], [70, 100, 130, 160], [0, 20, 40, 60]],
+    valid: (lost, drained, rinse) => drained - rinse <= lost,
     score: (lost, drained, rinse) => 10 * (drained - rinse) < 4 * lost,
     explain: (lost, drained, rinse) =>
       `The drain contains ${drained - rinse} mL of blood after removing rinse. Compare ${drained - rinse}/${lost} of lost blood with the mask's recovered fraction, 4/10.`,

@@ -152,7 +152,7 @@ export const cases54 = [
   {
     number: 65, partner: 35, domain: 'family-ethics', title: 'Scarce blood',
     term: 'When both patients benefit, prioritising the worse-off can conflict with prioritising the largest survival gain. These case forecasts are survivors per ten.',
-    question: 'Rival survival: 5/10 without blood, 8/10 with. Who fares worse yet gains less versus best alternative?',
+    question: 'Blood raises rival survival 5/10→8/10. Whose best alternative fares worse, with smaller positive gain?',
     fields: ['Support', 'Surgery', 'Transfused'],
     values: [[2, 4, 6], [1, 3, 5], [3, 5, 7]],
     score: (support, surgery, blood) => {
@@ -290,7 +290,7 @@ export const cases54 = [
   {
     number: 78, partner: 3, domain: 'autopsy-mm', title: 'Drug near miss',
     term: 'A medication near miss can involve a real preparation error intercepted before the patient receives the wrong drug.',
-    question: 'Classify by what reached the patient. Whose wrong preparation was intercepted before infusion?',
+    question: 'Whose wrong preparation was caught and the ordered drug infused?',
     fields: ['Ordered', 'Prepared', 'Infused'],
     values: [drugs, drugs, drugs],
     score: (order, prepared, infused) => prepared !== order && infused === order,

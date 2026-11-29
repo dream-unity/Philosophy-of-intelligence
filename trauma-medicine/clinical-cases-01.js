@@ -92,7 +92,7 @@ export const cases01 = [
   {
     number: 7, title: 'Brain under pressure', domain: 'neuro-tox', partner: 35,
     term: 'Brain perfusion pressure is the pressure driving blood through the brain. A rise in skull pressure can cancel part or all of an arterial pressure gain.',
-    question: 'Brain perfusion rises with arterial pressure, falls with skull pressure. Who ends lowest despite arterial gain?',
+    question: 'Whose final brain perfusion is lowest? Add arterial rise to starting perfusion, then subtract skull rise.',
     fields: ['Start perfusion', 'Artery +', 'Skull +'],
     values: [[45, 50, 55], [5, 10, 15], [8, 9, 12]],
     score: (start, arteryRise, skullRise) => -(start + arteryRise - skullRise),

@@ -23,6 +23,14 @@ test('transfer cases change the decisive clinical relationship, including its bo
   await checkClinicalExamples(examples);
 });
 
+test('identical clinical margins tie exactly before the generator chooses a unique patient', async () => {
+  const { clinicalForm } = await import('../trauma-medicine/clinical-forms.js');
+  const airway = clinicalForm(21, 1);
+  assert.equal(airway.score(10, 4, 8), airway.score(8, 5, 6));
+  const scan = clinicalForm(50, 1);
+  assert.equal(scan.score(80, 4, 3), scan.score(20, 6, 1));
+});
+
 test('every memory decision is explicit except while the first N cases are being encoded', async () => {
   const { canSubmitNBack } = await import('../trauma-medicine/trauma-session.js');
   const trial = isEncoding => ({truth:{isEncoding}});
