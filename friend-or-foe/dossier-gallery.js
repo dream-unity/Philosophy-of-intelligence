@@ -1,7 +1,7 @@
 import {createArcadeRange} from './covert-range.js?v=fof24';
 import {bindSpeedDial} from './speed-dial.js?v=fof20';
 import {makeCaseTrial} from './case-decks.js?v=fof20';
-import {renderCaseEvidence, renderCaseGuide, renderCaseResult} from './case-view.js?v=fof24';
+import {renderCaseEvidence, renderCaseGuide, renderCaseResult} from './case-view.js?v=fof25';
 import {ArcadeSession, ZeroToHeroLadder} from './arcade-session.js?v=fof20';
 import {MAX_NBACK, MIN_NBACK, NBackSessionDeck, evaluateNBackDecisions} from './nback-cases.js?v=fof24';
 
@@ -13,14 +13,14 @@ let difficulty = 'zero-to-hero';
 let nbackLevel = 1;
 let shortlist = false;
 const difficultyNames = {
-  'zero-to-hero': 'From Zero to Hero',
+  'zero-to-hero': 'Career Progression',
   'climb-the-ladder': 'Climb the ladder',
-  'super-super-easy': 'Super-super Easy',
-  'super-easy': 'Super Easy',
-  'very-easy': 'Very Easy',
-  easy: 'Easy',
-  medium: 'Moderate',
-  hard: 'Hard'
+  'super-super-easy': 'Intelligence Cadet',
+  'super-easy': 'Junior Analyst',
+  'very-easy': 'Intelligence Analyst',
+  easy: 'Intelligence Officer',
+  medium: 'Senior Officer',
+  hard: 'Chief of Intelligence'
 };
 const difficultyChoices = el('run-form').elements.namedItem('difficulty');
 const nbackSetting = el('nback-setting');
@@ -381,9 +381,9 @@ function showSummary() {
     el('summary-score').textContent = session.wins + ' ' + caseWord + ' cleared in ' + session.completed + ' completed trials.';
     if (ladder) {
       rows.push(
-        ['Final difficulty', difficultyNames[ladder.level]],
-        ['Peak difficulty', difficultyNames[ladder.peakLevel]],
-        ['Tier moves', ladder.promotions + ' up · ' + ladder.demotions + ' down']
+        ['Final rank', difficultyNames[ladder.level]],
+        ['Peak rank', difficultyNames[ladder.peakLevel]],
+        ['Rank changes', ladder.promotions + ' up · ' + ladder.demotions + ' down']
       );
     }
     rows.push(
