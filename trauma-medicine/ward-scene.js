@@ -76,7 +76,6 @@ export class TraumaWardScene {
         accent: BAY_ACCENTS[i % BAY_ACCENTS.length],
         ecgPhase: i * 1.17,
         state: 'active', // 'active' | 'saved' | 'missed' | 'target-missed' | 'rival' | 'dim'
-        isTarget: false,
         flashTimer: 0,
         flashColor: '#2dd4bf',
         hovered: false,
@@ -259,7 +258,6 @@ export class TraumaWardScene {
   }
 
   loadTrial(trial, { useShortlist = false } = {}) {
-    const targetSet = new Set(trial.targets);
     const shortlistSet = useShortlist ? new Set(trial.shortlist) : null;
     this.timeoutFired = false;
     this.highlightedPatientId = null;
@@ -290,7 +288,6 @@ export class TraumaWardScene {
 
       const record = trial.records.find(r => r.shown.some(reading => reading.id === bay.patient.id));
       bay.condition = record.site + ' wing';
-      bay.isTarget = targetSet.has(bay.patient.id);
       bay.inShortlist = !shortlistSet || shortlistSet.has(bay.patient.id);
       bay.state = 'active';
       bay.remainingSec = rem;
@@ -452,19 +449,22 @@ export class TraumaWardScene {
       if (this.mode === 'playing' && bay.state === 'active') {
         bay.remainingSec = Math.max(0, bay.remainingSec - dt * this.paceMultiplier);
         bay.progress = Math.max(0.04, Math.min(1, 1 - bay.remainingSec / bay.windowSec));
-        if (bay.remainingSec <= 0 && bay.isTarget && !this.timeoutFired) {
-          bay.progress = 1;
-          this.timeoutFired = true;
-          this.onTimeout(bay.patient.id);
-        } else if (bay.remainingSec <= 0 && !bay.isTarget) {
-          bay.remainingSec = 0;
-          bay.progress = 0.97;
-        }
       } else if (this.mode === 'title') {
         const base = WIDE_COUNTDOWN_SLOTS[bay.index];
         bay.progress = Math.min(0.85, Math.max(0.08, (1 - base.rem / base.win) + 0.04 * Math.sin(this.elapsedTime * 0.6 + bay.index)));
       }
     }
+    // All critical bays look alike until a treatment is chosen. Otherwise
+    // simply waiting could exclude patients without reading their charts.
+    if (this.mode === 'playing' && !this.timeoutFired &&
+        this.bays.every(bay => bay.state !== 'active' || bay.remainingSec <= 0)) {
+      this.timeoutFired = true;
+      this.onTimeout();
+    }
+  }
+
+  deadlinePassed(patientId) {
+    return this.bays.find(bay => bay.patient.id === patientId).remainingSec <= 0;
   }
 
   render() {

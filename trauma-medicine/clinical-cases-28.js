@@ -1,253 +1,297 @@
-// The three columns in each case are independent observations from one chart.
-// Rules and units belong on the chart; explanations reconstruct the selected call.
-const bedCapacity = { ward: 0, HDU: 1, ICU: 2 };
-const failed = x => Number(x === 'failed');
-function transfusionRoutes(veins, kits, failedPair) {
-  return veins.split('+').flatMap(site =>
-    kits.split('+').map(kit => site + '–' + kit)
-  ).filter(route => route !== failedPair);
+// A chart names the observations and supplies the assumptions for its own case.
+// Changing a given relationship can reverse the call even with the same readings.
+const careLevel = { ward: 0, HDU: 1, ICU: 2 };
+const fixed = value => Number(value.toFixed(2));
+const percent = proportion => fixed(100 * proportion) + '%';
+
+function memoryLabel(oldRecall, newRecall) {
+  if (oldRecall < 2) return newRecall < 2 ? 'both' : 'retro';
+  return newRecall < 2 ? 'antero' : 'neither';
 }
-const percent = n => Number((100 * n).toFixed(2)) + '%';
-const fixed = n => Number(n.toFixed(2));
+
+function ventilatorResponse(sensor, pump, gas) {
+  const signs = { '↑': 1, '↓': -1, '0': 0 };
+  return signs[sensor] * signs[pump] * signs[gas];
+}
+
+// One thawer can complete any mixture of whole standard and alternative bags.
+function bestPlasmaMix(bagVolume, bagMinutes, availableMinutes) {
+  let best = { standard: 0, other: 0, volume: 0 };
+  for (let other = 0; other * bagMinutes <= availableMinutes; other++) {
+    const standard = Math.floor((availableMinutes - other * bagMinutes) / 10);
+    const volume = other * bagVolume + standard * 100;
+    if (volume > best.volume) best = { standard, other, volume };
+  }
+  return best;
+}
+
+function bleedSources(chest, belly, loss) {
+  const [chestMin, chestMax] = chest.split('–').map(Number);
+  const [bellyMin, bellyMax] = belly.split('–').map(Number);
+  const sources = [];
+  if (chestMin <= loss && loss <= chestMax) sources.push('chest alone');
+  if (bellyMin <= loss && loss <= bellyMax) sources.push('abdomen alone');
+  if (chestMin + bellyMin <= loss && loss <= chestMax + bellyMax) sources.push('both');
+  return sources;
+}
 
 export const cases28 = [
   {
-    number: 28, title: 'Critical-care referral', domain: 'triage',
-    term: 'HDU means high-dependency unit. ICU means intensive care unit. This case supplies its own bed-capacity rules.',
-    question: 'Here ward beds support 0 failing organs, HDU 1, ICU 2. Who most exceeds capacity?',
-    fields: ['Bed', 'Lungs', 'Heart'],
-    values: [['ward', 'HDU', 'ICU'], ['stable', 'failed'], ['stable', 'failed']],
-    score: (bed, lungs, heart) => failed(lungs) + failed(heart) - bedCapacity[bed],
-    explain: (bed, lungs, heart) => `${failed(lungs) + failed(heart)} failing organs against ${bed} capacity ${bedCapacity[bed]}.`,
+    number: 28, title: 'Shock support tiers', domain: 'triage', partner: 17,
+    term: 'HDU means high-dependency unit. ICU means intensive care unit. The grades describe the support available for this transfer.',
+    question: 'ICU>HDU>ward. Higher covers lower. Whose unit meets lung but misses heart needs?',
+    fields: ['Unit', 'Lungs', 'Heart'],
+    values: [['ward', 'HDU', 'ICU'], ['ward', 'HDU', 'ICU'], ['ward', 'HDU', 'ICU']],
+    score: (unit, lung, heart) => careLevel[lung] <= careLevel[unit] && careLevel[unit] < careLevel[heart],
+    explain: (unit, lung, heart) => `The ${unit} bed ${careLevel[lung] <= careLevel[unit] ? 'covers' : 'falls below'} the lung grade (${lung}) and ${careLevel[heart] <= careLevel[unit] ? 'covers' : 'falls below'} the heart grade (${heart}).`,
   },
   {
-    number: 29, title: 'Chest drain placement', domain: 'airway', partner: 41,
-    term: 'A chest drain is a tube that removes air or fluid from around a lung.',
-    question: 'Which drain tip extends furthest past the lung surface after withdrawal? Depths start at the skin.',
-    fields: ['Inserted cm', 'Withdrawn cm', 'Lung surface cm'],
-    values: [[9, 10, 11], [1, 2, 3], [4, 5, 6]],
-    score: (inserted, withdrawn, surface) => inserted - withdrawn - surface,
-    explain: (a, b, c) => `Tip depth ${a}−${b}=${a-b} cm; lung surface ${c} cm. Overshoot ${a-b-c} cm.`,
+    number: 29, title: 'Blood around heart', domain: 'shock', partner: 17,
+    term: 'A pericardial collection is fluid trapped in the sac around the heart. The scan gives all depths from the same skin surface.',
+    question: 'Whose drain tip lies strictly inside the blood pocket, closest to its deeper wall?',
+    fields: ['Tip cm', 'Near wall cm', 'Deep wall cm'],
+    values: [[4, 5, 6, 7], [3, 4, 5], [6, 7, 8]],
+    score: (tip, near, deep) => near < tip && tip < deep ? 1 / (deep - tip) : 0,
+    explain: (tip, near, deep) => near < tip && tip < deep
+      ? `The tip at ${tip} cm is inside the ${near}–${deep} cm pocket, ${deep-tip} cm from its deep wall.`
+      : `The tip at ${tip} cm is not strictly between the walls at ${near} and ${deep} cm.`,
   },
   {
-    number: 30, title: 'Organ transport deadline', domain: 'triage',
-    term: 'A graft is donated tissue or an organ intended for transplant.',
-    question: 'Which graft has least preservation time left on arrival? Count storage and travel.',
-    fields: ['Limit h', 'Stored h', 'Travel h'],
-    values: [[6, 7, 8], [2, 3, 4], [1, 2, 3]],
-    score: (limit, stored, travel) => stored + travel - limit,
-    explain: (a, b, c) => `${a}−${b}−${c}=${a-b-c} h of margin at arrival.`,
+    number: 30, title: 'Paralysis onset', domain: 'neuro-tox', partner: 72,
+    term: 'Paralysis is loss of movement. A normal examination and the first examination showing weakness bound the onset, even when nobody saw it happen.',
+    question: 'Recheck found paralysis. Whose fall could predate or follow its onset?',
+    fields: ['Well h', 'Recheck +h', 'Fall h'],
+    values: [[1, 3, 5], [2, 4, 6], [3, 5, 7]],
+    score: (well, delay, fall) => well < fall && fall < well + delay,
+    explain: (well, delay, fall) => {
+      const weak = well + delay;
+      if (fall <= well) return `The fall at hour ${fall} was at or before the last normal exam (${well}). Paralysis began later.`;
+      if (fall >= weak) return `Paralysis was already present at hour ${weak}. The fall at ${fall} could not have preceded onset.`;
+      return `The last normal exam was at ${well}, the abnormal recheck at ${weak}. The fall at ${fall} could lie on either side of onset.`;
+    },
   },
   {
-    number: 31, title: 'Graft blood supply', domain: 'shock',
-    term: 'Inflow supplies a graft with blood. Outflow carries blood away from it.',
-    question: 'Two inflows join one outlet. Whose graft carries most blood? Outlet capacity caps their combined flow.',
-    fields: ['Inflow A', 'Inflow B', 'Outlet cap'],
-    values: [[1, 2, 3], [1, 2, 3], [3, 4, 5]],
-    score: (a, b, outlet) => Math.min(a + b, outlet),
-    explain: (a, b, c) => `Combined inflow ${a}+${b}=${a+b}; the outlet allows ${c}. Delivered flow ${Math.min(a+b,c)}.`,
+    number: 31, title: 'Graft circulation', domain: 'shock', partner: 35,
+    term: 'A graft is transplanted tissue. Each of its two feeding arteries connects to the same outlet, which limits total blood flow in this model.',
+    question: 'Two arteries feed one capped graft outlet. Whose flow stays unchanged if either artery closes?',
+    fields: ['Artery A', 'Artery B', 'Outlet cap'],
+    values: [[2, 4, 6], [2, 4, 6], [3, 4, 6]],
+    score: (a, b, cap) => a >= cap && b >= cap,
+    explain: (a, b, cap) => `Together the arteries deliver ${Math.min(a+b,cap)}. With A closed the flow is ${Math.min(b,cap)}, and with B closed it is ${Math.min(a,cap)} (outlet limit ${cap}).`,
   },
   {
-    number: 32, title: 'Collapse review', domain: 'autopsy-mm',
-    term: 'Syncope is a brief loss of consciousness from reduced blood flow to the brain. Presyncope is the feeling of nearly fainting.',
-    question: 'Syncope means blackout then recovery; presyncope means near-faint, awake throughout. Whose label fits both observations?',
-    fields: ['Label', 'At collapse', 'Seconds later'],
-    values: [['syncope', 'presyncope'], ['awake', 'out'], ['awake', 'out']],
-    score: (label, onset, later) => Number(later === 'awake' && (onset === 'out') === (label === 'syncope')),
-    explain: (a, b, c) => `${a}: ${b} at collapse, then ${c}. The observed change distinguishes the two labels.`,
+    number: 32, title: 'Trauma amnesia', domain: 'neuro-tox',
+    term: 'Retrograde amnesia affects memories formed before an injury. Anterograde amnesia impairs new learning. The two deficits can occur together.',
+    question: 'Retrograde affects old recall, anterograde new. Here <2/2 indicates impairment. Whose amnesia label fits?',
+    fields: ['Label', 'Old /2', 'New /2'],
+    values: [['retro', 'antero', 'both'], [0, 1, 2], [0, 1, 2]],
+    score: (label, oldRecall, newRecall) => label === memoryLabel(oldRecall, newRecall),
+    explain: (label, oldRecall, newRecall) => `Old recall ${oldRecall}/2, new learning ${newRecall}/2. The pattern fits ${memoryLabel(oldRecall,newRecall)}, compared with the recorded label “${label}”.`,
   },
   {
-    number: 33, title: 'Missed airway obstruction', domain: 'airway',
-    term: 'An airway obstruction blocks the passage of air. A missed obstruction is one a check fails to detect.',
-    question: 'Who risks undetected airway blockage most? Each miss rate assumes all preceding events occurred.',
-    fields: ['Block %', 'First miss %', 'Second miss %'],
-    values: [[20, 40, 60], [10, 30, 50], [20, 40, 60]],
-    score: (a, b, c) => a * b * c,
-    explain: (a, b, c) => `Joint risk ${a}% × ${b}% × ${c}% = ${percent(a*b*c/1e6)}.`,
+    number: 33, title: 'Occult bleed scans', domain: 'hemorrhage', partner: 40,
+    term: 'An occult bleed is hidden blood loss. A positive scan can be a true detection or a false alarm. Missed bleeds do not appear among the positives.',
+    question: 'Among positive scans, whose hidden bleed is most likely? Compare these matched groups.',
+    fields: ['Bleeds/100', 'Missed', 'False alerts'],
+    values: [[10, 20, 40], [2, 5, 8], [3, 6, 9]],
+    score: (bleeds, missed, falseAlerts) => (bleeds-missed) / (bleeds-missed+falseAlerts),
+    explain: (bleeds, missed, falseAlerts) => {
+      const found = bleeds - missed;
+      return `${found} of ${bleeds} bleeds were found. Including ${falseAlerts} false alerts gives ${found+falseAlerts} positives, of which ${percent(found/(found+falseAlerts))} are real.`;
+    },
   },
   {
-    number: 34, title: 'Bleeding audit', domain: 'autopsy-mm',
-    term: 'Expected loss is the comparison value for similar cases. Spread describes how much those cases vary.',
-    question: 'Whose blood loss most exceeds its expected value in units of usual variation? Divide excess by spread.',
-    fields: ['Loss mL', 'Expected mL', 'Spread mL'],
-    values: [[400, 500, 600], [200, 250, 300], [50, 75, 100]],
-    score: (loss, expected, spread) => (loss - expected) / spread,
-    explain: (a, b, c) => `(${a}−${b})/${c} = ${fixed((a-b)/c)} spreads above expected.`,
+    number: 34, title: 'Bleeding audit', domain: 'autopsy-mm', partner: 40,
+    term: 'Spread is the usual variation among comparable operations. The same excess blood loss is more unusual in a group with a narrower spread.',
+    question: 'Whose bleeding exceeds the surgical mean most in units of usual spread?',
+    fields: ['Loss mL', 'Peer mean mL', 'Spread mL'],
+    values: [[400, 500, 600], [200, 300, 400], [50, 75, 100]],
+    score: (loss, mean, spread) => (loss - mean) / spread,
+    explain: (loss, mean, spread) => `The excess is ${loss-mean} mL over a mean of ${mean} mL. It spans ${fixed((loss-mean)/spread)} typical spreads of ${spread} mL.`,
   },
   {
-    number: 35, title: 'Bleeding after clamping', domain: 'hemorrhage',
-    term: 'A vascular clamp compresses a blood vessel. Its effect here is the difference from the bleeding expected without it.',
-    question: 'Whose clamp prevented most blood loss? Without clamping, the earlier bleeding rate would have continued.',
-    fields: ['Before mL/min', 'After mL/min', 'Minutes'],
+    number: 35, title: 'Vessel clamping', domain: 'hemorrhage', partner: 5,
+    term: 'A vascular clamp compresses a vessel. The matched unclamped site estimates the bleeding rate the treated site would have had over the same interval.',
+    question: 'Estimate untreated bleeding from a matched unclamped site. Whose clamp averted most blood loss?',
+    fields: ['Unclamped mL/min', 'Clamped mL/min', 'Minutes'],
     values: [[12, 16, 20], [2, 4, 6], [3, 4, 5]],
-    score: (before, after, time) => (before - after) * time,
-    explain: (a, b, c) => `Without the clamp: ${a*c} mL; observed: ${b*c} mL. Difference ${(a-b)*c} mL.`,
+    score: (control, clamped, time) => (control - clamped) * time,
+    explain: (control, clamped, time) => `Over ${time} min the matched site predicts ${control*time} mL without clamping. The clamped site lost ${clamped*time} mL. Estimated loss averted: ${(control-clamped)*time} mL.`,
   },
   {
-    number: 36, title: 'Oxygen outage drill', domain: 'airway',
-    term: 'An oxygen reserve is the amount available while the usual supply is interrupted.',
-    question: 'If wall oxygen fails now, who faces the largest shortfall before backup arrives? Assume constant demand.',
-    fields: ['Demand L/min', 'Delay min', 'Reserve L'],
-    values: [[4, 6, 8], [4, 5, 6], [12, 16, 20]],
-    score: (rate, delay, reserve) => Math.max(0, rate * delay - reserve),
-    explain: (a, b, c) => `The outage would require ${a*b} L; ${c} L is available. Shortfall ${Math.max(0,a*b-c)} L.`,
+    number: 36, title: 'Haemorrhage reserve', domain: 'hemorrhage', partner: 30,
+    term: 'Blood stock here is measured against the volume lost before a vessel can be clamped. A decilitre (dL) is 100 mL.',
+    question: 'Whose blood stock covers losses until clamping now, but fails if bleeding doubles?',
+    fields: ['Loss dL/min', 'Wait min', 'Stock dL'],
+    values: [[1, 2, 3], [3, 5, 7], [12, 20, 32]],
+    score: (rate, wait, stock) => rate*wait <= stock && stock < 2*rate*wait,
+    explain: (rate, wait, stock) => `At the observed rate ${rate*wait} dL is lost before clamping. At double the rate the loss is ${2*rate*wait} dL. Stock is ${stock} dL.`,
   },
   {
-    number: 37, title: 'Leaking oxygen cylinder', domain: 'airway',
-    term: 'Oxygen flow is a volume per unit time. Both delivery to the patient and leakage deplete a cylinder.',
-    question: 'Whose cylinder will empty first if patient use and leak both continue at their present rates?',
-    fields: ['Left L', 'Use L/min', 'Leak L/min'],
-    values: [[60, 72, 84], [4, 6, 8], [1, 2, 3]],
-    score: (left, use, leak) => -left / (use + leak),
-    explain: (a, b, c) => `${a} L at ${b+c} L/min lasts ${fixed(a/(b+c))} min.`,
+    number: 37, title: 'Expanding haematoma', domain: 'neuro-tox', partner: 39,
+    term: 'A haematoma is a collection of blood. Each chart gives its own review threshold and observed growth rate.',
+    question: 'At steady growth, whose haematoma (blood pool) reaches its review size first?',
+    fields: ['Size mL', 'Review mL', 'Gain mL/h'],
+    values: [[1, 3, 5], [6, 7, 9], [1, 2, 3]],
+    score: (now, limit, gain) => -(limit-now) / gain,
+    explain: (now, limit, gain) => `${limit-now} mL separates the current ${now} mL from review at ${limit} mL. At ${gain} mL/h the gap closes in ${fixed((limit-now)/gain)} h.`,
   },
   {
-    number: 38, title: 'Relapse counselling', domain: 'family-ethics',
-    term: 'A relapse is the return of a condition after improvement. A patient lost to follow-up has an unknown outcome.',
-    question: 'Among comparable patients with known outcomes, whose group had the highest relapse rate?',
-    fields: ['Relapses', 'Group size', 'Untraced'],
-    values: [[2, 4, 6], [20, 24, 28], [2, 4, 6]],
-    score: (relapses, total, untraced) => relapses / (total - untraced),
-    explain: (a, b, c) => `${b-c} outcomes are known. ${a}/${b-c} relapsed (${percent(a/(b-c))}).`,
+    number: 38, title: 'Rebleed prognosis', domain: 'hemorrhage', partner: 33,
+    term: 'Untraced patients have unknown outcomes. The observed group places lower and upper bounds on how often bleeding could have recurred.',
+    question: 'From traced outcomes, whose rebleed rate falls most if all untraced stayed well?',
+    fields: ['Rebled', 'Group size', 'Untraced'],
+    values: [[5, 7, 8], [14, 16, 18], [1, 3, 5]],
+    score: (rebled, total, missing) => rebled/(total-missing) - rebled/total,
+    explain: (rebled, total, missing) => `Among traced patients ${rebled}/${total-missing} rebled. If the others stayed well, the rate falls from ${percent(rebled/(total-missing))} to ${percent(rebled/total)}.`,
   },
   {
-    number: 39, title: 'Rising drain output', domain: 'triage',
-    term: 'Drain output is the volume leaving through a tube. An output rate measures that volume per unit time.',
-    question: 'If each drain keeps its hourly rise, whose output rate will be highest at review?',
-    fields: ['1h ago mL/h', 'Now mL/h', 'Hours to review'],
-    values: [[10, 14, 18], [20, 24, 28], [1, 2, 3]],
-    score: (old, now, hours) => now + (now - old) * hours,
-    explain: (a, b, c) => `Rising by ${b-a} per hour: ${b}+${c}×${b-a}=${b+c*(b-a)} at review.`,
+    number: 39, title: 'Chest drain trend', domain: 'hemorrhage', partner: 37,
+    term: 'A chest drain can collect blood around a lung. The forecast assumes only that the most recent hourly change repeats once.',
+    question: 'If the last change repeats, whose next loss most exceeds its previous peak?',
+    fields: ['2h ago', '1h ago', 'Now dL/h'],
+    values: [[3, 5, 7], [2, 4, 6], [3, 5, 7]],
+    score: (first, second, now) => Math.max(0, now + (now-second) - Math.max(first, second, now)),
+    explain: (first, second, now) => `The latest change was ${now-second} dL/h. Repeating it predicts ${2*now-second} dL/h, against the recorded peak of ${Math.max(first,second,now)} dL/h.`,
   },
   {
-    number: 40, title: 'Blood dilution', domain: 'triage',
-    term: 'Dilution reduces the concentration of a substance by adding fluid. Saline is a salt solution.',
-    question: 'Saline dilutes blood left after bleeding. Whose final mixture has the largest saline fraction?',
+    number: 40, title: 'Blood dilution', domain: 'hemorrhage',
+    term: 'Saline is salt solution without red cells. For this dilution model the starting blood is uniform and the chart lists all losses and additions.',
+    question: 'Saline adds no cells. Whose surviving blood is diluted most after replacement?',
     fields: ['Blood before L', 'Blood lost L', 'Saline added L'],
     values: [[4, 5, 6], [1, 2, 3], [1, 2, 3]],
-    score: (before, lost, saline) => saline / (before - lost + saline),
-    explain: (a, b, c) => `${a-b} L blood plus ${c} L saline. Saline fraction ${c}/${a-b+c} = ${percent(c/(a-b+c))}.`,
+    score: (before, lost, saline) => saline / (before-lost+saline),
+    explain: (before, lost, saline) => `${before-lost} L of original blood remains. Of the final ${before-lost+saline} L, saline accounts for ${percent(saline/(before-lost+saline))}.`,
   },
   {
-    number: 41, title: 'Brain perfusion', domain: 'neuro-tox',
-    term: 'Perfusion means blood flowing through tissue. Pressure in the skull can oppose blood flow to the brain.',
-    question: 'Who has least pressure driving blood through the brain? Use (peak + twice the low)/3 minus skull pressure.',
-    fields: ['Peak', 'Low', 'Skull'],
-    values: [[90, 99, 108], [51, 57, 63], [12, 18, 24]],
-    score: (peak, low, skull) => skull - (peak + 2 * low) / 3,
-    explain: (a, b, c) => `Mean pressure ${(a+2*b)/3} minus skull pressure ${c} = ${(a+2*b)/3-c}.`,
+    number: 41, title: 'Head trauma', domain: 'neuro-tox', partner: 39,
+    term: 'Cerebral perfusion pressure is the pressure driving blood through the brain. Here it is mean arterial pressure less pressure inside the skull.',
+    question: 'Brain perfusion pressure is mean arterial minus skull pressure. Whose falls most despite arterial rise?',
+    fields: ['Rise', 'Skull₁', 'Skull₂'],
+    values: [[3, 6, 9], [8, 12, 16], [18, 24, 30]],
+    score: (rise, first, last) => Math.max(0, last-first-rise),
+    explain: (rise, first, last) => `Skull pressure rose by ${last-first}. Arterial pressure rose by ${rise}. The driving pressure changed by ${rise-(last-first)}.`,
   },
   {
-    number: 42, title: 'Shock feedback', domain: 'hemorrhage',
-    term: 'A clot helps stop blood loss. Rebleeding means bleeding begins again after an initial reduction or stop.',
-    question: 'Bleeding weakens clotting, triggering further loss. Who loses most next cycle? Scale initial loss by rebleed factor and unsealed fraction.',
-    fields: ['Initial mL', 'Rebleed factor', 'Sealed %'],
-    values: [[60, 80, 100], [1, 2, 3], [25, 50, 75]],
-    score: (initial, factor, sealed) => initial * factor * (1 - sealed/100),
-    explain: (a, b, c) => `${a}×${b} mL exposed; ${100-c}% remains unsealed, yielding ${fixed(a*b*(1-c/100))} mL further loss.`,
+    number: 42, title: 'Ventilator loop', domain: 'airway',
+    term: 'A ventilator moves breathing gas. In this fault investigation each arrow is the measured effect of increasing its input, including the sensor and valve response.',
+    question: 'For rising input, ↑ means rise, ↓ fall, 0 unchanged. Whose ventilator reinforces rising CO₂ (carbon dioxide)?',
+    fields: ['CO₂→sensor', 'Sensor→valve', 'Valve→CO₂'],
+    values: [['↑', '↓', '0'], ['↑', '↓', '0'], ['↑', '↓', '0']],
+    score: (sensor, pump, gas) => ventilatorResponse(sensor, pump, gas) > 0,
+    explain: (sensor, pump, gas) => {
+      const result = ventilatorResponse(sensor, pump, gas);
+      const outcome = result > 0 ? 'a further rise' : result < 0 ? 'a corrective fall' : 'no returning change';
+      return `Follow CO₂ → sensor → valve → CO₂. Links ${sensor}, ${pump}, ${gas} turn an initial rise into ${outcome}.`;
+    },
   },
   {
-    number: 43, title: 'Evacuation slot', domain: 'triage',
-    term: 'In trauma retrieval, an ambulance transports a patient to another care site.',
-    question: 'One ambulance leaves now. Who gains most time over waiting for the next vehicle and taking its diversion?',
-    fields: ['Now: trip min', 'Next: wait min', 'Diverted trip min'],
-    values: [[10, 14, 18], [5, 10, 15], [15, 20, 25]],
-    score: (now, wait, diversion) => wait + diversion - now,
-    explain: (a, b, c) => `Next arrival in ${b+c} min; depart now and arrive in ${a}. Saving ${b+c-a} min.`,
+    number: 43, title: 'Bleed control', domain: 'hemorrhage', partner: 36,
+    term: 'Temporary haemostasis is a temporary stop to bleeding. The chart gives the estimated duration of the seal and two possible times to definitive repair.',
+    question: 'Whose seal lasts to direct repair but expires before repair if scanning adds delay?',
+    fields: ['Seal holds min', 'Repair in min', 'Scan adds min'],
+    values: [[8, 12, 16], [5, 10, 15], [2, 6, 9]],
+    score: (hold, repair, delay) => hold >= repair && hold < repair + delay,
+    explain: (hold, repair, delay) => `The seal covers ${hold} min. Direct repair is at ${repair} min. The scan moves repair to ${repair+delay} min.`,
   },
   {
-    number: 44, title: 'Paired casualty retrieval', domain: 'triage',
-    term: 'A receiving centre is the facility prepared to take a patient. One crew’s choice can change the other crew’s options.',
-    question: 'Paired casualties: first crew takes its quicker centre (ties east). Our west trip takes twice east. Who reaches the free centre soonest?',
-    fields: ['First east min', 'First west min', 'Our east min'],
+    number: 44, title: 'Two arterial bleeds', domain: 'hemorrhage', partner: 43,
+    term: 'Coiling seals a bleeding vessel through a catheter. Each suite can take only one case in this scenario. The other team books before this team.',
+    question: 'Other team books quicker suite (ties open). Our coiling (sealing) takes double open surgery. Whose free route stops bleeding first?',
+    fields: ['Other open min', 'Other coil min', 'Our open min'],
     values: [[4, 6, 8], [4, 6, 8], [3, 5, 7]],
-    score: (east, west, ours) => -(east <= west ? 2 * ours : ours),
-    explain: (a, b, c) => a <= b
-      ? `First crew takes east (${a} vs ${b}); our west trip takes 2×${c}=${2*c} min.`
-      : `First crew takes west (${b}<${a}); our east trip takes ${c} min.`,
+    score: (open, coil, ours) => -(open <= coil ? 2*ours : ours),
+    explain: (open, coil, ours) => open <= coil
+      ? `They take open surgery (${open} vs ${coil} min). Our remaining coil route takes 2×${ours}=${2*ours} min.`
+      : `They take coiling (${coil}<${open} min). Open surgery remains and controls our bleed in ${ours} min.`,
   },
   {
-    number: 45, title: 'Contested alarm audit', domain: 'autopsy-mm',
-    term: 'An alarm audit reconstructs which alerts were missed and which records support that count.',
-    question: 'Recorders count separate missed alarms. One entire record may be discredited. Who still has the most provable misses?',
-    fields: ['Recorder A', 'Recorder B', 'Recorder C'],
+    number: 45, title: 'Bleeding audit', domain: 'autopsy-mm', partner: 72,
+    term: 'A suction pot can contain rinse fluid as well as blood. The audit allows one pot to contain no blood and treats the other two as separate blood collections.',
+    question: 'Each pot holds blood or rinse. At most one is rinse. Whose minimum blood loss is greatest?',
+    fields: ['A dL', 'B dL', 'C dL'],
     values: [[1, 3, 5], [2, 3, 6], [1, 4, 5]],
-    score: (a, b, c) => a + b + c - Math.max(a, b, c),
-    explain: (a, b, c) => `Discard the largest disputed count (${Math.max(a,b,c)}). At least ${a+b+c-Math.max(a,b,c)} misses remain.`,
+    score: (a, b, c) => a+b+c-Math.max(a,b,c),
+    explain: (a, b, c) => `If the largest pot (${Math.max(a,b,c)} dL) were rinse, the other pots still establish ${a+b+c-Math.max(a,b,c)} dL of blood loss.`,
   },
   {
-    number: 46, title: 'Plasma supply flight', domain: 'triage',
-    term: 'Plasma is the liquid component of blood. Frozen plasma must be thawed before it is usable.',
-    question: 'This flight needs fully thawed plasma at boarding. One bag thaws at a time. Who can receive most plasma?',
-    fields: ['mL/bag', 'Min/bag', 'Min to flight'],
-    values: [[180, 200, 220], [12, 15, 18], [30, 36, 45]],
-    score: (volume, thaw, deadline) => volume * Math.floor(deadline / thaw),
-    explain: (a, b, c) => `${c} min fits ${Math.floor(c/b)} complete ${b}-min bags, giving ${a*Math.floor(c/b)} mL.`,
+    number: 46, title: 'Plasma (blood fluid)', domain: 'hemorrhage', partner: 19,
+    term: 'Plasma is the liquid component of blood. In this case one thawer handles one bag at a time, and a partially thawed bag contributes nothing by surgery.',
+    question: 'Mix whole standard bags (100mL/10min) and listed bags in one thawer. Who gets most by surgery?',
+    fields: ['mL/bag', 'Min/bag', 'Min left'],
+    values: [[150, 180, 220], [12, 15, 18], [26, 32, 45]],
+    score: (volume, minutes, left) => bestPlasmaMix(volume, minutes, left).volume,
+    explain: (volume, minutes, left) => {
+      const best = bestPlasmaMix(volume, minutes, left);
+      return `In ${left} min, ${best.standard} standard × 100 mL and ${best.other} alternative × ${volume} mL fit. The maximum ready is ${best.volume} mL.`;
+    },
   },
   {
-    number: 47, title: 'Blocked breathing tube', domain: 'airway',
-    term: 'A suction catheter is a tube that removes material through openings near its tip.',
-    question: 'This suction catheter draws through side holes 1–3 cm behind its tip. Whose plug is level with working suction?',
+    number: 47, title: 'Blocked airway tube', domain: 'airway', partner: 29,
+    term: 'This suction catheter draws material through side holes set back from its tip. Deeper insertion can carry every opening beyond a blockage.',
+    question: 'Suction acts 1–3cm behind the tip. Whose running catheter passed the plug but now draws beyond it?',
     fields: ['Plug depth cm', 'Tip depth cm', 'Pump'],
-    values: [[9, 11, 13], [10, 12, 14], ['draws', 'stalled']],
-    score: (plug, tip, pump) => Number(tip-plug >= 1 && tip-plug <= 3 && pump === 'draws'),
-    explain: (a, b, c) => `Tip minus plug depth is ${b-a} cm; pump ${c}. Suction needs a working pump and a 1–3 cm offset.`,
+    values: [[8, 10, 12], [10, 12, 14], ['draws', 'stalled']],
+    score: (plug, tip, pump) => pump === 'draws' && tip-3 > plug,
+    explain: (plug, tip, pump) => `The plug is at ${plug} cm. The holes cover ${tip-3}–${tip-1} cm and the pump ${pump === 'draws' ? 'is drawing' : 'has stalled'}.`,
   },
   {
-    number: 48, title: 'Cooling during fever', domain: 'shock',
-    term: 'Shivering generates heat through muscle activity. It can offset part of an external cooling effect.',
-    question: 'Cooling triggers shivering, which restores heat. Who loses most heat in a minute after that response?',
+    number: 48, title: 'Brain injury fever', domain: 'neuro-tox', partner: 42,
+    term: 'Shivering generates heat through muscle activity. In this case measured heat removal can trigger enough shivering to reverse the intended cooling effect.',
+    question: 'Cooling triggers shivers. Whose shivers add more heat per minute than is removed?',
     fields: ['Heat removed', 'Shivers/min', 'Heat/shiver'],
-    values: [[30, 40, 50], [2, 3, 4], [2, 4, 6]],
-    score: (removed, shivers, heat) => removed - shivers * heat,
-    explain: (a, b, c) => `Shivering restores ${b}×${c}=${b*c} heat units. Net loss ${a-b*c}.`,
+    values: [[12, 20, 28], [2, 3, 4], [3, 6, 9]],
+    score: (removed, rate, heat) => rate*heat > removed,
+    explain: (removed, rate, heat) => `Shivering returns ${rate}×${heat}=${rate*heat} heat units each minute. Cooling removes ${removed}, leaving a net change of ${rate*heat-removed}.`,
   },
   {
-    number: 49, title: 'Emergency escort', domain: 'airway',
-    term: 'An airway escort accompanies a patient whose breathing passage may need support during transfer.',
-    question: 'Who gains most from an airway escort? Combine collapse risk, harm per collapse and share prevented.',
-    fields: ['Risk %', 'Harm points', 'Prevented %'],
-    values: [[10, 20, 40], [4, 6, 8], [25, 50, 75]],
-    score: (risk, harm, prevented) => risk * harm * prevented / 10000,
-    explain: (a, b, c) => `${a}% × ${b} harm points × ${c}% prevented = ${fixed(a*b*c/10000)} expected points saved.`,
+    number: 49, title: 'Clot prevention', domain: 'hemorrhage', partner: 50,
+    term: 'The figures give changes in event risk. In this case a bleed and a clot can cause different amounts of harm to a patient.',
+    question: 'Per 100 people, who gains most? Each added bleed costs the stated number of clots.',
+    fields: ['Clots averted', 'Bleeds added', 'Cost'],
+    values: [[10, 20, 40], [2, 4, 6], [2, 4, 6]],
+    score: (saved, added, weight) => Math.max(0, saved-added*weight),
+    explain: (saved, added, weight) => `Per 100 people, ${saved} clots are averted. The ${added} added bleeds cost ${added*weight} clot-equivalents, giving a net benefit of ${saved-added*weight}.`,
   },
   {
-    number: 50, title: 'Urgent surgery decision', domain: 'triage',
-    term: 'Expected benefit averages possible outcomes using their probabilities and the values the patient assigns to them.',
-    question: 'Whose values favour surgery most on average? Success gains the stated points; failure loses points. Waiting scores zero.',
+    number: 50, title: 'Limb salvage', domain: 'family-ethics', partner: 33,
+    term: 'Limb salvage attempts to preserve an injured limb. Gains and losses express this patient’s preferences relative to immediate amputation.',
+    question: 'Whose success chance most exceeds break-even (zero average)? Repair gains or loses points. Amputation scores zero.',
     fields: ['Success %', 'Gain', 'Loss'],
     values: [[40, 60, 80], [3, 6, 9], [2, 4, 8]],
-    score: (p, gain, loss) => (p * gain - (100 - p) * loss) / 100,
-    explain: (a, b, c) => `${a}%×${b} minus ${100-a}%×${c} = ${fixed((a*b-(100-a)*c)/100)} expected points over waiting.`,
+    score: (success, gain, loss) => Math.max(0, success/100 - loss/(gain+loss)),
+    explain: (success, gain, loss) => `Balancing gains against losses requires success in ${loss}/${gain+loss}, or ${percent(loss/(gain+loss))}, of cases. The estimated chance is ${success}%: a ${fixed(success-100*loss/(gain+loss))}-point margin.`,
   },
   {
-    number: 51, title: 'Shock reassessment', domain: 'shock',
-    term: 'Capillary refill time measures how long skin colour takes to return after pressure is released.',
-    question: 'Refill measures skin colour return. This alarm flags a rise ≥1s with rising pulse, otherwise ≥3s. Who qualifies?',
+    number: 51, title: 'Shock alarm', domain: 'shock', partner: 30,
+    term: 'Capillary refill time measures how long skin colour takes to return. The question supplies this alarm’s own decision rule.',
+    question: 'Refill times colour return. Pulse rising? Flag slower refill. Otherwise flag both readings ≥4s. Who qualifies?',
     fields: ['First s', 'Repeat s', 'Pulse'],
-    values: [[2, 3, 4], [3, 4, 5], ['up', 'flat', 'down']],
-    score: (first, repeat, pulse) => Number(repeat-first >= (pulse === 'up' ? 1 : 3)),
-    explain: (a, b, c) => `Pulse ${c} sets a ${c === 'up' ? 1 : 3}s rise threshold. Observed rise ${b}−${a}=${b-a}s.`,
+    values: [[2, 4, 5], [3, 4, 5], ['up', 'flat', 'down']],
+    score: (first, repeat, pulse) => pulse === 'up' ? repeat > first : first >= 4 && repeat >= 4,
+    explain: (first, repeat, pulse) => pulse === 'up'
+      ? `Pulse rose, so compare the readings: ${first} then ${repeat} s. Refill ${repeat > first ? 'slowed' : 'did not slow'}.`
+      : `Pulse was ${pulse}. This branch needs two readings of at least 4 s. They were ${first} and ${repeat} s.`,
   },
   {
-    number: 52, title: 'Reconstruct oxygen failure', domain: 'autopsy-mm',
-    term: 'A line alarm records a detected interruption. Detection delay and clock error affect its recorded time.',
-    question: 'Whose line failed earliest? The alarm sounds after a delay and its clock runs ahead of true time.',
-    fields: ['Alarm minute', 'Delay min', 'Clock lead min'],
-    values: [[30, 35, 40], [2, 4, 6], [1, 3, 5]],
-    score: (alarm, delay, lead) => delay + lead - alarm,
-    explain: (a, b, c) => `True alarm minute ${a-c}; subtract delay ${b}. Failure at minute ${a-b-c}.`,
+    number: 52, title: 'Infusion stop review', domain: 'autopsy-mm', partner: 30,
+    term: 'An infusion pump delivers a drip. Its alarm may lag behind the physical stoppage. The time at which the alarm appeared is not necessarily the time flow stopped.',
+    question: 'Which drip stopped before collapse although its alarm appeared later? The alarm lag is known.',
+    fields: ['Alarm min', 'Lag min', 'Collapse min'],
+    values: [[5, 7, 9], [1, 3, 5], [2, 4, 6]],
+    score: (alarm, lag, collapse) => alarm-lag < collapse && collapse < alarm,
+    explain: (alarm, lag, collapse) => `Flow stopped at minute ${alarm-lag}, collapse was at ${collapse}, and the alarm appeared at ${alarm}.`,
   },
   {
-    number: 53, title: 'Emergency transfusion access', domain: 'triage', partner: 19,
-    term: 'Venous access means a usable route into a vein for fluid, medicine or transfusion.',
-    question: 'Each usable vein can take any available drip kit except the failed pairing. Who has most ways to start transfusion?',
-    fields: ['Usable veins', 'Drip kits', 'Failed pair'],
-    values: [['arm', 'leg', 'arm+leg'], ['short', 'long', 'short+long'], ['arm–short', 'leg–long', 'none']],
-    score: (veins, kits, failedPair) => transfusionRoutes(veins, kits, failedPair).length,
-    explain: (veins, kits, failedPair) => {
-      const routes = transfusionRoutes(veins, kits, failedPair);
-      return `${routes.length} usable vein–kit pairings: ${routes.join(', ') || 'none'}.`;
+    number: 53, title: 'Occult blood loss', domain: 'hemorrhage', partner: 19,
+    term: 'Occult bleeding is hidden blood loss. The chest, abdomen or both might be responsible. Consider each source pattern that can generate the measured loss.',
+    question: 'Which loss fits most site combinations? Each site contributes zero or a volume in its range.',
+    fields: ['Chest dL', 'Belly dL', 'Loss dL'],
+    values: [['1–4', '3–6', '5–8'], ['1–4', '2–6', '5–8'], [3, 5, 7]],
+    score: (chest, belly, loss) => bleedSources(chest, belly, loss).length,
+    explain: (chest, belly, loss) => {
+      const possibilities = bleedSources(chest, belly, loss);
+      return `${loss} dL fits ${possibilities.length} source patterns: ${possibilities.join(', ') || 'neither listed site alone or together'}.`;
     },
   },
 ];

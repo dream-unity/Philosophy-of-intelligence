@@ -15,6 +15,19 @@ export const DEMOTE_MISS_STREAK = 2;
 
 const MASTERY_STORAGE_KEY = 'trauma_medicine_80_mastery_v1';
 
+export function canSubmitNBack(trial, answers) {
+  if (!answers || ![0, 1, 2, 'clash'].includes(answers.verdict)) return false;
+  return trial.truth.isEncoding ||
+    [answers.samePhase, answers.sameTarget, answers.sameDomain].every(value => typeof value === 'boolean');
+}
+
+// Individual clinical deadlines are scored on commitment. A still-open case
+// must never identify which of the visible patients was the correct call.
+export function missedNBackDeadline(trial) {
+  if (trial.isClash) return trial.patients.some(patient => patient.remSec <= 0);
+  return trial.patients.find(patient => patient.index === trial.verdict).remSec <= 0;
+}
+
 export function loadMasteryStore() {
   try {
     if (typeof localStorage === 'undefined') return {};
