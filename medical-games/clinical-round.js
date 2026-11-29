@@ -1,0 +1,70 @@
+import { drawTriad } from './clinical-triads.js';
+import { clinicalForm } from './clinical-forms.js';
+import { pick, shuffle } from './case-layout.js';
+import { REASONING_TYPE_LIST } from './reasoning-types.js';
+import { makeClinicalHandoff, reportsAgree } from './nback-clashes.js';
+
+export { reportsAgree };
+
+export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHandoff = false, level = 1}) {
+  const [winning, ...alternatives] = drawTriad(c, rng, level);
+  const rivals = [0,1,2].filter(i => i !== winIdx);
+  const readings = [];
+  readings[winIdx] = winning;
+  rivals.forEach((id, i) => { readings[id] = alternatives[i]; });
+
+  const checkHandoff = allowClash || useHandoff;
+  const readback = checkHandoff && [8, 11, 14, 15, 17, 20].includes(c.number) && rng() < 0.35;
+  const handoff = checkHandoff && !readback;
+  const steps = handoff ? makeClinicalHandoff(rng, winIdx, rivals, allowClash, names, domain?.id || c.domain, c.number) : null;
+  const excluded = readback ? (allowClash ? winIdx : pick(rng, rivals)) : null;
+  const links = steps?.links || [];
+  const clash = readback ? excluded === winIdx : !reportsAgree(links, winIdx);
+  const entries = shuffle(rng, [0,1,2]).map((id, i) => ({
+    label:names[id], values:readings[id].values,
+    report:handoff ? steps.reports[i] : '',
+  }));
+  const lines = entries.map(row => [row.label, ...row.values, row.report].filter(v => v !== '').join(' '));
+  const closest = rivals.reduce((best,id) => readings[id].score > readings[best].score ? id : best);
+  const deduction = names[winIdx] + ': ' + c.explain(...winning.values);
+  const extraProof = handoff ? steps.proof : readback ? 'Handoff excluded ' + names[excluded] + '.' : '';
+  return {
+    directive:c.question, title:c.title, fields:c.fields, entries, lines, links, handoff,
+    formIndex:c.formIndex || 0, excludedPatient:readback ? names[excluded] : null,
+    verdict:clash ? 'clash' : winIdx, isClash:clash,
+    proof:[deduction, extraProof].filter(Boolean).join(' '),
+    rival:names[closest] + ': ' + c.explain(...readings[closest].values),
+    partner:readback ? 'Independent corroboration' : handoff ? 'Temporal reconstruction' :
+      REASONING_TYPE_LIST.find(t => t.number === c.partner)?.shortName,
+  };
+}
+
+export function nbackRival(trial, verdict) {
+  const fallback = trial.explanation.rival;
+  const chosePatient = Number.isInteger(verdict) && trial.names[verdict] !== undefined;
+  if ((!chosePatient && verdict !== 'clash') || verdict === trial.verdict) return fallback;
+
+  const c = clinicalForm(trial.reasoningMeta.number, trial.formIndex);
+  const bedside = trial.entries.reduce((best, row) => Number(c.score(...row.values)) >
+    Number(c.score(...best.values)) ? row : best);
+  const name = bedside.label;
+  if (verdict === 'clash') {
+    if (trial.excludedPatient) return 'The handoff excludes '+trial.excludedPatient+'. The findings select '+name+', so both records can hold.';
+    if (trial.handoff) return 'With '+name+' as Call, the three reports admit the order shown above. The handoffs agree.';
+    return 'The findings select '+name+'. This case contains no conflicting handoff.';
+  }
+
+  const chosen = trial.entries.find(row => row.label === trial.names[verdict]);
+  if (!chosen) return fallback;
+  const reason = chosen.label + ': ' + c.explain(...chosen.values);
+  if (!trial.isClash) return reason;
+  const conflict = trial.excludedPatient
+    ? 'The handoff excludes '+name+'.'
+    : 'The three reports require '+name+'’s handoff to precede itself.';
+  if (chosen.label === name) return name+' fits the bedside findings. '+conflict+' That conflict calls for Clinical Clash.';
+  return reason + ' The findings select '+name+'. '+conflict+' The verdict is Clinical Clash.';
+}
+
+export const BEDSIDE_ENGINES = Object.freeze(Object.fromEntries(REASONING_TYPE_LIST.map(meta => [
+  meta.id, options => generateRound(clinicalForm(meta.number, options.formIndex), options),
+])));

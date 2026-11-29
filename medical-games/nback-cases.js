@@ -1,0 +1,358 @@
+// Clinical Rounds N-Back ("Climb the Ladder" — 1-Back to 6-Back):
+// Full 80-pattern rotating clinical reasoning engine fused with adaptive N-Back working memory.
+// Rotates across ALL 80 reasoning types (#1–#80, 8 families, 3 cognitive levels: Atomic/Composite/Meta)
+// spanning Before (triage), Inside (resuscitation), and After (family talks, bioethics & autopsy),
+// with varied per-patient emergency countdowns, irreducible 3-line clinical clashes,
+// balanced Phase/Target/Domain N-Back channels, and adaptive 1-Back -> 6-Back ladder climbing.
+
+import { createRng, pick, shuffle } from './case-layout.js';
+import {
+  REASONING_TYPE_LIST,
+  getClinicalPhase,
+} from './reasoning-types.js';
+import { PATIENTS } from './roster.js';
+import { NBACK_DOMAINS, NBACK_DOMAIN_BY_ID } from './nback-domains.js';
+import { BEDSIDE_ENGINES } from './clinical-round.js';
+import { chooseClinicalForm, preferredLoadForContext } from './clinical-forms.js';
+
+export const NBACK_LEVELS = Object.freeze([1, 2, 3, 4, 5, 6]);
+export const NBACK_PROMOTE_STREAK = 4;
+export const NBACK_DEMOTE_MISS_STREAK = 2;
+
+export { NBACK_DOMAINS };
+
+export const NBACK_ENGINES = BEDSIDE_ENGINES;
+
+export const NBACK_CLASH_CAPABLE_IDS = Object.freeze([
+  'forensic-reasoning',
+  'deductive-reasoning',
+  'conditional-reasoning',
+  'transitive-reasoning',
+  'contradiction-based',
+  'constraint-based',
+  'antinomic-reasoning',
+  'epistemic-reasoning',
+  'critical-reasoning',
+  'falsification-based',
+]);
+
+const CLASH_CAPABLE_SET = new Set(NBACK_CLASH_CAPABLE_IDS);
+
+// Varied countdown slots for the 3 patients on screen (shuffled independently — zero target leakage)
+const TRIAD_COUNTDOWN_SLOTS = Object.freeze([
+  { rem: 30, win: 78 }, // Urgent amber (~62% bar)
+  { rem: 58, win: 96 }, // Elevated sky (~40% bar)
+  { rem: 94, win: 112 }, // Guarded teal (~16% bar)
+]);
+
+const PERMS_3 = Object.freeze([
+  [0, 1, 2],
+  [0, 2, 1],
+  [1, 0, 2],
+  [1, 2, 0],
+  [2, 0, 1],
+  [2, 1, 0],
+]);
+
+// =========================================================================
+// RELATIONAL ISOMORPHISM & IRREDUCIBLE CONTRADICTION SOLVERS (Preserved)
+// =========================================================================
+function canonicalStmt(s) {
+  if (s.op === '>') return `>:${s.a}:${s.b}`;
+  if (s.op === '<') return `>:${s.b}:${s.a}`;
+  const lo = Math.min(s.a, s.b);
+  const hi = Math.max(s.a, s.b);
+  return `${s.op}:${lo}:${hi}`;
+}
+
+export function isTriadSatisfiable(stmts) {
+  for (let v0 = 0; v0 < 3; v0++) {
+    for (let v1 = 0; v1 < 3; v1++) {
+      for (let v2 = 0; v2 < 3; v2++) {
+        const vals = [v0, v1, v2];
+        let ok = true;
+        for (const s of stmts) {
+          const x = vals[s.a];
+          const y = vals[s.b];
+          if (s.op === '>' && !(x > y)) { ok = false; break; }
+          if (s.op === '<' && !(x < y)) { ok = false; break; }
+          if (s.op === '=' && !(x === y)) { ok = false; break; }
+          if (s.op === '!=' && !(x !== y)) { ok = false; break; }
+        }
+        if (ok) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isIrreducibleContradiction(stmts) {
+  if (isTriadSatisfiable(stmts)) return false;
+  for (let skip = 0; skip < stmts.length; skip++) {
+    const subset = stmts.filter((_, i) => i !== skip);
+    if (!isTriadSatisfiable(subset)) return false;
+  }
+  return true;
+}
+
+export function areTriadsIsomorphic(stmtsA, stmtsB) {
+  const setA = new Set(stmtsA.map(canonicalStmt));
+  for (const phi of PERMS_3) {
+    const mappedB = stmtsB.map((s) => ({
+      op: s.op,
+      a: phi[s.a],
+      b: phi[s.b],
+    }));
+    const setB = new Set(mappedB.map(canonicalStmt));
+    if (setA.size === setB.size && Array.from(setA).every((k) => setB.has(k))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function evaluateNBackTruth(current, nBackTrial) {
+  const valid = !current.isClash;
+  const verdict = current.verdict;
+  const verdictName = verdict === 'clash' ? 'Clinical Clash' : current.names[verdict];
+
+  if (!nBackTrial) {
+    return {
+      isEncoding: true,
+      valid,
+      verdict,
+      verdictName,
+      samePhase: null,
+      sameTarget: null,
+      sameDomain: null,
+      nBackRef: null,
+    };
+  }
+
+  const nBackVerdictName =
+    nBackTrial.verdict === 'clash'
+      ? 'Clinical Clash'
+      : nBackTrial.names[nBackTrial.verdict];
+
+  return {
+    isEncoding: false,
+    valid,
+    verdict,
+    verdictName,
+    samePhase: current.phase === nBackTrial.phase,
+    sameTarget: verdictName === nBackVerdictName,
+    sameDomain: current.domain.id === nBackTrial.domain.id,
+    nBackRef: {
+      index: nBackTrial.index,
+      phase: nBackTrial.phase,
+      phaseShort: nBackTrial.phaseMeta.shortLabel,
+      domainShort: nBackTrial.domain.short,
+      domainLabel: nBackTrial.domain.label,
+      verdictName: nBackVerdictName,
+      reasoningNumber: nBackTrial.reasoningMeta.number,
+      reasoningName: nBackTrial.reasoningMeta.name,
+    },
+  };
+}
+
+// =========================================================================
+// 80-PATTERN ADAPTIVE CLINICAL N-BACK STREAM
+// =========================================================================
+export class ClinicalNBackStream {
+  constructor(startLevel = 2, seed = 881122, previousTypes = [], previousForms = {}) {
+    this.startLevel = Math.max(1, Math.min(6, Math.round(Number(startLevel) || 2)));
+    this.level = this.startLevel;
+    this.peakLevel = this.level;
+    this.climbStreak = 0;
+    this.missStreak = 0;
+
+    this.rng = createRng(seed);
+    this.history = [];
+    this.previousForms = { ...previousForms };
+    this.bag = [];
+    this.lastReasoningId = previousTypes.at(-1) || null;
+    if (previousTypes.length) {
+      this._refillBag();
+      this.bag = this.bag.filter(r => !previousTypes.includes(r.id));
+    }
+  }
+
+  _refillBag() {
+    const fresh = shuffle(this.rng, REASONING_TYPE_LIST);
+    if (this.lastReasoningId && fresh.length > 1 && fresh[0].id === this.lastReasoningId) {
+      const swap = 1 + Math.floor(this.rng() * (fresh.length - 1));
+      [fresh[0], fresh[swap]] = [fresh[swap], fresh[0]];
+    }
+    this.bag = fresh;
+  }
+
+  _drawCase(anchor, formIndex) {
+    if (!this.bag.length) this._refillBag();
+    const preferredLoad = preferredLoadForContext({ nbackLevel: this.level });
+    const chooseForm = type => chooseClinicalForm(type.number, this.rng, formIndex, this.previousForms[type.id], { nbackLevel: this.level });
+    if (!anchor) {
+      let index = 0;
+      let form = chooseForm(this.bag[0]);
+      if (preferredLoad) {
+        for (let i = 0; i < this.bag.length; i++) {
+          const candidate = chooseForm(this.bag[i]);
+          if (candidate.loadClass === preferredLoad) {
+            index = i;
+            form = candidate;
+            break;
+          }
+        }
+      }
+      return { type: this.bag.splice(index, 1)[0], form };
+    }
+    // Ask for each memory comparison independently. The phase of a type and
+    // the domain of the clinical form actually played determine the locks.
+    const matchPhase = this.rng() < 0.47;
+    const matchDomain = this.rng() < 0.45;
+    const preferClashCase = anchor.isClash && this.rng() < 0.5;
+    let index = 0, best = -1, form;
+    for (let i = 0; i < this.bag.length; i++) {
+      const type = this.bag[i];
+      if (type.id === this.lastReasoningId && this.bag.length > 1) continue;
+      const candidate = chooseForm(type);
+      const samePhase = type.phase === anchor.phase;
+      const sameDomain = candidate.domain === anchor.domain.id;
+      const loadBonus = preferredLoad && candidate.loadClass === preferredLoad ? 0.5 : 0;
+      const score = Number(samePhase === matchPhase) + Number(sameDomain === matchDomain)
+        + Number(preferClashCase && CLASH_CAPABLE_SET.has(type.id)) + loadBonus;
+      if (score > best) { index = i; best = score; form = candidate; }
+      if (best >= 2.5 + Number(preferClashCase)) break;
+    }
+    return { type: this.bag.splice(index, 1)[0], form };
+  }
+
+  recordRoundResult(perfect) {
+    let ladderEvent = null;
+    if (perfect) {
+      this.climbStreak++;
+      this.missStreak = 0;
+      if (this.climbStreak >= NBACK_PROMOTE_STREAK && this.level < 6) {
+        this.level++;
+        this.climbStreak = 0;
+        this.peakLevel = Math.max(this.peakLevel, this.level);
+        ladderEvent = { type: 'promoted', level: this.level };
+      }
+    } else {
+      this.missStreak++;
+      this.climbStreak = 0;
+      if (this.missStreak >= NBACK_DEMOTE_MISS_STREAK && this.level > 1) {
+        this.level--;
+        this.missStreak = 0;
+        ladderEvent = { type: 'demoted', level: this.level };
+      }
+    }
+    return ladderEvent;
+  }
+
+  progressText() {
+    if (this.level >= 6) {
+      return `Peak 6-Back · ${this.climbStreak} streak`;
+    }
+    return `${this.climbStreak}/${NBACK_PROMOTE_STREAK} to ${this.level + 1}-Back`;
+  }
+
+  nextTrial({ forcedReasoningId = null, formIndex } = {}) {
+    const idx = this.history.length;
+    const nBack = idx >= this.level ? this.history[idx - this.level] : null;
+
+    let reasoningMeta, c;
+    if (forcedReasoningId) {
+      reasoningMeta =
+        REASONING_TYPE_LIST.find((r) => r.id === forcedReasoningId) || REASONING_TYPE_LIST[0];
+      if (!this.bag.length) this._refillBag();
+      this.bag = this.bag.filter(r => r.id !== reasoningMeta.id);
+      c = chooseClinicalForm(reasoningMeta.number, this.rng, formIndex, this.previousForms[reasoningMeta.id], { nbackLevel: this.level });
+    } else {
+      ({type:reasoningMeta, form:c} = this._drawCase(nBack, formIndex));
+    }
+
+    const phase = reasoningMeta.phase;
+    const phaseMeta = getClinicalPhase(phase);
+    const domain = NBACK_DOMAIN_BY_ID[c.domain];
+
+    // Follow a small cohort across shifts in attention. Which names return is
+    // decided before looking at the anchor's verdict, on matches and misses.
+    let chosenPatients;
+    if (nBack) {
+      const previous = PATIENTS.filter(p => nBack.names.includes(p.name));
+      const carry = shuffle(this.rng, previous).slice(0, this.rng() < 0.55 ? 2 : 3);
+      if (carry.length < 3) carry.push(pick(this.rng, PATIENTS.filter(p => !nBack.names.includes(p.name))));
+      chosenPatients = shuffle(this.rng, carry);
+    } else {
+      chosenPatients = shuffle(this.rng, PATIENTS).slice(0, 3);
+    }
+    const names = chosenPatients.map(p => p.name);
+    const oldTarget = nBack && !nBack.isClash ? names.indexOf(nBack.names[nBack.verdict]) : -1;
+    const slots = [0,1,2];
+    const winIdx = oldTarget < 0 ? pick(this.rng, slots) : this.rng() < 0.50
+      ? oldTarget : pick(this.rng, slots.filter(i => i !== oldTarget));
+    const useHandoff = CLASH_CAPABLE_SET.has(reasoningMeta.id) && this.rng() < 0.9;
+    const generated = NBACK_ENGINES[reasoningMeta.id]({
+      rng:this.rng, names, winIdx, domain, formIndex:c.formIndex, level:this.level,
+      useHandoff, allowClash:useHandoff && this.rng() < 0.52,
+    });
+
+    // Build 3 live patient cards with varied, zero-leakage emergency countdowns
+    const slotOrder = shuffle(this.rng, TRIAD_COUNTDOWN_SLOTS);
+    const depthScale = 1.12 + (this.level - 1) * 0.08;
+    const patients = chosenPatients.map((p, i) => {
+      const slot = slotOrder[i];
+      const jitter = Math.round((this.rng() - 0.5) * 6);
+      const remSec = Math.max(24, Math.round(slot.rem * depthScale) + jitter);
+      const winSec = Math.max(remSec + 10, Math.round(slot.win * depthScale));
+      const progress = Math.max(0.08, Math.min(0.72, 1 - remSec / winSec));
+      return {
+        index: i,
+        id: p.id,
+        name: p.name,
+        accent: p.accent,
+        condition: domain.short,
+        bpm: Math.round((p.baseBpm || 88) + progress * 44),
+        remSec,
+        winSec,
+        progress,
+      };
+    });
+
+    const trial = {
+      index: idx + 1,
+      level: this.level,
+      phase,
+      phaseMeta,
+      domain,
+      reasoningType: reasoningMeta.id,
+      formIndex: generated.formIndex,
+      reasoningMeta,
+      names,
+      patients,
+      title: generated.title, fields: generated.fields, entries: generated.entries,
+      handoff: generated.handoff, excludedPatient: generated.excludedPatient, links: generated.links,
+      directive: generated.directive,
+      lines: generated.lines,
+      verdict: generated.verdict,
+      isClash: !!generated.isClash,
+      explanation: {
+        proof: generated.proof,
+        term: c.term,
+        rival: generated.rival,
+        partner: generated.partner,
+      },
+      historyTrail: this.history.slice(-6).map((h) => ({
+        index: h.index,
+        perfect: h.resultPerfect ?? null,
+      })),
+    };
+
+    trial.truth = evaluateNBackTruth(trial, nBack);
+
+    this.previousForms[reasoningMeta.id] = trial.formIndex;
+    this.lastReasoningId = reasoningMeta.id;
+    this.history.push(trial);
+    return trial;
+  }
+}
