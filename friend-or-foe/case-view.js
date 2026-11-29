@@ -403,8 +403,8 @@ export function renderCaseGuide(root, level, {shortlist = true, zeroToHero = fal
   );
   if (level === 'zero-to-hero') {
     section(
-      'Climb from Zero to Hero',
-      'You start at Super-super Easy with confirmed dispatches. Clear 6 straight trials to climb one difficulty tier all the way to Hard; miss 2 straight trials to drop one tier.'
+      'Career Progression',
+      'You start as an Intelligence Cadet with confirmed dispatches. Clear 6 straight trials to advance one rank toward Chief of Intelligence; miss 2 straight trials to return to the previous rank.'
     );
   } else {
     const isIntro = level === 'super-super-easy' || level === 'super-easy' || level === 'very-easy';
@@ -418,7 +418,7 @@ export function renderCaseGuide(root, level, {shortlist = true, zeroToHero = fal
       section('Resolve coupled cross-checks', 'A ? role may reverse both contacts; a Swap tag may trade two names throughout that dispatch; an “or X → Y?” tag marks a disputed contact. Cross-checks form coupled cycles with no standalone handouts: test an interpretation around the cycle to eliminate every impossible reading.');
     }
     if (zeroToHero) {
-      section('From Zero to Hero', 'Clear 6 straight trials to climb one difficulty tier up to Hard; miss 2 straight trials to drop one tier.');
+      section('Career Progression', 'Clear 6 straight trials to advance one rank toward Chief of Intelligence; miss 2 straight trials to return to the previous rank.');
     }
   }
   root.replaceChildren(guide);
