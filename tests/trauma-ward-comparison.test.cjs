@@ -82,6 +82,29 @@ test('fixed tiers calibrate verification burden without revealing the winner or 
   assert.deepEqual([...improved].sort(),[2,3,4,5,6]);
 });
 
+test('seeded ward panels retain their released patient assignments and counterfactuals', async () => {
+  const { createHash } = require('node:crypto');
+  const [{ drawWardPanel }, { clinicalForm }, { createRng }] =
+    await Promise.all(['clinical-evidence', 'clinical-forms', 'case-layout'].map(load));
+  // Fingerprints from the released generator include all alternative readings and the next draw.
+  const examples = [
+    [59, 0, 5, 3, 3, 238, '7139e119290904370c9d83f6748eedb79a16e06c693469b4bf44a3052f88daec'],
+    [23, 0, 10, 4, 2, 712, 'da394296497627b66268f15a722a46aee68e3ab9995146fd440ff7f35b136607'],
+    [66, 0, 5, 5, 6, 196, 'ad58122620d22b4b40d42505f7ecac53ee24a5cabccc61411aba39d2e2cbb71c'],
+    [53, 1, 5, 5, 5, 819, '8fd26a2fc8a9ae5ccfe1b2e06468364d7c49d7c646896ce5420910d8fc357c4e'],
+    [56, 0, 10, 4, 1, 1001, '1d68a06e513ebb26bcfdea59693ced5dd4ed0f156893357b029efbf8f03e8373'],
+  ];
+  for (const [number, formIndex, size, shortlistSize, tier, seed, expected] of examples) {
+    const rng = createRng(seed);
+    const panel = drawWardPanel(clinicalForm(number, formIndex), rng, size, shortlistSize, tier > 1, tier);
+    const versions = panel.variants.map(({ rows, winner, witnesses }) => [
+      rows.map(row => row.id), winner, witnesses.map(({ rival, labels }) => [rival, labels]),
+    ]);
+    const fingerprint = createHash('sha256').update(JSON.stringify([panel.shortlist, versions, rng()])).digest('hex');
+    assert.equal(fingerprint, expected, 'case ' + number + ', form ' + formIndex + ', tier ' + tier);
+  }
+});
+
 test('each debrief check names the specific patient its rival filing would change', async () => {
   const [{ synthesizeTrial },{ scoreClinicalRecords },{ clinicalForm },{ wardCheckContrasts },
     { evalClauseOnWorld },{ PATIENT_BY_ID },{ renderClinicalDossier }] =
