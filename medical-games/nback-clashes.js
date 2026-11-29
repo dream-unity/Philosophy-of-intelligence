@@ -14,7 +14,9 @@ export const DOMAIN_MILESTONES = Object.freeze({
   'autopsy-mm': ['Tox-lab', 'Autopsy'],
 });
 
-const CROSS_PATIENT_TYPES = new Set([15, 17, 20, 23, 30, 54]);
+const CROSS_PATIENT_TYPES = new Set([
+  1, 2, 3, 6, 8, 11, 14, 15, 17, 20, 23, 30, 35, 43, 44, 45, 52, 54, 55, 62, 66, 72, 74, 75,
+]);
 
 export function handoffOrder(links, calledPatient) {
   const edges = links.map(pair => pair.map(key => key === 'call' ? calledPatient : key));

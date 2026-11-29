@@ -2,11 +2,18 @@
 import { createRng, shuffle } from './case-layout.js';
 import { familiesForTier, FAMILY_BY_REASONING_ID, TIER_BY_ID } from './case-families.js';
 import { PHASE_ORDER } from './reasoning-types.js';
-import { chooseClinicalForm, clinicalForms, preferredLoadForContext } from './clinical-forms.js';
+import { chooseClinicalForm, clinicalForms, isZeroGrindForm, preferredLoadForContext } from './clinical-forms.js';
 import { generateWardCase } from './clinical-board.js';
 import { WING_COUPLED_BY_NUMBER } from './wing-coupled.js';
 
 const LEVEL_ROTATION = Object.freeze(['atomic', 'composite', 'meta']);
+
+const COUPLED_RATE_BY_RANK = Object.freeze({
+  3: 0.62,
+  4: 0.72,
+  5: 0.84,
+  6: 0.90,
+});
 
 /**
  * Synthesize a verified clinical trial for a tier and optional specific reasoning type,
@@ -55,7 +62,7 @@ export function synthesizeTrial({
 
   // Prefer unseen reasoning types first so 80 consecutive questions visit ALL 80 types!
   // Among unseen types, rotate across reasoning families, cognitive levels, trauma phases,
-  // and tier-calibrated loadClass (single-step for T1, quant-rel/coupled for T2-T4, zero-grind for T5-T6).
+  // and tier-calibrated loadClass (single-step for T1, quant-rel/coupled for T2-T4, zero-grind/coupled for T5-T6).
   const seenSet = seenTypes instanceof Set ? seenTypes : new Set();
   const unseen = pool.filter((f) => !seenSet.has(f.reasoningType));
   const primaryPool = unseen.length ? unseen : pool;
@@ -68,9 +75,19 @@ export function synthesizeTrial({
     if (preferredPhase && f.phase !== preferredPhase) score += 2;
     if (preferredLoad) {
       const forms = clinicalForms(f.number) || [];
-      const hasMatch = forms.some(form => form.loadClass === preferredLoad)
-        || (tier.rank >= 3 && Boolean(WING_COUPLED_BY_NUMBER[f.number]));
-      if (!hasMatch) score += 1;
+      const hasCoupled = tier.rank >= 3 && Boolean(WING_COUPLED_BY_NUMBER[f.number]);
+      if (preferredLoad === 'single-step') {
+        const hasSingle = forms.some(form => form.loadClass === 'single-step');
+        const hasZero = forms.some(isZeroGrindForm);
+        if (!hasSingle) score += hasZero ? 1.5 : 4;
+      } else if (preferredLoad === 'zero-grind') {
+        const hasZero = hasCoupled || forms.some(isZeroGrindForm);
+        if (!hasZero) score += 4;
+        else if (!hasCoupled) score += 0.5;
+      } else {
+        const hasMatch = hasCoupled || forms.some(form => form.loadClass === preferredLoad);
+        if (!hasMatch) score += 1;
+      }
     }
     return score;
   };
@@ -80,7 +97,8 @@ export function synthesizeTrial({
   const family = ranked[0];
   const c = chooseClinicalForm(family.number, rng, formIndex, previousForms[family.reasoningType], { tierRank: tier.rank });
   const coupledCandidate = tier.rank >= 3 ? WING_COUPLED_BY_NUMBER[family.number] : null;
-  const useCoupled = Boolean(coupledCandidate) && (forceCoupled || (formIndex === undefined && rng() < 0.72));
+  const coupledProb = COUPLED_RATE_BY_RANK[tier.rank] || 0;
+  const useCoupled = Boolean(coupledCandidate) && (forceCoupled || (formIndex === undefined && rng() < coupledProb));
   let trial = generateWardCase(c, family, tier, rng, seed, { coupledModel: useCoupled ? coupledCandidate : null });
   if (trial.targets.join(',') === prevTargetKey) {
     trial = generateWardCase(c, family, tier, rng, seed, { coupledModel: useCoupled ? coupledCandidate : null });

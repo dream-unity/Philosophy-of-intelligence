@@ -32,22 +32,31 @@ const oneSizeFits = (small, large, required) =>
 
 export const cases01 = [
   {
-    number: 1, title: 'Haemoglobin forecasts', domain: 'hemorrhage', partner: 40,
-    term: 'Haemoglobin is the oxygen-carrying pigment in blood. The two chart forecasts predict its concentration under bleeding or fluid dilution. Compare each forecast with the observed measurement.',
-    question: 'Whose absolute blood-pigment errors favour bleeding over dilution most?',
-    fields: ['If bleeding', 'If dilution', 'Observed'],
-    values: [[6, 7, 8, 9], [6, 7, 8, 9], [6, 7, 8, 9]],
-    score: (bleed, dilution, observed) => Math.max(0, Math.abs(dilution - observed) - Math.abs(bleed - observed)),
-    explain: (bleed, dilution, observed) => `Haemoglobin measured ${observed} g/dL. The bleeding forecast misses by ${Math.abs(bleed - observed)} and the dilution forecast by ${Math.abs(dilution - observed)} g/dL. Compare how much error bleeding removes.`,
+    number: 1, title: 'Shock differential', domain: 'shock', partner: 40,
+    term: 'Haemorrhage (bleeding) presents cold with low central venous pressure (CVP); sepsis presents warm with low CVP; cardiogenic pump failure presents cold with high CVP.',
+    question: 'Shock: haemorrhage (bleed)=cold(<37.5)+low CVP(≤8); sepsis=warm+low; pump=cold+high. Who matches?',
+    fields: ['Temp °C', 'CVP mmHg', 'Claim'],
+    values: [[35, 36, 38, 39], [3, 6, 11, 15], ['bleed', 'sepsis', 'pump']],
+    score: (temp, cvp, claim) => {
+      if (claim === 'bleed') return temp < 37.5 && cvp <= 8;
+      if (claim === 'sepsis') return temp >= 37.5 && cvp <= 8;
+      return temp < 37.5 && cvp > 8;
+    },
+    explain: (temp, cvp, claim) => `Temp ${temp}°C (${temp < 37.5 ? 'cold' : 'warm'}) and CVP ${cvp} mmHg (${cvp <= 8 ? 'low' : 'high'}). Claimed ${claim} requires ${claim === 'bleed' ? 'cold + low CVP' : claim === 'sepsis' ? 'warm + low CVP' : 'cold + high CVP'}.`,
   },
   {
-    number: 2, title: 'Gauge errors', domain: 'shock', partner: 4,
-    term: 'Bias is a systematic offset. A common zeroing error would shift both pressure gauges together. Each chart proposes one bias to explain both observed errors.',
-    question: 'Which shared bias minimises worst absolute error?',
-    fields: ['Left', 'Right', 'Bias'],
-    values: [[-5, -1, 3, 6], [-4, 0, 2, 5], [-4, -1, 2, 5]],
-    score: (a, b, bias) => -Math.max(Math.abs(a - bias), Math.abs(b - bias)),
-    explain: (a, b, bias) => `The proposed common bias is ${bias} mmHg. It misses the observed errors by ${Math.abs(a - bias)} and ${Math.abs(b - bias)} mmHg. Its worse mismatch is ${Math.max(Math.abs(a - bias), Math.abs(b - bias))} mmHg.`,
+    number: 2, title: 'Toxidrome abduction', domain: 'neuro-tox', partner: 4,
+    term: 'A toxidrome is a characteristic poison pattern: opioids cause pinpoint pupils and slow breathing; nerve agents cause pinpoint pupils and fast breathing; cocaine causes wide pupils and fast breathing; tricyclics (TCA) cause wide pupils and slow breathing.',
+    question: 'Toxidrome (poison): opioid=≤2mm+≤10/m; nerve=≤2+≥20; cocaine=≥6+≥20; TCA=≥6+≤10. Who fits?',
+    fields: ['Pupil mm', 'Resp /min', 'Suspect'],
+    values: [[1, 2, 6, 8], [6, 9, 22, 28], ['opioid', 'nerve', 'cocaine', 'TCA']],
+    score: (pupil, resp, suspect) => {
+      if (suspect === 'opioid') return pupil <= 2 && resp <= 10;
+      if (suspect === 'nerve') return pupil <= 2 && resp >= 20;
+      if (suspect === 'cocaine') return pupil >= 6 && resp >= 20;
+      return pupil >= 6 && resp <= 10;
+    },
+    explain: (pupil, resp, suspect) => `Pupil ${pupil} mm (${pupil <= 2 ? 'pinpoint' : 'wide'}) and breathing ${resp}/min (${resp <= 10 ? 'slow' : 'fast'}). Suspect ${suspect} matches only its exact pupil–breathing pair.`,
   },
   {
     number: 3, title: 'Transfusion fever', domain: 'hemorrhage', partner: 30,
@@ -61,7 +70,7 @@ export const cases01 = [
   {
     number: 4, title: 'Ventilation mask leak', domain: 'airway', partner: 5,
     term: 'Ventilation moves air into the lungs. A leak can reduce delivered volume. Testing the seal and releasing it distinguishes a reversible effect from a sustained improvement.',
-    question: 'Sealing a leak raises breath volume. Whose gain fully reverses on release, favouring leak over recovery?',
+    question: 'Sealing a mask lifts ventilation (air delivery). Whose gain fully reverses on release, proving leak over recovery?',
     fields: ['Before mL', 'Held mL', 'Released mL'],
     values: [[280, 350, 420], [300, 380, 450], [280, 350, 420]],
     score: (before, sealed, released) => sealed > before && released === before,
@@ -69,8 +78,8 @@ export const cases01 = [
   },
   {
     number: 5, title: 'Shock reversal', domain: 'shock', partner: 30,
-    term: 'A rhythm is the pattern of heartbeats. Timing distinguishes two proposed causes when only one happened before the response.',
-    question: 'Rhythm recovery or fluid? Whose pressure rise could follow only rhythm recovery?',
+    term: 'Cardioversion restores normal heartbeat rhythm. Timing distinguishes two proposed causes when only one happened before the response.',
+    question: 'Cardioversion (rhythm fix) or fluid? Whose pressure rise could follow only cardioversion?',
     fields: ['Rhythm min', 'Rise min', 'Fluid min'],
     values: [[2, 4, 7, 9], [3, 5, 7, 10], [4, 6, 8, 12]],
     score: (rhythm, rise, fluid) => rhythm < rise && rise < fluid,
@@ -97,7 +106,7 @@ export const cases01 = [
   {
     number: 8, title: 'Uncertain arrest timing', domain: 'autopsy-mm', partner: 30,
     term: 'Arrest means effective circulation stopped. The delayed trace gives a window of possible event times. An alarm inside that window cannot establish which event came first.',
-    question: 'Lag ranges 0–maximum. Whose arrest could precede or follow the alarm?',
+    question: 'Lag runs 0–max. Whose cardiac arrest (heart stop) could precede or follow the alarm?',
     fields: ['Trace sec', 'Max lag', 'Alarm sec'],
     values: [[43, 48, 53], [2, 6, 10], [39, 45, 51]],
     score: (trace, maxLag, alarm) => trace - maxLag < alarm && alarm < trace,
@@ -106,7 +115,7 @@ export const cases01 = [
   {
     number: 9, title: 'Blood culture audit', domain: 'autopsy-mm', partner: 72,
     term: 'A blood culture checks for microbial growth. Repeating a report on one draw gives no additional independent draw. A conflicting repeat makes that draw inconclusive here.',
-    question: 'Letters mark draws. Capitals positive, lowercase negative. Who has most distinct unopposed positives?',
+    question: 'Letters mark blood cultures (infection draws): caps positive, lower negative. Who has most unopposed positives?',
     fields: ['Lab 1', 'Lab 2', 'Lab 3'],
     values: Array.from({ length: 3 }, () => ['A', 'B', 'C', 'a', 'b', 'c']),
     score: (...reports) => unopposedDraws(reports).length,
@@ -118,7 +127,7 @@ export const cases01 = [
   {
     number: 10, title: 'Occult (hidden) bleeding', domain: 'hemorrhage', partner: 33,
     term: 'Odds above 1 to 1 favour bleeding. Each scan factor updates the odds reached after earlier evidence, so a later result can reverse the first conclusion.',
-    question: 'Scans multiply odds. Whose odds exceed 1 after A, finish furthest below 1?',
+    question: 'Scans multiply occult (hidden) bleed odds. Whose odds exceed 1 after A, finish furthest below 1?',
     fields: ['Odds to 1', 'Scan A ×', 'Scan B ×'],
     values: [[0.25, 0.5, 1, 2], [0.5, 1.5, 2, 3, 4], [0.25, 0.5, 1, 3]],
     score: (prior, first, second) => prior * first > 1 ? Math.max(0, 1 - prior * first * second) : 0,
@@ -154,7 +163,7 @@ export const cases01 = [
   {
     number: 13, title: 'Graft dye audit', domain: 'triage', partner: 14,
     term: 'In this audit every confirmed graft tear underwent a contrast scan. The scan used a recorded amount of dye. A missing required dose can rule out a tear claim even with incomplete logs.',
-    question: 'All tears were scanned; scans used 8mL dye. Which tear claim has largest guaranteed shortfall?',
+    question: 'All graft tears got 8mL contrast (scan dye). Which tear claim has largest guaranteed shortfall?',
     fields: ['Logged mL', 'Extra ≤', 'Claim'],
     values: [[0, 2, 4, 6], [0, 1, 3, 5], ['tear', 'kink', 'both']],
     score: (logged, extra, claim) => claim === 'kink' ? 0 : Math.max(0, 8 - logged - extra),
@@ -163,7 +172,7 @@ export const cases01 = [
   {
     number: 14, title: 'Fixed-flow airway trial', domain: 'airway', partner: 75,
     term: 'Airway pressure is the pressure needed to deliver a breath. This comparison keeps flow fixed. The direction predicted by the change in tube width can be tested against the trace.',
-    question: 'Narrowing raises pressure, widening lowers it. Whose change most opposes this?',
+    question: 'Stenosis (narrowing) raises airway pressure; widening lowers it. Whose change most opposes this?',
     fields: ['Tube', 'First pressure', 'Last pressure'],
     values: [['narrower', 'wider', 'same'], [18, 22, 26], [16, 22, 28]],
     score: (tube, first, last) => {
@@ -176,7 +185,7 @@ export const cases01 = [
   {
     number: 15, title: 'Artery→graft→capillaries→vein', domain: 'hemorrhage', partner: 7,
     term: 'Each differential pressure sensor compares two nearby sites. To infer the unmeasured artery-to-vein difference, orient each local comparison along the same path from artery through graft and capillary bed to vein.',
-    question: 'Which chain gives the highest artery-minus-vein pressure difference?',
+    question: 'Which vascular chain yields the highest perfusion (artery−vein) pressure drop?',
     fields: ['G−A', 'G−C', 'V−C'],
     values: [[-8, -4, 2], [-2, 3, 6], [-7, -2, 4]],
     score: (graftMinusArtery, graftMinusCapillaries, veinMinusCapillaries) => -graftMinusArtery + graftMinusCapillaries - veinMinusCapillaries,
@@ -217,7 +226,7 @@ export const cases01 = [
   {
     number: 18, title: 'Lagging shock monitor', domain: 'shock', partner: 37,
     term: 'A pulse display can lag behind a changing heart rate. Its second update takes the first displayed estimate as its starting point.',
-    question: 'Display averages new pulse and prior display. Whose display and raw pulse move oppositely?',
+    question: 'Display averages new pulse and prior display. Whose display and raw pulse (heart rate) move oppositely?',
     fields: ['Start display', 'Raw 1', 'Raw 2'],
     values: [[56, 72, 88, 104], [64, 80, 88, 96], [60, 76, 84, 92]],
     score: (start, first, last) => {
@@ -257,7 +266,7 @@ export const cases01 = [
   {
     number: 21, title: 'Haemoglobin after bleeding', domain: 'hemorrhage', partner: 40,
     term: 'Haemoglobin is the oxygen-carrying pigment in blood. A structural analogy can match the relationship between consecutive changes even when the quantities move in opposite directions.',
-    question: 'Drain 20→30→50 mL. Whose blood-pigment drops most closely match its second-to-first gain ratio?',
+    question: 'Drain 20→30→50 mL. Whose haemoglobin (O₂ pigment) drops best match that 2:1 gain ratio?',
     fields: ['First g/L', 'Middle', 'Last'],
     values: [[120, 130, 140], [110, 120, 130], [70, 90, 110]],
     score: (first, mid, last) => {
@@ -269,7 +278,7 @@ export const cases01 = [
   {
     number: 22, title: 'Masked dialysis blockage?', domain: 'shock', partner: 34,
     term: 'Dialysis exchanges fluid to remove waste. Equal volumes over equal times would give a steady cumulative trace. An abnormal midpoint challenges steady flow even with a plausible final total.',
-    question: 'Steady drainage gives equal gains per interval. Whose dialysis trace most challenges steady flow?',
+    question: 'Steady dialysis (blood-filter) flow gives equal interval gains. Whose trace most breaks steady flow?',
     fields: ['0min mL', '5min mL', '10min mL'],
     values: [[0, 20, 40], [60, 90, 120], [140, 170, 200]],
     score: (first, mid, last) => Math.abs((mid - first) - (last - mid)),
@@ -293,19 +302,19 @@ export const cases01 = [
     },
   },
   {
-    number: 24, title: 'Opposing shock models', domain: 'shock', partner: 40,
-    term: 'Pulse and pressure are separate measurements. These competing models make equal but opposite predictions for the pulse change. The recorded pulse provides an independent check.',
-    question: 'Pulse mirrors or reverses pressure’s % change. Who maximises absolute mirror error minus absolute reversal error?',
-    fields: ['Pressure Δ%', 'First bpm', 'Last bpm'],
-    values: [[-20, -10, 10, 20], [50, 80, 100], [60, 80, 100]],
-    score: (pressure, first, last) => {
-      const change = 100 * (last - first) / first;
-      return Math.abs(change - pressure) - Math.abs(change + pressure);
+    number: 24, title: 'Autonomic polarity', domain: 'neuro-tox', partner: 40,
+    term: 'Sympathetic surge dilates pupils (≥6 mm) and speeds pulse (≥110 bpm); parasympathetic surge constricts pupils (≤2 mm) and slows pulse (≤60 bpm); mixed poisoning opposes the two poles.',
+    question: 'Autonomic (nerve) poles: symp=wide(≥6)+fast(≥110); para=small(≤2)+slow(≤60); mixed=opposites. Whose tone matches?',
+    fields: ['Pupil mm', 'Pulse bpm', 'Tone'],
+    values: [[1, 2, 6, 8], [45, 55, 115, 130], ['symp', 'para', 'mixed']],
+    score: (pupil, pulse, tone) => {
+      const wide = pupil >= 6;
+      const fast = pulse >= 110;
+      if (tone === 'symp') return wide && fast;
+      if (tone === 'para') return !wide && !fast;
+      return wide !== fast;
     },
-    explain: (pressure, first, last) => {
-      const change = 100 * (last - first) / first;
-      return `Pulse changed by ${signed(change)}%. Mirroring pressure predicts ${signed(pressure)}% (error ${Math.abs(change - pressure)} points). Reversal predicts ${signed(-pressure)}% (error ${Math.abs(change + pressure)}).`;
-    },
+    explain: (pupil, pulse, tone) => `Pupil ${pupil} mm (${pupil >= 6 ? 'wide' : 'small'}) and pulse ${pulse} bpm (${pulse >= 110 ? 'fast' : 'slow'}) indicate ${pupil >= 6 && pulse >= 110 ? 'symp' : pupil <= 2 && pulse <= 60 ? 'para' : 'mixed'} autonomic tone (charted ${tone}).`,
   },
   {
     number: 25, title: 'Oxygen after haemorrhage', domain: 'shock', partner: 41,
@@ -327,11 +336,11 @@ export const cases01 = [
   },
   {
     number: 27, title: 'Dialysis after poisoning', domain: 'shock', partner: 79,
-    term: 'Dialysis removes dissolved substances. Under this model identical passes remove a constant fraction. The absolute loss can decrease at each step even as that fraction stays unchanged.',
-    question: 'Two dialysis (blood-filter) passes clear equal fractions of remaining toxin. Whose levels fit?',
+    term: 'First-order dialysis clears a constant fraction of remaining toxin on every pass so the ratio Pass 1 / Before equals Pass 2 / Pass 1.',
+    question: 'First-order dialysis (blood filter) clears equal fractions per pass. Whose toxin drop fits constant clearance?',
     fields: ['Before mg/L', 'Pass 1', 'Pass 2'],
-    values: [[100, 120, 144], [50, 60, 72], [25, 30, 36]],
+    values: [[12, 16, 18, 24], [6, 8, 12, 16], [3, 4, 8, 9]],
     score: (first, mid, last) => first > mid && mid > last && mid * mid === first * last,
-    explain: (first, mid, last) => `The fractions left were ${mid}/${first} and ${last}/${mid}. They match when the cross-products ${mid * mid} and ${first * last} agree.`,
+    explain: (first, mid, last) => `The fractions left were ${mid}/${first} and ${last}/${mid}. Equal fractional clearance requires ${mid}² = ${first}×${last}.`,
   },
 ];

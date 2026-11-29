@@ -266,13 +266,18 @@ export const cases54 = [
   },
   {
     number: 73, domain: 'airway', title: 'Airway reread',
-    term: 'An image scale changes apparent size. Reviewing an earlier impression of airway narrowing means comparing widths at the same magnification.',
-    question: 'Next image multiplies width by Zoom. Whose apparent stenosis (narrowing) hid the most widening?',
-    fields: ['First', 'Next', 'Zoom'],
-    values: [[4, 6, 8, 10], [3, 5, 7, 9], [0.25, 0.5, 0.75, 1]],
-    score: (first, next, scale) => next < first ? Math.max(0, next / scale - first) : 0,
-    explain: (first, next, scale) =>
-      `Apparent width went from ${first} to ${next}. At the original scale, the repeat is ${next} ÷ ${scale} = ${Number((next / scale).toFixed(2))}. A reversal requires apparent narrowing and genuine widening.`,
+    term: 'An image zoom scales apparent size. Comparing a repeat CT airway width against baseline requires dividing by its zoom factor (¼→×4, ½→×2, 1×→×1).',
+    question: 'Zoom scales repeat CT (scan) width. Whose apparent stenosis (narrowing) hid the largest true widening?',
+    fields: ['First mm', 'Next mm', 'Zoom'],
+    values: [[4, 6, 8, 10], [2, 3, 5, 7], ['¼', '½', '1×']],
+    score: (first, next, zoom) => {
+      const mult = zoom === '¼' ? 4 : zoom === '½' ? 2 : 1;
+      return next < first ? Math.max(0, next * mult - first) : 0;
+    },
+    explain: (first, next, zoom) => {
+      const mult = zoom === '¼' ? 4 : zoom === '½' ? 2 : 1;
+      return `Apparent width went ${first}→${next} mm at ${zoom} zoom. True repeat width is ${next}×${mult}=${next * mult} mm (true widening ${next * mult - first} mm).`;
+    },
   },
   {
     number: 74, partner: 9, domain: 'neuro-tox', title: 'Circular scan audit',

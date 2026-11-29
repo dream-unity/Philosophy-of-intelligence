@@ -49,7 +49,7 @@ export const transfer28 = [
   {
     number: 28, title: 'Plasma alerts', domain: 'hemorrhage', partner: 22,
     term: 'These blood-bank alert grades cover a lot, a box in that lot and a dose in that box. Each inherits its parent’s grade unless the bank records a local grade.',
-    question: 'Alert 1<2<3<4. – inherits lot→box→dose. Whose dose rises most above box?',
+    question: 'Plasma (blood-fluid) alert 1<2<3<4; – inherits lot→box→dose. Whose dose rises most above box?',
     fields: ['Lot', 'Box', 'Dose'],
     values: [[1, 2, 3, 4], [1, 2, 3, 4, '–'], [1, 2, 3, 4, '–']],
     score: (lot, box, dose) => {
@@ -65,7 +65,7 @@ export const transfer28 = [
   {
     number: 29, title: 'Wound scan', domain: 'hemorrhage', partner: 72,
     term: 'The scan and wound charts use clock positions in the same clockwise direction. Rotate the scan until its twelve points toward the skin mark.',
-    question: 'Rotate scan 12 to the skin mark. Whose bleed then matches its charted clock position?',
+    question: 'Rotate CT 12 to skin mark. Whose haemorrhage (bleed) matches its charted clock position?',
     fields: ['Skin mark', 'Scan bleed', 'Chart bleed'],
     values: [[12, 3, 6, 9], [12, 3, 6, 9], [12, 3, 6, 9]],
     score: (mark, scan, chart) => bodyClock(mark, scan) === chart,
@@ -73,8 +73,8 @@ export const transfer28 = [
   },
   {
     number: 30, title: 'Collapse timeline', domain: 'autopsy-mm', partner: 45,
-    term: 'The two-sided clock error bounds the collapse timestamp. Only a gap remaining at its latest plausible time establishes that collapse preceded surgery.',
-    question: 'Whose latest possible collapse precedes incision by most?',
+    term: 'The two-sided clock error bounds the collapse timestamp. Only a gap remaining at its latest plausible time establishes that collapse preceded incision (surgical cut).',
+    question: 'Whose latest possible collapse precedes incision (surgical cut) by most hours?',
     fields: ['Collapse h', 'Error ±h', 'Incision h'],
     values: [[1, 3, 5], [1, 2, 3], [4, 6, 8]],
     score: (collapse, error, incision) => Math.max(0, incision-collapse-error),
@@ -83,7 +83,7 @@ export const transfer28 = [
   {
     number: 31, title: 'Torn artery', domain: 'shock', partner: 29,
     term: 'A graft is a new route for blood. The numbered cuts identify two observations of damage to the original artery. They can refer to the same segment.',
-    question: 'A→B→C→D. Cuts sever original outgoing links. Graft XY runs X→Y. Whose D receives blood from A?',
+    question: 'A→B→C→D; cuts break links. Graft (vessel bridge) XY runs X→Y. Whose D gets blood from A?',
     fields: ['Cut₁', 'Graft', 'Cut₂'],
     values: [['A', 'B', 'C'], ['AB', 'AC', 'AD', 'BC', 'BD', 'CD'], ['A', 'B', 'C']],
     score: (cutA, graft, cutB) => graftFlow(cutA, graft, cutB).has('D'),
@@ -95,20 +95,32 @@ export const transfer28 = [
   {
     number: 32, title: 'Apnea', domain: 'airway',
     term: 'Apnea is a breathing pause. Obstructive apnea has respiratory effort against a blocked airway. Central apnea has absent effort during the pause. These are complete pauses.',
-    question: 'Complete apnea stops airflow. Obstructive retains effort, central lacks it. Whose label fits?',
+    question: 'Apnea (breath pause) halts airflow: obstructive keeps effort, central lacks it. Whose label fits?',
     fields: ['Label', 'Airflow', 'Effort'],
     values: [['central', 'obstruct', 'neither'], [0, 1, 2], [0, 1, 2, 3]],
     score: (label, flow, effort) => label === apneaType(flow, effort),
     explain: (label, flow, effort) => `Flow ${flow}, effort ${effort}: the trace fits ${apneaType(flow,effort)}. The chart's label is ${label}.`,
   },
   {
-    number: 33, title: 'Shock forecast', domain: 'shock', partner: 38,
-    term: 'The chart gives two possible explanations and the collapse rate under each explanation. The cause probabilities must sum to 100%.',
-    question: 'Either bleeding or sedation alone explains shock. Whose combined collapse risk is greatest?',
-    fields: ['Bleed %', 'Collapse if bleed %', 'If sedated %'],
-    values: [[20, 40, 60], [40, 60, 80], [10, 30, 50]],
-    score: (bleed, ifBleed, ifSedated) => (bleed*ifBleed + (100-bleed)*ifSedated)/100,
-    explain: (bleed, ifBleed, ifSedated) => `The bleeding branch contributes ${display(bleed*ifBleed/100)} percentage points. The remaining ${100-bleed}% follows the sedation branch, adding ${display((100-bleed)*ifSedated/100)}.`,
+    number: 33, title: 'Embolus odds gate', domain: 'shock', partner: 10,
+    term: 'Multiplying pre-test odds by a scan’s likelihood ratio (LR) yields post-test odds of pulmonary embolus (lung clot), governing whether to operate (OR), monitor (ICU), or observe (ward).',
+    question: 'Post-odds = Base × LR (scan factor). >1:1→OR, 1:1→ICU, <1:1→ward. Whose embolus (clot) plan matches?',
+    fields: ['Base odds', 'Scan LR', 'Plan'],
+    values: [['1:4', '1:2', '2:1', '4:1'], ['×½', '×1', '×2', '×4'], ['OR', 'ICU', 'ward']],
+    score: (odds, lr, plan) => {
+      const [a, b] = odds.split(':').map(Number);
+      const mult = lr === '×½' ? 0.5 : parseInt(lr.slice(1), 10);
+      const post = (a / b) * mult;
+      const expected = post > 1 ? 'OR' : post === 1 ? 'ICU' : 'ward';
+      return plan === expected;
+    },
+    explain: (odds, lr, plan) => {
+      const [a, b] = odds.split(':').map(Number);
+      const mult = lr === '×½' ? 0.5 : parseInt(lr.slice(1), 10);
+      const post = (a / b) * mult;
+      const expected = post > 1 ? 'OR' : post === 1 ? 'ICU' : 'ward';
+      return `Base ${odds} × ${lr} gives post-odds ${display(post)}:1, indicating ${expected} (charted ${plan}).`;
+    },
   },
   {
     number: 34, title: 'Platelet audit', domain: 'hemorrhage', partner: 72,
@@ -126,7 +138,7 @@ export const transfer28 = [
   {
     number: 36, title: 'Brain bleed maps', domain: 'neuro-tox', partner: 29,
     term: 'The scan and the surgical record describe the same blood volumes. A left-right label swap changes the sign of their difference while preserving both volumes.',
-    question: 'Same bleed volumes. Whose scan fits surgical left-minus-right only if its side labels swap?',
+    question: 'Same haematoma (brain bleed) volumes. Whose scan fits surgical L−R only if side labels swap?',
     fields: ['Left mL', 'Right mL', 'Surgical L−R'],
     values: [[1, 2, 3], [1, 2, 3], [-2, -1, 1, 2]],
     score: (left, right, surgery) => left-right !== surgery && right-left === surgery,
@@ -135,7 +147,7 @@ export const transfer28 = [
   {
     number: 37, title: 'Mask resealing', domain: 'airway', partner: 35,
     term: 'A mask leak loses part of an inspired breath. This seal change halves the measured leak while the ventilator keeps delivering the same set volume.',
-    question: 'Resealing halves the leak. Whose next delivered breath falls furthest below target?',
+    question: 'Resealing halves mask leak. Whose next ventilation (delivered breath) falls furthest below target?',
     fields: ['Set dL', 'Leak dL', 'Target dL'],
     values: [[4, 5, 6, 7, 8], [1, 2, 3, 4], [4, 5, 6, 7, 8]],
     score: (set, leak, target) => Math.max(0, target-(set-leak/2)),
@@ -167,13 +179,23 @@ export const transfer28 = [
     explain: (first, last, gap) => `The change from ${first} to ${last} over ${gap} h is ${display((last - first) / gap)} mmHg/h. The next-hour projection is ${display(last + (last - first) / gap)} mmHg.`,
   },
   {
-    number: 40, title: 'Fracture gap', domain: 'triage', partner: 29,
-    term: 'The gap on the image is magnified. The bone width is an independently measured true width, so their displayed ratio needs a scale correction.',
-    question: 'Only the fracture (bone break) film is magnified. Whose true gap spans most bone widths?',
-    fields: ['Gap on film', 'Zoom ×', 'True width'],
-    values: [[4, 6, 8], [1, 2, 4], [2, 4, 8]],
-    score: (gap, zoom, width) => gap / (zoom * width),
-    explain: (gap, zoom, width) => `True gap is ${gap}/${zoom}=${display(gap / zoom)}. Compared with width ${width}, it spans ${display(gap / (zoom * width))} bone widths.`,
+    number: 40, title: 'ARDS oxygenation ratio', domain: 'airway', partner: 41,
+    term: 'Acute respiratory distress syndrome (ARDS) grades lung failure by the P/F ratio: arterial oxygen (PaO₂) divided by inspired oxygen fraction (O₂). Lower P/F means worse lung injury.',
+    question: 'ARDS (lung failure) P/F = PaO₂ ÷ O₂. ≤100 severe; 101–200 mod; >200 mild. Whose grade matches?',
+    fields: ['PaO₂ mmHg', 'O₂ frac', 'Grade'],
+    values: [[20, 40, 80, 120, 220], ['¼', '½', '1'], ['severe', 'mod', 'mild']],
+    score: (pao2, fio2, grade) => {
+      const mult = fio2 === '¼' ? 4 : fio2 === '½' ? 2 : 1;
+      const pf = pao2 * mult;
+      const expected = pf <= 100 ? 'severe' : pf <= 200 ? 'mod' : 'mild';
+      return grade === expected;
+    },
+    explain: (pao2, fio2, grade) => {
+      const mult = fio2 === '¼' ? 4 : fio2 === '½' ? 2 : 1;
+      const pf = pao2 * mult;
+      const expected = pf <= 100 ? 'severe' : pf <= 200 ? 'mod' : 'mild';
+      return `PaO₂ ${pao2} ÷ ${fio2} gives P/F = ${pf} (${expected} ARDS; charted ${grade}).`;
+    },
   },
   {
     number: 41, title: 'Oxygen supply-demand', domain: 'shock', partner: 40,
@@ -208,7 +230,7 @@ export const transfer28 = [
   {
     number: 43, title: 'Bypass blood flow', domain: 'shock', partner: 36,
     term: 'In this bypass circuit the pumps are alternatives. The strategy is to keep rescue available if ordinary flow support covers the patient now.',
-    question: 'Rescue delivers 8L/min. Pumps work singly. Whose backup covers flow now but only rescue covers surge?',
+    question: 'Rescue bypass (pump) gives 8L/m; pumps run singly. Whose backup covers now, only rescue covers surge?',
     fields: ['Current flow', 'Backup flow', 'Surge flow'],
     values: [[2, 4, 6], [3, 5, 7], [4, 6, 8, 9]],
     score: (current, backup, surge) => current <= backup && backup < surge && surge <= 8,
@@ -234,7 +256,7 @@ export const transfer28 = [
   {
     number: 45, title: 'Plasma reserve', domain: 'hemorrhage', partner: 46,
     term: 'A backup can protect one plasma cooler before a drill puts one of the remaining coolers out of use. Choose protection first. The guarantee must hold whichever unprotected cooler fails.',
-    question: 'Protect one cooler. Worst-case outage ruins another. Who guarantees most usable plasma bags?',
+    question: 'Protect one plasma (blood-fluid) cooler; outage ruins another. Who guarantees most usable bags?',
     fields: ['Cooler A', 'Cooler B', 'Cooler C'],
     values: [[2, 3, 4, 6], [2, 4, 5, 7], [1, 3, 5, 6]],
     score: (a, b, c) => Math.max(a, b, c) + Math.min(a, b, c),
@@ -245,8 +267,8 @@ export const transfer28 = [
   },
   {
     number: 46, title: 'Twin oxygen circuits', domain: 'airway', partner: 45,
-    term: 'Each circuit has its own oxygen shortfall. Spare flow comes in whole units. Evenly splitting the available supply need not minimise the worst remaining shortage.',
-    question: 'Split whole oxygen units between two shortfalls. Whose best split leaves the smallest larger shortfall?',
+    term: 'Each circuit has its own hypoxia (oxygen shortfall). Spare flow comes in whole units. Evenly splitting the available supply need not minimise the worst remaining shortage.',
+    question: 'Split whole O₂ units between two hypoxia (O₂) deficits. Whose best split minimises the larger deficit?',
     fields: ['A lacks', 'B lacks', 'Spare'],
     values: [[2, 4, 6], [3, 5, 7], [2, 4, 6]],
     score: (a, b, spare) => -bestOxygenSplit(a,b,spare).gap,
@@ -256,43 +278,53 @@ export const transfer28 = [
     },
   },
   {
-    number: 47, title: 'Shock test choice', domain: 'shock', partner: 75,
-    term: 'A useful discriminator gives different results under the two candidate diagnoses. Here the pressure predictions and the threshold belong to the case.',
-    question: 'Which alarm distinguishes bleeding from pump failure? At or above threshold it rings, below it stays silent.',
-    fields: ['Bleed predicts', 'Pump predicts', 'Threshold'],
+    number: 47, title: 'Tamponade vs bleed cutoff', domain: 'shock', partner: 75,
+    term: 'Cardiac tamponade (fluid squeezing the heart) raises venous pressure, while haemorrhage lowers it. A diagnostic cutoff separates the two only when one lies at or above it and the other below.',
+    question: 'Alarm fires ≥cutoff. Which cutoff separates haemorrhage (bleed) from tamponade (heart squeeze)?',
+    fields: ['Bleed CVP', 'Tamp CVP', 'Cutoff'],
     values: [[4, 6, 8], [3, 5, 7], [4, 5, 6]],
-    score: (bleed, pump, threshold) => (bleed >= threshold) !== (pump >= threshold),
-    explain: (bleed, pump, threshold) => `With threshold ${threshold}, bleeding (${bleed}) gives ${bleed >= threshold ? 'an alarm' : 'silence'} and pump failure (${pump}) gives ${pump >= threshold ? 'an alarm' : 'silence'}.`,
+    score: (bleed, tamp, threshold) => (bleed >= threshold) !== (tamp >= threshold),
+    explain: (bleed, tamp, threshold) => `At cutoff ${threshold}, haemorrhage (${bleed}) gives ${bleed >= threshold ? 'alarm' : 'silence'} and tamponade (${tamp}) gives ${tamp >= threshold ? 'alarm' : 'silence'}.`,
   },
   {
     number: 48, title: 'Sedation in trauma', domain: 'neuro-tox', partner: 42,
-    term: 'The chart gives two effects of sedation in this patient. A direct fall in skull pressure competes with the indirect rise associated with retained carbon dioxide.',
-    question: 'Whose skull pressure rises most? Sedation lowers it directly, retained CO₂ raises it.',
+    term: 'The chart gives two effects of sedation in this patient. A direct fall in ICP (skull pressure) competes with the indirect rise associated with retained carbon dioxide.',
+    question: 'Whose ICP (skull pressure) rises most? Sedation drops it directly; retained CO₂ raises it.',
     fields: ['Direct fall', 'CO₂ gain', 'Rise/CO₂'],
     values: [[10, 15, 20], [2, 3, 4], [3, 5, 7]],
     score: (fall, gas, perUnit) => Math.max(0, gas*perUnit-fall),
     explain: (fall, gas, perUnit) => `Retained CO₂ adds ${gas}×${perUnit}=${gas*perUnit} pressure units. Subtract the direct fall of ${fall}. Net change is ${gas*perUnit-fall}.`,
   },
   {
-    number: 49, title: 'Bleeding risk', domain: 'hemorrhage', partner: 33,
-    term: 'Delay harms the patient only along the branch where a bleed exists and the scan misses it.',
-    question: 'Only missed bleeds incur delay harm. Who faces the most expected harm after scanning?',
-    fields: ['Bleed %', 'Found/10', 'Harm/miss'],
-    values: [[10, 20, 40], [3, 5, 8], [10, 20, 40]],
-    score: (risk, found, harm) => (risk/100)*(1-found/10)*harm,
-    explain: (risk, found, harm) => `Bleeding risk is ${risk}%. Of actual bleeds, ${10-found}/10 are missed. Each miss costs ${harm}, so expected harm is ${display(risk/100*(1-found/10)*harm)}.`,
+    number: 49, title: 'VTE clot vs bleed gate', domain: 'hemorrhage', partner: 50,
+    term: 'Venous thromboembolism (VTE) prophylaxis balances clot risk against bleeding risk: heparin thins blood when clot outweighs bleed, an IVC filter traps clots when both are high, else hold.',
+    question: 'VTE (clot) risk: Heparin if Clot>Bleed; IVC filter if both high; else None. Whose therapy matches?',
+    fields: ['Clot risk', 'Bleed risk', 'Therapy'],
+    values: [['low', 'med', 'high'], ['low', 'med', 'high'], ['heparin', 'filter', 'none']],
+    score: (clot, bleed, therapy) => {
+      const rank = { low: 0, med: 1, high: 2 };
+      const expected = rank[clot] > rank[bleed] ? 'heparin' : (clot === 'high' && bleed === 'high' ? 'filter' : 'none');
+      return therapy === expected;
+    },
+    explain: (clot, bleed, therapy) => {
+      const rank = { low: 0, med: 1, high: 2 };
+      const expected = rank[clot] > rank[bleed] ? 'heparin' : (clot === 'high' && bleed === 'high' ? 'filter' : 'none');
+      return `Clot ${clot} vs bleed ${bleed} indicates ${expected} (charted ${therapy}).`;
+    },
   },
   {
-    number: 51, title: 'Airway tests', domain: 'airway', partner: 33,
-    term: 'Two airway checks can identify a blocked breathing circuit. During this workup the other check is run only when the first is negative. Compare the time needed under both possible procedures.',
-    question: 'Stop at first positive. B flags 50%. Where does A-first save most expected minutes vs B-first?',
-    fields: ['A(min)', 'B(min)', 'A+/10'],
-    values: [[1, 2, 3, 4], [1, 2, 3, 4], [2, 4, 6, 8]],
-    score: (a, b, hits) => Math.max(0, b * hits - 5 * a) / 10,
-    explain: (a, b, hits) => {
-      const aFirst = a + (10-hits) * b / 10;
-      const bFirst = b + a / 2;
-      return `A first takes ${a} min plus ${b} on ${10-hits}/10 negatives, averaging ${display(aFirst)}. B first takes ${b} min plus ${a} on half, averaging ${display(bFirst)}. A-first saves ${display(Math.max(0,bFirst-aFirst))} min.`;
+    number: 51, title: 'Difficult airway flowchart', domain: 'airway', partner: 14,
+    term: 'Emergency airway protocol: hypoxic patients (O₂<90%) with an obstructed jaw require surgical cricothyrotomy (neck airway); normoxic patients with an open jaw use a mask; intermediate cases get intubated.',
+    question: 'Airway rule: O₂<90+obstructed jaw→cric (neck cut); O₂≥90+open→mask; else tube. Whose action fits?',
+    fields: ['O₂ %', 'Jaw', 'Action'],
+    values: [[75, 85, 92, 96], ['open', 'locked', 'swollen'], ['cric', 'tube', 'mask']],
+    score: (o2, jaw, action) => {
+      const expected = o2 < 90 && jaw !== 'open' ? 'cric' : (o2 >= 90 && jaw === 'open' ? 'mask' : 'tube');
+      return action === expected;
+    },
+    explain: (o2, jaw, action) => {
+      const expected = o2 < 90 && jaw !== 'open' ? 'cric' : (o2 >= 90 && jaw === 'open' ? 'mask' : 'tube');
+      return `O₂ ${o2}% with ${jaw} jaw dictates ${expected} (charted ${action}).`;
     },
   },
   {
@@ -306,8 +338,8 @@ export const transfer28 = [
   },
   {
     number: 53, title: 'Oxygen leak', domain: 'airway', partner: 4,
-    term: 'In this breathing circuit, an open port A or B loses one flow unit and an open C or D loses two. Closed ports lose none. The total flow loss and inspection of one port constrain the fault sets. A probe reads one port as open or shut.',
-    question: 'Open ports leak A=B=1,C=D=2. ±=open/shut. Whose probe distinguishes the only two possible patterns?',
+    term: 'In this ventilator (breathing) circuit, an open port A or B loses one flow unit and an open C or D loses two. Closed ports lose none. A probe reads one port as open or shut.',
+    question: 'Ventilator (breathing) ports leak A=B=1, C=D=2; ±=open/shut. Whose probe splits the only 2 fault sets?',
     fields: ['Loss', 'Scan', 'Probe'],
     values: [[1, 2, 3, 4, 5], ['+A', '−A', '+B', '−B', '+C', '−C', '+D', '−D'], ['A', 'B', 'C', 'D']],
     valid: (loss, scan) => possibleLeaks(loss, scan).length > 0,

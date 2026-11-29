@@ -47,14 +47,14 @@ export const transfer54 = [
     term: 'A scan estimate can have a measurement margin. A change is certain only if every compatible first measurement falls below every compatible second one.',
   },
   {
-    number: 57, domain: 'hemorrhage', partner: 40, title: 'Dilution audit',
-    question: 'IV fluid adds volume alone. Whose haematocrit (red-cell %) requires lost cells as well?',
-    fields: ['Start %', 'Volume +%', 'Now %'],
-    values: [[27, 33, 39, 44], [5, 10, 20, 30], [24, 28, 32, 36]],
-    score: (first, expansion, now) => now * (100 + expansion) < first * 100,
-    explain: (first, expansion, now) =>
-      `Start with 100 volume units containing ${first} units of red cells. The new volume is ${100 + expansion}; ${now}% of it contains ${now * (100 + expansion) / 100} units of cells.`,
-    term: 'Dilution changes concentration by adding fluid. Cell amount equals the fraction occupied by cells times the total volume.',
+    number: 57, domain: 'hemorrhage', partner: 40, title: 'Dilution conservation',
+    question: 'Start Hb (blood pigment)=12. Pure IV dilution keeps Hb×(Start+IV)=12×Start. Whose drop proves occult bleeding?',
+    fields: ['Start L', 'IV added L', 'Now Hb'],
+    values: [[2, 3, 4], [1, 2, 3], [4, 6, 8, 10]],
+    score: (start, iv, now) => now * (start + iv) < 12 * start,
+    explain: (start, iv, now) =>
+      `Total pigment started at 12×${start}=${12 * start}. After ${iv} L IV fluid (${start + iv} L total), Now Hb ${now} gives ${now * (start + iv)} units — below ${12 * start} proves occult blood loss.`,
+    term: 'Conservation of haemoglobin mass means pure fluid dilution lowers concentration proportionally to total volume; falling below that curve proves lost red cells.',
   },
   {
     number: 58, domain: 'shock', partner: 37, title: 'Drug arrival',
@@ -110,19 +110,19 @@ export const transfer54 = [
     term: 'An antibody can react with particular donor red cells. Letters in these charts identify units; each blocking list gives the actual compatibility findings.',
   },
   {
-    number: 62, domain: 'family-ethics', title: 'Surgery disagreement',
-    question: 'Parents dispute consent (surgery). Whose proposed mediator is the sole person trusted by both?',
-    fields: ['Proposed', 'Mother trusts', 'Father trusts'],
+    number: 62, domain: 'family-ethics', title: 'Emergency surrogate',
+    question: 'Unconscious patient: valid surrogate (decision-maker) must appear on both family & will lists alone. Who qualifies?',
+    fields: ['Proxy', 'Living will', 'Next-of-kin'],
     values: [['A', 'B', 'C', 'D'], letterPairs, letterPairs],
-    score: (proposed, mother, father) => {
-      const shared = [...mother].filter(person => father.includes(person));
+    score: (proposed, willList, familyList) => {
+      const shared = [...willList].filter(person => familyList.includes(person));
       return shared.length === 1 && shared[0] === proposed;
     },
-    explain: (proposed, mother, father) => {
-      const shared = [...mother].filter(person => father.includes(person));
-      return `The parents' trusted contacts are ${mother} and ${father}. Shared: ${shared.join(', ') || 'none'}. The proposed mediator is ${proposed}.`;
+    explain: (proposed, willList, familyList) => {
+      const shared = [...willList].filter(person => familyList.includes(person));
+      return `Living will lists ${willList}; next-of-kin lists ${familyList}. Sole overlap: ${shared.join(', ') || 'none'}. Proposed surrogate: ${proposed}.`;
     },
-    term: 'A mediator helps people discuss a disagreement. In this exercise the question concerns whom both parents trust, independently of who makes the medical decision.',
+    term: 'When a trauma patient loses capacity, legal surrogate authority requires an unambiguous decision-maker recognised by both advance directive and family consensus.',
   },
   {
     number: 64, domain: 'family-ethics', title: 'Analgesia trade-off',
@@ -151,14 +151,14 @@ export const transfer54 = [
     term: 'A scarce intensive care bed pits protecting its present occupant against increasing total expected survival. This case states how much loss the occupant may be asked to bear. All forecasts use the same survival scale.',
   },
   {
-    number: 66, domain: 'family-ethics', partner: 14, title: 'Caregiver briefing',
-    question: "P=pain, D=dose, W=wound. Which update exceeds patient confidentiality (allowed scope)?",
-    fields: ['Needed', 'Allowed', 'Update'],
-    values: [['P', 'DW', 'PW', 'D'], ['D', 'PW', 'DW', 'P'], ['P', 'D', 'W']],
+    number: 66, domain: 'family-ethics', partner: 14, title: 'Duty vs confidentiality',
+    question: 'S=suicide, T=toxin, H=HIV. Whose urgent disclosure clashes with patient confidentiality (allowed scope)?',
+    fields: ['Urgent risk', 'Permitted', 'Disclosed'],
+    values: [['S', 'TH', 'SH', 'T'], ['T', 'SH', 'TH', 'S'], ['S', 'T', 'H']],
     score: (needed, allowed, update) => needed.includes(update) && !allowed.includes(update),
     explain: (needed, allowed, update) =>
-      `The caregiver needs ${needed}. The patient permitted ${allowed}. Check the proposed topic ${update} against both sets: usefulness and permission answer different questions.`,
-    term: 'Confidentiality concerns who may receive patient information. These charts distinguish a caregiver’s practical need from the patient’s stated scope of permission.',
+      `Urgent clinical risks: ${needed}. Patient permitted disclosing ${allowed}. Disclosing ${update} creates a real ethical conflict only when it is both urgently needed and unpermitted.`,
+    term: 'Medical confidentiality protects patient privacy, creating an ethical conflict whenever urgent safety risks (suicide, toxin exposure, or infection) fall outside permitted disclosure.',
   },
   {
     number: 67, domain: 'airway', title: 'Chest drain fit',
@@ -197,24 +197,24 @@ export const transfer54 = [
     term: 'A pause in breathing can have more than one explanation. Opening the airway ends this obstruction. The timing of observed sedation, rather than the time a drug was ordered, determines whether that effect was present.',
   },
   {
-    number: 70, domain: 'family-ethics', title: 'Trauma goals',
-    question: 'Best first. Whose prognosis (outcome plan) ranks higher for walking than survival?',
-    fields: ['Patient: walk', 'Surgeon: live', 'Plan'],
+    number: 70, domain: 'family-ethics', title: 'Craniectomy priorities',
+    question: 'Best first. Whose craniectomy (skull-flap) plan ranks higher for independence than raw survival?',
+    fields: ['Patient: indep', 'Neuro: live', 'Plan'],
     values: [orders, orders, ['A', 'B', 'C']],
-    score: (walking, survival, plan) => walking.indexOf(plan) < survival.indexOf(plan),
-    explain: (walking, survival, plan) =>
-      `For plan ${plan}, the patient's walking rank is ${walking.indexOf(plan) + 1}; the surgeon's survival rank is ${survival.indexOf(plan) + 1}. One is best in each ranking.`,
-    term: 'Two people can agree on outcome forecasts while ranking plans differently. These clinical priorities belong to this particular patient and surgeon.',
+    score: (indep, survival, plan) => indep.indexOf(plan) < survival.indexOf(plan),
+    explain: (indep, survival, plan) =>
+      `For craniectomy plan ${plan}, functional independence rank is #${indep.indexOf(plan) + 1} versus raw survival rank #${survival.indexOf(plan) + 1}.`,
+    term: 'Decompressive craniectomy removes part of the skull to relieve swelling, often pitting raw survival against functional independence.',
   },
   {
-    number: 71, domain: 'neuro-tox', partner: 40, title: 'Seizure rehab',
-    question: 'Each seizure (fit) cancels 1 visit. Prior V=4, M=16min. Whose goal alone improved?',
-    fields: ['Now #', 'Min each', 'Goal'],
-    values: [[3, 5, 6, 9], [1, 2, 3, 6, 7, 9], ['V', 'M']],
-    score: (count, each, goal) => goal === 'V' ? count < 4 && count * each > 16 : count > 4 && count * each < 16,
+    number: 71, domain: 'neuro-tox', partner: 40, title: 'Status epilepticus',
+    question: 'Status epilepticus (seizure storms): prior C=4 bursts, M=16min. Whose chosen brain-risk metric alone improved?',
+    fields: ['Bursts #', 'Min/burst', 'Metric'],
+    values: [[3, 5, 6, 9], [1, 2, 3, 6, 7, 9], ['C', 'M']],
+    score: (count, each, goal) => goal === 'C' ? count < 4 && count * each > 16 : count > 4 && count * each < 16,
     explain: (count, each, goal) =>
-      `This patient prioritises ${goal === 'V' ? 'fewer cancelled visits, so count the seizures that cancel them' : 'less time seizing, so combine count and duration'}. There were ${count} cancelled visits (previously 4) and ${count * each} affected minutes (previously 16). Judging the other outcome alone can reverse the conclusion.`,
-    term: 'In these equally long rehabilitation periods, each seizure cancelled a different scheduled visit. A patient seeking fewer cancelled sessions needs a different measure from one prioritising less time spent seizing.',
+      `Target metric is ${goal === 'C' ? 'fewer seizure bursts (prior 4)' : 'fewer total seizing minutes (prior 16)'}. Recorded: ${count} bursts totalling ${count * each} min.`,
+    term: 'Status epilepticus is prolonged or clustered seizing that risks permanent brain injury. Burst count and cumulative seizing minutes can move in opposite directions.',
   },
   {
     number: 72, domain: 'neuro-tox', partner: 30, title: 'Dating a bleed',
@@ -269,7 +269,7 @@ export const transfer54 = [
   },
   {
     number: 78, domain: 'shock', title: 'Local oxygen failure',
-    question: 'Hypoxaemia=O₂<80 here; hypoxia=unmet need. Whose isolated tissue deficit is largest?',
+    question: 'Hypoxaemia (low blood O₂<80) vs tissue hypoxia (unmet need). Whose isolated tissue deficit is largest?',
     fields: ['Arterial O₂', 'Delivered', 'Needed'],
     values: [[60, 75, 80, 85, 96], [3, 5, 7, 9], [4, 6, 8, 10]],
     score: (arterial, delivered, needed) => arterial >= 80 ? Math.max(0, needed - delivered) : 0,
@@ -279,7 +279,7 @@ export const transfer54 = [
   },
   {
     number: 79, domain: 'hemorrhage', partner: 40, title: 'Mask and drain',
-    question: 'Mask returns 4/10→?/20mL. Fraction or deficit fixed? Which drain follows suit?',
+    question: 'Mask returns 4/10→?/20mL (fraction or deficit fixed). Which haemothorax (chest drain) follows suit?',
     fields: ['Mask ?', 'Lost', 'Back'],
     values: [[8, 14], [5, 10, 15, 20, 25], [2, 4, 6, 8, 9, 12, 14]],
     valid: (second, lost, back) => back <= lost,
@@ -289,11 +289,11 @@ export const transfer54 = [
         : '4/10 and 14/20 each leave 6 missing; the fraction changes';
       return `For the mask, ${relation}. The drain returns ${back}/${lost} mL, leaving ${lost - back} mL missing. Transfer the relationship the mask actually preserved.`;
     },
-    term: 'A bench test sends first 10 and then 20 mL of gas through a mask and measures how much returns. A blood drain can match its recovered fraction or its absolute deficit. Compare the rule that fits both mask observations.',
+    term: 'A bench test sends first 10 and then 20 mL of gas through a mask and measures how much returns. A chest drain can match its recovered fraction or its absolute deficit. Compare the rule that fits both mask observations.',
   },
   {
     number: 80, domain: 'neuro-tox', partner: 75, title: 'Occult bleed timeline',
-    question: "Scan detects ≥5mL. Whose old negative contradicts today's bleed even at maximum growth throughout?",
+    question: 'CT spots ≥5mL. Whose prior clear scan refutes today’s occult (hidden) bleed even at max growth?',
     fields: ['Now mL', 'Max mL/h', 'Gap hours'],
     values: [[8, 13, 18, 23], [1, 2, 3, 4], [2, 3, 4, 6]],
     score: (now, rate, gap) => now - rate * gap >= 5,

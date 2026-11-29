@@ -3,10 +3,14 @@ import { clinicalForm } from './clinical-forms.js';
 import { pick, shuffle } from './case-layout.js';
 import { REASONING_TYPE_LIST } from './reasoning-types.js';
 import { makeClinicalHandoff, reportsAgree } from './nback-clashes.js';
+import { generateCoupledNBackRound } from './nback-coupled.js';
 
 export { reportsAgree };
 
-export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHandoff = false, level = 1}) {
+export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHandoff = false, level = 1, coupledModel = null}) {
+  if (coupledModel) {
+    return generateCoupledNBackRound(coupledModel, { rng, names, winIdx, domain, allowClash, useHandoff, level });
+  }
   const [winning, ...alternatives] = drawTriad(c, rng, level);
   const rivals = [0,1,2].filter(i => i !== winIdx);
   const readings = [];
@@ -43,6 +47,23 @@ export function nbackRival(trial, verdict) {
   const fallback = trial.explanation.rival;
   const chosePatient = Number.isInteger(verdict) && trial.names[verdict] !== undefined;
   if ((!chosePatient && verdict !== 'clash') || verdict === trial.verdict) return fallback;
+
+  if (trial.nbackCoupledId && trial.rowReasons) {
+    const name = trial.coupledBedsideWinner || trial.names[0];
+    if (verdict === 'clash') {
+      if (trial.excludedPatient) return 'The handoff excludes ' + trial.excludedPatient + '. The findings select ' + name + ', so both records can hold.';
+      if (trial.handoff) return 'With ' + name + ' as Call, the three reports admit the order shown above. The handoffs agree.';
+      return 'The peer-coupled findings select ' + name + '. This case contains no conflicting handoff.';
+    }
+    const chosenName = trial.names[verdict];
+    const reason = trial.rowReasons[chosenName] || fallback;
+    if (!trial.isClash) return reason;
+    const conflict = trial.excludedPatient
+      ? 'The handoff excludes ' + name + '.'
+      : 'The three reports require ' + name + '’s handoff to precede itself.';
+    if (chosenName === name) return name + ' fits the peer-coupled findings. ' + conflict + ' That conflict calls for Clinical Clash.';
+    return reason + ' The findings select ' + name + '. ' + conflict + ' The verdict is Clinical Clash.';
+  }
 
   const c = clinicalForm(trial.reasoningMeta.number, trial.formIndex);
   const bedside = trial.entries.reduce((best, row) => Number(c.score(...row.values)) >

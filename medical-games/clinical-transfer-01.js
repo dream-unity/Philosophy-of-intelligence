@@ -27,7 +27,7 @@ export const transfer01 = [
   {
     number: 1, title: 'Simulated oxygen trials', domain: 'airway', partner: 59,
     term: 'Each trial starts from the same oxygen level. Suction is the targeted test for an obstructing mucus plug and venting for trapped air compressing the lung. Compare how much each intervention improves oxygen.',
-    question: 'Suction clears mucus, venting trapped air. Whose improvements favour air by most points?',
+    question: 'Suction clears mucus, venting pneumothorax (trapped air). Whose oxygen gains favour trapped air most?',
     fields: ['Start %', 'Suction %', 'Vent %'],
     values: [[82, 86, 90], [82, 86, 90, 94], [82, 86, 90, 94]],
     score: (start, suction, vent) => Math.max(0, vent - start - Math.max(0, suction - start)),
@@ -39,8 +39,8 @@ export const transfer01 = [
   },
   {
     number: 2, title: 'Audit lag 1–4min', domain: 'shock', partner: 17,
-    term: 'Dye and antibiotic are alternative suspected triggers for a rash and wheeze. This audit checks whether both symptoms began one to four minutes after a single injection. A competing trigger may explain just one symptom.',
-    question: 'Whose dye fits both, antibiotic the fewest?',
+    term: 'Anaphylaxis is acute allergic shock. Dye and antibiotic are competing triggers; both symptoms must begin 1–4 min after a single injection.',
+    question: 'Anaphylaxis (allergic shock) lag 1–4min. Whose dye fits both signs, antibiotic the fewest?',
     fields: ['Dye', 'Antibiotic', 'Rash/wheeze'],
     values: [[1, 2, 4, 6], [1, 3, 5, 7], ['3/5', '4/6', '5/8', '6/7', '7/9', '8/5']],
     score: (dye, antibiotic, times) => symptomsAfter(dye, times) === 2 ? 2 - symptomsAfter(antibiotic, times) : 0,
@@ -48,8 +48,8 @@ export const transfer01 = [
   },
   {
     number: 3, title: 'Bleeding artery ID', domain: 'hemorrhage', partner: 54,
-    term: 'An artery carries blood. Each scan rules out one of three candidate arteries. Reading both exclusions tells you whether the suspected artery is the sole candidate left.',
-    question: 'Arteries 1–3. Scans exclude one each. Whose suspected bleed alone survives?',
+    term: 'An angiogram images blood vessels. Each scan rules out one of three candidate arteries. Reading both exclusions tells you whether the suspected artery is the sole candidate left.',
+    question: 'Arteries 1–3. Angiograms (vessel scans) exclude one each. Whose suspected bleed alone survives?',
     fields: ['Suspect', 'Scan A', 'Scan B'],
     values: [[1, 2, 3], [1, 2, 3], [1, 2, 3]],
     score: (suspect, excludedA, excludedB) => new Set([suspect, excludedA, excludedB]).size === 3,
@@ -61,7 +61,7 @@ export const transfer01 = [
   {
     number: 5, title: 'Cold limb reperfusion', domain: 'shock', partner: 35,
     term: 'Reperfusion is restored blood flow. This comparison assumes the warmed limb would otherwise have shared the untreated limb’s trend. The excess over that trend estimates the warming effect.',
-    question: 'Without warming each limb tracks its twin. Whose extra flow gain peaks?',
+    question: 'Without warming each limb tracks its twin. Whose reperfusion (flow return) gain peaks?',
     fields: ['Before', 'After', 'Twin gain'],
     values: [[2, 4, 6], [3, 6, 9], [0, 1, 2, 3]],
     score: (before, after, twinGain) => Math.max(0, after - before - twinGain),
@@ -70,20 +70,20 @@ export const transfer01 = [
   {
     number: 6, title: 'Bypass circuit collapse', domain: 'shock', partner: 7,
     term: 'A bypass circuit carries blood through connected components. In this unbranched circuit a leak removes flow from every downstream reading. A second drop would implicate another segment.',
-    question: 'A leak lowers downstream flow. Whose readings suggest the largest pump-to-filter leak with no further loss?',
+    question: 'Bypass (blood circuit) leaks cut downstream flow. Whose readings show the largest pump-to-filter leak alone?',
     fields: ['Pump L/min', 'Filter', 'Return'],
     values: [[3, 4, 5, 6], [2, 3, 4, 5], [2, 3, 4, 5]],
     score: (pump, filter, returned) => filter === returned ? Math.max(0, pump - filter) : 0,
     explain: (pump, filter, returned) => `The pump-to-filter change is ${filter - pump} L/min. The filter-to-return change is ${returned - filter} L/min. Only an initial drop followed by unchanged flow fits this location alone.`,
   },
   {
-    number: 7, title: 'Oxygen after blood loss', domain: 'hemorrhage', partner: 10,
-    term: 'Haemoglobin carries oxygen. Saturation measures the fraction of carriers occupied. Losing carriers can reduce bound oxygen even while the fraction filled rises.',
-    question: 'Each starts with 100 oxygen carriers. Whose occupied count falls most despite rising saturation (percent filled)?',
-    fields: ['Carrier loss %', 'First O₂ %', 'Gain pts'],
-    values: [[5, 10, 15], [78, 84, 90], [0, 4, 8]],
-    score: (loss, first, gain) => gain > 0 ? Math.max(0, first - (100 - loss) * (first + gain) / 100) : 0,
-    explain: (loss, first, gain) => `Per 100 initial carriers, ${first} were occupied. Now ${100 - loss} remain at ${first + gain}% saturation, giving ${Number(((100 - loss) * (first + gain) / 100).toFixed(2))} occupied carriers.`,
+    number: 7, title: 'Monro-Kellie skull budget', domain: 'neuro-tox', partner: 61,
+    term: 'The Monro-Kellie doctrine states that the rigid skull holds a fixed volume of brain, blood, and CSF (spinal fluid). Intracranial pressure (ICP) spikes once swelling plus bleeding exceeds CSF drainage.',
+    question: 'Monro-Kellie (fixed skull): CSF drain offsets swelling or bleed alone, not both. Whose ICP (pressure) spikes?',
+    fields: ['Swell mL', 'Bleed mL', 'CSF drain'],
+    values: [[5, 10, 15, 20], [5, 10, 15, 20], [10, 15, 20, 25]],
+    score: (swell, bleed, drain) => swell <= drain && bleed <= drain && swell + bleed > drain,
+    explain: (swell, bleed, drain) => `Swelling (${swell} mL) and bleeding (${bleed} mL) combine to ${swell + bleed} mL against ${drain} mL of CSF drainage. Pressure spikes only when combined mass exceeds drainage while neither alone does.`,
   },
   {
     number: 8, title: 'Unexplained blood loss', domain: 'autopsy-mm', partner: 30,
@@ -96,8 +96,8 @@ export const transfer01 = [
   },
   {
     number: 9, title: 'Uncertain oxygen samples', domain: 'airway', partner: 72,
-    term: 'Two oxygen samples were taken at different times. The upper plausible value on each reading gives the least shortfall that reading can support. Both must support the final claim.',
-    question: 'Allowing ±error, whose oxygen is furthest below 90% on both readings?',
+    term: 'Hypoxaemia is low blood oxygen (<90%). The upper plausible value on each reading gives the least shortfall that reading can support. Both must support the final claim.',
+    question: 'Allowing ±error, whose hypoxaemia (O₂<90%) falls furthest below 90% on both draws?',
     fields: ['A %', 'B %', 'Error'],
     values: [[81, 85, 89], [82, 86, 90], [1, 3, 5]],
     score: (a, b, error) => Math.max(0, 90 - Math.max(a, b) - error),
@@ -106,7 +106,7 @@ export const transfer01 = [
   {
     number: 10, title: 'Embolus (clot) screen', domain: 'shock', partner: 33,
     term: 'An embolus is material carried in the circulation, often a clot. Compare the positive rate among clot cases with the positive rate among non-cases to update the prior odds.',
-    question: 'Which positive screen favours a clot most? Multiply prior odds by true/false positive rates.',
+    question: 'Which positive embolus (clot) screen favours clot most? Multiply prior odds by true/false rates.',
     fields: ['Odds to 1', 'True /10', 'False /10'],
     values: [[1, 2, 3], [4, 6, 8], [1, 2, 4]],
     score: (prior, trueRate, falseRate) => prior * trueRate / falseRate,
@@ -114,8 +114,8 @@ export const transfer01 = [
   },
   {
     number: 11, title: 'Blood plus rinse', domain: 'hemorrhage', partner: 54,
-    term: 'Suction collected blood and rinsing fluid together. Subtracting the largest possible rinse gives a lower bound on the actual blood loss.',
-    question: 'Whose minimum bleeding most exceeds their limit?',
+    term: 'Suction collected blood and lavage (rinsing fluid) together. Subtracting the largest possible rinse gives a lower bound on the actual blood loss.',
+    question: 'Suction mixes blood and lavage (rinse). Whose minimum haemorrhage exceeds their limit most?',
     fields: ['Total mL', 'Max rinse', 'Limit'],
     values: [[30, 50, 70], [4, 9, 15], [18, 24, 30]],
     score: (total, rinse, limit) => Math.max(0, total - rinse - limit),
@@ -123,8 +123,8 @@ export const transfer01 = [
   },
   {
     number: 12, title: 'Oxygen alarms', domain: 'airway', partner: 39,
-    term: 'Each patient previously had ten oxygen checks on their side and ten on their back. Infer the risk difference associated with their next posture from that patient’s own history.',
-    question: 'Past alarms per ten checks by posture. Whose next posture predicts the largest increase over its alternative?',
+    term: 'Each patient previously had ten hypoxia (low-oxygen) checks on their side and ten on their back. Infer the risk difference associated with their next posture from that patient’s own history.',
+    question: 'Past hypoxia (O₂) alarms per 10 checks by posture. Whose next posture adds most alarms over the other?',
     fields: ['S=side', 'B=back', 'Next'],
     values: [[2, 4, 6, 8], [1, 3, 5, 7], ['S', 'B']],
     score: (side, back, next) => Math.max(0, next === 'S' ? side - back : back - side),
@@ -142,7 +142,7 @@ export const transfer01 = [
   {
     number: 15, title: 'Fistula', domain: 'hemorrhage', partner: 62,
     term: 'A fistula is an abnormal passage. For blood to reach the drain through both one-way tracts, the first must start at the bleeding site and feed the inlet of the second.',
-    question: '24 means 2→4. Whose bleed reaches drain 9 through both tracts?',
+    question: 'Fistula (abnormal tract): 24 means 2→4. Whose bleed reaches drain 9 through both tracts?',
     fields: ['Bleed', 'Tract A', 'Next'],
     values: [[1, 2, 3], ['14', '15', '24', '25', '34', '35'], ['49', '59', '48', '58']],
     score: (source, first, second) => String(source) === first[0] && first[1] === second[0] && second[1] === '9',
@@ -178,7 +178,7 @@ export const transfer01 = [
   {
     number: 19, title: 'Crush injury numbness', domain: 'neuro-tox', partner: 54,
     term: 'In this case the mapped nerve injuries cause numbness in the listed fingers. Compare the combined map with the observed fingers, then check whether either injury by itself already accounts for them.',
-    question: '12 means fingers 1+2. Whose numbness needs both nerve maps to match exactly?',
+    question: 'Neuropathy (nerve loss): 12=fingers 1+2. Whose numbness needs both nerve maps to match?',
     fields: ['Nerve A', 'Nerve B', 'Numb'],
     values: [['1', '2', '12', '14', '23', '34'], ['3', '4', '12', '13', '24', '34'], ['13', '14', '23', '24', '123', '124', '134', '234']],
     score: (first, second, numb) => {
@@ -191,36 +191,39 @@ export const transfer01 = [
     },
   },
   {
-    number: 20, title: 'Trauma scan plan', domain: 'triage', partner: 19,
-    term: 'Each imaging view adds a dose. The case gives an explicit local budget in arbitrary units. A feasible plan supplies every requested view and stays inside that budget.',
-    question: 'Nine dose units available. Which scan covers all needed views and leaves the largest reserve?',
-    fields: ['Views needed', 'Planned', 'Dose/view'],
-    values: [[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4]],
-    score: (needed, planned, dose) => planned >= needed ? Math.max(0, 10 - planned * dose) : 0,
-    explain: (needed, planned, dose) => `The plan gives ${planned} of ${needed} required views. Its total dose is ${planned} × ${dose} = ${planned * dose}. Both coverage and the nine-unit ceiling must hold.`,
-  },
-  {
-    number: 21, title: 'Partly reopened airways', domain: 'airway', partner: 40,
-    term: 'Different structures can regain the same fraction of a lost opening. Compare the width regained with the width lost in each case, even when the absolute widths differ.',
-    question: 'Vein width 8→4→6. Which airway most closely mirrors the fraction of lost width regained?',
-    fields: ['Before', 'Narrow', 'After'],
-    values: [[8, 9, 10], [3, 4, 5], [4, 6, 8]],
-    score: (first, narrow, after) => {
-      if (after <= narrow) return 0;
-      const lost = first - narrow;
-      const regained = after - narrow;
-      return 2 * lost / (2 * lost + Math.abs(2 * regained - lost));
+    number: 20, title: 'Aortic bleed control', domain: 'hemorrhage', partner: 19,
+    term: 'REBOA (aortic balloon) and chest clamping stop non-compressible bleeding, but each zone covers specific organs and carries a strict ischemia (tissue starvation) time cap.',
+    question: 'Haemorrhage (bleed) control: Clamp=chest/belly ≤15m; Z1=belly/pelvis ≤25m; Z3=pelvis ≤60m. Whose control fits?',
+    fields: ['Control', 'Bleed site', 'Time min'],
+    values: [['Clamp', 'Z1', 'Z3'], ['chest', 'belly', 'pelvis'], [10, 20, 40, 60]],
+    score: (ctrl, site, mins) => {
+      if (ctrl === 'Clamp') return (site === 'chest' || site === 'belly') && mins <= 15;
+      if (ctrl === 'Z1') return (site === 'belly' || site === 'pelvis') && mins <= 25;
+      return site === 'pelvis' && mins <= 60;
     },
-    explain: (before, narrow, after) => `The vein regained 2 of 4 lost units (one half). The airway regained ${after - narrow} of ${before - narrow} lost units. Compare that fraction with one half.`,
+    explain: (ctrl, site, mins) => `${ctrl} for ${site} bleed over ${mins} min: Clamp covers chest/belly ≤15m, Z1 covers belly/pelvis ≤25m, and Z3 covers pelvis ≤60m.`,
   },
   {
-    number: 22, title: 'Shock trace outliers', domain: 'shock', partner: 34,
-    term: 'Patients differ in their usual pulse variation. Dividing a new rise by that patient’s usual fluctuation distinguishes an unusual rise from a large but familiar one.',
-    question: 'Whose tachycardia (pulse rise) is most unusual in multiples of usual swing?',
-    fields: ['Before', 'Now', 'Usual swing'],
-    values: [[70, 75, 80], [81, 88, 95], [2, 4, 8]],
-    score: (before, now, swing) => (now - before) / swing,
-    explain: (before, now, swing) => `The pulse rose ${now - before}. Dividing by its usual swing of ${swing} gives ${Number(((now - before) / swing).toFixed(2))} usual fluctuations.`,
+    number: 21, title: 'Bronchial stent recoil', domain: 'airway', partner: 40,
+    term: 'An airway stent props open a collapsed bronchus. Exact halfway recoil preserves the structural midpoint between baseline and peak diameter.',
+    question: 'Vein stent (mesh) went 2→8→5 (exact halfway recoil). Which bronchus (airway) shares exact halfway recoil?',
+    fields: ['Start mm', 'Peak mm', 'Now mm'],
+    values: [[2, 4, 6, 8], [6, 8, 10, 12], [4, 6, 8, 10]],
+    score: (start, peak, now) => start < now && now < peak && (peak - now) === (now - start),
+    explain: (start, peak, now) => `Airway went ${start}→${peak}→${now} mm. Exact halfway recoil requires start < now < peak with peak − now (${peak - now}) equal to now − start (${now - start}).`,
+  },
+  {
+    number: 22, title: 'Baroreceptor reflex anomaly', domain: 'shock', partner: 34,
+    term: 'The baroreceptor reflex opposes blood-pressure swings with opposite heart-rate shifts. A beta-blocker drops heart rate, while a vasopressor lifts blood pressure.',
+    question: 'Baroreceptor (BP–pulse reflex): none=BP&HR oppose; blocker drops HR; pressor lifts BP. Whose anomaly violates hardest?',
+    fields: ['BP Δ', 'HR Δ', 'Meds'],
+    values: [[-20, -10, 10, 20], [-20, -10, 10, 20], ['none', 'blocker', 'pressor']],
+    score: (bp, hr, meds) => {
+      if (meds === 'none') return bp * hr > 0 ? Math.abs(bp) + Math.abs(hr) : 0;
+      if (meds === 'blocker') return hr > 0 ? hr + (bp < 0 ? 10 : 0) : 0;
+      return bp < 0 ? -bp + (hr > 0 ? 10 : 0) : 0;
+    },
+    explain: (bp, hr, meds) => `With ${meds}, BP shifted ${bp} and HR shifted ${hr}. Expected: ${meds === 'none' ? 'opposite BP & HR signs' : meds === 'blocker' ? 'HR falling' : 'BP rising'}.`,
   },
   {
     number: 23, title: 'Isolated bypass', domain: 'shock', partner: 30,
@@ -232,18 +235,24 @@ export const transfer01 = [
     explain: (seal, dye, duration) => `The shunt was sealed from minute ${seal} until reopening at ${seal + duration}. Dye crossing at minute ${dye} contradicts the seal only within that interval.`,
   },
   {
-    number: 25, title: 'Bypass response', domain: 'shock', partner: 40,
-    term: 'A multiplier compares a final value to its initial value. Here the pressure and flow changes have different units, so compare their multipliers.',
-    question: 'Who maximises pressure multiplier minus flow multiplier (last/first)?',
-    fields: ['Pressure ×', 'First flow', 'Last flow'],
-    values: [[2, 3, 4], [2, 3, 4], [4, 6, 8]],
-    score: (pressureFactor, first, last) => pressureFactor - last / first,
-    explain: (pressure, first, last) => `Pressure changed by a factor of ${pressure}. Flow changed by ${last}/${first} = ${Number((last / first).toFixed(2))}. Compare those factors.`,
+    number: 25, title: 'Vascular resistance law', domain: 'shock', partner: 40,
+    term: 'Vascular resistance equals pressure divided by flow. Comparing the pressure multiplier directly against the flow multiplier reveals vasospasm (narrowing), dilation, or fixed tone.',
+    question: 'Resistance = BP× ÷ Flow×. Spasm (narrowing) raises resistance; dilate lowers; fixed holds. Whose vessel fits?',
+    fields: ['BP ×', 'Flow ×', 'Vessel'],
+    values: [['½', '1×', '2×', '4×'], ['½', '1×', '2×', '4×'], ['spasm', 'dilate', 'fixed']],
+    score: (bp, flow, vessel) => {
+      const f = v => v === '½' ? 0.5 : parseInt(v, 10);
+      const b = f(bp), fl = f(flow);
+      if (vessel === 'spasm') return b > fl;
+      if (vessel === 'dilate') return b < fl;
+      return b === fl;
+    },
+    explain: (bp, flow, vessel) => `BP changed ${bp} and flow ${flow}, so resistance ${bp === flow ? 'held fixed' : (bp === '½' ? 0.5 : parseInt(bp, 10)) > (flow === '½' ? 0.5 : parseInt(flow, 10)) ? 'rose (spasm)' : 'fell (dilate)'}; charted ${vessel}.`,
   },
   {
     number: 26, title: 'Graft and bypass', domain: 'shock', partner: 31,
     term: 'A graft is a channel for blood. Series segments depend on the narrowest capacity. A separate bypass can carry additional flow in parallel under this capacity model.',
-    question: 'Series rail links carry the smaller capacity. A parallel track adds its own. Whose blood network can carry most?',
+    question: 'Series arteries take smaller flow; bypass (parallel graft) adds its own. Whose network carries most?',
     fields: ['Series A', 'Series B', 'Bypass'],
     values: [[4, 6, 8], [3, 5, 7], [1, 3, 5]],
     score: (a, b, bypass) => Math.min(a, b) + bypass,
@@ -251,8 +260,8 @@ export const transfer01 = [
   },
   {
     number: 27, title: 'Shock flow trials', domain: 'shock', partner: 2,
-    term: 'Pressure and flow have different units. A shared ordering means that whenever one trial has higher pressure, it also has higher flow. A pressure tie agrees only with a flow tie.',
-    question: 'Trials show pressure/flow. Whose rankings agree on most trial pairs, ties included?',
+    term: 'Haemodynamic trials compare blood pressure and flow across settings. A shared ordering means whenever one trial has higher pressure, it also has higher flow, including shared ties.',
+    question: 'Haemodynamic (BP/flow) trials: whose rankings agree on most trial pairs, ties included?',
     fields: ['Trial A', 'Trial B', 'Trial C'],
     values: Array.from({ length: 3 }, () => ['4/2', '4/6', '6/4', '8/2', '8/6', '8/7']),
     valid: (a, b, c) => a !== b || b !== c,

@@ -9,6 +9,7 @@ import { shuffle, pick, createRng } from './case-layout.js';
 import { findWardRelations } from './case-logic.js';
 import { wardLabelOrders } from './clinical-evidence.js';
 import { getReasoningType, REASONING_TYPE_LIST, getClinicalPhase } from './reasoning-types.js';
+import { EXTRA_WING_COUPLED_MODELS } from './wing-coupled-extra.js';
 
 const BAY_ORDER = new Map(PATIENTS.map((p, i) => [p.id, i]));
 const LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -40,7 +41,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
     partner: 54,
     domain: 'neuro-tox',
     title: 'Shared-toxin outbreak',
-    question: 'One toxin appears in every Toxic bay. Which Watch bay carries that culprit at highest dose?',
+    question: 'One toxin (poison) appears in every Toxic bay. Which Watch bay carries that culprit at highest dose?',
     fields: ['Agents', 'State', 'Dose'],
     term: 'Mill’s Method of Difference isolates the sole agent shared across every toxic exposure in the wing before prioritizing unflagged bays.',
     buildWing(rng) {
@@ -123,7 +124,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
     partner: 72,
     domain: 'autopsy-mm',
     title: 'Vial batch audit',
-    question: 'One contaminated vial batch caused all Sepsis cases. Which Watch bay got that batch with least antibiotic cover?',
+    question: 'One contaminated vial batch caused all Sepsis (blood infection) cases. Which Watch bay got it with least cover?',
     fields: ['Batch', 'Cover', 'Status'],
     term: 'Linking shared lot numbers across cases isolates the contaminated batch and exposes unprotected patients before sepsis develops.',
     buildWing(rng) {
@@ -160,7 +161,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
     partner: 30,
     domain: 'triage',
     title: 'Index-case contagion',
-    question: 'Exposure requires sharing the Index+ patient’s Zone at or after their Arrival h. Which Check bay was exposed earliest?',
+    question: 'Exposure needs sharing the Index+ (source) bay’s Zone at/after Arrival h. Which Check bay was exposed earliest?',
     fields: ['Status', 'Zone', 'Arrival h'],
     term: 'Tracing an index patient across the ward bounds who could have been exposed in the same zone after arrival.',
     buildWing(rng) {
@@ -325,7 +326,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
     partner: 43,
     domain: 'airway',
     title: 'Ventilator handoff',
-    question: 'Wean frees the wing’s spare ventilator at listed min. Which Wait finishes setup before crash with tightest margin?',
+    question: 'Wean bay frees the wing’s spare ventilator (breathing machine) at listed min. Which Wait finishes setup with tightest margin?',
     fields: ['Status', 'Free/Setup', 'Crash m'],
     term: 'Coupled airway allocation requires matching each waiting patient’s crash deadline against when another bay actually frees the machine.',
     buildWing(rng) {
@@ -363,7 +364,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
     partner: 61,
     domain: 'hemorrhage',
     title: 'Wing blood donor',
-    question: 'O→all; A→A/AB; B→B/AB; AB→AB. Which Recipient is compatible with this wing’s Donor and has highest need?',
+    question: 'O→all; A→A/AB; B→B/AB; AB→AB (blood match). Which Recipient accepts this wing’s Donor with highest need?',
     fields: ['Role', 'Type', 'Need'],
     term: 'Cross-matching couples the lone donor’s blood group to every recipient in the wing so incompatible high-need bays are safely ruled out.',
     buildWing(rng) {
@@ -514,6 +515,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
       });
     },
   },
+  ...EXTRA_WING_COUPLED_MODELS,
 ]);
 
 export const WING_COUPLED_BY_ID = Object.freeze(

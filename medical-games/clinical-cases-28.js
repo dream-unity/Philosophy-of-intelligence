@@ -229,15 +229,18 @@ export const cases28 = [
     explain: (a, b, c) => `If the largest pot (${Math.max(a,b,c)} dL) were rinse, the other pots still establish ${a+b+c-Math.max(a,b,c)} dL of blood loss.`,
   },
   {
-    number: 46, title: 'Plasma (blood fluid)', domain: 'hemorrhage', partner: 19,
-    term: 'Plasma is the liquid component of blood. In this case one thawer handles one bag at a time, and a partially thawed bag contributes nothing by surgery.',
-    question: 'One thawer, whole plasma (blood-fluid) bags; standard 100mL/10min. Who gets most by surgery?',
-    fields: ['mL/bag', 'Min/bag', 'Min left'],
-    values: [[150, 180, 220], [12, 15, 18], [26, 32, 45]],
-    score: (volume, minutes, left) => bestPlasmaMix(volume, minutes, left).volume,
-    explain: (volume, minutes, left) => {
-      const best = bestPlasmaMix(volume, minutes, left);
-      return `In ${left} min, ${best.standard} standard × 100 mL and ${best.other} alternative × ${volume} mL fit. The maximum ready is ${best.volume} mL.`;
+    number: 46, title: 'Permissive hypotension', domain: 'hemorrhage', partner: 40,
+    term: 'Permissive hypotension keeps trauma MAP (mean arterial pressure) between 65 and 85 mmHg—high enough to perfuse organs without blowing off fragile blood clots.',
+    question: 'Permissive hypotension (clot-safe BP) targets 65–85 mmHg. Whose net MAP (Start+Bolus−Bleed) lands closest to 75?',
+    fields: ['Start MAP', 'Bolus +', 'Bleed −'],
+    values: [[45, 55, 65, 75], [10, 20, 30, 40], [5, 15, 25]],
+    score: (start, bolus, bleed) => {
+      const net = start + bolus - bleed;
+      return net >= 65 && net <= 85 ? 20 - Math.abs(net - 75) : 0;
+    },
+    explain: (start, bolus, bleed) => {
+      const net = start + bolus - bleed;
+      return `Net MAP is ${start} + ${bolus} − ${bleed} = ${net} mmHg (${net >= 65 && net <= 85 ? `${Math.abs(net - 75)} mmHg from 75` : 'outside safe 65–85 mmHg window'}).`;
     },
   },
   {
