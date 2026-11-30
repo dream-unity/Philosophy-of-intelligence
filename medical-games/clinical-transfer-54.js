@@ -3,6 +3,9 @@ const windows = ['1–3', '2–5', '3–6', '5–8'];
 const letterPairs = ['AB', 'AC', 'AD', 'BC', 'BD', 'CD'];
 const orders = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'];
 const ratePairs = ['2/4', '3/5', '2/5', '3/6'];
+const lungPlanes = ['L-Ant', 'L-Post', 'R-Ant', 'R-Post'];
+const mirrorLR = { 'L-Ant': 'R-Ant', 'R-Ant': 'L-Ant', 'L-Post': 'R-Post', 'R-Post': 'L-Post' };
+const flipAP = { 'L-Ant': 'L-Post', 'L-Post': 'L-Ant', 'R-Ant': 'R-Post', 'R-Post': 'R-Ant' };
 
 function factor(value) {
   return value === '½' ? 0.5 : value;
@@ -161,29 +164,24 @@ export const transfer54 = [
     term: 'Medical confidentiality protects patient privacy, creating an ethical conflict whenever urgent safety risks (suicide, toxin exposure, or infection) fall outside permitted disclosure.',
   },
   {
-    number: 67, domain: 'airway', title: 'Chest drain fit',
-    question: 'Tube=size/flow. Whose chest drain fits and clears the pneumothorax (air leak)?',
-    fields: ['Tube', 'Max size', 'Leak rate'],
-    values: [['2/4', '3/7', '4/9', '5/6'], [2, 3, 4, 5], [3, 5, 7, 9]],
-    score: (tube, space, leak) => {
-      const [size, flow] = tube.split('/').map(Number);
-      return size <= space && flow >= leak;
-    },
-    explain: (tube, space, leak) => {
-      const [size, flow] = tube.split('/').map(Number);
-      return `Size ${size} must fit the available ${space}. Tested flow ${flow} must at least match the incoming leak of ${leak}. Both constraints apply to the same tube.`;
-    },
-    term: 'A chest drain can carry away leaking air. These case-specific labels give measured capacity and size separately.',
+    number: 67, domain: 'airway', partner: 29, title: '3D chest drain mirror',
+    question: 'Axial chest CT (scan) mirrors L↔R only (keeps Ant/Post). Matching true leak plane, largest drain Margin?',
+    fields: ['CT plane', 'Drain plane', 'Margin'],
+    values: [lungPlanes, lungPlanes, [-2, 2, 4, 6, 8]],
+    score: (ctPlane, drainPlane, margin) => (mirrorLR[ctPlane] === drainPlane && margin > 0 ? margin : 0),
+    explain: (ctPlane, drainPlane, margin) =>
+      `Axial CT at ${ctPlane} mirrors L↔R to true leak plane ${mirrorLR[ctPlane]}. Drain at ${drainPlane} ${mirrorLR[ctPlane] === drainPlane ? 'matches' : 'misses'} with flow margin ${margin}.`,
+    term: 'Axial chest CT images mirror left and right while preserving anterior-posterior depth, so a chest drain must match the true mirrored leak plane with positive flow margin.',
   },
   {
-    number: 68, domain: 'airway', title: 'Prone lung recruitment',
-    question: 'Prone (face-down) turning recruits lung bases. Whose oxygen crosses into target only prone with largest gain?',
-    fields: ['Supine %', 'Prone %', 'Goal %'],
-    values: [[82, 86, 90, 94], [86, 90, 94, 98], [88, 92, 95, 98]],
-    score: (supine, prone, goal) => supine < goal && prone >= goal ? prone - supine : 0,
-    explain: (supine, prone, goal) =>
-      `Supine O₂ is ${supine}% vs prone ${prone}% against target ${goal}%. Qualifying recruitment crosses from below target to at/above target with gain ${prone - supine} pts.`,
-    term: 'Prone positioning (lying face-down) improves ventilation-perfusion matching in injured lungs compared with supine (face-up).',
+    number: 68, domain: 'airway', partner: 29, title: '3D prone-flip lung quadrant',
+    question: 'Prone (face-down) turn flips Ant↔Post (front/back) and keeps L↔R. Matching flipped lung quadrant, lowest O₂ %?',
+    fields: ['Supine', 'Prone', 'O₂ %'],
+    values: [lungPlanes, lungPlanes, [80, 84, 88, 92, 96]],
+    score: (supine, prone, o2) => (flipAP[supine] === prone ? 100 - o2 : 0),
+    explain: (supine, prone, o2) =>
+      `Supine ${supine} flips Ant↔Post to ${flipAP[supine]} when prone. Charted ${prone} ${flipAP[supine] === prone ? 'matches' : 'misses'} with O₂ ${o2}%.`,
+    term: 'Turning a hypoxic patient from supine (face-up) to prone (face-down) inverts the anterior-posterior gravitational lung axis while keeping left and right intact.',
   },
   {
     number: 69, domain: 'neuro-tox', partner: 30, title: 'Airflow stops 3min apart',
@@ -197,14 +195,14 @@ export const transfer54 = [
     term: 'A pause in breathing can have more than one explanation. Opening the airway ends this obstruction. The timing of observed sedation, rather than the time a drug was ordered, determines whether that effect was present.',
   },
   {
-    number: 70, domain: 'family-ethics', title: 'Craniectomy priorities',
-    question: 'Best first. Whose craniectomy (skull-flap) plan ranks higher for independence than raw survival?',
-    fields: ['Patient: indep', 'Neuro: live', 'Plan'],
-    values: [orders, orders, ['A', 'B', 'C']],
-    score: (indep, survival, plan) => indep.indexOf(plan) < survival.indexOf(plan),
-    explain: (indep, survival, plan) =>
-      `For craniectomy plan ${plan}, functional independence rank is #${indep.indexOf(plan) + 1} versus raw survival rank #${survival.indexOf(plan) + 1}.`,
-    term: 'Decompressive craniectomy removes part of the skull to relieve swelling, often pitting raw survival against functional independence.',
+    number: 70, domain: 'neuro-tox', partner: 29, title: '180° scope perspective flip',
+    question: 'Across-table view (180° perspective) flips lesion Clock by ±6h. Matching opposite clock, worst Shift mm?',
+    fields: ['Scan h', 'View h', 'Shift mm'],
+    values: [[2, 4, 8, 10], [2, 4, 8, 10], [4, 7, 10, 13, 16]],
+    score: (scanH, viewH, shift) => (Math.abs(scanH - viewH) === 6 ? shift : 0),
+    explain: (scanH, viewH, shift) =>
+      `A 180° across-table perspective maps scan clock ${scanH}h to ${scanH <= 6 ? scanH + 6 : scanH - 6}h (±6h). View ${viewH}h ${Math.abs(scanH - viewH) === 6 ? 'matches' : 'misses'}, Shift ${shift} mm.`,
+    term: 'Stepping across the operating table rotates surgical perspective by 180° (±6 hours on a clock face), distinct from a left-right mirror flip.',
   },
   {
     number: 71, domain: 'neuro-tox', partner: 40, title: 'Status epilepticus',
@@ -268,14 +266,16 @@ export const transfer54 = [
     term: 'Haemoglobin is the oxygen-carrying protein in red cells. A fluid explanation can lose support when the sample timing becomes available.',
   },
   {
-    number: 78, domain: 'shock', title: 'Local oxygen failure',
-    question: 'Hypoxaemia (low blood O₂<80) vs tissue hypoxia (unmet need). Whose isolated tissue deficit is largest?',
-    fields: ['Arterial O₂', 'Delivered', 'Needed'],
-    values: [[60, 75, 80, 85, 96], [3, 5, 7, 9], [4, 6, 8, 10]],
-    score: (arterial, delivered, needed) => arterial >= 80 ? Math.max(0, needed - delivered) : 0,
-    explain: (arterial, delivered, needed) =>
-      `Arterial oxygen is ${arterial} mmHg against this case's 80 mmHg lower bound. The tissue needs ${needed} oxygen units but receives ${delivered}, leaving ${Math.max(0, needed - delivered)} unmet. The deficit is isolated only when arterial oxygen is adequate.`,
-    term: 'Hypoxaemia is low arterial oxygen pressure. Tissue hypoxia can occur with normal arterial oxygen if too little oxygen reaches the cells. Here tissue delivery and need use identical units over the same interval.',
+    number: 78, domain: 'neuro-tox', partner: 29, title: '90° CT clock rotation',
+    question: 'Side-view CT (brain scan) rotates lesion Clock +3h clockwise (90°). Matching rotated clock, worst Shift mm?',
+    fields: ['Axial h', 'Side h', 'Shift mm'],
+    values: [[3, 6, 9, 12], [3, 6, 9, 12], [4, 7, 10, 13, 16]],
+    score: (axialH, sideH, shift) => ((axialH % 12) + 3 === sideH ? shift : 0),
+    explain: (axialH, sideH, shift) => {
+      const target = (axialH % 12) + 3;
+      return `Axial ${axialH}h rotates +3h clockwise (90°) to ${target}h. Side-view ${sideH}h ${sideH === target ? 'matches' : 'misses'}, Shift ${shift} mm.`;
+    },
+    term: 'Mental 90° clockwise rotation advances clock coordinates by +3 hours (3→6→9→12→3), distinguishing true lateral views from counter-clockwise (−3h) or 180° lures.',
   },
   {
     number: 79, domain: 'hemorrhage', partner: 40, title: 'Ventilator vs chest drain',

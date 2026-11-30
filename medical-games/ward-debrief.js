@@ -15,7 +15,7 @@ export function wardCheckContrasts(trial) {
   const fixed = records.reduce((mask, record) => record.disputed ? mask : mask | (1 << record.index), 0);
   const coupled = trial.coupledId ? WING_COUPLED_BY_ID[trial.coupledId] : null;
   const c = coupled ? null : clinicalForm(trial.reasoningMeta.number, trial.formIndex);
-  const scoreFor = mask => coupled ? scoreCoupledRecords(coupled, records, mask) : scoreClinicalRecords(c, records, mask);
+  const scoreFor = mask => coupled ? scoreCoupledRecords(coupled, records, mask, trial.partnerVeto) : scoreClinicalRecords(c, records, mask);
   const targets = scoreFor(trueWorldMask);
   if (!targets) return result;
   for (let world = 0; world < 64; world++) {

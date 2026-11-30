@@ -28,7 +28,7 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     partner: 9,
     domain: 'shock',
     title: 'Fluid bolus hypothesis',
-    question: 'Hypothesis: fluid bolus (drip) fixes shock if BP rise ≥ Test bay. Which Case fails (< Test) with highest Lactate?',
+    question: 'Hypothesis: fluid bolus (drip) fixes shock if BP rise ≥ Test bay. Failing (< Test), highest Lactate (acid)?',
     fields: ['Role', 'BP rise', 'Lactate'],
     term: 'Hypothetico-deductive resuscitation tests whether a fluid bolus restores blood pressure relative to the wing’s benchmark response.',
     buildWing(rng) {
@@ -119,11 +119,11 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
       const rS = pick(rng, [0, 1, 2, 3]);
       const mS = pick(rng, [0, 50, 100, 150]);
       return shuffle(rng, [
-        [9 + rS, 3, 450 + mS],  // lowest-Bleed anchor -> true = 6 + rS
-        [12 + rS, 2, 850 + mS], // true = 10 > 6 (winner)
+        [7 + rS, 1, 450 + mS],  // lowest-Bleed anchor -> true = 6+rS (min Raw, min Pain, min Bleed!)
+        [12 + rS, 2, 850 + mS], // true = 10 > 6 (winner, interior in all 3 cols!)
         [11 + rS, 4, 790 + mS], // true = 7 > 6 (tight near-miss!)
         [11 + rS, 3, 720 + mS], // true = 8 > 6 (3rd qualifier)
-        [14 + rS, 10, 980 + mS], // true = 4 < 6 (trap highest bleed!)
+        [14 + rS, 10, 980 + mS], // true = 4 < 6 (trap: max Raw, max Pain, max Bleed!)
       ]);
     },
     scoreWing(rows) {
@@ -163,10 +163,10 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
       const rS = pick(rng, [0, 2, 4, 6]);
       return shuffle(rng, [
         [5 + sS, 92 + oS, 18 + rS], // lowest-Breaths anchor
-        [8 + sS, 95 + oS, 32 + rS], // Stridor > 5 only (XOR winner)
-        [7 + sS, 94 + oS, 30 + rS], // Stridor > 5 only (tight XOR near-miss!)
-        [3 + sS, 86 + oS, 28 + rS], // O2 < 92 only (3rd XOR qualifier)
-        [9 + sS, 84 + oS, 38 + rS], // BOTH worse (fails XOR trap!)
+        [8 + sS, 95 + oS, 32 + rS], // Stridor > 5 only (XOR winner, interior in all 3 cols!)
+        [7 + sS, 97 + oS, 30 + rS], // Stridor > 5 only (tight XOR near-miss, max O2!)
+        [3 + sS, 86 + oS, 28 + rS], // O2 < 92 only (3rd XOR qualifier, min Stridor!)
+        [9 + sS, 84 + oS, 38 + rS], // BOTH worse (fails XOR trap: max Stridor, min O2, max Breaths!)
       ]);
     },
     scoreWing(rows) {
@@ -240,41 +240,46 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
   {
     id: 'coupled-antinomy-cushing',
     number: 23,
-    partner: 17,
+    partner: 29,
     domain: 'neuro-tox',
-    title: 'Autonomic reflex cascade',
-    question: 'Cascade (A→B→C): + drives, − brakes. Among minority net-sign bays across the wing, highest Temp °C?',
-    fields: ['Link1', 'Link2', 'Temp °C'],
-    term: 'Autonomic reflex tracing composes consecutive nerve signals across bays to catch the minority storm inverting normal regulation.',
+    title: '3D contralateral motor flip',
+    question: 'Brain tracts cross L↔R (antinomy, keeping Ant/Post). Opposite lowest-ICP (pressure) bay’s plane, worst Deficit?',
+    fields: ['Plane', 'ICP', 'Deficit'],
+    term: 'Corticospinal motor tracts cross left-to-right while keeping anterior-posterior orientation, creating an antinomic contralateral deficit relative to the lowest-pressure reference.',
     buildWing(rng) {
-      const oddNeg = rng() < 0.5;
-      const tS = pick(rng, [0, 0.2, 0.4, 0.6]);
-      const r1 = v => Math.round((v + tS) * 10) / 10;
-      const minPairs = oddNeg ? [['+', '−'], ['−', '+']] : [['+', '+'], ['−', '−']];
-      const majPairs = oddNeg ? [['+', '+'], ['−', '−'], ['+', '+']] : [['+', '−'], ['−', '+'], ['+', '−']];
+      const mirrorLR = { 'L-Ant': 'R-Ant', 'R-Ant': 'L-Ant', 'L-Post': 'R-Post', 'R-Post': 'L-Post' };
+      const flipAP = { 'L-Ant': 'L-Post', 'L-Post': 'L-Ant', 'R-Ant': 'R-Post', 'R-Post': 'R-Ant' };
+      const anchorP = pick(rng, ['L-Ant', 'R-Ant', 'L-Post', 'R-Post']);
+      const oppLR = mirrorLR[anchorP];
+      const decoyP = flipAP[anchorP];
+      const iS = pick(rng, [0, 2, 4, 6]);
+      const dS = pick(rng, [0, 4, 8, 12]);
       return shuffle(rng, [
-        [minPairs[0][0], minPairs[0][1], r1(39.4)],
-        [minPairs[1][0], minPairs[1][1], r1(38.8)],
-        [majPairs[0][0], majPairs[0][1], r1(40.2)],
-        [majPairs[1][0], majPairs[1][1], r1(38.3)],
-        [majPairs[2][0], majPairs[2][1], r1(37.9)],
+        [anchorP, 12 + iS, 40 + dS], // lowest-ICP anchor (min ICP, min Deficit)
+        [oppLR, 20 + iS, 78 + dS],   // L↔R match -> winner (interior ICP, interior Deficit, shared plane!)
+        [oppLR, 22 + iS, 74 + dS],   // L↔R match -> tight near-miss
+        [oppLR, 26 + iS, 66 + dS],   // L↔R match -> 3rd qualifier (max ICP)
+        [decoyP, 18 + iS, 88 + dS],  // Ant↔Post lure -> trap max Deficit
       ]);
     },
     scoreWing(rows) {
-      const netOf = r => (r.values[0] === r.values[1] ? '+' : '−');
-      const pos = rows.filter(r => netOf(r) === '+');
-      const neg = rows.filter(r => netOf(r) === '−');
-      if (!pos.length || !neg.length || pos.length === neg.length) return null;
-      const minSign = pos.length < neg.length ? '+' : '−';
+      const byIcp = rows.slice().sort((a, b) => a.values[1] - b.values[1]);
+      if (byIcp[0].values[1] === byIcp[1].values[1]) return null;
+      const anchor = byIcp[0];
+      const mirrorLR = { 'L-Ant': 'R-Ant', 'R-Ant': 'L-Ant', 'L-Post': 'R-Post', 'R-Post': 'L-Post' };
+      const targetPlane = mirrorLR[anchor.values[0]];
+      if (!targetPlane) return null;
       return rows.map(r => {
-        const [s1, s2, temp] = r.values;
-        const net = netOf(r);
-        const ok = net === minSign;
+        const [plane, icp, deficit] = r.values;
+        if (r === anchor) {
+          return { ...r, score: -999, possible: true, reason: `Lowest-ICP anchor (${icp}, ${plane}) crosses L↔R to ${targetPlane}.` };
+        }
+        const ok = plane === targetPlane;
         return {
           ...r,
-          score: ok ? Math.round(temp * 10) : 0,
+          score: ok ? deficit : 0,
           possible: true,
-          reason: `Reflex (${s1} then ${s2}) = net ${net} (${ok ? 'minority inversion' : 'majority reflex'}), Temp ${temp}°C.`,
+          reason: `Plane ${plane} (${ok ? 'matches' : 'misses'} contralateral ${targetPlane}), Deficit ${deficit}.`,
         };
       });
     },
@@ -408,42 +413,46 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
   {
     id: 'coupled-structural-vessel',
     number: 31,
-    partner: 3,
+    partner: 29,
     domain: 'hemorrhage',
-    title: 'Shared arterial hub',
-    question: 'Both Clot+ (thrombus) bays share 1 damaged vessel (artery). Which Watch bay shares that vessel with highest Pressure?',
-    fields: ['Vessels', 'State', 'Press'],
-    term: 'Structural vascular mapping intersects clotted bays to isolate the injured arterial trunk before a watching bay ruptures.',
+    title: '3D prone lung vascular flip',
+    question: 'Prone (face-down) turn flips Ant↔Post (keeping L/R). Opposite shallowest-Depth bay’s plane, highest Press (pressure)?',
+    fields: ['Plane', 'Depth cm', 'Press'],
+    term: 'Turning a trauma patient prone inverts the anterior-posterior thoracic axis while keeping left and right intact, isolating opposing gravitational vascular strain.',
     buildWing(rng) {
-      const vessels = shuffle(rng, ['A', 'C', 'F', 'I', 'R']);
-      const [x, y, z, w, v] = vessels;
-      const pS = pick(rng, [0, 2, 4]);
+      const flipAP = { 'L-Ant': 'L-Post', 'L-Post': 'L-Ant', 'R-Ant': 'R-Post', 'R-Post': 'R-Ant' };
+      const mirrorLR = { 'L-Ant': 'R-Ant', 'R-Ant': 'L-Ant', 'L-Post': 'R-Post', 'R-Post': 'L-Post' };
+      const anchorP = pick(rng, ['L-Ant', 'L-Post', 'R-Ant', 'R-Post']);
+      const oppAP = flipAP[anchorP];
+      const decoyP = mirrorLR[anchorP];
+      const dS = pick(rng, [0, 1, 2, 3]);
+      const pS = pick(rng, [0, 2, 4, 6]);
       return shuffle(rng, [
-        [x + y, 'Clot+', 12 + pS],
-        [x + z, 'Clot+', 14 + pS],
-        [x + w, 'Watch', 16 + pS], // winner
-        [x + v, 'Watch', 10 + pS], // runner-up
-        [y + w, 'Watch', 19 + pS], // trap highest press, wrong vessel
+        [anchorP, 3 + dS, 10 + pS],  // shallowest-Depth anchor (min Depth, min Press)
+        [oppAP, 7 + dS, 18 + pS],    // Ant↔Post match -> winner (interior Depth & Press, shared plane!)
+        [oppAP, 9 + dS, 16 + pS],    // Ant↔Post match -> tight near-miss
+        [oppAP, 12 + dS, 13 + pS],   // Ant↔Post match -> 3rd qualifier (max Depth)
+        [decoyP, 6 + dS, 22 + pS],   // L↔R lure -> trap max Press
       ]);
     },
     scoreWing(rows) {
-      const clots = rows.filter(r => r.values[1] === 'Clot+');
-      if (clots.length !== 2) return null;
-      const culprit = uniqueIntersection(clots.map(r => r.values[0]));
-      if (!culprit) return null;
+      const byDepth = rows.slice().sort((a, b) => a.values[1] - b.values[1]);
+      if (byDepth[0].values[1] === byDepth[1].values[1]) return null;
+      const anchor = byDepth[0];
+      const flipAP = { 'L-Ant': 'L-Post', 'L-Post': 'L-Ant', 'R-Ant': 'R-Post', 'R-Post': 'R-Ant' };
+      const targetPlane = flipAP[anchor.values[0]];
+      if (!targetPlane) return null;
       return rows.map(r => {
-        const [ves, state, press] = r.values;
-        const has = ves.includes(culprit);
-        const ok = state === 'Watch' && has;
+        const [plane, depth, press] = r.values;
+        if (r === anchor) {
+          return { ...r, score: -999, possible: true, reason: `Shallowest anchor (${depth} cm, ${plane}) flips Ant↔Post to ${targetPlane}.` };
+        }
+        const ok = plane === targetPlane;
         return {
           ...r,
           score: ok ? press : 0,
           possible: true,
-          reason: state === 'Clot+'
-            ? `Clot+ on ${ves}, isolating shared vessel ${culprit}.`
-            : has
-              ? `Watch bay shares vessel ${culprit} (${ves}) at Pressure ${press}.`
-              : `Watch bay (${ves}) lacks culprit vessel ${culprit}.`,
+          reason: `Plane ${plane} (${ok ? 'matches' : 'misses'} prone flip ${targetPlane}), Press ${press}.`,
         };
       });
     },
@@ -494,40 +503,41 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
   {
     id: 'coupled-hypo-surge-double',
     number: 36,
-    partner: 46,
+    partner: 40,
     domain: 'hemorrhage',
-    title: 'Hypothetical surge doubling',
-    question: 'Hypothetical surge: if Trauma bleed doubles (2×Bleed), which Case exceeds Cap bay’s limit with lowest Hgb (blood pigment)?',
-    fields: ['Role', 'Bleed/Cap', 'Hgb g/dL'],
-    term: 'Hypothetical stress-testing doubles each patient’s bleeding rate against the wing’s transfusion capacity to catch vulnerable bays early.',
+    title: 'Ohm vascular resistance',
+    question: 'Vascular resistance (Ohm law) = BP ÷ Flow. Exceeding highest-O₂ bay’s resistance, lowest O₂ %?',
+    fields: ['BP mmHg', 'Flow L', 'O₂ %'],
+    term: 'Ohm’s haemodynamic law divides pressure by cardiac flow (BP ÷ Flow) to detect dangerous vasoconstriction hiding behind a normal blood pressure.',
     buildWing(rng) {
-      const hS = pick(rng, [0, 1, 2]);
-      const cap = pick(rng, [900, 1000, 1100]);
-      const half = cap / 2;
+      const k = pick(rng, [10, 12, 14, 16]);
+      const oS = pick(rng, [-2, 0, 2, 4]);
       return shuffle(rng, [
-        ['Cap', cap, 13 + hS],
-        ['Case', half + 50, 7 + hS],  // 2x > cap -> winner (Hgb 7)
-        ['Case', half + 100, 8 + hS], // 2x > cap -> tight near-miss (Hgb 8)
-        ['Case', half + 150, 9 + hS], // 2x > cap -> 3rd qualifier (Hgb 9)
-        ['Case', half - 50, 6 + hS],  // 2x < cap -> trap lowest Hgb
+        [8 * k, 4, 96 + oS],  // highest-O2 anchor -> R = 2.0k
+        [9 * k, 3, 84 + oS],  // R = 3.0k > 2.0k (winner, interior in all 3 cols!)
+        [10 * k, 4, 86 + oS], // R = 2.5k > 2.0k (tight near-miss!)
+        [7 * k, 2, 88 + oS],  // R = 3.5k > 2.0k (3rd qualifier, min BP & min Flow!)
+        [12 * k, 6, 78 + oS], // R = 2.0k <= 2.0k (trap: max BP, max Flow, min O2!)
       ]);
     },
     scoreWing(rows) {
-      const capRow = rows.filter(r => r.values[0] === 'Cap');
-      if (capRow.length !== 1) return null;
-      const limit = capRow[0].values[1];
+      const byO2 = rows.slice().sort((a, b) => b.values[2] - a.values[2]);
+      if (byO2[0].values[2] === byO2[1].values[2]) return null;
+      const anchor = byO2[0];
+      const resOf = r => r.values[0] / r.values[1];
+      const refR = resOf(anchor);
       return rows.map(r => {
-        const [role, val, hgb] = r.values;
-        if (role === 'Cap') {
-          return { ...r, score: -999, possible: true, reason: `Cap bay sets wing surge limit at ${limit} mL.` };
+        const [bp, flow, o2] = r.values;
+        const res = resOf(r);
+        if (r === anchor) {
+          return { ...r, score: -999, possible: true, reason: `Highest-O₂ anchor (${o2}%): resistance ${bp}÷${flow}=${res.toFixed(1)}.` };
         }
-        const doubled = val * 2;
-        const ok = doubled > limit;
+        const ok = res > refR + 1e-6;
         return {
           ...r,
-          score: ok ? 30 - hgb : 0,
+          score: ok ? 120 - o2 : 0,
           possible: true,
-          reason: ok ? `Doubled bleed ${doubled} mL > Cap ${limit} mL, Hgb ${hgb} g/dL.` : `Doubled bleed ${doubled} mL fits ≤ Cap ${limit} mL.`,
+          reason: `Resistance ${bp}÷${flow}=${res.toFixed(1)} (${ok ? '>' : '≤'} anchor ${refR.toFixed(1)}), O₂ ${o2}%.`,
         };
       });
     },
@@ -578,40 +588,40 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     id: 'coupled-math-fluid-balance',
     number: 41,
     partner: 40,
-    domain: 'hemorrhage',
-    title: 'Net haemorrhage anchor',
-    question: 'Net loss = Bleed − Fluid (blood balance). Exceeding lowest-Pulse bay’s net loss, highest Pulse?',
-    fields: ['Bleed mL', 'Fluid mL', 'Pulse'],
-    term: 'Quantitative fluid balance subtracts infused volume from blood loss against the calmest-pulse peer to isolate under-replaced haemorrhage.',
+    domain: 'triage',
+    title: 'Inverse-square radiation triage',
+    question: 'Radiation (inverse-square) flux = Power ÷ Dist². Exceeding lowest-Dose bay’s flux, highest Dose?',
+    fields: ['Power', 'Dist m', 'Dose'],
+    term: 'Radiation flux drops with the square of distance (Power ÷ Dist²), so doubling distance quarters exposure even near a stronger source.',
     buildWing(rng) {
-      const fS = pick(rng, [0, 50, 100, 150]);
-      const hS = pick(rng, [0, 4, 8, 12]);
+      const k = pick(rng, [1, 2, 3, 4]);
+      const dS = pick(rng, [0, 5, 10, 15]);
       return shuffle(rng, [
-        [750 + fS, 450 + fS, 92 + hS],  // lowest-Pulse anchor -> net 300
-        [950 + fS, 350 + fS, 134 + hS], // net 600 > 300 (winner)
-        [900 + fS, 500 + fS, 128 + hS], // net 400 > 300 (tight near-miss!)
-        [850 + fS, 400 + fS, 122 + hS], // net 450 > 300 (3rd qualifier)
-        [650 + fS, 450 + fS, 148 + hS], // net 200 < 300 (trap highest pulse!)
+        [36 * k, 3, 20 + dS], // lowest-Dose anchor -> flux = 4k
+        [48 * k, 2, 58 + dS], // flux = 12k > 4k (winner, interior in all 3 cols!)
+        [24 * k, 2, 52 + dS], // flux = 6k > 4k (tight near-miss!)
+        [10 * k, 1, 44 + dS], // flux = 10k > 4k (3rd qualifier, min Power & min Dist!)
+        [64 * k, 4, 72 + dS], // flux = 4k <= 4k (trap: max Power, max Dist, max Dose!)
       ]);
     },
     scoreWing(rows) {
-      const byPulse = rows.slice().sort((a, b) => a.values[2] - b.values[2]);
-      if (byPulse[0].values[2] === byPulse[1].values[2]) return null;
-      const anchor = byPulse[0];
-      const netOf = r => r.values[0] - r.values[1];
-      const refNet = netOf(anchor);
+      const byDose = rows.slice().sort((a, b) => a.values[2] - b.values[2]);
+      if (byDose[0].values[2] === byDose[1].values[2]) return null;
+      const anchor = byDose[0];
+      const fluxOf = r => r.values[0] / (r.values[1] * r.values[1]);
+      const refFlux = fluxOf(anchor);
       return rows.map(r => {
-        const [bleed, fluid, pulse] = r.values;
-        const net = netOf(r);
+        const [power, dist, dose] = r.values;
+        const flux = fluxOf(r);
         if (r === anchor) {
-          return { ...r, score: -999, possible: true, reason: `Lowest-Pulse anchor (${pulse}): net loss ${bleed}−${fluid}=${net} mL.` };
+          return { ...r, score: -999, possible: true, reason: `Lowest-Dose anchor (${dose}): flux ${power}÷${dist}²=${flux.toFixed(1)}.` };
         }
-        const ok = net > refNet;
+        const ok = flux > refFlux + 1e-6;
         return {
           ...r,
-          score: ok ? pulse : 0,
+          score: ok ? dose : 0,
           possible: true,
-          reason: `Net loss ${bleed}−${fluid}=${net} mL (${ok ? '>' : '≤'} anchor ${refNet} mL), Pulse ${pulse}.`,
+          reason: `Flux ${power}÷${dist}²=${flux.toFixed(1)} (${ok ? '>' : '≤'} anchor ${refFlux.toFixed(1)}), Dose ${dose}.`,
         };
       });
     },
@@ -663,40 +673,40 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     id: 'coupled-second-order-gut',
     number: 48,
     partner: 42,
-    domain: 'shock',
-    title: 'Sedation-adjusted gut acid',
-    question: 'True gut acid (lactate) = Raw − Sed (confounder). Exceeding highest-BP bay’s acid, lowest BP mmHg?',
-    fields: ['Raw', 'Sed', 'BP mmHg'],
-    term: 'Second-order ICU audit strips reversible sedation-driven acid drift relative to the best-perfused peer to isolate true ischaemic gut collapse.',
+    domain: 'hemorrhage',
+    title: 'Laplace aortic wall tension',
+    question: 'Laplace wall tension (rupture load) = BP × Rad. Exceeding lowest-Pain bay’s tension, highest Pain?',
+    fields: ['BP mmHg', 'Rad cm', 'Pain'],
+    term: 'Laplace’s law multiplies blood pressure by vessel radius (BP × Rad), so a wide aneurysm faces higher rupture tension even at lower BP.',
     buildWing(rng) {
-      const aS = pick(rng, [0, 1, 2, 3]);
-      const bS = pick(rng, [0, 4, 8, 12]);
+      const bS = pick(rng, [0, 10, 20, 30]);
+      const pS = pick(rng, [0, 1, 2, 3]);
       return shuffle(rng, [
-        [9 + aS, 3, 114 + bS],  // highest-BP anchor -> true 6
-        [12 + aS, 2, 78 + bS],  // true 10 > 6 (winner)
-        [10 + aS, 3, 82 + bS],  // true 7 > 6 (tight near-miss!)
-        [11 + aS, 3, 86 + bS],  // true 8 > 6 (3rd qualifier)
-        [14 + aS, 10, 68 + bS], // true 4 < 6 (trap lowest BP!)
+        [120 + bS, 4, 2 + pS], // lowest-Pain anchor -> 480 + 4bS
+        [100 + bS, 6, 7 + pS], // 600 + 6bS > anchor (winner, interior in all 3 cols!)
+        [110 + bS, 5, 6 + pS], // 550 + 5bS > anchor (tight near-miss!)
+        [80 + bS, 7, 5 + pS],  // 560 + 7bS > anchor (3rd qualifier, min BP & max Rad!)
+        [140 + bS, 3, 9 + pS], // 420 + 3bS < anchor (trap: max BP, min Rad, max Pain!)
       ]);
     },
     scoreWing(rows) {
-      const byBp = rows.slice().sort((a, b) => b.values[2] - a.values[2]);
-      if (byBp[0].values[2] === byBp[1].values[2]) return null;
-      const anchor = byBp[0];
-      const trueOf = r => r.values[0] - r.values[1];
-      const refTrue = trueOf(anchor);
+      const byPain = rows.slice().sort((a, b) => a.values[2] - b.values[2]);
+      if (byPain[0].values[2] === byPain[1].values[2]) return null;
+      const anchor = byPain[0];
+      const tenOf = r => r.values[0] * r.values[1];
+      const refTen = tenOf(anchor);
       return rows.map(r => {
-        const [raw, sed, bp] = r.values;
-        const adj = trueOf(r);
+        const [bp, rad, pain] = r.values;
+        const ten = tenOf(r);
         if (r === anchor) {
-          return { ...r, score: -999, possible: true, reason: `Highest-BP anchor (${bp} mmHg): true gut acid ${raw}−${sed}=${adj}.` };
+          return { ...r, score: -999, possible: true, reason: `Lowest-Pain anchor (${pain}): Laplace tension ${bp}×${rad}=${ten}.` };
         }
-        const ok = adj > refTrue;
+        const ok = ten > refTen;
         return {
           ...r,
-          score: ok ? 200 - bp : 0,
+          score: ok ? pain : 0,
           possible: true,
-          reason: `True gut acid ${raw}−${sed}=${adj} (${ok ? '>' : '≤'} anchor ${refTrue}), BP ${bp} mmHg.`,
+          reason: `Tension ${bp}×${rad}=${ten} (${ok ? '>' : '≤'} anchor ${refTen}), Pain ${pain}.`,
         };
       });
     },
@@ -704,38 +714,41 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
   {
     id: 'coupled-algo-airway-gate',
     number: 51,
-    partner: 11,
+    partner: 40,
     domain: 'airway',
-    title: 'Algorithmic airway branch',
-    question: 'Protocol bay sets airway-first cutoff (O₂ %). Among Trauma bays strictly below cutoff (<), who has highest Bleed?',
-    fields: ['Role', 'O₂ %', 'Bleed mL'],
-    term: 'Algorithmic triage branches on the wing’s oxygen cutoff before resolving secondary bleeding priority inside the hypoxic arm.',
+    title: 'Boyle air-leak expansion',
+    question: 'Boyle gas load (trapped air) = Press × Vol. Exceeding lowest-Pulse bay’s load, highest Pulse?',
+    fields: ['Press', 'Vol dL', 'Pulse'],
+    term: 'Boyle’s gas law couples trapped pleural air pressure and volume (Press × Vol), identifying which collapsed lung expands dangerously during flight decompression.',
     buildWing(rng) {
-      const oS = pick(rng, [-2, 0, 2]);
-      const bS = pick(rng, [0, 50, 100]);
+      const p = pick(rng, [1, 2, 3, 4]);
+      const hS = pick(rng, [0, 4, 8, 12]);
       return shuffle(rng, [
-        ['Protocol', 90 + oS, 150 + bS],
-        ['Trauma', 86 + oS, 750 + bS], // <90 -> winner
-        ['Trauma', 84 + oS, 680 + bS], // <90 -> tight near-miss
-        ['Trauma', 82 + oS, 600 + bS], // <90 -> 3rd qualifier
-        ['Trauma', 94 + oS, 950 + bS], // >=90 -> trap highest bleed
+        [6 * p, 4, 90 + hS],  // lowest-Pulse anchor -> PV = 24p
+        [5 * p, 6, 132 + hS], // PV = 30p > 24p (winner, interior in all 3 cols!)
+        [7 * p, 4, 126 + hS], // PV = 28p > 24p (tight near-miss!)
+        [4 * p, 7, 120 + hS], // PV = 28p > 24p (3rd qualifier, min Press & max Vol!)
+        [9 * p, 2, 144 + hS], // PV = 18p < 24p (trap: max Press, min Vol, max Pulse!)
       ]);
     },
     scoreWing(rows) {
-      const proto = rows.filter(r => r.values[0] === 'Protocol');
-      if (proto.length !== 1) return null;
-      const cut = proto[0].values[1];
+      const byPulse = rows.slice().sort((a, b) => a.values[2] - b.values[2]);
+      if (byPulse[0].values[2] === byPulse[1].values[2]) return null;
+      const anchor = byPulse[0];
+      const pvOf = r => r.values[0] * r.values[1];
+      const refPv = pvOf(anchor);
       return rows.map(r => {
-        const [role, o2, bleed] = r.values;
-        if (role === 'Protocol') {
-          return { ...r, score: -999, possible: true, reason: `Protocol sets hypoxic airway branch at O₂ < ${cut}%.` };
+        const [press, vol, pulse] = r.values;
+        const pv = pvOf(r);
+        if (r === anchor) {
+          return { ...r, score: -999, possible: true, reason: `Lowest-Pulse anchor (${pulse}): Boyle load ${press}×${vol}=${pv}.` };
         }
-        const ok = o2 < cut;
+        const ok = pv > refPv;
         return {
           ...r,
-          score: ok ? bleed : 0,
+          score: ok ? pulse : 0,
           possible: true,
-          reason: ok ? `O₂ ${o2}% < ${cut}% cutoff, Bleed ${bleed} mL.` : `O₂ ${o2}% meets/exceeds ${cut}% cutoff.`,
+          reason: `Boyle load ${press}×${vol}=${pv} (${ok ? '>' : '≤'} anchor ${refPv}), Pulse ${pulse}.`,
         };
       });
     },
@@ -1028,39 +1041,41 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
   {
     id: 'coupled-perspectival-dual',
     number: 70,
-    partner: 56,
-    domain: 'family-ethics',
-    title: 'Surgeon vs family floor',
-    question: 'Dual perspective: Surv ≥ Surg bay’s Surv AND Comfort ≥ Fam bay’s Comfort (patient peace). Highest Surv+Comfort?',
-    fields: ['View', 'Surv', 'Comfort'],
-    term: 'Perspectival ethics satisfies both the surgeon’s survival floor and the family’s comfort floor before ranking combined quality.',
+    partner: 29,
+    domain: 'neuro-tox',
+    title: '90° CT perspective rotation',
+    question: 'Side-view CT (brain scan) rotates Ref clock +3h clockwise (90°). Matching rotated clock, worst Shift mm?',
+    fields: ['View', 'Clock h', 'Shift mm'],
+    term: 'Mental rotation shifts an axial clock reference 90° clockwise (+3h) to match a lateral surgical perspective without confusing counter-clockwise lures.',
     buildWing(rng) {
-      const sS = pick(rng, [0, 1, 2]);
-      const cS = pick(rng, [0, 1, 2]);
+      const refClock = pick(rng, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      const rotClock = ((refClock + 2) % 12) + 1;
+      const decoyClock = ((refClock + 8) % 12) + 1;
+      const sS = pick(rng, [0, 1, 2, 3]);
       return shuffle(rng, [
-        ['Surg', 7 + sS, 4 + cS],  // Surv floor 7
-        ['Fam', 3 + sS, 6 + cS],   // Comfort floor 6
-        ['Case', 8 + sS, 9 + cS],  // >=7 & >=6, sum 17 -> winner
-        ['Case', 9 + sS, 7 + cS],  // >=7 & >=6, sum 16 -> runner-up
-        ['Case', 10 + sS, 5 + cS], // Comfort<6 -> trap highest Surv
+        ['Ref', refClock, 5 + sS],     // min Shift
+        ['Side', rotClock, 11 + sS],   // +3h clockwise -> winner (interior Shift, shared clock!)
+        ['Side', rotClock, 10 + sS],   // +3h clockwise -> tight 1mm near-miss
+        ['Side', rotClock, 8 + sS],    // +3h clockwise -> 3rd qualifier
+        ['Side', decoyClock, 14 + sS], // -3h counter-clockwise trap -> max Shift!
       ]);
     },
     scoreWing(rows) {
-      const surg = rows.filter(r => r.values[0] === 'Surg');
-      const fam = rows.filter(r => r.values[0] === 'Fam');
-      if (surg.length !== 1 || fam.length !== 1) return null;
-      const survFloor = surg[0].values[1];
-      const comfFloor = fam[0].values[2];
+      const ref = rows.filter(r => r.values[0] === 'Ref');
+      if (ref.length !== 1) return null;
+      const refClock = ref[0].values[1];
+      const targetClock = ((refClock + 2) % 12) + 1;
       return rows.map(r => {
-        const [view, surv, comf] = r.values;
-        if (view === 'Surg') return { ...r, score: -999, possible: true, reason: `Surgeon perspective sets Surv floor ≥ ${survFloor}.` };
-        if (view === 'Fam') return { ...r, score: -998, possible: true, reason: `Family perspective sets Comfort floor ≥ ${comfFloor}.` };
-        const ok = surv >= survFloor && comf >= comfFloor;
+        const [view, clock, shift] = r.values;
+        if (view === 'Ref') {
+          return { ...r, score: -999, possible: true, reason: `Ref CT at ${refClock}h rotates +3h clockwise (90°) to ${targetClock}h.` };
+        }
+        const ok = clock === targetClock;
         return {
           ...r,
-          score: ok ? surv + comf : 0,
+          score: ok ? shift : 0,
           possible: true,
-          reason: ok ? `Meets Surv ≥${survFloor} & Comfort ≥${comfFloor}; combined ${surv}+${comf}=${surv + comf}.` : `Fails dual floor (Surv ${surv} vs ${survFloor}, Comfort ${comf} vs ${comfFloor}).`,
+          reason: ok ? `Side-view ${clock}h matches +3h rotation (${targetClock}h), Shift ${shift} mm.` : `Side-view ${clock}h misses +3h target ${targetClock}h.`,
         };
       });
     },

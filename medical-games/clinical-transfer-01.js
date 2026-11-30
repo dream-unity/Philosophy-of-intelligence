@@ -63,7 +63,7 @@ export const transfer01 = [
     term: 'Laplace’s law states that vessel wall tension equals arterial pressure multiplied by radius (BP × Rad), so a wide aneurysm bursts before a narrow vessel at higher pressure.',
     question: 'Laplace (vessel) wall tension = BP × Rad. Whose aneurysm (bulge) exceeds burst limit most?',
     fields: ['BP mmHg', 'Rad cm', 'Limit'],
-    values: [[80, 100, 120, 140], [3, 4, 5, 6], [360, 450, 540, 630]],
+    values: [[70, 100, 130, 150], [3, 4, 5, 6], [360, 450, 540, 630]],
     score: (bp, rad, limit) => Math.max(0, bp * rad - limit),
     explain: (bp, rad, limit) => `Wall tension is ${bp} × ${rad} = ${bp * rad} against burst limit ${limit}, exceeding it by ${Math.max(0, bp * rad - limit)}.`,
   },
@@ -135,7 +135,7 @@ export const transfer01 = [
   {
     number: 12, title: 'ARDS posture desat', domain: 'airway', partner: 39,
     term: 'In severe acute respiratory distress syndrome (ARDS), turning between supine (on back) and prone (face down) shifts oxygen stability. Infer each patient’s risk difference from their own 10-check record.',
-    question: 'Severe ARDS (lung failure): hypoxia drops per 10 checks supine vs prone. Whose next turn adds most?',
+    question: 'Severe ARDS (lung failure): hypoxia (low O₂) drops per 10 checks supine vs prone. Whose next turn adds most?',
     fields: ['S=supine', 'P=prone', 'Next'],
     values: [[2, 4, 6, 8], [1, 3, 5, 7], ['S', 'P']],
     score: (supine, prone, next) => Math.max(0, next === 'S' ? supine - prone : prone - supine),

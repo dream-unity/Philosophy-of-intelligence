@@ -34,7 +34,7 @@ export const cases01 = [
   {
     number: 1, title: 'Shock differential', domain: 'shock', partner: 40,
     term: 'Haemorrhage (bleeding) presents cold with low central venous pressure (CVP); sepsis presents warm with low CVP; cardiogenic pump failure presents cold with high CVP.',
-    question: 'Shock: haemorrhage (bleed)=cold(<37.5)+low CVP (vein P≤8); sepsis=warm+low; pump=cold+high. Who matches?',
+    question: 'Shock: haemorrhage (bleed)=cold(<37.5)+low CVP (vein≤8); sepsis (infection)=warm+low; pump=cold+high. Who matches?',
     fields: ['Temp °C', 'CVP mmHg', 'Claim'],
     values: [[35, 36, 38, 39], [3, 6, 11, 15], ['bleed', 'sepsis', 'pump']],
     score: (temp, cvp, claim) => {
@@ -136,7 +136,7 @@ export const cases01 = [
   {
     number: 11, title: 'Respiratory acidosis', domain: 'airway', partner: 14,
     term: 'Respiratory acidosis occurs when retained CO₂ lowers blood pH below 7.35. Only a patient starting from a normal blood gas newly crosses into uncompensated respiratory acidosis.',
-    question: 'CO₂ (waste gas)>45 with pH (acid)<7.35 marks acidosis. Whose normal baseline newly crosses worst?',
+    question: 'CO₂ (waste gas)>45 with pH (acid)<7.35 marks acidosis (acid blood). Whose normal baseline crosses worst?',
     fields: ['Prior', 'CO₂ mmHg', 'pH'],
     values: [['normal', 'acidotic', 'alkalotic'], [38, 44, 50, 56], [7.28, 7.34, 7.38, 7.44]],
     score: (prior, co2, ph) => prior === 'normal' && co2 > 45 && ph < 7.35 ? (co2 - 45) + Math.round((7.35 - ph) * 100) : 0,

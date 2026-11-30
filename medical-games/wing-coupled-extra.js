@@ -359,14 +359,14 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
     term: 'Comparing each bay’s Lab-versus-Scan difference against the wing’s baseline reference exposes the sharpest chart contradiction.',
     buildWing(rng) {
       const s = pick(rng, [0, 2, 4, 6]);
-      const e1 = pick(rng, [0, 2, 4]);
+      const e1 = pick(rng, [2, 3, 4]);
       const e2 = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        ['Index', 10 + s, 14 + s],
-        ['Case', 17 + s + e1, 10 + s],
-        ['Case', 8 + s, 19 + s + e2],
-        ['Case', 12 + s, 16 + s],
-        ['Case', 20 + s, 22 + s],
+        ['Index', 12 + s, 16 + s],           // refDiff = -4
+        ['Case', 18 + s + e1, 11 + s],       // diff = +7+e1, dev = 11+e1 (winner, interior in Lab & Scan!)
+        ['Case', 9 + s, 21 + s + e2],        // diff = -12-e2, dev = 8+e2 (runner-up)
+        ['Case', 6 + s, 10 + s],             // diff = -4, dev = 0 (min Lab & min Scan trap!)
+        ['Case', 23 + s + e1, 25 + s],       // diff = -2+e1, dev = 2+e1 (max Lab & max Scan!)
       ]);
     },
     scoreWing(rows) {
@@ -449,10 +449,10 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
       const err = pick(rng, [1, 2, 3]);
       return shuffle(rng, [
         ['Model', 80 + s + gap, 80 + s],
-        ['Trauma', 90 + s + gap + err, 90 + s],
-        ['Trauma', 76 + s + gap - 6, 76 + s],
-        ['Trauma', 86 + s + gap + 14, 86 + s],
-        ['Trauma', 72 + s + gap - 12, 72 + s],
+        ['Trauma', 88 + s + gap + err, 88 + s], // diff = err (winner, interior in Pulse & BP!)
+        ['Trauma', 76 + s + gap - 6, 76 + s],   // diff = 6 (runner-up)
+        ['Trauma', 96 + s + gap + 14, 96 + s],  // diff = 14 (max Pulse & max BP trap!)
+        ['Trauma', 72 + s + gap - 12, 72 + s],  // diff = 12 (min Pulse & min BP!)
       ]);
     },
     scoreWing(rows) {
@@ -795,11 +795,11 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
       const lS = pick(rng, [0, 1, 2, 3]);
       const dS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        [100 + s, 9 + dS, 4 + lS],  // lowest-Lactate anchor -> 2h = 82 + s - 2dS
-        [92 + s, 12 + dS, 8 + lS],  // 2h = 68 < 82 (winner)
-        [98 + s, 11 + dS, 7 + lS],  // 2h = 76 < 82 (tight near-miss!)
-        [96 + s, 11 + dS, 6 + lS],  // 2h = 74 < 82 (3rd qualifier)
-        [104 + s, 8 + dS, 10 + lS], // 2h = 88 > 82 (trap highest lactate)
+        [88 + s, 4 + dS, 4 + lS],   // lowest-Lactate anchor -> 2h = 80+s-2dS (min Now BP, min Drop, min Lac!)
+        [96 + s, 11 + dS, 8 + lS],  // 2h = 74 < 80 (winner, interior in all 3 cols!)
+        [94 + s, 9 + dS, 7 + lS],   // 2h = 76 < 80 (tight near-miss!)
+        [100 + s, 14 + dS, 6 + lS], // 2h = 72 < 80 (3rd qualifier, max Drop!)
+        [104 + s, 10 + dS, 10 + lS], // 2h = 84 > 80 (trap: max Now BP & max Lac; Drop 14 swap flips to 76 < 80!)
       ]);
     },
     scoreWing(rows) {
@@ -930,10 +930,10 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
       const oS = pick(rng, [-2, 0, 2, 4]);
       return shuffle(rng, [
         [24 + c, 40 + c, 96 + oS], // highest-O2 anchor -> ratio ~0.60
-        [16 + c, 44 + c, 84 + oS], // ratio ~0.36 < 0.60 (winner)
+        [18 + c, 44 + c, 84 + oS], // ratio ~0.41 < 0.60 (winner, interior in all 3 cols!)
         [20 + c, 42 + c, 86 + oS], // ratio ~0.48 < 0.60 (tight near-miss!)
-        [18 + c, 42 + c, 88 + oS], // ratio ~0.43 < 0.60 (3rd qualifier)
-        [28 + c, 36 + c, 78 + oS], // ratio ~0.78 > 0.60 (trap lowest O2)
+        [14 + c, 48 + c, 88 + oS], // ratio ~0.29 < 0.60 (3rd qualifier, min Base & max CO2!)
+        [28 + c, 36 + c, 78 + oS], // ratio ~0.78 > 0.60 (trap: max Base, min CO2, min O2!)
       ]);
     },
     scoreWing(rows) {
@@ -1037,38 +1037,41 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
   {
     id: 'coupled-risk-threshold',
     number: 49,
-    partner: 33,
+    partner: 40,
     domain: 'neuro-tox',
-    title: 'Clot vs bleed gate',
-    question: 'Index bay sets wing clot-buster (tPA) gate: qualify only if Clot > Index AND Bleed < Index. Highest Clot?',
-    fields: ['Role', 'Clot', 'Bleed'],
-    term: 'Risk-based thrombolysis balances stroke severity against haemorrhage danger relative to the wing’s calibrated index case.',
+    title: 'Kinetic impact trauma',
+    question: 'Kinetic trauma (impact energy) = Mass × Vel². Exceeding lowest-Pain bay’s energy, highest Pain?',
+    fields: ['Mass kg', 'Vel m/s', 'Pain'],
+    term: 'Kinetic impact energy scales with velocity squared (Mass × Vel²), so high-speed trauma delivers far greater internal injury risk than heavier low-speed impact.',
     buildWing(rng) {
-      const cS = pick(rng, [0, 1, 2]);
-      const bS = pick(rng, [0, 1, 2]);
+      const m = pick(rng, [1, 2, 3, 4]);
+      const pS = pick(rng, [0, 1, 2, 3]);
       return shuffle(rng, [
-        ['Index', 5 + cS, 6 + bS],
-        ['Bay', 8 + cS, 4 + bS],
-        ['Bay', 7 + cS, 3 + bS],
-        ['Bay', 9 + cS, 7 + bS],
-        ['Bay', 4 + cS, 8 + bS],
+        [36 * m, 2, 2 + pS], // lowest-Pain anchor -> 144m
+        [25 * m, 3, 7 + pS], // 225m > 144m (winner, interior in all 3 cols!)
+        [20 * m, 3, 6 + pS], // 180m > 144m (tight near-miss!)
+        [12 * m, 4, 5 + pS], // 192m > 144m (3rd qualifier, min Mass & max Vel!)
+        [45 * m, 1, 9 + pS], // 45m < 144m (trap: max Mass, min Vel, max Pain!)
       ]);
     },
     scoreWing(rows) {
-      const idx = rows.filter(r => r.values[0] === 'Index');
-      if (idx.length !== 1) return null;
-      const [, minClot, maxBleed] = idx[0].values;
+      const byPain = rows.slice().sort((a, b) => a.values[2] - b.values[2]);
+      if (byPain[0].values[2] === byPain[1].values[2]) return null;
+      const anchor = byPain[0];
+      const keOf = r => r.values[0] * r.values[1] * r.values[1];
+      const refKe = keOf(anchor);
       return rows.map(r => {
-        const [role, clot, bleed] = r.values;
-        if (role === 'Index') {
-          return { ...r, score: -999, possible: true, reason: `Index gate requires Clot > ${minClot} and Bleed < ${maxBleed}.` };
+        const [mass, vel, pain] = r.values;
+        const ke = keOf(r);
+        if (r === anchor) {
+          return { ...r, score: -999, possible: true, reason: `Lowest-Pain anchor (${pain}): kinetic energy ${mass}×${vel}²=${ke}.` };
         }
-        const ok = clot > minClot && bleed < maxBleed;
+        const ok = ke > refKe;
         return {
           ...r,
-          score: ok ? clot : 0,
+          score: ok ? pain : 0,
           possible: true,
-          reason: ok ? `Clot ${clot} > ${minClot} and Bleed ${bleed} < ${maxBleed}.` : `Fails Index gate (Clot ${clot}, Bleed ${bleed}).`,
+          reason: `Energy ${mass}×${vel}²=${ke} (${ok ? '>' : '≤'} anchor ${refKe}), Pain ${pain}.`,
         };
       });
     },
@@ -1172,11 +1175,11 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
       const nS = pick(rng, [0, 1, 2]);
       const gS = pick(rng, [0, 1, 2]);
       return shuffle(rng, [
-        ['Thesis', 7 + nS, 4 + gS],
-        ['Anti', 3 + nS, 6 + gS],
-        ['Case', 8 + nS, 9 + gS],
-        ['Case', 9 + nS, 7 + gS],
-        ['Case', 10 + nS, 5 + gS],
+        ['Thesis', 7 + nS, 11 + gS], // sets Need floor; holds max Gain trap!
+        ['Anti', 3 + nS, 6 + gS],    // sets Gain floor; holds min Need!
+        ['Case', 8 + nS, 9 + gS],    // >=7 & >=6, sum 17 (winner, interior in Need & Gain!)
+        ['Case', 9 + nS, 7 + gS],    // >=7 & >=6, sum 16 (tight near-miss!)
+        ['Case', 10 + nS, 5 + gS],   // fails Gain floor (max Need & min Gain trap!)
       ]);
     },
     scoreWing(rows) {
@@ -1412,38 +1415,41 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
   {
     id: 'coupled-contextual-unit',
     number: 68,
-    partner: 15,
+    partner: 29,
     domain: 'triage',
-    title: 'Local baseline context',
-    question: 'Norm bay sets wing baseline (context). Which Bay worsens BOTH (BP<Norm, Pulse>Norm) with highest Pulse?',
-    fields: ['Role', 'BP mmHg', 'Pulse'],
-    term: 'Contextual reasoning calibrates danger relative to the unit’s baseline norm rather than relying on one static cutoff.',
+    title: '180° endoscope context',
+    question: 'Flipped scope (180° context): true bleed lies opposite Ref clock (±6h). Matching opposite clock, lowest BP mmHg?',
+    fields: ['Role', 'Clock h', 'BP mmHg'],
+    term: 'Contextual orientation accounts for a 180° inverted endoscope camera, mapping true bleeding sites directly across the clock face (±6h) before triaging hypotension.',
     buildWing(rng) {
-      const s = pick(rng, [0, 4, 8, 12]);
-      const pS = pick(rng, [0, 4, 8]);
+      const refClock = pick(rng, [2, 3, 4, 8, 9, 10]);
+      const oppClock = refClock <= 6 ? refClock + 6 : refClock - 6;
+      const decoyClock = pick(rng, [1, 5, 7, 11]);
+      const bS = pick(rng, [0, 4, 8, 12]);
       return shuffle(rng, [
-        ['Norm', 100 + s, 96 + pS],
-        ['Bay', 84 + s, 128 + pS],
-        ['Bay', 88 + s, 120 + pS],
-        ['Bay', 108 + s, 136 + pS],
-        ['Bay', 112 + s, 88 + pS],
+        ['Ref', refClock, 114 + bS],    // highest BP
+        ['Bay', oppClock, 78 + bS],     // opposite clock -> winner (interior BP & shared clock!)
+        ['Bay', oppClock, 84 + bS],     // opposite clock -> tight near-miss
+        ['Bay', oppClock, 92 + bS],     // opposite clock -> 3rd qualifier
+        ['Bay', decoyClock, 70 + bS],   // wrong clock -> trap lowest BP
       ]);
     },
     scoreWing(rows) {
-      const norm = rows.filter(r => r.values[0] === 'Norm');
-      if (norm.length !== 1) return null;
-      const [, normBp, normPulse] = norm[0].values;
+      const ref = rows.filter(r => r.values[0] === 'Ref');
+      if (ref.length !== 1) return null;
+      const refClock = ref[0].values[1];
+      const targetClock = refClock <= 6 ? refClock + 6 : refClock - 6;
       return rows.map(r => {
-        const [role, bp, pulse] = r.values;
-        if (role === 'Norm') {
-          return { ...r, score: -999, possible: true, reason: `Wing baseline Norm is BP ${normBp}, Pulse ${normPulse}.` };
+        const [role, clock, bp] = r.values;
+        if (role === 'Ref') {
+          return { ...r, score: -999, possible: true, reason: `Ref scope at ${refClock}h maps 180° opposite bleed to ${targetClock}h.` };
         }
-        const ok = bp < normBp && pulse > normPulse;
+        const ok = clock === targetClock;
         return {
           ...r,
-          score: ok ? pulse : 0,
+          score: ok ? 200 - bp : 0,
           possible: true,
-          reason: ok ? `Worse than Norm on both (BP ${bp} < ${normBp}, Pulse ${pulse} > ${normPulse}).` : `Does not worsen both Norm benchmarks (BP ${bp}, Pulse ${pulse}).`,
+          reason: ok ? `Clock ${clock}h matches 180° opposite (${targetClock}h), BP ${bp} mmHg.` : `Clock ${clock}h misses opposite ${targetClock}h.`,
         };
       });
     },
@@ -1583,11 +1589,11 @@ export const EXTRA_WING_COUPLED_MODELS = Object.freeze([
       const iS = pick(rng, [0, 2, 4]);
       const shS = pick(rng, [0, 1, 2, 3]);
       return shuffle(rng, [
-        [18 + iS, 16 + iS, 4 + shS],  // smallest-Shift anchor -> drop +2
-        [22 + iS, 23 + iS, 9 + shS],  // drop -1 <= +2 (kept, winner)
+        [18 + iS, 16 + iS, 4 + shS],  // smallest-Shift anchor -> drop +2 (min Old, min New, min Shift!)
+        [22 + iS, 23 + iS, 9 + shS],  // drop -1 <= +2 (kept, winner, interior in all 3 cols!)
         [22 + iS, 20 + iS, 8 + shS],  // drop +2 <= +2 (kept, tight 1mm near-miss!)
         [20 + iS, 19 + iS, 7 + shS],  // drop +1 <= +2 (kept, 3rd qualifier)
-        [24 + iS, 19 + iS, 12 + shS], // drop +5 > +2 (withdrawn trap!)
+        [30 + iS, 25 + iS, 12 + shS], // drop +5 > +2 (withdrawn trap: max Old, max New, max Shift!)
       ]);
     },
     scoreWing(rows) {

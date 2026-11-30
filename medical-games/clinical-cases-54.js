@@ -341,7 +341,7 @@ export const cases54 = [
   {
     number: 79, partner: 26, domain: 'shock', title: 'Aortic clamp recoil',
     term: 'Clamping a torn aorta spikes proximal pressure; releasing the clamp only partly reverses the rise when downstream spasm persists.',
-    question: 'Lung stenosis (block) shifts pressure 2→6→4 on release. Which aortic clamp trace shares that recoil?',
+    question: 'Lung stenosis (block) shifts pressure 2→6→4 on release. Which aortic (main artery) clamp trace shares that recoil?',
     fields: ['Open', 'Clamped', 'Released'],
     values: [[2, 5, 8], [3, 6, 9], [1, 4, 7]],
     score: (open, clamped, released) => clamped > released && released > open,

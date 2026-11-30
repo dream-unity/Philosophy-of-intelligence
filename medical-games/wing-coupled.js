@@ -245,18 +245,19 @@ export const WING_COUPLED_MODELS = Object.freeze([
     partner: 22,
     domain: 'shock',
     title: 'Wing lactate outlier',
-    question: 'Flag under-resuscitated shock: lactate (acid) rise above wing median AND fluid below wing median. Whose rise is highest?',
+    question: 'Under-resuscitated shock: lactate (acid) rise ≥ wing median AND fluid ≤ wing median. Highest rise?',
     fields: ['Lactate', 'Prior', 'Fluid dL'],
     term: 'Comparing each patient against the wing’s median lactate rise and fluid volume exposes who is deteriorating despite receiving less fluid.',
     buildWing(rng) {
-      const shift = pick(rng, [0, 1, 2, 3]);
-      const topExtra = pick(rng, [0, 1, 2]);
+      const s = pick(rng, [0, 1, 2, 3]);
+      const e = pick(rng, [0, 1, 2]);
+      const fS = pick(rng, [0, 1, 2]);
       const raw = [
-        [11 + shift + topExtra, 2 + shift, 4],
-        [10 + shift, 4 + shift, 6],
-        [12 + shift, 7 + shift, 14],
-        [8 + shift, 5 + shift, 10],
-        [4 + shift, 2 + shift, 12],
+        [13 + s + e, 3 + s, 7 + fS],     // rise 10+e >= med 8, fluid 7 <= med 7 (winner, interior in all 3 cols!)
+        [12 + s, 4 + s, 6 + fS],         // rise 8 >= med 8, fluid 6 <= med 7 (runner-up)
+        [10 + s, 2 + s, 7 + fS],         // rise 8 >= med 8, fluid 7 <= med 7 (3rd qualifier)
+        [16 + s + e, 1 + s, 12 + fS],    // rise 15+e, fluid 12 > med 7 (trap: max Lac, min Prior, max Fluid)
+        [7 + s, 5 + s, 3 + fS],          // rise 2 < med 8, fluid 3 (trap: min Lac, max Prior, min Fluid)
       ];
       return shuffle(rng, raw);
     },
@@ -268,7 +269,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
       return rows.map((r, i) => {
         const rise = rises[i];
         const fluid = fluids[i];
-        const qualifies = rise > medRise && fluid < medFluid;
+        const qualifies = rise >= medRise && fluid <= medFluid;
         return {
           ...r,
           score: qualifies ? rise * 100 - fluid : 0,
@@ -535,7 +536,7 @@ export const WING_COUPLED_BY_NUMBER = Object.freeze(
   Object.fromEntries(WING_COUPLED_MODELS.map(m => [m.number, m]))
 );
 
-export function scoreCoupledRecords(model, records, mask) {
+export function scoreCoupledRecords(model, records, mask, partnerVeto = null) {
   const byWing = [new Map(), new Map()];
   for (const r of records) {
     const readings = (mask & (1 << r.index)) ? r.shown : r.alternate;
@@ -552,6 +553,15 @@ export function scoreCoupledRecords(model, records, mask) {
     const scored = model.scoreWing(rows);
     if (!scored) return null;
     all.push(...scored);
+  }
+  if (partnerVeto?.vetoedIds?.length) {
+    const vetoSet = new Set(partnerVeto.vetoedIds);
+    for (const row of all) {
+      if (vetoSet.has(row.id)) {
+        row.score = -9999;
+        if (partnerVeto.vetoReasons?.[row.id]) row.reason = partnerVeto.vetoReasons[row.id];
+      }
+    }
   }
   return all.sort((a, b) => b.score - a.score || BAY_ORDER.get(a.id) - BAY_ORDER.get(b.id));
 }
@@ -775,15 +785,41 @@ function prepareCoupledChart(model, tier, rng, formatWardCheck) {
   return checks ? { records, shortlist: shuffle(rng, shortlist), truth, checks } : null;
 }
 
-const TIER3_PARTNER_VETO_RULES = Object.freeze([
-  { number: 66, partner: 'Ethical reasoning', verb: 'Ethics veto drops' },
-  { number: 74, partner: 'Critical evaluation', verb: 'Audit drops' },
-  { number: 11, partner: 'Deductive reasoning', verb: 'Protocol bars' },
-  { number: 32, partner: 'Semantic reasoning', verb: 'Consent bars' },
-  { number: 71, partner: 'Metacognitive reasoning', verb: 'Bias guard drops' },
-  { number: 49, partner: 'Risk-based reasoning', verb: 'Safety bars' },
-  { number: 42, partner: 'Systems thinking', verb: 'System hold bars' },
-  { number: 10, partner: 'Bayesian reasoning', verb: 'Prior check drops' },
+// 24 distinct partner veto rules spanning all 8 reasoning families (3 per family).
+// Every verb is strictly 2 words so Ward detail lines stay <= 11 words on both T3 & T4.
+const WING_PARTNER_VETO_RULES = Object.freeze([
+  // Family 1 · Diagnostic & Investigative
+  { number: 3, partner: 'Eliminative', verb: 'Exclusion bars' },
+  { number: 9, partner: 'Evidential', verb: 'Evidence bars' },
+  { number: 10, partner: 'Bayesian', verb: 'Prior bars' },
+  // Family 2 · Logical & Formal
+  { number: 11, partner: 'Deductive', verb: 'Protocol bars' },
+  { number: 14, partner: 'Conditional', verb: 'Gate bars' },
+  { number: 20, partner: 'Constraint-based', verb: 'Limit bars' },
+  // Family 3 · Relational & Abstract
+  { number: 22, partner: 'Anomalous', verb: 'Outlier bars' },
+  { number: 28, partner: 'Hierarchical', verb: 'Tier bars' },
+  { number: 32, partner: 'Semantic', verb: 'Consent bars' },
+  // Family 4 · Predictive & Quantitative
+  { number: 33, partner: 'Probabilistic', verb: 'Odds bars' },
+  { number: 35, partner: 'Counterfactual', verb: 'Reserve bars' },
+  { number: 40, partner: 'Proportional', verb: 'Ratio bars' },
+  // Family 5 · Strategic & Systemic
+  { number: 42, partner: 'Systems', verb: 'System bars' },
+  { number: 46, partner: 'Optimisation', verb: 'Budget bars' },
+  { number: 49, partner: 'Risk-based', verb: 'Safety bars' },
+  // Family 6 · Creative & Synthetic
+  { number: 54, partner: 'Convergent', verb: 'Filter bars' },
+  { number: 56, partner: 'Dialectical', verb: 'Balance bars' },
+  { number: 60, partner: 'Decompositional', verb: 'Split bars' },
+  // Family 7 · Social, Psychological & Ethical
+  { number: 65, partner: 'Moral', verb: 'Duty bars' },
+  { number: 66, partner: 'Ethical', verb: 'Ethics bars' },
+  { number: 67, partner: 'Pragmatic', verb: 'Feasibility bars' },
+  // Family 8 · Metacognitive & Epistemological
+  { number: 71, partner: 'Metacognitive', verb: 'Bias bars' },
+  { number: 74, partner: 'Critical', verb: 'Audit bars' },
+  { number: 77, partner: 'Non-monotonic', verb: 'Revision bars' },
 ]);
 
 function cleanVetoTag(field) {
@@ -882,7 +918,7 @@ function applyTier3PartnerVeto(model, ranks, rng) {
   const maxPri = Math.max(...allCandidates.map(c => c.priority));
   const bestPool = allCandidates.filter(c => c.priority === maxPri);
   const chosen = pick(rng, bestPool);
-  const rulePool = TIER3_PARTNER_VETO_RULES.filter(r => r.number !== model.number && r.number !== model.partner);
+  const rulePool = WING_PARTNER_VETO_RULES.filter(r => r.number !== model.number && r.number !== model.partner);
   const rule = pick(rng, rulePool);
 
   const vetoedRows = [...chosen.eVetoList, ...chosen.wVetoList];
@@ -895,6 +931,7 @@ function applyTier3PartnerVeto(model, ranks, rng) {
   const wLeadVeto = chosen.wVetoList.find(r => r.id === rawWestWin.id) || chosen.wVetoList[0];
 
   return {
+    scope: 'both',
     col: chosen.col,
     tag: chosen.tag,
     clause: chosen.clause,
@@ -907,6 +944,89 @@ function applyTier3PartnerVeto(model, ranks, rng) {
     wWin: chosen.wWin,
     eVeto: eLeadVeto,
     wVeto: wLeadVeto,
+  };
+}
+
+function applyCleanWingPartnerVeto(model, ranks, cleanWing, rng) {
+  const rows = ranks.filter(r => r.wing === cleanWing);
+  if (rows.length < 3) return null;
+  const rawWin = rows[0];
+  const wingName = cleanWing === 0 ? 'East' : 'West';
+  const candidates = [];
+
+  for (let col = 0; col < model.fields.length; col++) {
+    const tag = cleanVetoTag(model.fields[col]);
+    if (!tag) continue;
+    if (!rows.every(r => typeof r.values[col] === 'number')) continue;
+
+    // Mode 1: single-wing extreme (top / lowest <Tag>)
+    for (const dir of ['top', 'lowest']) {
+      const cmp = dir === 'top' ? (a, b) => b.values[col] - a.values[col] : (a, b) => a.values[col] - b.values[col];
+      const sorted = rows.slice().sort(cmp);
+      if (sorted[0].values[col] === sorted[1].values[col]) continue;
+      const vetoRow = sorted[0];
+      if (vetoRow.id !== rawWin.id) continue;
+      const rem = rows.filter(r => r.id !== vetoRow.id);
+      if (rem.length < 2 || rem[0].score <= 0 || rem[0].score === rem[1].score) continue;
+      candidates.push({
+        col,
+        tag,
+        clause: `${dir} ${tag}`,
+        vetoList: [vetoRow],
+        newWin: rem[0],
+        priority: 3,
+      });
+    }
+
+    // Mode 2: single-wing clinical cutoff (<Tag> ≥ K or <Tag> ≤ K)
+    const vals = [...new Set(rows.map(r => r.values[col]))];
+    for (const K of vals) {
+      for (const op of ['>=', '<=']) {
+        const bars = r => (op === '>=' ? r.values[col] >= K : r.values[col] <= K);
+        if (!bars(rawWin)) continue;
+        const vetoList = rows.filter(bars);
+        if (!vetoList.length || vetoList.length > 3) continue;
+        const rem = rows.filter(r => !bars(r));
+        if (rem.length < 2 || rem[0].score <= 0 || rem[0].score === rem[1].score) continue;
+        const sym = op === '>=' ? '≥' : '≤';
+        candidates.push({
+          col,
+          tag,
+          clause: `${tag} ${sym} ${K}`,
+          vetoList,
+          newWin: rem[0],
+          priority: vetoList.length <= 2 ? 2 : 1,
+        });
+      }
+    }
+  }
+
+  if (!candidates.length) return null;
+  const maxPri = Math.max(...candidates.map(c => c.priority));
+  const chosen = pick(rng, candidates.filter(c => c.priority === maxPri));
+  const rulePool = WING_PARTNER_VETO_RULES.filter(r => r.number !== model.number && r.number !== model.partner);
+  const rule = pick(rng, rulePool);
+
+  const vetoReasons = {};
+  for (const r of chosen.vetoList) {
+    vetoReasons[r.id] = `${wingName}: ${rule.verb} ${chosen.clause} (bay has ${chosen.tag} ${r.values[chosen.col]}): barred.`;
+  }
+  const leadVeto = chosen.vetoList.find(r => r.id === rawWin.id) || chosen.vetoList[0];
+
+  return {
+    scope: 'clean-wing',
+    wing: cleanWing,
+    wingName,
+    col: chosen.col,
+    tag: chosen.tag,
+    clause: chosen.clause,
+    verb: rule.verb,
+    partner: rule.partner,
+    partnerNumber: rule.number,
+    vetoedIds: chosen.vetoList.map(r => r.id),
+    vetoReasons,
+    cleanWin: chosen.newWin,
+    cleanVeto: leadVeto,
   };
 }
 
@@ -936,14 +1056,26 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
   if (tier.rank === 2 && eastBest.score === westBest.score) return null;
 
   // On Tier 3 · Fellow (no disputed charts), inject a live rule-inferred clinical
-  // partner veto on ~60% of eligible coupled boards so cross-type combination is
-  // genuinely load-bearing across Tiers 3-6.
-  const partnerVeto = tier.rank === 3 && tier.disputed === 0 && rng() < 0.6
-    ? applyTier3PartnerVeto(model, ranks, rng)
-    : null;
-  if (partnerVeto) {
-    eastBest = partnerVeto.eWin;
-    westBest = partnerVeto.wWin;
+  // partner veto across both wings on ~60% of coupled boards.
+  // On Tier 4 · Attending (1 disputed chart in one wing), inject a live partner veto
+  // on the clean (undisputed) wing on ~55% of coupled boards so BOTH wings are load-bearing.
+  let partnerVeto = null;
+  if (tier.rank === 3 && tier.disputed === 0 && rng() < 0.6) {
+    partnerVeto = applyTier3PartnerVeto(model, ranks, rng);
+    if (partnerVeto) {
+      eastBest = partnerVeto.eWin;
+      westBest = partnerVeto.wWin;
+    }
+  } else if (tier.rank === 4 && tier.disputed === 1 && rng() < 0.55) {
+    const disputedRec = records.find(r => r.disputed);
+    if (disputedRec) {
+      const cleanWing = 1 - disputedRec.siteIdx;
+      partnerVeto = applyCleanWingPartnerVeto(model, ranks, cleanWing, rng);
+      if (partnerVeto) {
+        if (cleanWing === 0) eastBest = partnerVeto.cleanWin;
+        else westBest = partnerVeto.cleanWin;
+      }
+    }
   }
 
   const singleTargetMode = tier.rank === 2;
@@ -952,10 +1084,13 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
     : [eastBest.id, westBest.id].sort();
   const winnerRows = targets.map(id => ranks.find(r => r.id === id));
   const rivals = ranks.filter(r => !targets.includes(r.id) && !(partnerVeto && partnerVeto.vetoedIds.includes(r.id)));
-  const rival = partnerVeto
+  const leadVetoRow = partnerVeto
+    ? (partnerVeto.scope === 'clean-wing' ? partnerVeto.cleanVeto : partnerVeto.eVeto)
+    : null;
+  const rival = leadVetoRow
     ? {
-        id: partnerVeto.eVeto.id,
-        reason: partnerVeto.vetoReasons[partnerVeto.eVeto.id],
+        id: leadVetoRow.id,
+        reason: partnerVeto.vetoReasons[leadVetoRow.id],
       }
     : singleTargetMode
       ? (eastBest.score > westBest.score ? westBest : eastBest)
@@ -966,7 +1101,7 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
         rival.id,
         ...shuffle(rng, ranks.filter(r => r.id !== targets[0] && r.id !== rival.id).map(r => r.id)).slice(0, 1),
       ])
-    : partnerVeto
+    : partnerVeto && partnerVeto.scope === 'both'
       ? shuffle(rng, [
           eastBest.id,
           partnerVeto.eVeto.id,
@@ -975,18 +1110,30 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
           partnerVeto.wVeto.id,
           ...shuffle(rng, ranks.filter(r => r.wing === 1 && r.id !== westBest.id && r.id !== partnerVeto.wVeto.id).map(r => r.id)).slice(0, 1),
         ])
-      : rawShortlist;
+      : partnerVeto && partnerVeto.scope === 'clean-wing'
+        ? shuffle(rng, [
+            eastBest.id,
+            ...shuffle(rng, ranks.filter(r => r.wing === 0 && r.id !== eastBest.id).map(r => r.id)).slice(0, 2),
+            westBest.id,
+            ...shuffle(rng, ranks.filter(r => r.wing === 1 && r.id !== westBest.id).map(r => r.id)).slice(0, 2),
+          ])
+        : rawShortlist;
   const name = id => PATIENT_BY_ID[id].name;
   const vetoNote = partnerVeto
-    ? ` ${partnerVeto.verb} ${partnerVeto.clause} (bars ${partnerVeto.vetoedIds.map(name).join(', ')}).`
+    ? partnerVeto.scope === 'clean-wing'
+      ? ` ${partnerVeto.wingName}: ${partnerVeto.verb} ${partnerVeto.clause} (bars ${partnerVeto.vetoedIds.map(name).join(', ')}).`
+      : ` ${partnerVeto.verb} ${partnerVeto.clause} (bars ${partnerVeto.vetoedIds.map(name).join(', ')}).`
     : '';
   const proof = winnerRows.map(r => `${name(r.id)}: ${r.reason}`).join(' ') + vetoNote;
   const basePartner = REASONING_TYPE_LIST.find(t => t.number === model.partner)?.shortName;
-  const checkPartnerNum = tier.disputed === 1 ? (family.number === 72 ? 17 : 72) : (tier.disputed > 1 ? (family.number === 44 ? 17 : 44) : null);
-  const checkPartner = partnerVeto
-    ? partnerVeto.partner
-    : (checkPartnerNum ? REASONING_TYPE_LIST.find(t => t.number === checkPartnerNum)?.shortName : null);
-  const partnerLabel = [basePartner, checkPartner].filter((v, i, arr) => v && arr.indexOf(v) === i).join(' + ') || undefined;
+  const checkPool1 = [72, 17, 74, 9].filter(n => n !== family.number && n !== model.partner);
+  const checkPoolMulti = [44, 17, 14, 20, 75, 77].filter(n => n !== family.number && n !== model.partner);
+  const checkPartnerNum = tier.disputed === 1
+    ? checkPool1[(model.number + seed) % checkPool1.length]
+    : (tier.disputed > 1 ? checkPoolMulti[(model.number + seed) % checkPoolMulti.length] : null);
+  const checkPartner = checkPartnerNum ? REASONING_TYPE_LIST.find(t => t.number === checkPartnerNum)?.shortName : null;
+  const vetoPartner = partnerVeto ? partnerVeto.partner : null;
+  const partnerLabel = [basePartner, vetoPartner, checkPartner].filter((v, i, arr) => v && arr.indexOf(v) === i).join(' + ') || undefined;
 
   return {
     id: `${tier.id}-${family.id}-coupled-${seed}`,
@@ -1005,10 +1152,15 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
     detail: singleTargetMode
       ? 'Wing-coupled: solve each wing’s rule, then pick the stronger wing winner.'
       : partnerVeto
-        ? `One per wing. ${partnerVeto.verb} ${partnerVeto.clause}.`
+        ? partnerVeto.scope === 'clean-wing'
+          ? `One per wing. ${partnerVeto.wingName}: ${partnerVeto.verb} ${partnerVeto.clause}.`
+          : `One per wing. ${partnerVeto.verb} ${partnerVeto.clause}.`
         : 'Wing-coupled: compare peers within each wing (one per wing).',
     partnerVeto: partnerVeto
       ? {
+          scope: partnerVeto.scope,
+          wing: partnerVeto.wing ?? null,
+          wingName: partnerVeto.wingName || null,
           col: partnerVeto.col,
           clause: partnerVeto.clause,
           tag: partnerVeto.tag,

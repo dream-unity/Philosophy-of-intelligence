@@ -118,6 +118,22 @@ function crossWingContrast(panel, firstWing) {
   return contrasts / panel.variants.length;
 }
 
+function antiShortcutScore(version) {
+  const winner = version.rows[version.winner];
+  const rivals = version.rows.filter((_, i) => i !== version.winner);
+  if (!rivals.length) return 0;
+  let score = 0;
+  for (let col = 0; col < winner.values.length; col++) {
+    const wVal = winner.values[col];
+    if (typeof wVal !== 'number') continue;
+    if (!rivals.every(r => typeof r.values[col] === 'number')) continue;
+    const uniqueMax = rivals.every(r => r.values[col] < wVal);
+    const uniqueMin = rivals.every(r => r.values[col] > wVal);
+    score += (uniqueMax || uniqueMin) ? -2.2 : 2.2;
+  }
+  return score;
+}
+
 function lurePressure(panel) {
   let total = 0;
   for (const version of panel.variants) {
@@ -137,7 +153,7 @@ function lurePressure(panel) {
     const activeShare = active / rivals.length;
     const closeness = runnerUp > 0 ? Math.max(0, 1 - (winScore - runnerUp) / winScore) : 0;
     const binaryNearMiss = active === 0 ? 3.5 * (nearMisses / rivals.length) : 0;
-    total += 4.5 * activeShare + 3.0 * closeness + binaryNearMiss;
+    total += 4.5 * activeShare + 3.0 * closeness + binaryNearMiss + antiShortcutScore(version);
   }
   return total / panel.variants.length;
 }

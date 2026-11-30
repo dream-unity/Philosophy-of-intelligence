@@ -189,10 +189,12 @@ export class ClinicalNBackStream {
   }
 
   _coupledProb() {
-    if (this.level <= 1) return 0.30;
-    if (this.level <= 3) return 0.62;
-    if (this.level === 4) return 0.85;
-    return 0.94;
+    if (this.level <= 1) return 0.28;
+    if (this.level === 2) return 0.50;
+    if (this.level === 3) return 0.68;
+    if (this.level === 4) return 0.84;
+    if (this.level === 5) return 0.94;
+    return 0.96;
   }
 
   _drawCase(anchor, formIndex) {
@@ -326,7 +328,7 @@ export class ClinicalNBackStream {
       ? oldTarget : pick(this.rng, slots.filter(i => i !== oldTarget));
     const clashCapable = CLASH_CAPABLE_SET.has(reasoningMeta.id);
     const anchorWasClash = Boolean(nBack && nBack.isClash);
-    const handoffBase = this.level >= 4 ? 0.62 : 0.50;
+    const handoffBase = this.level >= 5 ? 0.68 : this.level === 4 ? 0.62 : this.level === 3 ? 0.56 : 0.48;
     const useHandoff = clashCapable && (anchorWasClash ? this.rng() < 0.78 : this.rng() < handoffBase);
     const allowClash = useHandoff && (anchorWasClash ? this.rng() < 0.54 : this.rng() < 0.28);
     const generated = NBACK_ENGINES[reasoningMeta.id]({

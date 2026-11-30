@@ -103,7 +103,8 @@ export function synthesizeTrial({
   const rawCoupled = tier.rank >= 2 ? WING_COUPLED_BY_NUMBER[family.number] : null;
   const coupledCandidate = rawCoupled && (tier.rank >= 3 || isTier2CoupledEligible(rawCoupled)) ? rawCoupled : null;
   const coupledProb = COUPLED_RATE_BY_RANK[tier.rank] || 0;
-  const useCoupled = Boolean(coupledCandidate) && (forceCoupled || (formIndex === undefined && rng() < coupledProb));
+  const useCoupled = Boolean(coupledCandidate)
+    && (forceCoupled || (formIndex === undefined && (rng() < coupledProb || (tier.rank >= 5 && c.loadClass === 'single-step'))));
   let trial = generateWardCase(c, family, tier, rng, seed, { coupledModel: useCoupled ? coupledCandidate : null });
   if (trial.targets.join(',') === prevTargetKey) {
     trial = generateWardCase(c, family, tier, rng, seed, { coupledModel: useCoupled ? coupledCandidate : null });
