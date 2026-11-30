@@ -5,55 +5,176 @@
 import { pick, shuffle } from './case-layout.js';
 
 export const DOMAIN_MILESTONES = Object.freeze({
-  airway: ['ABG', 'Tube'],
+  airway: ['Gas-lab', 'Tube'],
   triage: ['Triage', 'Bed'],
-  hemorrhage: ['X-match', 'Clamp'],
-  shock: ['Lactate', 'Pressor'],
-  'neuro-tox': ['Head-CT', 'Antidote'],
+  hemorrhage: ['Blood-type', 'Clamp'],
+  shock: ['Lactate', 'BP-drug'],
+  'neuro-tox': ['Brain-scan', 'Antidote'],
   'family-ethics': ['Proxy', 'Directive'],
-  'autopsy-mm': ['Tox-lab', 'Autopsy'],
+  'autopsy-mm': ['Poison-lab', 'Autopsy'],
 });
 
-const CROSS_PATIENT_TYPES = new Set([
-  1, 2, 3, 4, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 20, 23, 30, 31, 32,
-  35, 43, 44, 45, 46, 51, 52, 54, 55, 58, 62, 63, 65, 66, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80,
-]);
+const CROSS_PATIENT_TYPES = new Set(Array.from({ length: 80 }, (_, i) => i + 1));
 
-const ETHICAL_VETO_TYPES = new Set([32, 62, 63, 64, 65, 66, 69, 70]);
-const EPISTEMIC_FAULT_TYPES = new Set([9, 17, 23, 58, 71, 72, 73, 74, 75, 77]);
-const PROTOCOL_BAR_TYPES = new Set([3, 11, 13, 14, 16, 20, 43, 46, 51, 76]);
-const HANDOFF_READBACK_TYPES = new Set([6, 8, 15, 18, 30, 52]);
+const ETHICAL_VETO_TYPES = new Set([32, 62, 63, 64, 65, 66, 67, 68, 69, 70]);
+const EPISTEMIC_FAULT_TYPES = new Set([9, 17, 23, 58, 71, 72, 73, 74, 75, 77, 78]);
+const PROTOCOL_BAR_TYPES = new Set([3, 11, 13, 14, 16, 20, 43, 44, 45, 46, 50, 51, 76]);
+const CAUSAL_PATHWAY_TYPES = new Set([2, 4, 7, 19, 24, 26, 27, 47, 48, 57, 79]);
+const PROBABILISTIC_FILTER_TYPES = new Set([10, 12, 22, 33, 34, 37, 38, 39, 40, 41]);
+const COUNTERFACTUAL_TEST_TYPES = new Set([21, 25, 28, 29, 31, 35, 36, 49, 53, 59]);
+const SYSTEMS_FEEDBACK_TYPES = new Set([1, 5, 42, 54, 55, 56, 60, 61, 80]);
 
 export function supportsPartnerExclusion(caseNumber) {
-  return ETHICAL_VETO_TYPES.has(caseNumber)
-    || EPISTEMIC_FAULT_TYPES.has(caseNumber)
-    || PROTOCOL_BAR_TYPES.has(caseNumber)
-    || HANDOFF_READBACK_TYPES.has(caseNumber);
+  return caseNumber >= 1 && caseNumber <= 80;
+}
+
+function partnerFamilyMeta(caseNumber) {
+  if (ETHICAL_VETO_TYPES.has(caseNumber)) {
+    return { namedVerb: 'Veto barred', inferredVerb: 'Veto bars', partner: 'Ethical constraint' };
+  }
+  if (EPISTEMIC_FAULT_TYPES.has(caseNumber)) {
+    return { namedVerb: 'Probe fault cleared', inferredVerb: 'Audit drops', partner: 'Epistemic audit' };
+  }
+  if (PROTOCOL_BAR_TYPES.has(caseNumber)) {
+    return { namedVerb: 'Protocol barred', inferredVerb: 'Protocol bars', partner: 'Protocol constraint' };
+  }
+  if (CAUSAL_PATHWAY_TYPES.has(caseNumber)) {
+    return { namedVerb: 'Pathway cleared', inferredVerb: 'Pathway clears', partner: 'Causal pathway' };
+  }
+  if (PROBABILISTIC_FILTER_TYPES.has(caseNumber)) {
+    return { namedVerb: 'Base-rate cleared', inferredVerb: 'Prior clears', partner: 'Probabilistic filter' };
+  }
+  if (COUNTERFACTUAL_TEST_TYPES.has(caseNumber)) {
+    return { namedVerb: 'Reverse-test cleared', inferredVerb: 'Reverse-test clears', partner: 'Counterfactual test' };
+  }
+  if (SYSTEMS_FEEDBACK_TYPES.has(caseNumber)) {
+    return { namedVerb: 'Feedback spared', inferredVerb: 'Feedback spares', partner: 'Homeostatic loop' };
+  }
+  return { namedVerb: 'Handoff excluded', inferredVerb: 'Handoff bars', partner: 'Independent corroboration' };
 }
 
 export function formatPartnerExclusion(caseNumber, patientName) {
-  if (ETHICAL_VETO_TYPES.has(caseNumber)) {
-    return {
-      text: `Veto barred ${patientName}.`,
-      partner: 'Ethical constraint',
-    };
+  const { namedVerb, partner } = partnerFamilyMeta(caseNumber);
+  const text = `${namedVerb} ${patientName}.`;
+  return { text, detail: text, partner, inferred: false };
+}
+
+function cleanFieldTag(rawField) {
+  const cleaned = String(rawField || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+(mmHg|mL\/min|mL\/m|mL\/h|dL\/h|L\/min|L\/m|mL|dL|mg\/L|mg|min|sec|bpm|ms|g\/L|g\/dL|\/min|\/8|:1|h|m|s|U|L|%|°C|k|×|\+%|−%|±h|\+h|mmol\/L|base|acid|mm)$/i, '')
+    .trim();
+  if (!cleaned) return null;
+  if (!/\s/.test(cleaned) && cleaned.length <= 10) return cleaned;
+  const first = cleaned.split(/\s+/)[0];
+  return first && first.length >= 2 && first.length <= 10 ? first : null;
+}
+
+/**
+ * For 3-Back to 6-Back: emits a concise <=4-word rule-inferred cross-type partner
+ * exclusion across three unambiguous mechanisms:
+ * 1) Single-column numeric strict max/min ("Audit drops lowest BP.")
+ * 2) Unambiguous 2-column numeric Gap/Sum strict max/min when exactly 2 numeric columns exist
+ *    ("Veto bars top Gap." / "Prior clears top Sum.")
+ * 3) Unique categorical Field=Value token ("Protocol bars Flow=Flat.")
+ * Falls back cleanly to the direct named exclusion if no unique rule isolates the bay.
+ */
+export function formatInferredPartnerExclusion(caseNumber, patientName, entries, fields = [], rng = null) {
+  const targetIdx = Array.isArray(entries) ? entries.findIndex(e => e.label === patientName) : -1;
+  if (targetIdx === -1 || entries.length !== 3) {
+    return formatPartnerExclusion(caseNumber, patientName);
   }
-  if (EPISTEMIC_FAULT_TYPES.has(caseNumber)) {
-    return {
-      text: `Probe fault cleared ${patientName}.`,
-      partner: 'Epistemic audit',
-    };
+  const cleanTags = fields.map(cleanFieldTag);
+  const tagCounts = cleanTags.reduce((acc, t) => {
+    if (t) acc[t] = (acc[t] || 0) + 1;
+    return acc;
+  }, {});
+
+  const { inferredVerb, partner } = partnerFamilyMeta(caseNumber);
+  const singleNumeric = [];
+  const numericCols = [];
+  const categorical = [];
+
+  for (let col = 0; col < fields.length; col++) {
+    const tag = cleanTags[col];
+    const vals = entries.map(e => e.values[col]);
+    const isNum = vals.every(v => typeof v === 'number' && Number.isFinite(v));
+    if (isNum) {
+      numericCols.push({ col, tag, vals });
+      if (tag && tagCounts[tag] === 1) {
+        const val = vals[targetIdx];
+        const others = vals.filter((_, i) => i !== targetIdx);
+        if (others.every(o => val > o)) {
+          singleNumeric.push({
+            text: `${inferredVerb} top ${tag}.`,
+            detail: `${inferredVerb} top ${tag} (${patientName} at ${val}).`,
+          });
+        } else if (others.every(o => val < o)) {
+          singleNumeric.push({
+            text: `${inferredVerb} lowest ${tag}.`,
+            detail: `${inferredVerb} lowest ${tag} (${patientName} at ${val}).`,
+          });
+        }
+      }
+    } else if (tag && tagCounts[tag] === 1) {
+      const strs = vals.map(v => String(v ?? '').trim());
+      const valStr = strs[targetIdx];
+      const others = strs.filter((_, i) => i !== targetIdx);
+      if (valStr && !/\s/.test(valStr) && valStr.length <= 10 && others.every(o => o !== valStr)) {
+        categorical.push({
+          text: `${inferredVerb} ${tag}=${valStr}.`,
+          detail: `${inferredVerb} ${tag}=${valStr} (${patientName}).`,
+        });
+      }
+    }
   }
-  if (PROTOCOL_BAR_TYPES.has(caseNumber)) {
-    return {
-      text: `Protocol barred ${patientName}.`,
-      partner: 'Protocol constraint',
-    };
-  }
-  return {
-    text: `Handoff excluded ${patientName}.`,
-    partner: 'Independent corroboration',
+
+  const relationalNumeric = [];
+  const checkMetric = (arr, label, expr) => {
+    const v = arr[targetIdx];
+    const others = arr.filter((_, i) => i !== targetIdx);
+    if (others.every(o => v > o)) {
+      relationalNumeric.push({
+        text: `${inferredVerb} top ${label}.`,
+        detail: `${inferredVerb} top ${label} (${patientName}: ${expr} = ${v}).`,
+      });
+    } else if (others.every(o => v < o)) {
+      relationalNumeric.push({
+        text: `${inferredVerb} lowest ${label}.`,
+        detail: `${inferredVerb} lowest ${label} (${patientName}: ${expr} = ${v}).`,
+      });
+    }
   };
+  if (numericCols.length === 2) {
+    const [cA, cB] = numericCols;
+    const sums = entries.map((_, i) => cA.vals[i] + cB.vals[i]);
+    const gaps = entries.map((_, i) => Math.abs(cA.vals[i] - cB.vals[i]));
+    const aName = cA.tag || fields[cA.col];
+    const bName = cB.tag || fields[cB.col];
+    checkMetric(sums, 'Sum', `${aName}+${bName}`);
+    checkMetric(gaps, 'Gap', `|${aName}−${bName}|`);
+  } else if (numericCols.length === 3) {
+    const totals = entries.map((_, i) => numericCols[0].vals[i] + numericCols[1].vals[i] + numericCols[2].vals[i]);
+    checkMetric(totals, '3-col Total', 'sum of all 3 values');
+    for (let a = 0; a < 3; a++) {
+      for (let b = a + 1; b < 3; b++) {
+        const cA = numericCols[a];
+        const cB = numericCols[b];
+        if (!cA.tag || !cB.tag) continue;
+        const sums = entries.map((_, i) => cA.vals[i] + cB.vals[i]);
+        const gaps = entries.map((_, i) => Math.abs(cA.vals[i] - cB.vals[i]));
+        checkMetric(sums, `${cA.tag}+${cB.tag}`, `${cA.tag}+${cB.tag}`);
+        checkMetric(gaps, `|${cA.tag}−${cB.tag}|`, `|${cA.tag}−${cB.tag}|`);
+      }
+    }
+  }
+
+  const pool = [...singleNumeric, ...relationalNumeric, ...categorical];
+  if (!pool.length) {
+    return formatPartnerExclusion(caseNumber, patientName);
+  }
+  const chosen = rng ? pick(rng, pool) : pool[0];
+  return { text: chosen.text, detail: chosen.detail, partner, inferred: true };
 }
 
 export function handoffOrder(links, calledPatient) {

@@ -48,7 +48,7 @@ export const transfer54 = [
   },
   {
     number: 57, domain: 'hemorrhage', partner: 40, title: 'Dilution conservation',
-    question: 'Start Hb (blood pigment)=12. Pure IV dilution keeps Hb×(Start+IV)=12×Start. Whose drop proves occult bleeding?',
+    question: 'Start Hb (blood pigment)=12. Pure IV (drip) keeps Hb×(Start+IV)=12×Start. Whose drop proves hidden bleeding?',
     fields: ['Start L', 'IV added L', 'Now Hb'],
     values: [[2, 3, 4], [1, 2, 3], [4, 6, 8, 10]],
     score: (start, iv, now) => now * (start + iv) < 12 * start,
@@ -57,19 +57,19 @@ export const transfer54 = [
     term: 'Conservation of haemoglobin mass means pure fluid dilution lowers concentration proportionally to total volume; falling below that curve proves lost red cells.',
   },
   {
-    number: 58, domain: 'shock', partner: 37, title: 'Drug arrival',
-    question: 'Old fluid exits first. Whose changed lag fits clearance (washout) alone, versus fixed pause?',
-    fields: ['Old mL×', 'Flow ×', 'Lag ×'],
+    number: 58, domain: 'shock', partner: 37, title: 'Pressor dead-space lag',
+    question: 'Shock pressor (BP drug) flushes catheter dead-space first. Whose lag fits washout alone, not fixed pause?',
+    fields: ['Space mL×', 'Flow ×', 'Lag ×'],
     values: [['½', 1, 2, 3, 4, 6], ['½', 1, 2, 3, 4], ['½', 1, 2, 3, 4]],
     score: (volume, flow, lag) => lag !== 1 && factor(flow) * factor(lag) === factor(volume),
     explain: (volume, flow, lag) => {
       const expected = factor(volume) / factor(flow);
       const matches = [];
       if (lag === 1) matches.push('a fixed pump pause');
-      if (factor(flow) * factor(lag) === factor(volume)) matches.push('old fluid clearing the tube');
-      return `A fixed pause predicts an unchanged lag (×1). With ${volume} times the old fluid at ${flow} times the flow, clearing it takes ${Number(expected.toFixed(3))} times as long. The observed ×${lag} matches ${matches.join(' and ') || 'neither model'}.`;
+      if (factor(flow) * factor(lag) === factor(volume)) matches.push('dead-space fluid clearing the catheter');
+      return `A fixed pause predicts unchanged lag (×1). With ${volume}× dead-space at ${flow}× flow, washout takes ${Number(expected.toFixed(3))}× as long. Observed ×${lag} matches ${matches.join(' and ') || 'neither model'}.`;
     },
-    term: 'The entries compare a repeat infusion with the original setup. The tube initially holds old fluid: a larger volume takes longer to clear, while a faster flow clears the same volume sooner. A pump pause of fixed duration makes a different prediction.',
+    term: 'Starting a vasopressor (BP drug) in septic shock must first flush dead-space fluid from the catheter: lag scales with dead-space volume divided by flow, unlike a fixed pump pause.',
   },
   {
     number: 59, domain: 'hemorrhage', partner: 19, title: 'Two wounds',
@@ -85,7 +85,7 @@ export const transfer54 = [
   },
   {
     number: 60, domain: 'shock', partner: 41, title: 'Rhythm audit',
-    question: 'QT spans heart activation + repolarisation (recovery); QRS spans activation. Whose recovery exceeds limit?',
+    question: 'QT (heart span) = QRS (spike) + repolarisation (recovery). Whose recovery (QT−QRS) exceeds limit?',
     fields: ['QT', 'QRS', 'Limit'],
     values: [[36, 39, 42, 45], [7, 10, 12, 15], [24, 27, 30, 36]],
     score: (total, activation, limit) => total - activation > limit,
@@ -278,18 +278,18 @@ export const transfer54 = [
     term: 'Hypoxaemia is low arterial oxygen pressure. Tissue hypoxia can occur with normal arterial oxygen if too little oxygen reaches the cells. Here tissue delivery and need use identical units over the same interval.',
   },
   {
-    number: 79, domain: 'hemorrhage', partner: 40, title: 'Mask and drain',
-    question: 'Mask returns 4/10→?/20mL (fraction or deficit fixed). Which haemothorax (chest drain) follows suit?',
-    fields: ['Mask ?', 'Lost', 'Back'],
+    number: 79, domain: 'hemorrhage', partner: 40, title: 'Ventilator vs chest drain',
+    question: 'Ventilator returns 4/10→?/20dL (fixed fraction or deficit). Which haemothorax (chest drain) matches that rule?',
+    fields: ['Vent ?', 'Lost dL', 'Back dL'],
     values: [[8, 14], [5, 10, 15, 20, 25], [2, 4, 6, 8, 9, 12, 14]],
     valid: (second, lost, back) => back <= lost,
     score: (second, lost, back) => second === 8 ? back * 10 === lost * 4 : lost - back === 6,
     explain: (second, lost, back) => {
-      const relation = second === 8 ? '4/10 and 8/20 both return 40%; the missing amount changes'
-        : '4/10 and 14/20 each leave 6 missing; the fraction changes';
-      return `For the mask, ${relation}. The drain returns ${back}/${lost} mL, leaving ${lost - back} mL missing. Transfer the relationship the mask actually preserved.`;
+      const relation = second === 8 ? '4/10 and 8/20 both return 40%; the missing volume changes'
+        : '4/10 and 14/20 each leave 6 dL missing; the fraction changes';
+      return `For the ventilator, ${relation}. The chest drain returns ${back}/${lost} dL, leaving ${lost - back} dL missing. Match the preserved relationship.`;
     },
-    term: 'A bench test sends first 10 and then 20 mL of gas through a mask and measures how much returns. A chest drain can match its recovered fraction or its absolute deficit. Compare the rule that fits both mask observations.',
+    term: 'An emergency ventilator test delivers 10 then 20 dL and checks exhaled return, revealing either a fixed fractional shunt or a fixed dead-space loss. Match that preserved rule to a chest-drain haemothorax return.',
   },
   {
     number: 80, domain: 'shock', partner: 75, title: 'Multi-organ collapse',

@@ -12,6 +12,10 @@ import {
   buildFeasiblePair,
   buildRivalGame,
   buildDiscrepancyDrop,
+  buildPathwayCascade,
+  buildConfounderShift,
+  buildScalingInvariant,
+  buildMeanIntersection,
 } from './nback-coupled-helpers.js';
 
 export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
@@ -21,26 +25,26 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-hypo-bolus-law',
     number: 4,
-    partner: 9,
+    partner: 40,
     domain: 'shock',
-    title: 'Bolus response law',
-    question: 'Two bays share the same BP gain per L fluid (bolus rule). Who refutes it (bleed)?',
-    fields: ['Fluid', 'Pre', 'Post'],
-    term: 'Hypothetico-deductive fluid resuscitation tests each bay against the shared blood-pressure response law to catch occult bleeding.',
+    title: 'Poiseuille vessel flow',
+    question: 'Poiseuille (vessel) flow = BP × Rad⁴. Drop highest-flow bay; between other 2, higher Acid (lactate)?',
+    fields: ['Rad', 'BP', 'Acid'],
+    term: 'Poiseuille’s law scales vascular flow with radius to the fourth power (r⁴), so wider vessels carry far more flow even at lower arterial pressure.',
     build(rng, names, winIdx) {
-      const k = pick(rng, [8, 10, 12]);
-      const bS = pick(rng, [0, 2, 4]);
-      const r1 = [1, 72 + bS, 72 + bS + k];
-      const r2 = [3, 66 + bS, 66 + bS + 3 * k];
-      const w = [2, 69 + bS, 69 + bS + 2 * (k - 4)];
-      const { rows } = assignSlots(winIdx, w, r1, r2, rng);
+      const bS = pick(rng, [0, 4, 8, 12]);
+      const aS = pick(rng, [0, 1, 2, 3]);
+      const r2Row = [2, 68 + bS, 10 + aS];
+      const wRow = [1, 108 + bS, 8 + aS];
+      const r1Row = [1, 124 + bS, 5 + aS];
+      const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          const rate = (v[2] - v[1]) / v[0];
-          return i === winIdx
-            ? `Gained only +${rate}/L (${v[1]}→${v[2]} on ${v[0]}L), refuting peers’ +${k}/L bolus law.`
-            : `Fits shared +${k}/L bolus law (${v[1]}→${v[2]} on ${v[0]}L).`;
+          const flow = v[1] * (v[0] ** 4);
+          if (i === r2) return `Dropped: highest Poiseuille flow (${v[1]}×${v[0]}⁴=${flow}), despite lowest BP and highest Acid (${v[2]}).`;
+          if (i === winIdx) return `Low flow (${flow}); higher Acid (${v[2]} vs ${rows[r1][2]}).`;
+          return `Low flow (${flow}), but lower Acid (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
       };
     },
@@ -50,20 +54,12 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 7,
     partner: 25,
     domain: 'airway',
-    title: 'Ventilation shunt dominance',
-    question: 'Ventilation shunt (Condorcet): one bay beats BOTH peers on ≥2 axes (lower O₂, higher CO₂, faster RR). Who?',
-    fields: ['O₂', 'CO₂', 'RR'],
-    term: 'Mechanistic gas-exchange triage compares oxygen, carbon dioxide, and breathing rate pairwise to isolate dominant ventilatory failure.',
+    title: 'Alveolar shunt pathway',
+    question: 'Cascade (A→B→C): + boosts, − blocks. Two bays share the same net O₂ effect; who flips it?',
+    fields: ['Step1', 'Step2', 'O₂'],
+    term: 'Mechanistic gas-exchange tracing multiplies consecutive excitatory (+) and inhibitory (−) steps to catch the lone opposing shunt outcome.',
     build(rng, names, winIdx) {
-      const oS = pick(rng, [-2, 0, 2]);
-      const cS = pick(rng, [0, 2, 4]);
-      const rS = pick(rng, [0, 2, 4]);
-      const built = buildCondorcet(rng, winIdx, {
-        axes: [[95 + oS, 89 + oS, 82 + oS], [40 + cS, 52 + cS, 64 + cS], [18 + rS, 26 + rS, 36 + rS]],
-        worseHigh: [false, true, true],
-      });
-      const { rows } = assignSlots(winIdx, built.wVals, built.r1Vals, built.r2Vals, rng);
-      return { rows, reasons: rows.map((v, i) => built.explain(v, rows.filter((_, j) => j !== i))) };
+      return buildPathwayCascade(rng, winIdx, { effectName: 'O₂ delivery', vitalBase: 86, vitalStep: 3 });
     },
   },
   {
@@ -72,21 +68,21 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     partner: 33,
     domain: 'airway',
     title: 'Outbreak pathogen triad',
-    question: 'Top-2 Fever bays share 1 pathogen (germ). Between those 2 carriers, who has lower SpO₂?',
-    fields: ['Germs', 'Temp', 'SpO₂'],
+    question: 'Top-2 Fever bays share 1 pathogen (germ). Between those 2 carriers, who has lower O₂?',
+    fields: ['Germs', 'Temp', 'O₂'],
     term: 'Intersecting the two febrile bays updates pathogen likelihood before selecting the more hypoxic carrier.',
     build(rng, names, winIdx) {
       const [x, y, z] = shuffle(rng, ['A', 'B', 'C', 'D']);
-      const [t1, t2] = shuffle(rng, [39.3, 39.8]);
-      const oS = pick(rng, [-2, 0, 2]);
+      const [t1, t2] = shuffle(rng, pick(rng, [[39.1, 39.7], [39.3, 39.9], [38.9, 39.5]]));
+      const oS = pick(rng, [-3, -1, 1, 3]);
       const { rows } = assignSlots(winIdx, [x + y, t1, 86 + oS], [x + z, t2, 91 + oS], [y + z, 37.1, 82 + oS], rng);
       return {
         rows,
         reasons: rows.map((r, i) => {
           const [pair, temp, o2] = r;
-          if (i === winIdx) return `Top-2 Fever isolate pathogen ${x}; ${pair} has lower SpO₂ (${o2}%) among carriers.`;
-          if (pair.includes(x)) return `Carries pathogen ${x} (${pair}, ${temp}°C), but higher SpO₂ (${o2}%).`;
-          return `Lowest raw SpO₂ (${o2}%), but normal Temp (${temp}°C) rules out pathogen ${x}.`;
+          if (i === winIdx) return `Top-2 Fever isolate pathogen ${x}; ${pair} has lower O₂ (${o2}%) among carriers.`;
+          if (pair.includes(x)) return `Carries pathogen ${x} (${pair}, ${temp}°C), but higher O₂ (${o2}%).`;
+          return `Lowest raw O₂ (${o2}%), but normal Temp (${temp}°C) rules out pathogen ${x}.`;
         }),
       };
     },
@@ -121,26 +117,26 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-inductive-clearance',
     number: 12,
-    partner: 5,
-    domain: 'shock',
-    title: 'Lactate clearance rule',
-    question: 'Two bays share the same Lactate (acid) drop per hour. Who breaks that induced rule?',
-    fields: ['Hrs', 'Pre', 'Post'],
-    term: 'Inductive monitoring generalizes the shared hourly lactate clearance rate across peers to spot the lone non-clearing bay.',
+    partner: 40,
+    domain: 'neuro-tox',
+    title: 'Half-life toxin decay',
+    question: 'Toxin halves each cycle (Dose ÷ 2^Cyc). Drop lowest residual bay; between other 2, younger Age?',
+    fields: ['Dose', 'Cyc', 'Age'],
+    term: 'Exponential half-life clearance divides toxin load by 2^Cycles, so a huge older overdose can drop below a fresher smaller exposure.',
     build(rng, names, winIdx) {
-      const k = pick(rng, [2, 3]);
-      const lS = pick(rng, [0, 1, 2]);
-      const r1 = [2, 9 + lS, 9 + lS - 2 * k];
-      const r2 = [4, 15 + lS, 15 + lS - 4 * k];
-      const w = [3, 12 + lS, 12 + lS - 3 * (k - 1)];
-      const { rows } = assignSlots(winIdx, w, r1, r2, rng);
+      const m = pick(rng, [1, 2, 3]);
+      const aS = pick(rng, [0, 3, 6, 9]);
+      const r2Row = [240 * m, 3, 26 + aS];
+      const wRow = [120 * m, 1, 42 + aS];
+      const r1Row = [160 * m, 2, 64 + aS];
+      const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          const rate = (v[1] - v[2]) / v[0];
-          return i === winIdx
-            ? `Cleared only ${rate}/h (${v[1]}→${v[2]} over ${v[0]}h) vs peers’ ${k}/h clearance rule.`
-            : `Fits shared ${k}/h lactate clearance (${v[1]}→${v[2]} over ${v[0]}h).`;
+          const rem = v[0] / (1 << v[1]);
+          if (i === r2) return `Dropped: lowest residual (${v[0]}÷2^${v[1]}=${rem}), despite highest raw Dose and youngest Age (${v[2]}).`;
+          if (i === winIdx) return `High residual (${rem}); younger Age (${v[2]} vs ${rows[r1][2]}).`;
+          return `High residual (${rem}), but older Age (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
       };
     },
@@ -150,22 +146,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 13,
     partner: 11,
     domain: 'triage',
-    title: 'Chopper extraction rule',
-    question: 'Chopper takes fastest Prep m (triage rule). Between remaining 2 bays, who has higher Shock?',
-    fields: ['Prep', 'Shock', 'Wait'],
-    term: 'Syllogistic triage applies the evacuation rule first to remove the fastest-prep bay before comparing remaining shock scores.',
+    title: 'Dual-vital evacuation rule',
+    question: 'Chopper requires BOTH Shock and Acuity strictly above the 3-bay mean (average). Who qualifies?',
+    fields: ['Shock', 'Acuity', 'Wait'],
+    term: 'Syllogistic triage intersects two above-mean vital rules simultaneously so single-axis extremes cannot hijack the evacuation slot.',
     build(rng, names, winIdx) {
-      const pS = pick(rng, [0, 2, 4]);
-      const sS = pick(rng, [0, 1, 2]);
-      const wS = pick(rng, [0, 2, 4]);
-      return buildRivalGame(rng, winIdx, {
-        rivalTakesMin: true,
-        colA: [16 + pS, 11 + pS, 5 + pS],
-        colB: [5 + sS, 8 + sS, 10 + sS],
-        colC: [20 + wS, 12 + wS, 6 + wS],
-        rivalName: 'Chopper',
-        colALabel: 'Prep',
-        colBLabel: 'Shock',
+      return buildMeanIntersection(rng, winIdx, {
+        baseA: 2,
+        baseB: 2,
+        stepA: 1,
+        stepB: 1,
+        labelA: 'Shock',
+        labelB: 'Acuity',
+        auxVals: [6, 12, 18],
       });
     },
   },
@@ -174,67 +167,73 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 14,
     partner: 51,
     domain: 'hemorrhage',
-    title: 'Coagulopathy fault triad',
-    question: 'Top-2 Bleed bays share 1 coag (clotting) fault. Between those 2, who has lower Hgb?',
-    fields: ['Faults', 'Bleed', 'Hgb'],
-    term: 'Conditional transfusion targets the shared clotting defect across top bleeders before prioritizing the lower haemoglobin.',
+    title: 'Dilution-adjusted bleed',
+    question: 'True blood loss = Raw − Rinse (confounder). After stripping rinse fluid, who bled most?',
+    fields: ['Raw', 'Rinse', 'Pulse'],
+    term: 'Conditional haemorrhage assessment strips surgical rinse volume from raw suction output to expose true concealed blood loss.',
     build(rng, names, winIdx) {
-      const [x, y, z] = shuffle(rng, ['F', 'P', 'T', 'V']);
-      const bS = pick(rng, [0, 50, 100]);
-      const hS = pick(rng, [0, 1, 2]);
-      const [b1, b2] = shuffle(rng, [850 + bS, 950 + bS]);
-      const { rows } = assignSlots(winIdx, [x + y, b1, 7 + hS], [x + z, b2, 9 + hS], [y + z, 350 + bS, 6 + hS], rng);
-      return {
-        rows,
-        reasons: rows.map((r, i) => {
-          const [pair, bl, hgb] = r;
-          if (i === winIdx) return `Top-2 Bleed isolate fault ${x}; ${pair} has lower Hgb (${hgb}) among carriers.`;
-          if (pair.includes(x)) return `Carries fault ${x} (${pair}, ${bl} mL), but higher Hgb (${hgb}).`;
-          return `Lowest raw Hgb (${hgb}), but low Bleed (${bl} mL) rules out fault ${x}.`;
-        }),
-      };
+      return buildConfounderShift(rng, winIdx, {
+        rawBase: 300,
+        step: 50,
+        unit: ' mL',
+        rawLabel: 'Raw',
+        adjLabel: 'True loss',
+      });
     },
   },
   {
     id: 'nb-disj-co2-triangle',
     number: 16,
-    partner: 14,
-    domain: 'airway',
-    title: 'Capnograph drift triangle',
-    question: 'All 3 Peer−Self CO₂ (waste gas) gaps hold. Exactly 1 bay’s printed CO₂ is wrong. Who?',
-    fields: ['CO₂', 'Peer', 'Peer−Self'],
-    term: 'Disjunctive sensor auditing uses verified pairwise CO₂ differences to pinpoint the lone drifted capnograph.',
+    partner: 29,
+    domain: 'neuro-tox',
+    title: '90° axial scan rotation',
+    question: 'Two bays rotated 90° clockwise (+3h on 12h scan clock, Start→End). Who rotated counter-clockwise?',
+    fields: ['Start', 'End', 'Shift'],
+    term: 'Spatial mental rotation on a 12-hour axial scan clock isolates the single image rotated 90° counter-clockwise (−3h) rather than clockwise (+3h).',
     build(rng, names, winIdx) {
-      const s = pick(rng, [0, 2, 4]);
-      return buildTriangle(rng, names, winIdx, {
-        unit: '',
-        baseVals: [36 + s, 46 + s, 58 + s],
-        corruptShift: [9, -9],
-      });
+      const rot = (h, d) => ((h - 1 + d + 12) % 12) + 1;
+      const [h1, h2, h3] = shuffle(rng, [1, 2, 4, 5, 7, 8, 10, 11]);
+      const sS = pick(rng, [0, 1, 2, 3]);
+      const r1Row = [h1, rot(h1, 3), 5 + sS];
+      const r2Row = [h2, rot(h2, 3), 11 + sS];
+      const wRow = [h3, rot(h3, -3), 8 + sS];
+      const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+      return {
+        rows,
+        reasons: rows.map((v, i) => (
+          i === winIdx
+            ? `Rotated counter-clockwise −3h (${v[0]}h→${v[1]}h) while both peers rotated clockwise +3h.`
+            : `Rotated clockwise +3h (${v[0]}h→${v[1]}h) on the 12h axial clock.`
+        )),
+      };
     },
   },
   {
     id: 'nb-recursive-relay',
     number: 18,
-    partner: 15,
-    domain: 'neuro-tox',
-    title: 'Meningitis relay chain',
-    question: 'Spread needs Met ≥ peer Sick h (contagion). Who is the middle relay between source and end?',
-    fields: ['Met', 'Met-h', 'Sick'],
-    term: 'Recursive transmission tracing applies the contagion step twice to isolate the middle patient bridging index and terminal cases.',
+    partner: 29,
+    domain: 'airway',
+    title: '180° scope alignment',
+    question: 'Endoscope (camera tube) aligns 180° opposite (|Scope−Target|=6h on 12h clock). Two bays align; who drifts?',
+    fields: ['Scope', 'Target', 'O₂'],
+    term: 'Checking 180-degree opposite clock alignment across three endoscopic views pinpoints the single off-axis camera tube.',
     build(rng, names, winIdx) {
-      const rivals = shuffle(rng, [0, 1, 2].filter(i => i !== winIdx));
-      const [src, end] = rivals;
-      const base = pick(rng, [1, 2, 3]);
-      const rows = [];
-      rows[src] = [names[end], base, base + 1];
-      rows[winIdx] = [names[src], base + 2, base + 3];
-      rows[end] = [names[winIdx], base + 4, base + 5];
-      const reasons = [];
-      reasons[src] = `Index case (sick ${base + 1}h before ${names[end]} at ${base + 5}h); not infected by peers.`;
-      reasons[winIdx] = `Middle relay: caught infection from ${names[src]} at ${base + 2}h, passed to ${names[end]} at ${base + 4}h.`;
-      reasons[end] = `Terminal case: infected by ${names[winIdx]} at ${base + 4}h; infected no one after ${base + 5}h.`;
-      return { rows, reasons };
+      const rot = (h, d) => ((h - 1 + d + 12) % 12) + 1;
+      const [h1, h2, h3] = shuffle(rng, [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]);
+      const oS = pick(rng, [-2, 0, 2, 4]);
+      const drift = pick(rng, [-2, 2, -3, 3]);
+      const r1Row = [h1, rot(h1, 6), 84 + oS];
+      const r2Row = [h2, rot(h2, 6), 92 + oS];
+      const wRow = [h3, rot(h3, 6 + drift), 88 + oS];
+      const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+      return {
+        rows,
+        reasons: rows.map((v, i) => (
+          i === winIdx
+            ? `Off-axis (${v[0]}h vs ${v[1]}h, not 6h apart) while both peers align 180° opposite.`
+            : `Aligned 180° opposite on the 12h clock (${v[0]}h ↔ ${v[1]}h, gap 6h).`
+        )),
+      };
     },
   },
 
@@ -246,24 +245,29 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 21,
     partner: 40,
     domain: 'shock',
-    title: 'Pressor-HR slope analogy',
-    question: 'Two bays share the same HR rise per pressor (BP drug) unit. Who breaks that analogy?',
-    fields: ['Units', 'Pre', 'Post'],
-    term: 'Analogical pharmacology compares heart-rate acceleration per vasopressor unit across bays to catch blunted chronotropy.',
+    title: 'Acid-base buffer ratio',
+    question: 'Buffer (acid-base) ratio = Base ÷ CO₂ (waste gas). Drop highest ratio; between other 2, lower O₂?',
+    fields: ['Base', 'CO₂', 'O₂'],
+    term: 'Henderson-Hasselbalch balance scales blood pH with bicarbonate Base divided by dissolved CO₂, exposing hypoxic acidosis behind higher raw O₂.',
     build(rng, names, winIdx) {
-      const k = pick(rng, [5, 7, 9]);
-      const hS = pick(rng, [0, 4, 8]);
-      const r1 = [2, 92 + hS, 92 + hS + 2 * k];
-      const r2 = [4, 88 + hS, 88 + hS + 4 * k];
-      const w = [3, 90 + hS, 90 + hS + 3 * (k - 3)];
-      const { rows } = assignSlots(winIdx, w, r1, r2, rng);
+      const oS = pick(rng, [-2, 0, 2, 4]);
+      const tpl = pick(rng, [
+        [[24, 30], [20, 40], [18, 45]],
+        [[28, 35], [22, 44], [16, 40]],
+        [[30, 36], [24, 48], [18, 45]],
+        [[27, 36], [21, 42], [16, 40]],
+      ]);
+      const r2Row = [tpl[0][0], tpl[0][1], 78 + oS];
+      const wRow = [tpl[1][0], tpl[1][1], 86 + oS];
+      const r1Row = [tpl[2][0], tpl[2][1], 93 + oS];
+      const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          const rate = (v[2] - v[1]) / v[0];
-          return i === winIdx
-            ? `Rose only +${rate} bpm/U (${v[1]}→${v[2]} on ${v[0]}U) vs peers’ +${k} bpm/U.`
-            : `Fits shared +${k} bpm/U slope (${v[1]}→${v[2]} on ${v[0]}U).`;
+          const ratio = (v[0] / v[1]).toFixed(2);
+          if (i === r2) return `Dropped: highest buffer ratio (${v[0]}÷${v[1]}=${ratio}), despite lowest raw O₂ (${v[2]}%).`;
+          if (i === winIdx) return `Acidotic ratio (${ratio}); lower O₂ (${v[2]}% vs ${rows[r1][2]}%).`;
+          return `Acidotic ratio (${ratio}), but higher O₂ (${v[2]}% vs ${rows[winIdx][2]}%).`;
         }),
       };
     },
@@ -274,7 +278,7 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     partner: 65,
     domain: 'triage',
     title: '12-unit ICU reserve pair',
-    question: 'Team holds 12 ICU units (capacity). Find unique pair with Need ≤12; lower Reserve?',
+    question: 'Team holds 12 ICU (intensive) units. Find unique pair with Need ≤12; lower Reserve?',
     fields: ['Need', 'Res', 'Acuity'],
     term: 'Antithetical capacity planning pairs two patients inside 12 ICU units and acts first on the partner with lower physiological reserve.',
     build(rng, names, winIdx) {
@@ -300,26 +304,12 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 26,
     partner: 21,
     domain: 'autopsy-mm',
-    title: 'Cross-unit sedation ratio',
-    question: 'Two bays share the same sedation (sleep) BP drop per mg. Who breaks that cross-unit ratio?',
-    fields: ['Dose', 'Pre', 'Post'],
-    term: 'Cross-domain transfer carries blood-pressure drop per milligram across units to expose one hypersensitive hypotensive reaction.',
+    title: 'Flow-resistance law',
+    question: 'Poiseuille law: two bays share the same Flow × Resist product (pressure drop). Who breaks it?',
+    fields: ['Flow', 'Resist', 'BP'],
+    term: 'Cross-domain haemodynamics transfers the invariant flow-times-resistance pressure law across bays to detect sudden vascular collapse.',
     build(rng, names, winIdx) {
-      const k = pick(rng, [4, 6]);
-      const bS = pick(rng, [0, 4, 8]);
-      const r1 = [2, 118 + bS, 118 + bS - 2 * k];
-      const r2 = [4, 126 + bS, 126 + bS - 4 * k];
-      const w = [3, 122 + bS, 122 + bS - 3 * (k + 4)];
-      const { rows } = assignSlots(winIdx, w, r1, r2, rng);
-      return {
-        rows,
-        reasons: rows.map((v, i) => {
-          const drop = (v[1] - v[2]) / v[0];
-          return i === winIdx
-            ? `Dropped ${drop} mmHg/mg (${v[1]}→${v[2]} on ${v[0]}mg), breaking peers’ ${k} mmHg/mg ratio.`
-            : `Obeys shared ${k} mmHg/mg drop (${v[1]}→${v[2]} on ${v[0]}mg).`;
-        }),
-      };
+      return buildScalingInvariant(rng, winIdx, { lawName: 'Flow×Resist', unit: '' });
     },
   },
   {
@@ -327,20 +317,12 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 27,
     partner: 55,
     domain: 'shock',
-    title: 'Abstract acid-shock shape',
-    question: 'Abstract dominance (shape): one bay worsens BOTH peers on ≥2 axes (lower BP, higher Lac, higher Base). Who?',
-    fields: ['BP', 'Lac', 'Base'],
-    term: 'Abstract pairwise dominance compares blood pressure, lactate, and base deficit structurally without single-column shortcuts.',
+    title: 'Neuro-hormonal shock loop',
+    question: 'Abstract cascade (A→B→C): + drives, − blocks. Two bays share the same net BP sign; who opposes?',
+    fields: ['Link1', 'Link2', 'BP'],
+    term: 'Abstract structural reasoning composes signed neuro-hormonal links to find the lone patient reversing the net blood-pressure trend.',
     build(rng, names, winIdx) {
-      const bS = pick(rng, [0, 4, 8]);
-      const lS = pick(rng, [0, 1, 2]);
-      const dS = pick(rng, [0, 2, 4]);
-      const built = buildCondorcet(rng, winIdx, {
-        axes: [[96 + bS, 84 + bS, 72 + bS], [4 + lS, 7 + lS, 11 + lS], [5 + dS, 10 + dS, 16 + dS]],
-        worseHigh: [false, true, true],
-      });
-      const { rows } = assignSlots(winIdx, built.wVals, built.r1Vals, built.r2Vals, rng);
-      return { rows, reasons: rows.map((v, i) => built.explain(v, rows.filter((_, j) => j !== i))) };
+      return buildPathwayCascade(rng, winIdx, { effectName: 'BP drive', vitalBase: 78, vitalStep: 6 });
     },
   },
   {
@@ -370,43 +352,58 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-spatial-bay-triangle',
     number: 29,
-    partner: 58,
-    domain: 'airway',
-    title: 'Aerosol spacing triangle',
-    question: 'All 3 Peer−Self Bay-m (floor distance) gaps hold. Exactly 1 bay’s printed Pos is wrong. Who?',
-    fields: ['Pos', 'Peer', 'Peer−Self'],
-    term: 'Spatial triangulation checks pairwise floor distances to catch the single mislogged isolation bay.',
+    partner: 22,
+    domain: 'neuro-tox',
+    title: 'Axial CT mirror-plane',
+    question: 'Axial CT (brain scan) mirrors across 12–6. Ref = lowest Shift. Between other 2, opposite hemifield?',
+    fields: ['Scan h', 'Shift', 'BP'],
+    term: 'Axial CT imaging reflects left and right across the 12-to-6 midline, mapping contralateral bleeds to the opposite clock hemifield.',
     build(rng, names, winIdx) {
-      const s = pick(rng, [0, 2, 4]);
-      return buildTriangle(rng, names, winIdx, {
-        unit: ' m',
-        baseVals: [4 + s, 10 + s, 18 + s],
-        corruptShift: [5, -5],
-      });
+      const leftRef = rng() < 0.5;
+      const refClock = leftRef ? pick(rng, [2, 3, 4]) : pick(rng, [8, 9, 10]);
+      const oppClock = leftRef ? pick(rng, [8, 9, 10]) : pick(rng, [2, 3, 4]);
+      const sameClock = leftRef ? pick(rng, [1, 5]) : pick(rng, [7, 11]);
+      const sS = pick(rng, [0, 1, 2, 3]);
+      const bS = pick(rng, [0, 4, 8]);
+      const r2Row = [refClock, 3 + sS, 108 + bS];
+      const wRow = [oppClock, 7 + sS, 92 + bS];
+      const r1Row = [sameClock, 11 + sS, 78 + bS];
+      const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+      return {
+        rows,
+        reasons: rows.map((v, i) => {
+          if (i === r2) return `Ref bay (lowest Shift ${v[1]} mm) at ${v[0]}h sets opposite hemifield to ${leftRef ? '7–11h' : '1–5h'}.`;
+          if (i === winIdx) return `Clock ${v[0]}h sits across the 12–6 midline from ${names[r2]} (${refClock}h).`;
+          return `Clock ${v[0]}h sits on the same side as ${names[r2]} (${refClock}h), despite worse Shift (${v[1]} mm).`;
+        }),
+      };
     },
   },
   {
     id: 'nb-struct-artery-triad',
     number: 31,
-    partner: 3,
+    partner: 29,
     domain: 'hemorrhage',
-    title: 'Shared arterial hub',
-    question: 'Top-2 Bleed bays share 1 torn vessel (artery). Between those 2, who has lower BP?',
-    fields: ['Artery', 'Bleed', 'BP'],
-    term: 'Structural vascular intersection pinpoints the shared injured artery before prioritizing the more hypotensive carrier.',
+    title: 'Heart wall axis flip',
+    question: 'Cardiac (heart) mirror: anchor = lowest Risk bay’s Wall. Between other 2, opposite wall (Ant↔Post)?',
+    fields: ['Wall', 'Risk', 'Pulse'],
+    term: 'Reciprocal coronary wall mapping flips anterior and posterior myocardial planes relative to the lowest-risk anchor bay.',
     build(rng, names, winIdx) {
-      const [x, y, z] = shuffle(rng, ['A', 'C', 'F', 'I']);
-      const bS = pick(rng, [0, 50, 100]);
-      const pS = pick(rng, [0, 4, 8]);
-      const [b1, b2] = shuffle(rng, [820 + bS, 940 + bS]);
-      const { rows } = assignSlots(winIdx, [x + y, b1, 78 + pS], [x + z, b2, 88 + pS], [y + z, 320 + bS, 70 + pS], rng);
+      const anchorW = rng() < 0.5 ? 'Ant' : 'Post';
+      const oppW = anchorW === 'Ant' ? 'Post' : 'Ant';
+      const trapW = rng() < 0.5 ? 'Lat' : anchorW;
+      const rS = pick(rng, [0, 1, 2, 3]);
+      const hS = pick(rng, [0, 4, 8]);
+      const r2Row = [anchorW, 3 + rS, 92 + hS];
+      const wRow = [oppW, 6 + rS, 114 + hS];
+      const r1Row = [trapW, 9 + rS, 132 + hS];
+      const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
-        reasons: rows.map((r, i) => {
-          const [pair, bl, bp] = r;
-          if (i === winIdx) return `Top-2 Bleed isolate artery ${x}; ${pair} has lower BP (${bp}) among carriers.`;
-          if (pair.includes(x)) return `Shares artery ${x} (${pair}, ${bl} mL), but higher BP (${bp}).`;
-          return `Lowest raw BP (${bp}), but low Bleed (${bl} mL) excludes artery ${x}.`;
+        reasons: rows.map((v, i) => {
+          if (i === r2) return `Anchor (lowest Risk ${v[1]}) on ${v[0]} wall targets reciprocal ${oppW} wall.`;
+          if (i === winIdx) return `Sits on opposite ${v[0]} wall to ${names[r2]}’s ${anchorW} anchor.`;
+          return `Wall ${v[0]} is not opposite ${names[r2]}’s ${anchorW} anchor, despite higher Risk (${v[1]}).`;
         }),
       };
     },
@@ -447,20 +444,18 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 33,
     partner: 10,
     domain: 'hemorrhage',
-    title: 'Embolus odds dominance',
-    question: 'Embolus (clot) dominance: one bay beats BOTH peers on ≥2 axes (higher Dimer, faster HR, lower O₂). Who?',
-    fields: ['Dimer', 'HR', 'O₂'],
-    term: 'Probabilistic clot triage weighs D-dimer, heart rate, and oxygen saturation pairwise to isolate the dominant pulmonary embolism.',
+    title: 'Baseline-adjusted clot odds',
+    question: 'True clot (embolus) risk = Raw − AgeBias (confounder). After adjusting, who carries highest risk?',
+    fields: ['Raw', 'Bias', 'O₂'],
+    term: 'Probabilistic embolism triage strips age-driven D-dimer elevation from raw clot scores to isolate genuine acute thrombosis.',
     build(rng, names, winIdx) {
-      const dS = pick(rng, [0, 1, 2]);
-      const hS = pick(rng, [0, 4, 8]);
-      const oS = pick(rng, [-2, 0, 2]);
-      const built = buildCondorcet(rng, winIdx, {
-        axes: [[3 + dS, 7 + dS, 12 + dS], [98 + hS, 120 + hS, 142 + hS], [96 + oS, 90 + oS, 84 + oS]],
-        worseHigh: [true, true, false],
+      return buildConfounderShift(rng, winIdx, {
+        rawBase: 4,
+        step: 1,
+        unit: '',
+        rawLabel: 'Raw',
+        adjLabel: 'Adjusted risk',
       });
-      const { rows } = assignSlots(winIdx, built.wVals, built.r1Vals, built.r2Vals, rng);
-      return { rows, reasons: rows.map((v, i) => built.explain(v, rows.filter((_, j) => j !== i))) };
     },
   },
   {
@@ -468,22 +463,12 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 36,
     partner: 46,
     domain: 'airway',
-    title: '18-L surge O₂ pair',
-    question: 'Surge manifold holds 18 L O₂ (oxygen). Find unique pair with Flow ≤18; higher RR?',
-    fields: ['Flow', 'RR', 'SpO₂'],
-    term: 'Hypothetical surge planning finds the sole two-patient oxygen pair under 18 L/min before treating the faster breather.',
+    title: 'Boyle lung-volume law',
+    question: 'Boyle gas law: two bays preserve the same Press × Vol product (constant). Who leaks (breaks it)?',
+    fields: ['Press', 'Vol', 'O₂'],
+    term: 'Hypothetical ventilator stress-testing checks whether pressure times tidal volume remains conserved across bays to expose an occult air leak.',
     build(rng, names, winIdx) {
-      const need = pick(rng, [[7, 11, 12], [6, 12, 13], [8, 10, 12]]);
-      const rS = pick(rng, [0, 2, 4]);
-      const oS = pick(rng, [-2, 0, 2]);
-      return buildFeasiblePair(rng, winIdx, {
-        cap: 18,
-        needTriplet: need,
-        prioTriplet: [20 + rS, 28 + rS, 36 + rS],
-        auxTriplet: [92 + oS, 88 + oS, 82 + oS],
-        unit: ' L',
-        prioName: 'RR',
-      });
+      return buildScalingInvariant(rng, winIdx, { lawName: 'Boyle Press×Vol', unit: '' });
     },
   },
   {
@@ -492,23 +477,23 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     partner: 37,
     domain: 'neuro-tox',
     title: 'Two-hour coma prognosis',
-    question: 'Drop bay with best 2h GCS (Now+2×Gain, coma). Between other 2, who has higher ICP?',
-    fields: ['Now', 'Gain', 'ICP'],
+    question: 'Drop bay with best 2h GCS (Now+2×Gain, coma). Between other 2, higher Skull P?',
+    fields: ['Now', 'Gain', 'Skull P'],
     term: 'Prognostic coma projection removes the fastest-recovering patient before treating higher skull pressure.',
     build(rng, names, winIdx) {
-      const gS = pick(rng, [0, 1, 2]);
-      const iS = pick(rng, [0, 2, 4]);
-      const r2Row = [7 + gS, 3, 28 + iS]; // 2h GCS = 13+gS (best -> dropped!), trap highest ICP!
-      const wRow = [6 + gS, 1, 23 + iS];  // 2h GCS = 8+gS, MIDDLE on all 3! Higher ICP 23!
-      const r1Row = [5 + gS, 2, 18 + iS]; // 2h GCS = 9+gS, lower ICP 18
+      const gS = pick(rng, [0, 1, 2, 3]);
+      const iS = pick(rng, [0, 2, 4, 6, 8]);
+      const r2Row = [7 + gS, 3, 28 + iS];
+      const wRow = [6 + gS, 1, 23 + iS];
+      const r1Row = [5 + gS, 2, 18 + iS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const f = v[0] + 2 * v[1];
-          if (i === r2) return `Dropped: best 2h GCS (${v[0]}+2×${v[1]}=${f}), despite raw ICP ${v[2]}.`;
-          if (i === winIdx) return `Poor 2h GCS (${f}); higher ICP (${v[2]} vs ${rows[r1][2]}).`;
-          return `Poor 2h GCS (${f}), but lower ICP (${v[2]} vs ${rows[winIdx][2]}).`;
+          if (i === r2) return `Dropped: best 2h GCS (${v[0]}+2×${v[1]}=${f}), despite raw Skull P ${v[2]}.`;
+          if (i === winIdx) return `Poor 2h GCS (${f}); higher Skull P (${v[2]} vs ${rows[r1][2]}).`;
+          return `Poor 2h GCS (${f}), but lower Skull P (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
       };
     },
@@ -544,25 +529,25 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     id: 'nb-math-renal-ratio',
     number: 41,
     partner: 40,
-    domain: 'hemorrhage',
-    title: 'Drip-to-urine ratio law',
-    question: 'Two bays share the same urine gain per L drip (ratio). Who breaks it (kidney shut)?',
-    fields: ['Drip', 'Pre', 'Post'],
-    term: 'Quantitative renal monitoring compares urine gain per litre infused across peers to flag acute kidney shutdown.',
+    domain: 'triage',
+    title: 'Inverse-square radiation',
+    question: 'Radiation dose = Power ÷ Dist² (inverse-square). Drop lowest dose bay; between other 2, higher Burn?',
+    fields: ['Power', 'Dist', 'Burn'],
+    term: 'Inverse-square physics divides source power by distance squared, so closer low-power bays absorb more radiation than distant high-power sources.',
     build(rng, names, winIdx) {
-      const k = pick(rng, [10, 12, 15]);
-      const uS = pick(rng, [0, 5, 10]);
-      const r1 = [1, 25 + uS, 25 + uS + k];
-      const r2 = [3, 15 + uS, 15 + uS + 3 * k];
-      const w = [2, 20 + uS, 20 + uS + 2 * (k - 5)];
-      const { rows } = assignSlots(winIdx, w, r1, r2, rng);
+      const m = pick(rng, [1, 2, 3]);
+      const bS = pick(rng, [0, 1, 2, 3]);
+      const r2Row = [180 * m, 3, 10 + bS];
+      const wRow = [120 * m, 2, 8 + bS];
+      const r1Row = [40 * m, 1, 5 + bS];
+      const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          const rate = (v[2] - v[1]) / v[0];
-          return i === winIdx
-            ? `Urine rose only +${rate}/L (${v[1]}→${v[2]} on ${v[0]}L) vs peers’ +${k}/L.`
-            : `Fits shared +${k}/L renal response (${v[1]}→${v[2]} on ${v[0]}L).`;
+          const dose = v[0] / (v[1] * v[1]);
+          if (i === r2) return `Dropped: lowest inverse-square dose (${v[0]}÷${v[1]}²=${dose}), despite highest Power and Burn (${v[2]}).`;
+          if (i === winIdx) return `High dose (${dose}); higher Burn (${v[2]} vs ${rows[r1][2]}).`;
+          return `High dose (${dose}), but lower Burn (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
       };
     },
@@ -576,26 +561,12 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 42,
     partner: 34,
     domain: 'shock',
-    title: 'Renal-pressor feedback loop',
-    question: 'Drop bay with best renal margin (Urine−Press, organ loop). Between other 2, higher Lac?',
-    fields: ['Urine', 'Press', 'Lac'],
-    term: 'Systems reasoning removes the healthiest urine-minus-pressor margin to isolate the worst escalating organ-perfusion loop.',
+    title: 'Renin-kidney feedback loop',
+    question: 'Organ loop (A→B→C): + raises, − drops. Two bays share the same net Urine effect; who flips?',
+    fields: ['Step1', 'Step2', 'Acid'],
+    term: 'Systems physiology composes consecutive renin-angiotensin signals to pinpoint the lone bay flipping into acute renal shutdown.',
     build(rng, names, winIdx) {
-      const uS = pick(rng, [0, 4, 8]);
-      const lS = pick(rng, [0, 1, 2]);
-      const r2Row = [44 + uS, 6, 11 + lS];  // margin 38 (best -> dropped!), trap highest Lac!
-      const wRow = [26 + uS, 14, 8 + lS];   // margin 12, MIDDLE on all 3! Higher Lac 8!
-      const r1Row = [20 + uS, 16, 5 + lS];  // margin 4, lower Lac 5
-      const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
-      return {
-        rows,
-        reasons: rows.map((v, i) => {
-          const m = v[0] - v[1];
-          if (i === r2) return `Dropped: safest Urine−Pressor margin (${v[0]}−${v[1]}=${m}), despite raw Lac ${v[2]}.`;
-          if (i === winIdx) return `Tight organ loop (margin ${m}); higher Lactate (${v[2]} vs ${rows[r1][2]}).`;
-          return `Tight organ loop (margin ${m}), but lower Lactate (${v[2]} vs ${rows[winIdx][2]}).`;
-        }),
-      };
+      return buildPathwayCascade(rng, winIdx, { effectName: 'Urine output', vitalBase: 4, vitalStep: 2 });
     },
   },
   {
@@ -605,15 +576,15 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     domain: 'airway',
     title: '10-min airway kit pair',
     question: 'Airway kit has 10 min before arrest (cap). Find unique pair with Prep ≤10; lower O₂?',
-    fields: ['Prep', 'O₂', 'RR'],
+    fields: ['Prep', 'O₂', 'Breaths'],
     term: 'Instrumental airway triage fits two viable setups inside a 10-minute arrest ceiling before prioritizing deeper hypoxia.',
     build(rng, names, winIdx) {
-      const need = pick(rng, [[4, 6, 7], [3, 7, 8], [4, 5, 7]]);
-      const oS = pick(rng, [-2, 0, 2]);
-      const rS = pick(rng, [0, 2, 4]);
+      const need = pick(rng, [[4, 6, 7], [3, 7, 8], [4, 5, 7], [3, 6, 8]]);
+      const oS = pick(rng, [-3, -1, 1, 3]);
+      const rS = pick(rng, [0, 2, 4, 6]);
       const r1Row = [need[0], 91 + oS, 22 + rS];
-      const wRow = [need[1], 86 + oS, 28 + rS];   // lower O2 -> winner (MIDDLE!)
-      const r2Row = [need[2], 80 + oS, 34 + rS];  // trap lowest O2, unpairable!
+      const wRow = [need[1], 86 + oS, 28 + rS];
+      const r2Row = [need[2], 80 + oS, 34 + rS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -628,26 +599,31 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-second-order-gut',
     number: 48,
-    partner: 42,
-    domain: 'shock',
-    title: 'Pressor gut-flow rebound',
-    question: 'Drop bay with safest gut flow (Base−Press, rebound). Between other 2, higher Lac?',
-    fields: ['Base', 'Press', 'Lac'],
-    term: 'Second-order triage removes the best-perfused gut margin before acting on the higher-lactate ischaemic rebound.',
+    partner: 40,
+    domain: 'hemorrhage',
+    title: 'Laplace vessel tension',
+    question: 'Laplace (vessel) tension = BP × Rad. Drop lowest tension bay; between other 2, higher Pain?',
+    fields: ['BP', 'Rad', 'Pain'],
+    term: 'Laplace’s law multiplies arterial pressure by vessel radius, so wide aneurysms carry higher rupture tension even at lower blood pressure.',
     build(rng, names, winIdx) {
-      const fS = pick(rng, [0, 4, 8]);
-      const lS = pick(rng, [0, 1, 2]);
-      const r2Row = [36 + fS, 6, 11 + lS];  // res 30 (safest -> dropped!), trap highest Lac!
-      const wRow = [28 + fS, 14, 8 + lS];   // res 14, MIDDLE on all 3! Higher Lac 8!
-      const r1Row = [22 + fS, 16, 5 + lS];  // res 6, lower Lac 5
+      const pS = pick(rng, [0, 1, 2]);
+      const tpl = pick(rng, [
+        [[150, 2], [110, 4], [90, 5]],
+        [[160, 2], [120, 4], [100, 5]],
+        [[140, 2], [105, 4], [85, 5]],
+        [[155, 2], [115, 4], [95, 5]],
+      ]);
+      const r2Row = [tpl[0][0], tpl[0][1], 10 + pS];
+      const wRow = [tpl[1][0], tpl[1][1], 8 + pS];
+      const r1Row = [tpl[2][0], tpl[2][1], 5 + pS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          const res = v[0] - v[1];
-          if (i === r2) return `Dropped: safest residual gut flow (${v[0]}−${v[1]}=${res}), despite raw Lac ${v[2]}.`;
-          if (i === winIdx) return `Low gut flow (${res}); higher Lactate (${v[2]} vs ${rows[r1][2]}).`;
-          return `Low gut flow (${res}), but lower Lactate (${v[2]} vs ${rows[winIdx][2]}).`;
+          const ten = v[0] * v[1];
+          if (i === r2) return `Dropped: lowest Laplace tension (${v[0]}×${v[1]}=${ten}), despite highest BP and Pain (${v[2]}).`;
+          if (i === winIdx) return `High tension (${ten}); higher Pain (${v[2]} vs ${rows[r1][2]}).`;
+          return `High tension (${ten}), but lower Pain (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
       };
     },
@@ -657,20 +633,20 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 49,
     partner: 33,
     domain: 'neuro-tox',
-    title: 'Stroke risk dominance',
-    question: 'Stroke risk (Condorcet): one bay beats BOTH peers on ≥2 axes (higher NIH, higher ICP, lower BP). Who?',
-    fields: ['NIH', 'ICP', 'BP'],
-    term: 'Risk-based neuro-triage compares stroke severity, skull pressure, and blood pressure pairwise to isolate the dominant threat.',
+    title: 'Dual-risk stroke trigger',
+    question: 'Thrombectomy (clot pull) needs BOTH Stroke and Swell strictly above 3-bay mean (average). Who?',
+    fields: ['Stroke', 'Swell', 'BP'],
+    term: 'Risk-based neuro-triage requires simultaneously above-mean deficit and brain swelling so isolated outliers do not trigger futile intervention.',
     build(rng, names, winIdx) {
-      const nS = pick(rng, [0, 2, 4]);
-      const iS = pick(rng, [0, 2, 4]);
-      const bS = pick(rng, [0, 4, 8]);
-      const built = buildCondorcet(rng, winIdx, {
-        axes: [[8 + nS, 14 + nS, 22 + nS], [12 + iS, 20 + iS, 28 + iS], [104 + bS, 88 + bS, 74 + bS]],
-        worseHigh: [true, true, false],
+      return buildMeanIntersection(rng, winIdx, {
+        baseA: 6,
+        baseB: 8,
+        stepA: 2,
+        stepB: 2,
+        labelA: 'Stroke',
+        labelB: 'Swell',
+        auxVals: [82, 94, 108],
       });
-      const { rows } = assignSlots(winIdx, built.wVals, built.r1Vals, built.r2Vals, rng);
-      return { rows, reasons: rows.map((v, i) => built.explain(v, rows.filter((_, j) => j !== i))) };
     },
   },
   {
@@ -678,22 +654,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 51,
     partner: 11,
     domain: 'airway',
-    title: 'Protocol branch handoff',
-    question: 'Airway team takes lowest O₂ (protocol branch). Between remaining 2 bays, who has higher Bleed?',
-    fields: ['O₂', 'Bleed', 'HR'],
-    term: 'Algorithmic team branching assigns the airway crew to the lowest oxygen so your bay resolves the heavier bleed.',
+    title: 'Dual-branch airway trigger',
+    question: 'Protocol branch fires only if BOTH Deficit and Bleed beat the 3-bay mean (average). Who?',
+    fields: ['Deficit', 'Bleed', 'Pulse'],
+    term: 'Algorithmic airway branching gates escalation on joint above-mean oxygen deficit and haemorrhage rather than any single loud alarm.',
     build(rng, names, winIdx) {
-      const oS = pick(rng, [-2, 0, 2]);
-      const bS = pick(rng, [0, 50, 100]);
-      const hS = pick(rng, [0, 4, 8]);
-      return buildRivalGame(rng, winIdx, {
-        rivalTakesMin: true,
-        colA: [94 + oS, 88 + oS, 80 + oS],
-        colB: [500 + bS, 780 + bS, 960 + bS],
-        colC: [108 + hS, 126 + hS, 144 + hS],
-        rivalName: 'Airway team',
-        colALabel: 'O₂',
-        colBLabel: 'Bleed',
+      return buildMeanIntersection(rng, winIdx, {
+        baseA: 4,
+        baseB: 300,
+        stepA: 1,
+        stepB: 50,
+        labelA: 'Deficit',
+        labelB: 'Bleed',
+        auxVals: [108, 122, 136],
       });
     },
   },
@@ -704,25 +677,31 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-divergent-spillover',
     number: 53,
-    partner: 45,
-    domain: 'triage',
-    title: 'Spillover crew split',
-    question: 'Fast crew takes shortest Wait m (triage). Between remaining 2 bays, who has higher Deficit?',
-    fields: ['Wait', 'Def', 'HR'],
-    term: 'Divergent staffing accounts for the quick-turnaround bay claimed by the fast crew before prioritizing leftover oxygen deficit.',
+    partner: 40,
+    domain: 'hemorrhage',
+    title: 'Dilution bleed conservation',
+    question: 'Pure dilution keeps Hb (blood pigment) × (Vol+Drip) equal across peers. Two conserve it; who bleeds?',
+    fields: ['Vol', 'Drip', 'Hb'],
+    term: 'Mass conservation keeps haemoglobin times total volume constant under pure fluid dilution; a drop below the peer invariant exposes occult bleeding.',
     build(rng, names, winIdx) {
-      const wS = pick(rng, [0, 2, 4]);
-      const dS = pick(rng, [0, 1, 2]);
-      const hS = pick(rng, [0, 4, 8]);
-      return buildRivalGame(rng, winIdx, {
-        rivalTakesMin: true,
-        colA: [18 + wS, 11 + wS, 4 + wS],
-        colB: [4 + dS, 8 + dS, 12 + dS],
-        colC: [108 + hS, 126 + hS, 144 + hS],
-        rivalName: 'Fast crew',
-        colALabel: 'Wait',
-        colBLabel: 'Deficit',
-      });
+      const tpl = pick(rng, [
+        { k: 48, r1: [2, 1, 16], w: [4, 2, 7], r2: [5, 3, 6] },
+        { k: 60, r1: [3, 1, 15], w: [4, 2, 8], r2: [6, 4, 6] },
+        { k: 72, r1: [3, 1, 18], w: [4, 2, 9], r2: [5, 4, 8] },
+        { k: 90, r1: [3, 2, 18], w: [4, 3, 10], r2: [6, 4, 9] },
+        { k: 96, r1: [3, 1, 24], w: [5, 3, 10], r2: [7, 5, 8] },
+        { k: 108, r1: [4, 2, 18], w: [5, 4, 10], r2: [7, 5, 9] },
+      ]);
+      const { rows } = assignSlots(winIdx, tpl.w, tpl.r1, tpl.r2, rng);
+      return {
+        rows,
+        reasons: rows.map((v, i) => {
+          const prod = v[2] * (v[0] + v[1]);
+          return i === winIdx
+            ? `Mass dropped to ${v[2]}×(${v[0]}+${v[1]})=${prod} vs peers’ conserved ${tpl.k} — occult bleed.`
+            : `Conserves dilution invariant ${v[2]}×(${v[0]}+${v[1]})=${prod}.`;
+        }),
+      };
     },
   },
   {
@@ -751,51 +730,42 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 57,
     partner: 25,
     domain: 'shock',
-    title: 'Oxygen-delivery law',
-    question: 'Two bays share the same O₂ gain per Hgb (blood pigment) unit. Who breaks it?',
-    fields: ['Hgb', 'Pre', 'Post'],
-    term: 'First-principles physiology checks oxygen delivery per haemoglobin unit across peers to spot impaired unloading.',
+    title: 'Fick cardiac-output law',
+    question: 'Fick law: two bays share the same Stroke × Pulse product (blood output). Who breaks it?',
+    fields: ['Stroke', 'Pulse', 'O₂'],
+    term: 'First-principles physiology verifies whether stroke volume times pulse rate conserves cardiac output across bays to catch pump failure.',
     build(rng, names, winIdx) {
-      const k = pick(rng, [3, 4]);
-      const oS = pick(rng, [0, 2, 4]);
-      const r1 = [2, 62 + oS, 62 + oS + 2 * k];
-      const r2 = [4, 56 + oS, 56 + oS + 4 * k];
-      const w = [3, 59 + oS, 59 + oS + 3 * (k - 2)];
-      const { rows } = assignSlots(winIdx, w, r1, r2, rng);
-      return {
-        rows,
-        reasons: rows.map((v, i) => {
-          const rate = (v[2] - v[1]) / v[0];
-          return i === winIdx
-            ? `Gained only +${rate}/Hgb (${v[1]}→${v[2]} on ${v[0]} Hgb) vs peers’ +${k}/Hgb.`
-            : `Obeys shared +${k}/Hgb delivery law (${v[1]}→${v[2]} on ${v[0]} Hgb).`;
-        }),
-      };
+      return buildScalingInvariant(rng, winIdx, { lawName: 'Fick Stroke×Pulse', unit: '' });
     },
   },
   {
     id: 'nb-generative-factor-pair',
     number: 59,
-    partner: 19,
-    domain: 'hemorrhage',
-    title: 'Shared 14-U clotting kit',
-    question: 'Kit holds 14 factor (clotting) units. Find unique pair with Need ≤14; lower BP?',
-    fields: ['Need', 'BP', 'Hgb'],
-    term: 'Generative resource pooling finds the only two-patient factor pair fitting 14 units before treating the lower blood pressure.',
+    partner: 40,
+    domain: 'triage',
+    title: 'Kinetic trauma energy',
+    question: 'Impact energy scales Mass × Vel² (speed squared). Drop lowest energy bay; between other 2, lower BP?',
+    fields: ['Mass', 'Vel', 'BP'],
+    term: 'Kinetic impact energy scales with speed squared (mv²), so faster lighter collisions transfer more lethal blunt trauma than slow heavy impacts.',
     build(rng, names, winIdx) {
-      const need = pick(rng, [[6, 8, 9], [5, 9, 10], [6, 7, 9]]);
-      const bS = pick(rng, [0, 4, 8]);
-      const hS = pick(rng, [0, 1, 2]);
-      const r1Row = [need[0], 90 + bS, 9 + hS];
-      const wRow = [need[1], 78 + bS, 7 + hS];
-      const r2Row = [need[2], 66 + bS, 5 + hS];
+      const bS = pick(rng, [0, 4, 8, 12]);
+      const tpl = pick(rng, [
+        [[90, 1], [40, 2], [20, 3]],
+        [[80, 1], [35, 2], [18, 3]],
+        [[100, 1], [45, 2], [22, 3]],
+        [[75, 1], [32, 2], [16, 3]],
+      ]);
+      const r2Row = [tpl[0][0], tpl[0][1], 68 + bS];
+      const wRow = [tpl[1][0], tpl[1][1], 78 + bS];
+      const r1Row = [tpl[2][0], tpl[2][1], 90 + bS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          if (i === winIdx) return `Only ≤14U pair is ${v[0]}+${rows[r1][0]}=${v[0] + rows[r1][0]}U; lower BP (${v[1]} vs ${rows[r1][1]}).`;
-          if (i === r1) return `Fits ≤14U pair (${v[0]}+${rows[winIdx][0]}=${v[0] + rows[winIdx][0]}U), but higher BP (${v[1]} vs ${rows[winIdx][1]}).`;
-          return `Needs ${v[0]}U: exceeds 14U with either peer, despite lowest BP (${v[1]}).`;
+          const ke = v[0] * v[1] * v[1];
+          if (i === r2) return `Dropped: lowest impact energy (${v[0]}×${v[1]}²=${ke}), despite heaviest Mass and lowest BP (${v[2]}).`;
+          if (i === winIdx) return `High impact energy (${ke}); lower BP (${v[2]} vs ${rows[r1][2]}).`;
+          return `High impact energy (${ke}), but higher BP (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
       };
     },
@@ -899,44 +869,62 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-contextual-temp-triangle',
     number: 68,
-    partner: 15,
-    domain: 'triage',
-    title: 'Fever context triangle',
-    question: 'All 3 Peer−Self Temp °C (fever context) gaps hold. Exactly 1 bay’s printed Temp is drifted. Who?',
-    fields: ['Temp', 'Peer', 'Peer−Self'],
-    term: 'Contextual sensor checking verifies pairwise temperature differences to pinpoint the lone miscalibrated probe.',
+    partner: 29,
+    domain: 'neuro-tox',
+    title: 'Spinal tract cross-over',
+    question: 'Spinal cord (nerve) cut = lowest Cord T bay. Between other 2, opposite L/R Side to cut?',
+    fields: ['Cord T', 'Side', 'Deficit'],
+    term: 'Spinal hemisection impairs pain and temperature pathways below the lesion on the opposite body side.',
     build(rng, names, winIdx) {
-      const s = pick(rng, [0, 0.2, 0.4]);
-      const r1 = v => Math.round((v + s) * 10) / 10;
-      return buildTriangle(rng, names, winIdx, {
-        unit: '°C',
-        baseVals: [r1(37.2), r1(38.4), r1(39.6)],
-        corruptShift: [1.2, -1.2],
-      });
+      const cutSide = rng() < 0.5 ? 'L' : 'R';
+      const oppSide = cutSide === 'L' ? 'R' : 'L';
+      const tS = pick(rng, [0, 1, 2]);
+      const dS = pick(rng, [0, 4, 8]);
+      const r2Row = [2 + tS, cutSide, 48 + dS];
+      const wRow = [6 + tS, oppSide, 68 + dS];
+      const r1Row = [10 + tS, cutSide, 88 + dS];
+      const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+      return {
+        rows,
+        reasons: rows.map((v, i) => {
+          if (i === r2) return `Cord cut anchor at T${v[0]} (${v[1]}) maps contralateral tract to ${oppSide}.`;
+          if (i === winIdx) return `Caudal T${v[0]} on opposite ${v[1]} side to ${names[r2]}’s ${cutSide} cord cut.`;
+          return `Same ${v[1]} side as ${names[r2]}’s cut, despite higher Deficit (${v[2]}).`;
+        }),
+      };
     },
   },
   {
     id: 'nb-narrative-zero',
     number: 69,
-    partner: 63,
-    domain: 'family-ethics',
-    title: 'Shift escalation origin',
-    question: 'Escalation spreads if Hand ≥ peer Crash h (arc). Who is the index Patient Zero?',
-    fields: ['Peer', 'Hand', 'Crash'],
-    term: 'Narrative reconstruction traces handoff timestamps backward across three bays to identify who triggered the shift cascade.',
+    partner: 29,
+    domain: 'neuro-tox',
+    title: '3D nerve-root axis',
+    question: 'Spine root (nerve) map: anchor = highest Pain bay. Between other 2, deeper Vert (>) and opposite Side?',
+    fields: ['Vert', 'Side', 'Pain'],
+    term: 'Mapping spine level depth and left-right laterality jointly isolates a caudal contralateral nerve root relative to the peak-pain anchor.',
     build(rng, names, winIdx) {
-      const rivals = shuffle(rng, [0, 1, 2].filter(i => i !== winIdx));
-      const [b, c] = rivals;
-      const base = pick(rng, [1, 2, 3]);
-      const rows = [];
-      rows[winIdx] = [names[c], base, base + 1];
-      rows[b] = [names[winIdx], base + 2, base + 3];
-      rows[c] = [names[b], base + 4, base + 5];
-      const reasons = [];
-      reasons[winIdx] = `Crashed at ${base + 1}h after handing to ${names[c]} at ${base}h (before ${names[c]} crashed at ${base + 5}h) — origin.`;
-      reasons[b] = `Received handoff from ${names[winIdx]} at ${base + 2}h, crashed at ${base + 3}h.`;
-      reasons[c] = `Received handoff from ${names[b]} at ${base + 4}h, crashed at ${base + 5}h.`;
-      return { rows, reasons };
+      const refSide = rng() < 0.5 ? 'L' : 'R';
+      const oppSide = refSide === 'L' ? 'R' : 'L';
+      const vBase = pick(rng, [4, 5, 6]);
+      const pS = pick(rng, [0, 1, 2]);
+      const sameSideTrap = rng() < 0.5;
+      const r2Row = [vBase, refSide, 9 + pS];
+      const wRow = [vBase + pick(rng, [2, 3]), oppSide, 6 + pS];
+      const r1Row = sameSideTrap
+        ? [vBase + 4, refSide, 4 + pS]
+        : [vBase - 2, oppSide, 7 + pS];
+      const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+      return {
+        rows,
+        reasons: rows.map((v, i) => {
+          if (i === r2) return `Peak-Pain anchor (${v[2]}) at V${v[0]} (${v[1]}) targets Vert > ${v[0]} on ${oppSide}.`;
+          if (i === winIdx) return `Deeper V${v[0]} (> V${vBase}) AND opposite ${v[1]} side to ${names[r2]}.`;
+          return sameSideTrap
+            ? `Deeper V${v[0]}, but same ${v[1]} side as ${names[r2]}’s anchor.`
+            : `Opposite ${v[1]} side, but shallower V${v[0]} (< V${vBase}) than ${names[r2]}.`;
+        }),
+      };
     },
   },
   {
@@ -974,11 +962,13 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     fields: ['Alarm', 'Final', 'Base'],
     term: 'Reflective review rejects the loudest initial monitor alarm to catch the steepest unannounced deterioration.',
     build(rng, names, winIdx) {
-      const bS = pick(rng, [0, 2, 4]);
+      const aS = pick(rng, [-1, 0, 1]);
+      const fS = pick(rng, [0, 2, 4, 6]);
+      const bS = pick(rng, [0, 1, 2]);
       return buildRivalGame(rng, winIdx, {
         rivalTakesMin: false,
-        colA: [3, 6, 10],
-        colB: [10 + bS, 16 + bS, 21 + bS],
+        colA: [3 + aS, 6 + aS, 9 + aS],
+        colB: [10 + fS, 16 + fS, 22 + fS],
         colC: [7 + bS, 5 + bS, 3 + bS],
         rivalName: 'Anchor drop',
         colALabel: 'Alarm',
@@ -992,21 +982,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     number: 76,
     partner: 46,
     domain: 'triage',
-    title: 'Fast-frugal 14-U pair',
-    question: 'Fast-frugal (shortcut) cap is 14 blood units. Find unique pair with Need ≤14; higher HR?',
-    fields: ['Need', 'HR', 'Wait'],
-    term: 'A fast-and-frugal blood cap picks the sole feasible pair under 14 units and prioritizes the faster heart rate.',
+    title: 'Fast-frugal dual screen',
+    question: 'Fast-frugal (shortcut) screen: escalate ONLY if Bleed and Pulse both exceed 3-bay mean. Who?',
+    fields: ['Bleed', 'Pulse', 'Wait'],
+    term: 'A fast-and-frugal bedside rule requires both blood loss and pulse rate to beat peer averages before activating massive transfusion.',
     build(rng, names, winIdx) {
-      const need = pick(rng, [[6, 8, 9], [5, 9, 10], [6, 7, 9]]);
-      const hS = pick(rng, [0, 4, 8]);
-      const wS = pick(rng, [0, 2, 4]);
-      return buildFeasiblePair(rng, winIdx, {
-        cap: 14,
-        needTriplet: need,
-        prioTriplet: [110 + hS, 130 + hS, 148 + hS],
-        auxTriplet: [18 + wS, 12 + wS, 6 + wS],
-        unit: ' U',
-        prioName: 'HR',
+      return buildMeanIntersection(rng, winIdx, {
+        baseA: 350,
+        baseB: 92,
+        stepA: 50,
+        stepB: 4,
+        labelA: 'Bleed',
+        labelB: 'Pulse',
+        auxVals: [5, 11, 17],
       });
     },
   },
@@ -1039,19 +1027,30 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-analogical-cpp-triangle',
     number: 79,
-    partner: 21,
-    domain: 'neuro-tox',
-    title: 'Perfusion-gap triangle',
-    question: 'All 3 Peer−Self CPP (brain perfusion) gaps hold. Exactly 1 bay’s printed CPP is wrong. Who?',
-    fields: ['CPP', 'Peer', 'Peer−Self'],
-    term: 'Analogical schema transfer uses verified pairwise cerebral perfusion differences to isolate a single drifted monitor.',
+    partner: 29,
+    domain: 'hemorrhage',
+    title: 'Retrograde aortic tear',
+    question: 'Retrograde tear (backward vessel peel) starts at highest Zone, reaches ≤2 zones upstream. Other bay hit?',
+    fields: ['Zone', 'BP', 'Pain'],
+    term: 'Retrograde aortic dissection peels backward from the entry zone toward the heart, hitting bays within two proximal zones.',
     build(rng, names, winIdx) {
-      const s = pick(rng, [0, 3, 6]);
-      return buildTriangle(rng, names, winIdx, {
-        unit: '',
-        baseVals: [54 + s, 66 + s, 78 + s],
-        corruptShift: [10, -10],
-      });
+      const origin = pick(rng, [5, 6]);
+      const hitZ = origin - pick(rng, [1, 2]);
+      const farZ = origin - pick(rng, [3, 4]);
+      const bS = pick(rng, [0, 4, 8, 12]);
+      const pS = pick(rng, [0, 1, 2]);
+      const r2Row = [origin, 152 + bS, 6 + pS];
+      const wRow = [hitZ, 168 + bS, 8 + pS];
+      const r1Row = [farZ, 184 + bS, 10 + pS];
+      const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+      return {
+        rows,
+        reasons: rows.map((v, i) => {
+          if (i === r2) return `Origin tear at highest Zone ${v[0]} threatens Zones ${v[0] - 2}–${v[0] - 1}.`;
+          if (i === winIdx) return `Zone ${v[0]} lies ≤2 zones upstream of ${names[r2]}’s Zone ${origin} tear.`;
+          return `Zone ${v[0]} is ${origin - v[0]} zones upstream (outside ≤2 window), despite highest BP (${v[1]}).`;
+        }),
+      };
     },
   },
 ]);

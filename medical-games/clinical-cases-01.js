@@ -34,7 +34,7 @@ export const cases01 = [
   {
     number: 1, title: 'Shock differential', domain: 'shock', partner: 40,
     term: 'Haemorrhage (bleeding) presents cold with low central venous pressure (CVP); sepsis presents warm with low CVP; cardiogenic pump failure presents cold with high CVP.',
-    question: 'Shock: haemorrhage (bleed)=cold(<37.5)+low CVP(≤8); sepsis=warm+low; pump=cold+high. Who matches?',
+    question: 'Shock: haemorrhage (bleed)=cold(<37.5)+low CVP (vein P≤8); sepsis=warm+low; pump=cold+high. Who matches?',
     fields: ['Temp °C', 'CVP mmHg', 'Claim'],
     values: [[35, 36, 38, 39], [3, 6, 11, 15], ['bleed', 'sepsis', 'pump']],
     score: (temp, cvp, claim) => {
@@ -68,13 +68,13 @@ export const cases01 = [
     explain: (dye, fever, plasma) => `Fever minus plasma time is ${fever - plasma} min, versus ${fever - dye} min for dye. Only intervals from 1 through 5 count in this review.`,
   },
   {
-    number: 4, title: 'Ventilation mask leak', domain: 'airway', partner: 5,
-    term: 'Ventilation moves air into the lungs. A leak can reduce delivered volume. Testing the seal and releasing it distinguishes a reversible effect from a sustained improvement.',
-    question: 'Sealing a mask lifts ventilation (air delivery). Whose gain fully reverses on release, proving leak over recovery?',
-    fields: ['Before mL', 'Held mL', 'Released mL'],
+    number: 4, title: 'Lung vent test', domain: 'airway', partner: 5,
+    term: 'Opening a chest vent lets trapped air escape so a collapsed lung expands. Clamping the vent again distinguishes a reversible air leak from sustained lung recovery.',
+    question: 'Opening a chest vent lifts lung expansion (air volume). Whose gain reverses on clamping, proving leak?',
+    fields: ['Clamped mL', 'Open mL', 'Reclamped mL'],
     values: [[280, 350, 420], [300, 380, 450], [280, 350, 420]],
-    score: (before, sealed, released) => sealed > before && released === before,
-    explain: (before, sealed, released) => `Sealing changed volume by ${signed(sealed - before)} mL. After release the difference from baseline was ${signed(released - before)} mL. A fully reversed gain leaves zero difference.`,
+    score: (before, opened, reclamped) => opened > before && reclamped === before,
+    explain: (before, opened, reclamped) => `Opening changed expansion by ${signed(opened - before)} mL. After reclamping, the net shift from baseline was ${signed(reclamped - before)} mL. A fully reversed gain leaves zero difference.`,
   },
   {
     number: 5, title: 'Shock reversal', domain: 'shock', partner: 30,
@@ -127,8 +127,8 @@ export const cases01 = [
   {
     number: 10, title: 'Occult (hidden) bleeding', domain: 'hemorrhage', partner: 33,
     term: 'Odds above 1 to 1 favour bleeding. Each scan factor updates the odds reached after earlier evidence, so a later result can reverse the first conclusion.',
-    question: 'Scans multiply occult (hidden) bleed odds. Whose odds exceed 1 after A, finish furthest below 1?',
-    fields: ['Odds to 1', 'Scan A ×', 'Scan B ×'],
+    question: 'Scans multiply occult (hidden) bleed odds. Whose exceeds 1 after A, finishes lowest below 1?',
+    fields: ['Odds:1', 'Scan A×', 'Scan B×'],
     values: [[0.25, 0.5, 1, 2], [0.5, 1.5, 2, 3, 4], [0.25, 0.5, 1, 3]],
     score: (prior, first, second) => prior * first > 1 ? Math.max(0, 1 - prior * first * second) : 0,
     explain: (prior, first, second) => `Scan A changes ${prior} to ${prior * first} to 1. Scan B acts on that updated value, giving ${prior * first * second} to 1.`,
@@ -136,16 +136,16 @@ export const cases01 = [
   {
     number: 11, title: 'Respiratory acidosis', domain: 'airway', partner: 14,
     term: 'Respiratory acidosis occurs when retained CO₂ lowers blood pH below 7.35. Only a patient starting from a normal blood gas newly crosses into uncompensated respiratory acidosis.',
-    question: 'CO₂>45 with pH<7.35 marks acidosis (blood acid). Whose normal baseline newly crosses worst?',
+    question: 'CO₂ (waste gas)>45 with pH (acid)<7.35 marks acidosis. Whose normal baseline newly crosses worst?',
     fields: ['Prior', 'CO₂ mmHg', 'pH'],
     values: [['normal', 'acidotic', 'alkalotic'], [38, 44, 50, 56], [7.28, 7.34, 7.38, 7.44]],
     score: (prior, co2, ph) => prior === 'normal' && co2 > 45 && ph < 7.35 ? (co2 - 45) + Math.round((7.35 - ph) * 100) : 0,
     explain: (prior, co2, ph) => `Baseline was ${prior}. Current gas shows CO₂ ${co2} mmHg and pH ${ph}. A new crossing requires a normal prior state plus both CO₂>45 and pH<7.35.`,
   },
   {
-    number: 12, title: 'Glucose meter', domain: 'shock', partner: 39,
-    term: 'Glucose is blood sugar. Calibration measures samples with known true concentrations. Infer the meter’s error from both earlier samples before interpreting the new reading.',
-    question: 'Meter adds or multiplies by a constant. Whose glucose (blood sugar) is most overstated?',
+    number: 12, title: 'Lactate meter drift', domain: 'shock', partner: 39,
+    term: 'Lactate tracks lethal tissue hypoperfusion in septic shock. Calibration tests known 2 and 4 mmol/L standards. Infer whether the analyzer adds or multiplies before reading the current septic value.',
+    question: 'Septic lactate (acid shock) meter adds or multiplies constantly. Whose true lactate is most overstated?',
     fields: ['True=2', 'True=4', 'Current'],
     values: [[2, 3, 4, 5], [4, 5, 6, 7, 8, 10], [5, 6, 8, 9]],
     valid: (atTwo, atFour) => atFour === atTwo + 2 || atFour === 2 * atTwo,
@@ -157,7 +157,7 @@ export const cases01 = [
         const rounded = Number(value.toFixed(2));
         return rounded === value ? String(value) : 'about ' + rounded;
       };
-      return `True 2 and 4 read ${atTwo} and ${atFour}. The matching meter ${model}. A display of ${current} therefore corresponds to ${display(actual)} mmol/L, an overstatement of ${display(current - actual)}.`;
+      return `True 2 and 4 mmol/L standards read ${atTwo} and ${atFour}. The matching septic lactate meter ${model}. A display of ${current} corresponds to ${display(actual)} mmol/L, an overstatement of ${display(current - actual)}.`;
     },
   },
   {
@@ -287,7 +287,7 @@ export const cases01 = [
   {
     number: 23, title: 'Autopsy timeline paradox', domain: 'autopsy-mm', partner: 30,
     term: 'Rigor mortis (post-mortem stiffening) develops after 2 hours; lividity (blood pooling) fixes after 6 hours. Both signs must agree with the estimated time of death.',
-    question: 'Rigor (stiffening) needs ≥2h; fixed lividity (pooling) needs ≥6h. Whose autopsy contradicts both signs?',
+    question: 'Rigor (stiff) needs ≥2h; fixed lividity (non-blanch pooling) needs ≥6h. Whose autopsy contradicts both?',
     fields: ['Est. death', 'Rigor', 'Lividity'],
     values: [['1h', '4h', '8h', '12h'], ['none', 'stiff', 'absent'], ['mobile', 'fixed', 'blanch']],
     score: (est, rigor, livid) => {
@@ -326,13 +326,13 @@ export const cases01 = [
     explain: (artery, vein, prior) => `The current gap is ${artery} − ${vein} = ${artery - vein} points. Relative to the earlier gap of ${prior}, it changed by ${signed(artery - vein - prior)} points.`,
   },
   {
-    number: 26, title: 'Narrowed graft?', domain: 'shock', partner: 40,
-    term: 'A vascular graft is a channel for blood. The pressure difference across its ends takes the role of a voltage drop, and its blood flow takes the role of an electrical current.',
-    question: 'Resistance = pressure drop ÷ flow. Which vascular graft (vessel bridge) resists most?',
+    number: 26, title: 'Aortic bypass spasm', domain: 'shock', partner: 40,
+    term: 'An aortic bypass graft carries blood past an injury. Pressure drop across its ends divided by blood flow equals vascular resistance, which spikes during arterial spasm.',
+    question: 'Resistance = pressure drop ÷ flow. Which aortic bypass (vessel graft) shows worst spasm (narrowing)?',
     fields: ['Inlet mmHg', 'Outlet mmHg', 'Flow mL/s'],
-    values: [[70, 78, 86], [46, 54, 62], [2, 4, 8]],
+    values: [[72, 80, 88], [48, 56, 64], [2, 4, 8]],
     score: (inlet, outlet, flow) => (inlet - outlet) / flow,
-    explain: (inlet, outlet, flow) => `Across the graft, pressure drops by ${inlet - outlet} mmHg. Dividing that drop by the blood flow (${flow} mL/s) gives resistance ${Number(((inlet - outlet) / flow).toFixed(2))} mmHg·s/mL.`,
+    explain: (inlet, outlet, flow) => `Across the bypass, pressure drops by ${inlet - outlet} mmHg. Dividing by blood flow (${flow} mL/s) gives resistance ${Number(((inlet - outlet) / flow).toFixed(2))} mmHg·s/mL.`,
   },
   {
     number: 27, title: 'Dialysis after poisoning', domain: 'shock', partner: 79,

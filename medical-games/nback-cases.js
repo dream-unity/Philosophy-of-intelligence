@@ -24,52 +24,9 @@ export { NBACK_DOMAINS };
 
 export const NBACK_ENGINES = BEDSIDE_ENGINES;
 
-export const NBACK_CLASH_CAPABLE_IDS = Object.freeze([
-  'differential-diagnosis',
-  'abductive-reasoning',
-  'eliminative-reasoning',
-  'hypothetico-deductive',
-  'root-cause-analysis',
-  'mechanistic-reasoning',
-  'forensic-reasoning',
-  'evidential-reasoning',
-  'deductive-reasoning',
-  'syllogistic-reasoning',
-  'conditional-reasoning',
-  'transitive-reasoning',
-  'disjunctive-reasoning',
-  'contradiction-based',
-  'recursive-reasoning',
-  'constraint-based',
-  'antinomic-reasoning',
-  'temporal-reasoning',
-  'structural-reasoning',
-  'semantic-reasoning',
-  'counterfactual-reasoning',
-  'strategic-reasoning',
-  'game-theoretic-reasoning',
-  'adversarial-reasoning',
-  'optimisation-reasoning',
-  'algorithmic-reasoning',
-  'reverse-reasoning',
-  'convergent-reasoning',
-  'synthetic-reasoning',
-  'lateral-reasoning',
-  'interpersonal-reasoning',
-  'mentalistic-reasoning',
-  'motivational-reasoning',
-  'moral-reasoning',
-  'ethical-reasoning',
-  'narrative-reasoning',
-  'perspectival-reasoning',
-  'metacognitive-reasoning',
-  'epistemic-reasoning',
-  'reflective-reasoning',
-  'critical-reasoning',
-  'falsification-based',
-  'heuristic-reasoning',
-  'non-monotonic-reasoning',
-]);
+export const NBACK_CLASH_CAPABLE_IDS = Object.freeze(
+  REASONING_TYPE_LIST.map((r) => r.id)
+);
 
 const CLASH_CAPABLE_SET = new Set(NBACK_CLASH_CAPABLE_IDS);
 
@@ -203,6 +160,10 @@ export class ClinicalNBackStream {
 
     this.rng = createRng(seed);
     this.history = [];
+    this._scoredCount = 0;
+    this._phaseHits = 0;
+    this._targetHits = 0;
+    this._domainHits = 0;
     this.previousForms = { ...previousForms };
     this.bag = [];
     this.lastReasoningId = previousTypes.at(-1) || null;
@@ -210,6 +171,12 @@ export class ClinicalNBackStream {
       this._refillBag();
       this.bag = this.bag.filter(r => !previousTypes.includes(r.id));
     }
+  }
+
+  _balancedProb(hits, total, base = 0.50) {
+    if (total < 4) return base;
+    const rate = hits / total;
+    return Math.max(0.30, Math.min(0.76, base + (0.49 - rate) * 0.9));
   }
 
   _refillBag() {
@@ -265,8 +232,8 @@ export class ClinicalNBackStream {
     }
     // Ask for each memory comparison independently. The phase of a type and
     // the domain of the clinical form (or peer-coupled model) actually played determine the locks.
-    const matchPhase = this.rng() < 0.48;
-    const matchDomain = this.rng() < 0.56;
+    const matchPhase = this.rng() < this._balancedProb(this._phaseHits, this._scoredCount, 0.50);
+    const matchDomain = this.rng() < this._balancedProb(this._domainHits, this._scoredCount, 0.56);
     const preferClashCase = anchor.isClash && this.rng() < 0.65;
     const wantCoupled = this.rng() < this._coupledProb();
     let index = 0, best = -1, form, chosenCoupled = null;
@@ -355,12 +322,13 @@ export class ClinicalNBackStream {
     const names = chosenPatients.map(p => p.name);
     const oldTarget = nBack && !nBack.isClash ? names.indexOf(nBack.names[nBack.verdict]) : -1;
     const slots = [0, 1, 2];
-    const winIdx = oldTarget < 0 ? pick(this.rng, slots) : this.rng() < 0.62
+    const winIdx = oldTarget < 0 ? pick(this.rng, slots) : this.rng() < this._balancedProb(this._targetHits, this._scoredCount, 0.67)
       ? oldTarget : pick(this.rng, slots.filter(i => i !== oldTarget));
     const clashCapable = CLASH_CAPABLE_SET.has(reasoningMeta.id);
     const anchorWasClash = Boolean(nBack && nBack.isClash);
-    const useHandoff = clashCapable && (anchorWasClash ? this.rng() < 0.85 : this.rng() < 0.68);
-    const allowClash = useHandoff && (anchorWasClash ? this.rng() < 0.58 : this.rng() < 0.32);
+    const handoffBase = this.level >= 4 ? 0.62 : 0.50;
+    const useHandoff = clashCapable && (anchorWasClash ? this.rng() < 0.78 : this.rng() < handoffBase);
+    const allowClash = useHandoff && (anchorWasClash ? this.rng() < 0.54 : this.rng() < 0.28);
     const generated = NBACK_ENGINES[reasoningMeta.id]({
       rng: this.rng, names, winIdx, domain, formIndex: c.formIndex, level: this.level,
       useHandoff, allowClash, coupledModel,
@@ -405,7 +373,10 @@ export class ClinicalNBackStream {
       patients,
       title: generated.title, fields: generated.fields, entries: generated.entries,
       handoff: generated.handoff, excludedPatient: generated.excludedPatient,
-      exclusionText: generated.exclusionText || null, links: generated.links,
+      exclusionText: generated.exclusionText || null,
+      exclusionDetail: generated.exclusionDetail || null,
+      exclusionInferred: Boolean(generated.exclusionInferred),
+      links: generated.links,
       directive: generated.directive,
       lines: generated.lines,
       verdict: generated.verdict,
@@ -423,6 +394,12 @@ export class ClinicalNBackStream {
     };
 
     trial.truth = evaluateNBackTruth(trial, nBack);
+    if (!trial.truth.isEncoding) {
+      this._scoredCount++;
+      if (trial.truth.samePhase) this._phaseHits++;
+      if (trial.truth.sameTarget) this._targetHits++;
+      if (trial.truth.sameDomain) this._domainHits++;
+    }
 
     this.previousForms[reasoningMeta.id] = trial.formIndex;
     this.lastReasoningId = reasoningMeta.id;

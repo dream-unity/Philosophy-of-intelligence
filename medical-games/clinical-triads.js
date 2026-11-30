@@ -115,7 +115,19 @@ function rateForDepth(panels) {
   }
   for (const panel of panels) {
     const covered = panel.pairs.filter(view => view.roles.filter(role => view.winners.has(role)).length >= 2).length;
-    panel.depthRank = 4 * covered + panel.exchanges;
+    const winScore = panel.rows[panel.winner].profile.score;
+    const rivalScores = panel.rows
+      .filter((_, i) => i !== panel.winner)
+      .map(r => r.profile.score);
+    let lureBonus = 0;
+    if (winScore > 0) {
+      const activeRivals = rivalScores.filter(s => s > 0).length;
+      const runnerUp = Math.max(...rivalScores);
+      if (activeRivals > 0) lureBonus += 1;
+      if (runnerUp > 0 && (winScore - runnerUp) / winScore <= 0.25) lureBonus += 2;
+      else if (activeRivals === 2) lureBonus += 1;
+    }
+    panel.depthRank = 4 * covered + panel.exchanges + lureBonus;
   }
 }
 

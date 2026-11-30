@@ -48,8 +48,8 @@ export const WING_COUPLED_MODELS = Object.freeze([
     buildWing(rng) {
       const agents = shuffle(rng, ['A', 'B', 'C', 'D', 'E']);
       const [x, y, z, w, v] = agents;
-      const doses = shuffle(rng, [4, 6, 8, 9, 11]);
-      // Ensure non-culprit Watch bay can hold the highest dose so single-column max fails.
+      const dS = pick(rng, [0, 1, 2, 3]);
+      const doses = shuffle(rng, [4 + dS, 6 + dS, 8 + dS, 9 + dS, 11 + dS]);
       const sorted = doses.slice().sort((a, b) => a - b);
       const combos = [
         [x + y, 'Toxic', sorted[1]],
@@ -92,7 +92,8 @@ export const WING_COUPLED_MODELS = Object.freeze([
       const calibTrue = pick(rng, [88, 94, 100]);
       const calibCuff = calibTrue + offset;
       const floors = shuffle(rng, [84, 88, 92, 96]);
-      const deficits = [12, 6, 2, -4];
+      const topDef = pick(rng, [11, 12, 13, 14]);
+      const deficits = [topDef, 6, 2, -4];
       const shockRows = floors.map((fl, idx) => {
         const trueBp = fl - deficits[idx];
         return ['Shock', trueBp + offset, fl];
@@ -167,14 +168,14 @@ export const WING_COUPLED_MODELS = Object.freeze([
     term: 'Tracing an index patient across the ward bounds who could have been exposed in the same zone after arrival.',
     buildWing(rng) {
       const zones = shuffle(rng, ['Z1', 'Z2', 'Z3']);
-      const [hot, cool1, cool2] = zones;
-      const base = pick(rng, [2, 3, 4]);
+      const [hot, cool1] = zones;
+      const base = pick(rng, [2, 3, 4, 5, 6]);
       return shuffle(rng, [
         ['Index+', hot, base],
         ['Check', hot, base + 1],   // winner: earliest post-exposure in hot zone
-        ['Check', hot, base + 3],   // later post-exposure
-        ['Check', hot, base - 1],   // arrived BEFORE index
-        ['Check', cool1, base],     // wrong zone
+        ['Check', hot, base + 2],   // tight runner-up
+        ['Check', hot, base + 4],   // 3rd qualifying post-exposure
+        ['Check', cool1, base],     // wrong zone trap
       ]);
     },
     scoreWing(rows) {
@@ -208,13 +209,14 @@ export const WING_COUPLED_MODELS = Object.freeze([
     fields: ['Status', 'End/Prep m', 'Bleed cap'],
     term: 'Shared surgical capacity couples every queued patient’s survival deadline to when the active operation finishes.',
     buildWing(rng) {
-      const orEnd = pick(rng, [10, 12, 14]);
+      const orEnd = pick(rng, [9, 11, 13, 15]);
+      const topGap = pick(rng, [1, 2, 3]);
       return shuffle(rng, [
         ['In-OR', orEnd, 30],
-        ['Queue', 8, orEnd + 2],   // misses by 6 (winner)
-        ['Queue', 6, orEnd + 3],   // misses by 3
-        ['Queue', 4, orEnd + 8],   // safe by 4
-        ['Queue', 10, orEnd + 9],  // misses by 1
+        ['Queue', 8, orEnd + topGap], // misses by 5..7 (winner)
+        ['Queue', 6, orEnd + 3],      // misses by 3
+        ['Queue', 4, orEnd + 8],      // safe by 4
+        ['Queue', 10, orEnd + 9],     // misses by 1
       ]);
     },
     scoreWing(rows) {
@@ -247,15 +249,13 @@ export const WING_COUPLED_MODELS = Object.freeze([
     fields: ['Lactate', 'Prior', 'Fluid dL'],
     term: 'Comparing each patient against the wing’s median lactate rise and fluid volume exposes who is deteriorating despite receiving less fluid.',
     buildWing(rng) {
-      // Distinct Lactate [11,10,13,9,4], Prior [3,7,6,5,2], Fluid [4,6,14,10,12]
-      // Rises = [8, 3, 7, 4, 2] -> medRise = 4, medFluid = 10 -> bay 0 wins;
-      // permuting any single field (Lactate, Prior, or Fluid) cleanly shifts the unique winner.
-      const shift = pick(rng, [0, 1, 2]);
+      const shift = pick(rng, [0, 1, 2, 3]);
+      const topExtra = pick(rng, [0, 1, 2]);
       const raw = [
-        [11 + shift, 3 + shift, 4],
-        [10 + shift, 7 + shift, 6],
-        [13 + shift, 6 + shift, 14],
-        [9 + shift, 5 + shift, 10],
+        [11 + shift + topExtra, 2 + shift, 4],
+        [10 + shift, 4 + shift, 6],
+        [12 + shift, 7 + shift, 14],
+        [8 + shift, 5 + shift, 10],
         [4 + shift, 2 + shift, 12],
       ];
       return shuffle(rng, raw);
@@ -289,13 +289,14 @@ export const WING_COUPLED_MODELS = Object.freeze([
     term: 'Counterfactual triage allocates the remaining wing blood pool to flip a patient across the 50% viability threshold (+25% boost), rejecting both futile and already-viable bays.',
     buildWing(rng) {
       const arrestUnits = pick(rng, [2, 3]);
-      const left = 6 - arrestUnits; // 3 or 4
+      const left = 6 - arrestUnits;
+      const bS = pick(rng, [-2, 0, 2, 4]);
       return shuffle(rng, [
         ['Arrest', arrestUnits, 20],
-        ['Shock', left - 1, 40],  // flips 40 -> 65%, fits! (winner)
-        ['Shock', left, 30],      // flips 30 -> 55%, fits (lower final)
-        ['Shock', left + 1, 45],  // exceeds remaining wing reserve!
-        ['Shock', 1, 55],         // already >= 50% without blood!
+        ['Shock', left - 1, 40 + bS], // flips -> 63..69%, fits! (winner)
+        ['Shock', left - 1, 35 + bS], // flips -> 58..64%, tight near-miss!
+        ['Shock', left, 30 + bS],     // flips -> 53..59%, 3rd qualifier
+        ['Shock', left + 1, 45 + bS], // exceeds remaining wing reserve! (trap)
       ]);
     },
     scoreWing(rows) {
@@ -331,13 +332,14 @@ export const WING_COUPLED_MODELS = Object.freeze([
     fields: ['Status', 'Free/Setup', 'Crash m'],
     term: 'Coupled airway allocation requires matching each waiting patient’s crash deadline against when another bay actually frees the machine.',
     buildWing(rng) {
-      const freeAt = pick(rng, [6, 8, 10]);
+      const freeAt = pick(rng, [5, 7, 9, 11]);
+      const topM = pick(rng, [1, 2]);
       return shuffle(rng, [
         ['Wean', freeAt, 40],
-        ['Wait', 4, freeAt + 5],  // finishes freeAt+4, margin 1 (winner!)
-        ['Wait', 3, freeAt + 7],  // margin 4
-        ['Wait', 6, freeAt + 4],  // crashes before setup finishes!
-        ['Wait', 2, freeAt + 9],  // margin 7
+        ['Wait', 4, freeAt + 4 + topM], // margin 1 or 2 (winner!)
+        ['Wait', 3, freeAt + 7],        // margin 4
+        ['Wait', 6, freeAt + 4],        // crashes before setup finishes!
+        ['Wait', 2, freeAt + 9],        // margin 7
       ]);
     },
     scoreWing(rows) {
@@ -371,12 +373,13 @@ export const WING_COUPLED_MODELS = Object.freeze([
     buildWing(rng) {
       const donorType = pick(rng, ['A', 'B']);
       const oppType = donorType === 'A' ? 'B' : 'A';
+      const nS = pick(rng, [0, 1, 2, 3]);
       return shuffle(rng, [
-        ['Donor', donorType, 3],
-        ['Recip', donorType, 8],   // compatible, highest compatible need (winner)
-        ['Recip', 'AB', 6],        // compatible, lower need
-        ['Recip', oppType, 10],    // incompatible, highest raw need (trap!)
-        ['Recip', 'O', 9],         // incompatible (O needs O only!)
+        ['Donor', donorType, 3 + nS],
+        ['Recip', donorType, 8 + nS],  // compatible, highest compatible need (winner)
+        ['Recip', 'AB', 7 + nS],       // tight compatible near-miss
+        ['Recip', 'AB', 6 + nS],       // 3rd compatible rival
+        ['Recip', oppType, 10 + nS],   // incompatible, highest raw need (trap!)
       ]);
     },
     scoreWing(rows) {
@@ -413,7 +416,8 @@ export const WING_COUPLED_MODELS = Object.freeze([
       const offset = pick(rng, [4, 6, -4]);
       const abgTrue = pick(rng, [90, 92, 94]);
       const goals = shuffle(rng, [91, 93, 95, 97]);
-      const deficits = [9, 5, 2, -3];
+      const topDef = pick(rng, [8, 9, 10, 11]);
+      const deficits = [topDef, 5, 2, -3];
       const monRows = goals.map((g, i) => ['Mon', g - deficits[i] + offset, g]);
       return shuffle(rng, [['ABG', abgTrue + offset, abgTrue], ...monRows]);
     },
@@ -447,13 +451,15 @@ export const WING_COUPLED_MODELS = Object.freeze([
     fields: ['Need', 'Gain', 'Consent'],
     term: 'Pareto dominance compares every consenting patient against peers across both clinical need and expected survival gain.',
     buildWing(rng) {
-      const shift = pick(rng, [0, 1]);
+      const nS = pick(rng, [0, 1, 2, 3]);
+      const gS = pick(rng, [0, 1, 2, 3]);
+      const gap = pick(rng, [1, 2]);
       return shuffle(rng, [
-        [8 + shift, 8 + shift, 'Yes'], // winner: dominates all other Yes bays
-        [6 + shift, 8 + shift, 'Yes'], // tied on Gain: swapping Need makes it sole Pareto winner
-        [8 + shift, 6 + shift, 'Yes'], // tied on Need: swapping Gain makes it sole Pareto winner
-        [5 + shift, 5 + shift, 'Yes'], // dominated by all three above
-        [9 + shift, 9 + shift, 'No'],  // higher raw numbers, but refused ICU; swapping Consent makes it winner
+        [8 + nS, 8 + gS, 'Yes'],
+        [8 - gap + nS, 8 + gS, 'Yes'],
+        [8 + nS, 8 - gap + gS, 'Yes'],
+        [5 + nS, 5 + gS, 'Yes'],
+        [9 + nS, 9 + gS, 'No'],
       ]);
     },
     scoreWing(rows) {
@@ -489,7 +495,8 @@ export const WING_COUPLED_MODELS = Object.freeze([
     buildWing(rng) {
       const drugs = shuffle(rng, ['K', 'M', 'Q', 'T', 'V']);
       const [x, y, z, w, v] = drugs;
-      const risks = shuffle(rng, [3, 5, 7, 8, 10]).sort((a, b) => a - b);
+      const rS = pick(rng, [0, 1, 2, 3]);
+      const risks = shuffle(rng, [3 + rS, 5 + rS, 7 + rS, 8 + rS, 10 + rS]).sort((a, b) => a - b);
       return shuffle(rng, [
         [x + y, 'Spikes', risks[1]],
         [x + z, 'Spikes', risks[2]],
@@ -691,6 +698,18 @@ function coupledCrossChecks(model, rng, records, active, truth, formatWardCheck)
   return chosen ? shuffle(rng, chosen).map(clause => formatWardCheck(clause)) : null;
 }
 
+const TIER2_INELIGIBLE_COUPLED_IDS = new Set([
+  'coupled-batch-sepsis',
+  'coupled-pareto-icu',
+  'coupled-condorcet-shock',
+  'coupled-abstract-condorcet',
+  'coupled-analogical-schema',
+]);
+
+export function isTier2CoupledEligible(model) {
+  return Boolean(model) && !TIER2_INELIGIBLE_COUPLED_IDS.has(model.id);
+}
+
 function prepareCoupledChart(model, tier, rng, formatWardCheck) {
   const all = shuffle(rng, [0, 1, 2, 3, 4, 5]);
   const active = all.slice(0, tier.disputed);
@@ -700,6 +719,7 @@ function prepareCoupledChart(model, tier, rng, formatWardCheck) {
   const ids = shuffle(rng, PATIENTS.map(p => p.id));
   const records = [];
   const shortlist = [];
+  const wingTopScores = [];
 
   for (let wing = 0; wing < 2; wing++) {
     const wingRows = model.buildWing(rng);
@@ -711,6 +731,7 @@ function prepareCoupledChart(model, tier, rng, formatWardCheck) {
     if (!scored) return null;
     const ranked = scored.slice().sort((a, b) => b.score - a.score);
     if (ranked[0].score <= 0 || ranked[0].score === ranked[1].score) return null;
+    wingTopScores.push(ranked[0].score);
     const wingShort = [ranked[0].id, ...shuffle(rng, ranked.slice(1).map(r => r.id)).slice(0, 2)];
     shortlist.push(...wingShort);
 
@@ -728,6 +749,8 @@ function prepareCoupledChart(model, tier, rng, formatWardCheck) {
       });
     }
   }
+
+  if (tier.rank === 2 && wingTopScores[0] === wingTopScores[1]) return null;
 
   let truth = 63;
   for (const i of active) {
@@ -752,12 +775,149 @@ function prepareCoupledChart(model, tier, rng, formatWardCheck) {
   return checks ? { records, shortlist: shuffle(rng, shortlist), truth, checks } : null;
 }
 
+const TIER3_PARTNER_VETO_RULES = Object.freeze([
+  { number: 66, partner: 'Ethical reasoning', verb: 'Ethics veto drops' },
+  { number: 74, partner: 'Critical evaluation', verb: 'Audit drops' },
+  { number: 11, partner: 'Deductive reasoning', verb: 'Protocol bars' },
+  { number: 32, partner: 'Semantic reasoning', verb: 'Consent bars' },
+  { number: 71, partner: 'Metacognitive reasoning', verb: 'Bias guard drops' },
+  { number: 49, partner: 'Risk-based reasoning', verb: 'Safety bars' },
+  { number: 42, partner: 'Systems thinking', verb: 'System hold bars' },
+  { number: 10, partner: 'Bayesian reasoning', verb: 'Prior check drops' },
+]);
+
+function cleanVetoTag(field) {
+  const raw = String(field || '').trim();
+  if (!raw || raw.includes('/')) return '';
+  const cleaned = raw
+    .replace(/\s+(mmHg|mL|dL|g\/dL|mg|mEq|kg|°C|min|yr|cm|mm|ms|bpm|%|×|#|h|m|s|U|L|k)$/i, '')
+    .trim();
+  if (!cleaned || cleaned.length > 12 || cleaned.split(/\s+/).length > 2) return '';
+  return cleaned;
+}
+
+function applyTier3PartnerVeto(model, ranks, rng) {
+  const east = ranks.filter(r => r.wing === 0);
+  const west = ranks.filter(r => r.wing === 1);
+  if (east.length < 3 || west.length < 3) return null;
+  const rawEastWin = east[0];
+  const rawWestWin = west[0];
+  const extremeCandidates = [];
+  const cutoffCandidates = [];
+
+  for (let col = 0; col < model.fields.length; col++) {
+    const tag = cleanVetoTag(model.fields[col]);
+    if (!tag) continue;
+    if (!east.every(r => typeof r.values[col] === 'number') || !west.every(r => typeof r.values[col] === 'number')) {
+      continue;
+    }
+
+    // Mode 1: per-wing numeric extreme (top / lowest <Tag> per wing)
+    for (const dir of ['top', 'lowest']) {
+      const cmp = dir === 'top' ? (a, b) => b.values[col] - a.values[col] : (a, b) => a.values[col] - b.values[col];
+      const eSorted = east.slice().sort(cmp);
+      const wSorted = west.slice().sort(cmp);
+      if (eSorted[0].values[col] === eSorted[1].values[col]) continue;
+      if (wSorted[0].values[col] === wSorted[1].values[col]) continue;
+      const eVeto = eSorted[0];
+      const wVeto = wSorted[0];
+      if (eVeto.id !== rawEastWin.id && wVeto.id !== rawWestWin.id) continue;
+      const eRem = east.filter(r => r.id !== eVeto.id);
+      const wRem = west.filter(r => r.id !== wVeto.id);
+      if (eRem.length < 2 || wRem.length < 2) continue;
+      if (eRem[0].score <= 0 || eRem[0].score === eRem[1].score) continue;
+      if (wRem[0].score <= 0 || wRem[0].score === wRem[1].score) continue;
+      const flipsBoth = eVeto.id === rawEastWin.id && wVeto.id === rawWestWin.id;
+      extremeCandidates.push({
+        kind: 'extreme',
+        col,
+        tag,
+        clause: `${dir} ${tag} per wing`,
+        eVetoList: [eVeto],
+        wVetoList: [wVeto],
+        eWin: eRem[0],
+        wWin: wRem[0],
+        flipsBoth,
+        priority: flipsBoth ? 3 : 2,
+      });
+    }
+
+    // Mode 2: ward-wide clinical threshold cutoff (<Tag> ≥ K or <Tag> ≤ K)
+    const vals = [...new Set([...east, ...west].map(r => r.values[col]))];
+    for (const K of vals) {
+      for (const op of ['>=', '<=']) {
+        const bars = r => (op === '>=' ? r.values[col] >= K : r.values[col] <= K);
+        const eVetoList = east.filter(bars);
+        const wVetoList = west.filter(bars);
+        if (!eVetoList.length || !wVetoList.length) continue;
+        if (eVetoList.length > 3 || wVetoList.length > 3) continue;
+        const flipsEast = bars(rawEastWin);
+        const flipsWest = bars(rawWestWin);
+        if (!flipsEast && !flipsWest) continue;
+        const eRem = east.filter(r => !bars(r));
+        const wRem = west.filter(r => !bars(r));
+        if (eRem.length < 2 || wRem.length < 2) continue;
+        if (eRem[0].score <= 0 || eRem[0].score === eRem[1].score) continue;
+        if (wRem[0].score <= 0 || wRem[0].score === wRem[1].score) continue;
+        const sym = op === '>=' ? '≥' : '≤';
+        const tight = eVetoList.length <= 2 && wVetoList.length <= 2;
+        cutoffCandidates.push({
+          kind: 'cutoff',
+          col,
+          tag,
+          clause: `${tag} ${sym} ${K}`,
+          eVetoList,
+          wVetoList,
+          eWin: eRem[0],
+          wWin: wRem[0],
+          flipsBoth: flipsEast && flipsWest,
+          priority: (flipsEast && flipsWest ? 2 : 0) + (tight ? 1 : 0),
+        });
+      }
+    }
+  }
+
+  const allCandidates = [...extremeCandidates, ...cutoffCandidates];
+  if (!allCandidates.length) return null;
+  const maxPri = Math.max(...allCandidates.map(c => c.priority));
+  const bestPool = allCandidates.filter(c => c.priority === maxPri);
+  const chosen = pick(rng, bestPool);
+  const rulePool = TIER3_PARTNER_VETO_RULES.filter(r => r.number !== model.number && r.number !== model.partner);
+  const rule = pick(rng, rulePool);
+
+  const vetoedRows = [...chosen.eVetoList, ...chosen.wVetoList];
+  const vetoReasons = {};
+  for (const r of vetoedRows) {
+    const wingName = r.wing === 0 ? 'East' : 'West';
+    vetoReasons[r.id] = `${rule.verb} ${chosen.clause} (${wingName} bay has ${chosen.tag} ${r.values[chosen.col]}): barred.`;
+  }
+  const eLeadVeto = chosen.eVetoList.find(r => r.id === rawEastWin.id) || chosen.eVetoList[0];
+  const wLeadVeto = chosen.wVetoList.find(r => r.id === rawWestWin.id) || chosen.wVetoList[0];
+
+  return {
+    col: chosen.col,
+    tag: chosen.tag,
+    clause: chosen.clause,
+    verb: rule.verb,
+    partner: rule.partner,
+    partnerNumber: rule.number,
+    vetoedIds: vetoedRows.map(r => r.id),
+    vetoReasons,
+    eWin: chosen.eWin,
+    wWin: chosen.wWin,
+    eVeto: eLeadVeto,
+    wVeto: wLeadVeto,
+  };
+}
+
 export function generateCoupledWardCase(model, family, tier, rng, seed, formatWardCheck) {
+  if (tier.rank === 2 && !isTier2CoupledEligible(model)) return null;
   let chart = null;
-  for (let i = 0; !chart && i < 64; i++) {
+  const maxTries = tier.rank === 2 ? 24 : 64;
+  for (let i = 0; !chart && i < maxTries; i++) {
     chart = prepareCoupledChart(model, tier, rng, formatWardCheck);
   }
-  if (!chart) {
+  if (!chart && tier.rank >= 3) {
     const fallbackRng = createRng(919191 + model.number * 37 + tier.rank * 13);
     for (let i = 0; !chart && i < 128; i++) {
       chart = prepareCoupledChart(model, tier, fallbackRng, formatWardCheck);
@@ -765,18 +925,68 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
   }
   if (!chart) return null;
 
-  const { records, shortlist, truth, checks } = chart;
+  const { records, shortlist: rawShortlist, truth, checks } = chart;
   const filing = shuffle(rng, records);
   filing.forEach((record, index) => { record.filingOrder = index; });
 
   const ranks = scoreCoupledRecords(model, records, truth);
-  const targets = [0, 1].map(w => ranks.find(r => r.wing === w).id).sort();
+  let eastBest = ranks.find(r => r.wing === 0);
+  let westBest = ranks.find(r => r.wing === 1);
+  if (!eastBest || !westBest) return null;
+  if (tier.rank === 2 && eastBest.score === westBest.score) return null;
+
+  // On Tier 3 · Fellow (no disputed charts), inject a live rule-inferred clinical
+  // partner veto on ~60% of eligible coupled boards so cross-type combination is
+  // genuinely load-bearing across Tiers 3-6.
+  const partnerVeto = tier.rank === 3 && tier.disputed === 0 && rng() < 0.6
+    ? applyTier3PartnerVeto(model, ranks, rng)
+    : null;
+  if (partnerVeto) {
+    eastBest = partnerVeto.eWin;
+    westBest = partnerVeto.wWin;
+  }
+
+  const singleTargetMode = tier.rank === 2;
+  const targets = singleTargetMode
+    ? [(eastBest.score > westBest.score ? eastBest : westBest).id]
+    : [eastBest.id, westBest.id].sort();
   const winnerRows = targets.map(id => ranks.find(r => r.id === id));
-  const rivals = ranks.filter(r => !targets.includes(r.id));
-  const rival = rivals.find(r => r.wing === winnerRows[0].wing) || rivals[0];
+  const rivals = ranks.filter(r => !targets.includes(r.id) && !(partnerVeto && partnerVeto.vetoedIds.includes(r.id)));
+  const rival = partnerVeto
+    ? {
+        id: partnerVeto.eVeto.id,
+        reason: partnerVeto.vetoReasons[partnerVeto.eVeto.id],
+      }
+    : singleTargetMode
+      ? (eastBest.score > westBest.score ? westBest : eastBest)
+      : (rivals.find(r => r.wing === winnerRows[0].wing) || rivals[0]);
+  const shortlist = singleTargetMode
+    ? shuffle(rng, [
+        targets[0],
+        rival.id,
+        ...shuffle(rng, ranks.filter(r => r.id !== targets[0] && r.id !== rival.id).map(r => r.id)).slice(0, 1),
+      ])
+    : partnerVeto
+      ? shuffle(rng, [
+          eastBest.id,
+          partnerVeto.eVeto.id,
+          ...shuffle(rng, ranks.filter(r => r.wing === 0 && r.id !== eastBest.id && r.id !== partnerVeto.eVeto.id).map(r => r.id)).slice(0, 1),
+          westBest.id,
+          partnerVeto.wVeto.id,
+          ...shuffle(rng, ranks.filter(r => r.wing === 1 && r.id !== westBest.id && r.id !== partnerVeto.wVeto.id).map(r => r.id)).slice(0, 1),
+        ])
+      : rawShortlist;
   const name = id => PATIENT_BY_ID[id].name;
-  const proof = winnerRows.map(r => `${name(r.id)}: ${r.reason}`).join(' ');
-  const partner = tier.disputed ? (family.number === 72 ? 17 : 72) : model.partner;
+  const vetoNote = partnerVeto
+    ? ` ${partnerVeto.verb} ${partnerVeto.clause} (bars ${partnerVeto.vetoedIds.map(name).join(', ')}).`
+    : '';
+  const proof = winnerRows.map(r => `${name(r.id)}: ${r.reason}`).join(' ') + vetoNote;
+  const basePartner = REASONING_TYPE_LIST.find(t => t.number === model.partner)?.shortName;
+  const checkPartnerNum = tier.disputed === 1 ? (family.number === 72 ? 17 : 72) : (tier.disputed > 1 ? (family.number === 44 ? 17 : 44) : null);
+  const checkPartner = partnerVeto
+    ? partnerVeto.partner
+    : (checkPartnerNum ? REASONING_TYPE_LIST.find(t => t.number === checkPartnerNum)?.shortName : null);
+  const partnerLabel = [basePartner, checkPartner].filter((v, i, arr) => v && arr.indexOf(v) === i).join(' + ') || undefined;
 
   return {
     id: `${tier.id}-${family.id}-coupled-${seed}`,
@@ -792,7 +1002,22 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
     phaseMeta: getClinicalPhase(family.phase),
     scenario: { title: model.title },
     order: model.question,
-    detail: 'Wing-coupled: compare peers within each wing (one per wing).',
+    detail: singleTargetMode
+      ? 'Wing-coupled: solve each wing’s rule, then pick the stronger wing winner.'
+      : partnerVeto
+        ? `One per wing. ${partnerVeto.verb} ${partnerVeto.clause}.`
+        : 'Wing-coupled: compare peers within each wing (one per wing).',
+    partnerVeto: partnerVeto
+      ? {
+          col: partnerVeto.col,
+          clause: partnerVeto.clause,
+          tag: partnerVeto.tag,
+          verb: partnerVeto.verb,
+          partner: partnerVeto.partner,
+          vetoedIds: partnerVeto.vetoedIds,
+          vetoReasons: partnerVeto.vetoReasons,
+        }
+      : null,
     records,
     trueWorldMask: truth,
     crossChecks: checks,
@@ -803,7 +1028,7 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
       term: model.term,
       rival: { patientId: rival.id, patientName: name(rival.id), reason: rival.reason },
       decisiveChannels: records.filter(r => r.disputed).map(r => r.channelId),
-      partner: REASONING_TYPE_LIST.find(t => t.number === partner)?.shortName,
+      partner: partnerLabel,
     },
   };
 }

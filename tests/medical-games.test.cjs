@@ -65,6 +65,24 @@ function hasInlineGloss(text) {
   return /\([^)]{3,}\)/.test(text) || /\b[A-Z]{2,5}\s*=/.test(text);
 }
 
+const SECONDARY_ABBR_RE = /\b(MAP|ICP|CPP|CVP|Hb|Hgb|RR|HR|SpO2|SpO₂|PaO2|PaO₂|FiO2|FiO₂|HCO3|HCO₃⁻|GCS|ABG|VTE|PE|ARDS|FAST|DNR|INR|Lac|EF|SV|SVR|ECG|SaO₂|EtCO₂|PEEP|HDU|RBC|CSF|pressor|Pressor|CT|OR|ICU|IVC|QRS|CO₂|CO2|pH|IV)\b|K⁺/g;
+
+function unglossedSecondaryAbbrs(question, fields = []) {
+  const combined = `${question} | ${fields.join(' ')}`;
+  const matches = [...new Set(combined.match(SECONDARY_ABBR_RE) || [])];
+  const unglossed = [];
+  for (const abbr of matches) {
+    const esc = abbr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Glossed if followed by parenthetical explanation, inside a parenthetical explanation, or explicitly defined with "="
+    const glossedInQuestion = new RegExp(
+      `${esc}\\s*\\(|\\([^)]*${esc}[^)]*\\)|${esc}\\s*=|${esc}\\s+\\([^)]+\\)`,
+      'i'
+    ).test(question);
+    if (!glossedInQuestion) unglossed.push(abbr);
+  }
+  return unglossed;
+}
+
 test('All 80 reasoning types × 2 forms (160 forms) pass triadDeck & drawTriad across levels 1–6', async () => {
   const { clinicalFormsMod, clinicalTriads, caseLayout } = await loadMedicalGames();
   const failures = [];
@@ -124,6 +142,9 @@ test('All 80 WING_COUPLED_MODELS span all 8 families & 3 phases, vary across see
   const tiers = caseFamilies.DIFFICULTY_TIERS.filter((t) => t.rank >= 3);
   const failures = [];
   const staticModels = [];
+  const lowEntropyModels = [];
+  let medianSplitCount = 0;
+  let wingMeanCount = 0;
 
   for (const model of wingCoupled.WING_COUPLED_MODELS) {
     const family = caseFamilies.CASE_FAMILIES.find((f) => f.number === model.number);
@@ -131,13 +152,20 @@ test('All 80 WING_COUPLED_MODELS span all 8 families & 3 phases, vary across see
     const meta = reasoningTypes.getReasoningType(family.reasoningType);
     familiesCovered.add(meta.familyId);
     phasesCovered.add(meta.phase);
+    if (/\bmedian\b/i.test(`${model.question} ${model.rule || ''}`)) medianSplitCount++;
+    if (/wing mean/i.test(model.question)) wingMeanCount++;
 
     const sigs = new Set();
-    for (let s = 1; s <= 12; s++) {
+    const multisets = new Set();
+    for (let s = 1; s <= 40; s++) {
       const rng = caseLayout.createRng(model.number * 1009 + s * 7919);
-      sigs.add(JSON.stringify(model.buildWing(rng)));
+      const wing = model.buildWing(rng);
+      sigs.add(JSON.stringify(wing));
+      const sorted = wing.map((row) => JSON.stringify(row)).sort().join('|');
+      multisets.add(sorted);
     }
     if (sigs.size < 2) staticModels.push(`#${model.number}:${model.id}`);
+    if (multisets.size <= 6) lowEntropyModels.push(`#${model.number}:${model.id} (${multisets.size})`);
 
     for (const tier of tiers) {
       for (let s = 1; s <= 3; s++) {
@@ -196,6 +224,36 @@ test('All 80 WING_COUPLED_MODELS span all 8 families & 3 phases, vary across see
     }
   }
 
+  // Also verify Tier 2 Resident smooth single-target coupled boards across all Tier-2-eligible models
+  const tier2 = caseFamilies.DIFFICULTY_TIERS.find((t) => t.id === 'super-easy');
+  let tier2EligibleCount = 0;
+  for (const model of wingCoupled.WING_COUPLED_MODELS) {
+    if (!wingCoupled.isTier2CoupledEligible(model)) continue;
+    tier2EligibleCount++;
+    const family = caseFamilies.CASE_FAMILIES.find((f) => f.number === model.number);
+    const seed = 91000 + model.number * 47;
+    const rng = caseLayout.createRng(seed);
+    const trial = wingCoupled.generateCoupledWardCase(
+      model,
+      family,
+      tier2,
+      rng,
+      seed,
+      clinicalBoard.formatWardCheck
+    );
+    if (!trial) {
+      failures.push(`${model.id} @ Tier 2: returned null`);
+    } else if (trial.targets.length !== 1) {
+      failures.push(`${model.id} @ Tier 2: expected 1 target, got ${trial.targets.length}`);
+    } else if (trial.records.some((r) => r.disputed)) {
+      failures.push(`${model.id} @ Tier 2: should have 0 disputed records`);
+    }
+  }
+  assert.ok(tier2EligibleCount >= 70, `Expected >=70 Tier-2-eligible wing-coupled models, got ${tier2EligibleCount}`);
+  assert.ok(medianSplitCount <= 3, `Expected <=3 wing-coupled median-split models across 80, got ${medianSplitCount}`);
+  assert.ok(wingMeanCount <= 5, `Expected <=5 wing-mean models across 80 (diversity gate), got ${wingMeanCount}`);
+  assert.deepEqual(lowEntropyModels, [], `Low-entropy wing-coupled models (<=6 multisets/40 seeds): ${lowEntropyModels.join(', ')}`);
+
   assert.equal(familiesCovered.size, 8, `Wing-coupled models must span all 8 families, got ${familiesCovered.size}`);
   assert.equal(phasesCovered.size, 3, `Wing-coupled models must span all 3 phases, got ${phasesCovered.size}`);
   assert.deepEqual(staticModels, [], `Static wing-coupled models found: ${staticModels.join(', ')}`);
@@ -209,6 +267,7 @@ test('All 80 NBACK_COUPLED_MODELS span all 8 families & 3 phases, vary across se
   const phasesCovered = new Set();
   const failures = [];
   const staticModels = [];
+  const lowEntropyModels = [];
   const names = ['Avery', 'Blake', 'Casey'];
 
   for (const model of nbackCoupled.NBACK_COUPLED_MODELS) {
@@ -218,7 +277,7 @@ test('All 80 NBACK_COUPLED_MODELS span all 8 families & 3 phases, vary across se
     phasesCovered.add(meta.phase);
 
     const sigs = new Set();
-    for (let s = 1; s <= 12; s++) {
+    for (let s = 1; s <= 40; s++) {
       const rng = caseLayout.createRng(model.number * 2027 + s * 6131);
       const gen = nbackCoupled.generateCoupledNBackRound(model, {
         rng,
@@ -231,6 +290,7 @@ test('All 80 NBACK_COUPLED_MODELS span all 8 families & 3 phases, vary across se
       sigs.add(JSON.stringify(gen.lines));
     }
     if (sigs.size < 2) staticModels.push(`#${model.number}:${model.id}`);
+    if (sigs.size <= 6) lowEntropyModels.push(`#${model.number}:${model.id} (${sigs.size})`);
 
     for (const winIdx of [0, 1, 2]) {
       for (const mode of [
@@ -288,6 +348,7 @@ test('All 80 NBACK_COUPLED_MODELS span all 8 families & 3 phases, vary across se
   assert.equal(familiesCovered.size, 8, `N-Back coupled models must span all 8 families, got ${familiesCovered.size}`);
   assert.equal(phasesCovered.size, 3, `N-Back coupled models must span all 3 phases, got ${phasesCovered.size}`);
   assert.deepEqual(staticModels, [], `Static N-Back coupled models found: ${staticModels.join(', ')}`);
+  assert.deepEqual(lowEntropyModels, [], `Low-entropy N-Back coupled models (<=6 tables/40 seeds): ${lowEntropyModels.join(', ')}`);
   assert.deepEqual(failures, [], `N-Back coupled failures:\n${failures.join('\n')}`);
 });
 
@@ -299,6 +360,7 @@ test('ClinicalDeckScheduler visits all 80 types with strict tier-load gating & c
     const seen = new Set();
     let prevType = null;
     let coupledCount = 0;
+    let quantRelCount = 0;
     let singleOrZeroCount = 0;
     let zeroOrCoupledCount = 0;
 
@@ -312,6 +374,7 @@ test('ClinicalDeckScheduler visits all 80 types with strict tier-load gating & c
         zeroOrCoupledCount++;
       } else {
         const form = clinicalFormsMod.clinicalForm(trial.reasoningMeta.number, trial.formIndex);
+        if (form.loadClass === 'quant-rel') quantRelCount++;
         if (form.loadClass === 'single-step' || clinicalFormsMod.isZeroGrindForm(form)) singleOrZeroCount++;
         if (clinicalFormsMod.isZeroGrindForm(form) || form.loadClass === 'single-step') zeroOrCoupledCount++;
       }
@@ -320,6 +383,7 @@ test('ClinicalDeckScheduler visits all 80 types with strict tier-load gating & c
       seen: seen.size,
       coupledCount,
       coupledPct: Math.round((coupledCount / 80) * 1000) / 10,
+      quantRelPct: Math.round((quantRelCount / 80) * 1000) / 10,
       singleOrZeroPct: Math.round((singleOrZeroCount / 80) * 1000) / 10,
       zeroOrCoupledPct: Math.round((zeroOrCoupledCount / 80) * 1000) / 10,
     }));
@@ -328,7 +392,8 @@ test('ClinicalDeckScheduler visits all 80 types with strict tier-load gating & c
       assert.equal(coupledCount, 0, 'T1 Intern should not emit dual-wing coupled boards');
       assert.ok(singleOrZeroCount >= 76, `T1 Intern should be >=95% single-step/zero-grind, got ${singleOrZeroCount}/80`);
     } else if (tierId === 'super-easy') {
-      assert.equal(coupledCount, 0, 'T2 Resident stays single-target across both wings');
+      assert.ok(coupledCount >= 20 && coupledCount <= 46, `T2 Resident should emit ~40% single-target wing-coupled bridge boards, got ${coupledCount}/80`);
+      assert.ok(quantRelCount <= 20, `T2 Resident quant-rel should stay <=25% (<=20/80), got ${quantRelCount}/80`);
     } else if (tierId === 'medium' || tierId === 'hard') {
       assert.ok(coupledCount >= 64, `${tierId} should emit >=80% wing-coupled boards, got ${coupledCount}/80`);
       assert.ok(zeroOrCoupledCount >= 76, `${tierId} should be >=95% zero-grind/coupled, got ${zeroOrCoupledCount}/80`);
@@ -349,6 +414,7 @@ test('ClinicalNBackStream visits all 80 types across L1–L6 with balanced memor
     let handoffCount = 0;
     let peerCoupledCount = 0;
     let lowGrindCount = 0;
+    let inferredExclusionCount = 0;
     let maxTrialWords = 0;
     let scored = 0;
     let phaseMatch = 0;
@@ -374,9 +440,13 @@ test('ClinicalNBackStream visits all 80 types across L1–L6 with balanced memor
         handoffCount++;
         const joined = trial.entries.map((e) => e.report).join(' ');
         assert.equal(/\b(Page|Note)\b/.test(joined), false, `Found legacy Page/Note in handoff: ${joined}`);
+        assert.equal(/\b(ABG|X-match|Head-CT|Tox-lab|Pressor)\b/.test(joined), false, `Found unglossed milestone in handoff: ${joined}`);
       }
       if (trial.exclusionText) {
         exclusionFamilies.add(trial.exclusionText.split(' ').slice(0, 2).join(' '));
+      }
+      if (trial.exclusionInferred) {
+        inferredExclusionCount++;
       }
 
       if (!trial.truth.isEncoding) {
@@ -406,6 +476,7 @@ test('ClinicalNBackStream visits all 80 types across L1–L6 with balanced memor
       seen80: seen.size,
       peerCoupledPct: Math.round((peerCoupledCount / 160) * 1000) / 10,
       lowGrindPct: Math.round((lowGrindCount / 160) * 1000) / 10,
+      inferredExclusionCount,
       phaseMatchPct,
       targetMatchPct,
       domainMatchPct,
@@ -418,7 +489,10 @@ test('ClinicalNBackStream visits all 80 types across L1–L6 with balanced memor
     assert.equal(seen.size, 80, `N-Back L${level} must visit all 80 reasoning types in first 80 rounds`);
     assert.ok(clashCount >= 10, `N-Back L${level} should include >=10 Clinical Clash rounds in 160, got ${clashCount}`);
     assert.ok(handoffCount >= 30, `N-Back L${level} should include >=30 handoff rounds in 160, got ${handoffCount}`);
-    assert.ok(exclusionFamilies.size >= 3, `N-Back L${level} should emit active partner exclusion families, got ${[...exclusionFamilies].join(',')}`);
+    assert.ok(exclusionFamilies.size >= 6, `N-Back L${level} should emit >=6 active clinical partner-exclusion families across 80/80 types, got ${exclusionFamilies.size}: ${[...exclusionFamilies].join(',')}`);
+    if (level >= 3) {
+      assert.ok(inferredExclusionCount >= 20, `N-Back L${level} should emit >=20 rule-inferred cross-type exclusions in 160, got ${inferredExclusionCount}`);
+    }
     assert.ok(maxTrialWords <= 45, `N-Back L${level} maxTrialWords ${maxTrialWords} exceeds 45 words`);
     assert.ok(phaseMatchPct >= 38 && phaseMatchPct <= 60, `L${level} phaseMatchPct ${phaseMatchPct}% out of 38–60% band`);
     assert.ok(targetMatchPct >= 38 && targetMatchPct <= 60, `L${level} targetMatchPct ${targetMatchPct}% out of 38–60% band`);
@@ -439,9 +513,11 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & 100% inline medical-term glos
       allPrompts.push({
         id: `#${n}F${form.formIndex || 0} (${form.title})`,
         question: form.question,
+        fields: form.fields || [],
         words: wordCount(form.question),
         chars: form.question.length,
         glossed: hasInlineGloss(form.question),
+        unglossedAbbrs: unglossedSecondaryAbbrs(form.question, form.fields || []),
         loadClass: form.loadClass,
       });
     }
@@ -450,9 +526,11 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & 100% inline medical-term glos
     allPrompts.push({
       id: `WING:${m.id} (#${m.number})`,
       question: m.question,
+      fields: m.fields || [],
       words: wordCount(m.question),
       chars: m.question.length,
       glossed: hasInlineGloss(m.question),
+      unglossedAbbrs: unglossedSecondaryAbbrs(m.question, m.fields || []),
       loadClass: 'wing-coupled',
     });
   }
@@ -460,9 +538,11 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & 100% inline medical-term glos
     allPrompts.push({
       id: `NBACK:${m.id} (#${m.number})`,
       question: m.question,
+      fields: m.fields || [],
       words: wordCount(m.question),
       chars: m.question.length,
       glossed: hasInlineGloss(m.question),
+      unglossedAbbrs: unglossedSecondaryAbbrs(m.question, m.fields || []),
       loadClass: 'nback-coupled',
     });
   }
@@ -470,6 +550,7 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & 100% inline medical-term glos
   const overWords = allPrompts.filter((p) => p.words > 20);
   const overChars = allPrompts.filter((p) => p.chars > 131);
   const unglossed = allPrompts.filter((p) => !p.glossed);
+  const withSecondaryAbbrs = allPrompts.filter((p) => p.unglossedAbbrs.length > 0);
   const glossCount = allPrompts.length - unglossed.length;
   const glossPct = Math.round((glossCount / allPrompts.length) * 1000) / 10;
   const maxWords = Math.max(...allPrompts.map((p) => p.words));
@@ -487,6 +568,7 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & 100% inline medical-term glos
     maxChars,
     glossCount,
     glossPct,
+    secondaryUnglossedCount: withSecondaryAbbrs.length,
     loadDist,
     overWordsCount: overWords.length,
     overCharsCount: overChars.length,
@@ -501,11 +583,156 @@ test('Prompt budgets (<= 20 words, <= 131 chars) & 100% inline medical-term glos
   if (unglossed.length) {
     console.log('UNGLOSSED:', unglossed.map((p) => `${p.id}: ${p.question}`).join('\n'));
   }
+  if (withSecondaryAbbrs.length) {
+    console.log('SECONDARY_UNGLOSSED:', withSecondaryAbbrs.map((p) => `${p.id} [${p.unglossedAbbrs.join(',')}]: ${p.question} | ${p.fields.join(', ')}`).join('\n'));
+  }
+
+  const spatialRe = /(mirror|3D|plane|Ant↔Post|L↔R|clock|angle|rotate|rotation|upstream|Zone 1|spinal cord|T-level|opposite side|side-view|hemithorax|quadrant|grid|route|room|adjacent|distance|catheter|bronchoscope|corridor|lateral)/i;
+  const spatialCount = allPrompts.filter((p) => spatialRe.test(p.question)).length;
 
   assert.equal(allPrompts.length, 320, `Expected 320 total prompts (160 base/transfer + 80 wing + 80 N-Back), got ${allPrompts.length}`);
   assert.equal(overWords.length, 0, `${overWords.length} prompts exceed 20 words`);
   assert.equal(overChars.length, 0, `${overChars.length} prompts exceed 131 chars`);
   assert.equal(unglossed.length, 0, `${unglossed.length} prompts lack inline medical-term gloss`);
+  assert.equal(withSecondaryAbbrs.length, 0, `${withSecondaryAbbrs.length} prompts still contain unglossed secondary abbreviations`);
+  assert.ok(spatialCount >= 12, `Expected >=12 3D/spatial anatomical reasoning prompts across 320, got ${spatialCount}`);
+});
+
+test('Wave-6 adversarial lure calibration & broad cross-type combination coverage across N-Back and Ward tiers', async () => {
+  const { clinicalFormsMod, clinicalTriads, clinicalBoard, caseFamilies, caseLayout, nbackCases, wingCoupled } = await loadMedicalGames();
+
+  // 1) N-Back L1 vs L6 scalar tight runner-up lure scaling (<=25% margin from winner)
+  const tightRateFor = (level) => {
+    let total = 0;
+    let tight = 0;
+    for (let n = 1; n <= 80; n++) {
+      for (const form of clinicalFormsMod.clinicalForms(n)) {
+        const rng = caseLayout.createRng(3300 + n * 29 + (form.formIndex || 0) * 7 + level);
+        for (let k = 0; k < 3; k++) {
+          const triad = clinicalTriads.drawTriad(form, rng, level);
+          if (triad[0].score <= 1) continue;
+          total++;
+          const runnerUp = Math.max(triad[1].score, triad[2].score);
+          if (runnerUp > 0 && (triad[0].score - runnerUp) / triad[0].score <= 0.25) tight++;
+        }
+      }
+    }
+    return Math.round((tight / total) * 1000) / 10;
+  };
+  const tightL1 = tightRateFor(1);
+  const tightL6 = tightRateFor(6);
+  assert.ok(tightL6 >= 35, `Expected N-Back L6 tight runner-up lure rate >=35%, got ${tightL6}%`);
+  assert.ok(tightL6 > tightL1 + 10, `Expected N-Back L6 (${tightL6}%) to scale strictly tighter than L1 (${tightL1}%)`);
+
+  // 2) N-Back L5 rule-inferred cross-type partner exclusions span >=55/80 reasoning types
+  const stream5 = new nbackCases.ClinicalNBackStream(5, 777111);
+  const inferredTypes = new Set();
+  for (let i = 0; i < 640; i++) {
+    const trial = stream5.nextTrial();
+    if (trial.exclusionInferred) inferredTypes.add(trial.reasoningMeta.number);
+  }
+  assert.ok(inferredTypes.size >= 55, `Expected N-Back L5 inferred cross-type exclusions across >=55/80 types, got ${inferredTypes.size}`);
+
+  // 3) Ward T4 scalar dead-zero share reduced below 48% & T4-T6 preserves compound cross-type partner metadata
+  const tier4 = caseFamilies.DIFFICULTY_TIERS.find((t) => t.id === 'easy');
+  let nonTarget = 0;
+  let deadZero = 0;
+  for (let n = 1; n <= 80; n++) {
+    const form = clinicalFormsMod.clinicalForms(n)[0];
+    const fam = caseFamilies.CASE_FAMILIES.find((x) => x.number === n);
+    const rng = caseLayout.createRng(8800 + n * 17 + tier4.rank);
+    const trial = clinicalBoard.generateWardCase(form, fam, tier4, rng, n);
+    const scores = clinicalBoard.scoreClinicalRecords(form, trial.records, trial.trueWorldMask);
+    if (scores[0].score <= 1) continue;
+    for (const s of scores) {
+      if (trial.targets.includes(s.id)) continue;
+      nonTarget++;
+      if (s.score <= 0) deadZero++;
+    }
+  }
+  const deadZeroPct = Math.round((deadZero / nonTarget) * 1000) / 10;
+  assert.ok(deadZeroPct <= 48, `Expected Ward T4 scalar dead-zero share <=48%, got ${deadZeroPct}%`);
+
+  const tier6 = caseFamilies.DIFFICULTY_TIERS.find((t) => t.id === 'hard');
+  const fam1 = caseFamilies.CASE_FAMILIES.find((x) => x.number === 1);
+  const model1 = wingCoupled.WING_COUPLED_MODELS.find((m) => m.number === 1);
+  const t6Trial = wingCoupled.generateCoupledWardCase(model1, fam1, tier6, caseLayout.createRng(9911), 9911, clinicalBoard.formatWardCheck);
+  assert.ok(t6Trial && t6Trial.explanation.partner.includes('+'), `Expected T6 coupled partner to combine clinical + check reasoning types, got "${t6Trial?.explanation?.partner}"`);
+});
+
+test('Wave-7 precision gates: N-Back spatial/nonlinear ceiling, Wing rival density, Ward T3 live vetoes & L5 inferred coverage', async () => {
+  const { clinicalBoard, caseFamilies, caseLayout, nbackCases, nbackCoupled, wingCoupled } = await loadMedicalGames();
+
+  // 1) N-Back 80 peer-coupled spatial/3D (>=8) & nonlinear HAM-Nat physiology (>=10)
+  const spatialRe = /(mirror|3D|Ant↔Post|L↔R|clock|rotated|180°|spinal cord|Cord T|Vert|upstream|hemifield|wall)/i;
+  const nonlinearRe = /(Poiseuille|Rad⁴|2\^Cyc|Base ÷ CO₂|Dist²|Vel²|Laplace|Hb \(blood pigment\) ×|Boyle|Fick|Flow × Resist|half-life|inverse-square)/i;
+  const nbSpatial = nbackCoupled.NBACK_COUPLED_MODELS.filter((m) => spatialRe.test(m.question)).length;
+  const nbNonlinear = nbackCoupled.NBACK_COUPLED_MODELS.filter((m) => nonlinearRe.test(m.question)).length;
+  assert.ok(nbSpatial >= 8, `Expected >=8 N-Back spatial/3D coupled models, got ${nbSpatial}`);
+  assert.ok(nbNonlinear >= 10, `Expected >=10 N-Back nonlinear HAM-Nat coupled models, got ${nbNonlinear}`);
+
+  // 2) Wing-Coupled rival density: mean active rivals per 4 non-targets >= 1.9, single-rival wings <= 28/80
+  let totalRivals = 0;
+  let singleRivalWings = 0;
+  for (const m of wingCoupled.WING_COUPLED_MODELS) {
+    const rng = caseLayout.createRng(5500 + m.number * 31);
+    const wing = m.buildWing(rng).map((values, i) => ({ id: i, wing: 0, values }));
+    const scored = m.scoreWing(wing);
+    assert.ok(scored, `Wing model #${m.number} (${m.id}) failed scoreWing`);
+    const activeRivals = scored.filter((r) => r.score > 0).length - 1;
+    totalRivals += activeRivals;
+    if (activeRivals <= 1) singleRivalWings++;
+  }
+  const meanActiveRivals = Math.round((totalRivals / wingCoupled.WING_COUPLED_MODELS.length) * 100) / 100;
+  assert.ok(meanActiveRivals >= 1.9, `Expected Wing-Coupled meanActiveRivalsPer4NonTargets >= 1.9, got ${meanActiveRivals}`);
+  assert.ok(singleRivalWings <= 28, `Expected <=28/80 single-rival wing-coupled models, got ${singleRivalWings}/80`);
+
+  // 3) Ward T3 · Fellow live cross-type clinical partner vetoes (>=25% of coupled boards, short detail, valid wardRival)
+  const tier3 = caseFamilies.DIFFICULTY_TIERS.find((t) => t.rank === 3);
+  let t3Built = 0;
+  let t3Vetoed = 0;
+  for (let n = 1; n <= 80; n++) {
+    const model = wingCoupled.WING_COUPLED_MODELS.find((m) => m.number === n);
+    const fam = caseFamilies.CASE_FAMILIES.find((x) => x.number === n);
+    const trial = wingCoupled.generateCoupledWardCase(model, fam, tier3, caseLayout.createRng(7100 + n * 19), n, clinicalBoard.formatWardCheck);
+    assert.ok(trial, `T3 coupled case failed for #${n}`);
+    t3Built++;
+    if (trial.partnerVeto) {
+      t3Vetoed++;
+      assert.ok(wordCount(trial.detail) <= 11, `T3 partner veto detail too long (${wordCount(trial.detail)}w): ${trial.detail}`);
+      assert.ok(trial.explanation.partner && trial.explanation.partner.includes('+'), `T3 veto partner should be compound, got "${trial.explanation.partner}"`);
+      assert.ok(!trial.targets.includes(trial.partnerVeto.vetoedIds[0]), `East vetoed bay must not be a target on #${n}`);
+      assert.ok(!trial.targets.includes(trial.partnerVeto.vetoedIds[1]), `West vetoed bay must not be a target on #${n}`);
+      const rivalExp = clinicalBoard.wardRival(trial, trial.partnerVeto.vetoedIds[0]);
+      assert.ok(rivalExp && rivalExp.reason.includes('barred'), `wardRival should explain vetoed bay on #${n}, got "${rivalExp?.reason}"`);
+    }
+  }
+  const t3VetoPct = Math.round((t3Vetoed / t3Built) * 1000) / 10;
+  assert.ok(t3VetoPct >= 25, `Expected Ward T3 live cross-type partner veto on >=25% of coupled boards, got ${t3VetoPct}% (${t3Vetoed}/${t3Built})`);
+
+  // 4) N-Back L5 inferred cross-type exclusions cover >=72/80 types and >=28% of all rounds
+  const stream5 = new nbackCases.ClinicalNBackStream(5, 777111);
+  const inferredTypes = new Set();
+  let inferredRounds = 0;
+  for (let i = 0; i < 640; i++) {
+    const trial = stream5.nextTrial();
+    if (trial.exclusionInferred) {
+      inferredRounds++;
+      inferredTypes.add(trial.reasoningMeta.number);
+    }
+  }
+  const inferredPct = Math.round((inferredRounds / 640) * 1000) / 10;
+  console.log('WAVE7_GATES', JSON.stringify({
+    nbSpatial,
+    nbNonlinear,
+    meanActiveRivals,
+    singleRivalWings,
+    t3VetoPct,
+    l5InferredTypes: inferredTypes.size,
+    l5InferredPct: inferredPct,
+  }));
+  assert.ok(inferredTypes.size >= 72, `Expected N-Back L5 inferred cross-type exclusions across >=72/80 types, got ${inferredTypes.size}`);
+  assert.ok(inferredPct >= 28, `Expected N-Back L5 inferred cross-type exclusions on >=28% of all rounds, got ${inferredPct}%`);
 });
 
 test('Isolation & UI contract: no link to /medical-games on homepage or /games, exact ladder copy present', () => {

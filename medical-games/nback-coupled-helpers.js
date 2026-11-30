@@ -149,3 +149,128 @@ export function buildDiscrepancyDrop(rng, winIdx, { r2Row, wRow, r1Row, gapLabel
     }),
   };
 }
+
+// HAM-Nat / TMS Causal Pathway Cascade: A ->/⊣ B ->/⊣ C.
+// Two bays share the same net cascade sign (++ and --, or +- and -+);
+// only the winner produces the opposite net sign, with ZERO single-column leakage.
+export function buildPathwayCascade(rng, winIdx, { effectName, vitalBase, vitalStep }) {
+  const oddNeg = rng() < 0.5;
+  const s = pick(rng, [-2, -1, 0, 1, 2, 3]);
+  const v = [vitalBase + s * vitalStep, vitalBase + (s + 1) * vitalStep, vitalBase + (s + 2) * vitalStep];
+  const [vW, v1, v2] = shuffle(rng, v);
+  const pairW = oddNeg ? pick(rng, [['+', '−'], ['−', '+']]) : pick(rng, [['+', '+'], ['−', '−']]);
+  const [pair1, pair2] = oddNeg ? [['+', '+'], ['−', '−']] : [['+', '−'], ['−', '+']];
+  const wRow = [pairW[0], pairW[1], vW];
+  const r1Row = [pair1[0], pair1[1], v1];
+  const r2Row = [pair2[0], pair2[1], v2];
+  const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  const signOf = ([a, b]) => (a === b ? '+' : '−');
+  return {
+    rows,
+    reasons: rows.map((vals, i) => {
+      const net = signOf(vals);
+      if (i === winIdx) {
+        return `Cascade (${vals[0]} then ${vals[1]}) yields unique net ${net} ${effectName}, opposing both peers (${net === '+' ? '−' : '+'}).`;
+      }
+      return `Cascade (${vals[0]} then ${vals[1]}) yields net ${net} ${effectName}, matching the other non-target peer.`;
+    }),
+  };
+}
+
+// TMS / EMS Confounder-Shift Table (Simpson-style reversal):
+// One bay looks worst on Raw only because of a large confounder; after subtracting
+// Confounder (Adjusted = Raw − Conf), winner strictly leads both peers.
+export function buildConfounderShift(rng, winIdx, { rawBase, step, unit, rawLabel, adjLabel }) {
+  const s = pick(rng, [0, 1, 2, 3, 4]);
+  const base = rawBase + s * step;
+  const cBig = pick(rng, [4, 5, 6]) * step;
+  const cMed = pick(rng, [1, 2]) * step;
+  const cLow = 0;
+  // Decoy r2: highest Raw, huge confounder -> lowest Adjusted
+  const r2Adj = base;
+  const r2Row = [r2Adj + cBig, cBig, base + 2 * step];
+  // Winner w: moderate Raw, small confounder -> highest Adjusted
+  const wAdj = base + 3 * step;
+  const wRow = [wAdj + cLow, cLow, base + step];
+  // Rival r1: intermediate Adjusted
+  const r1Adj = base + step;
+  const r1Row = [r1Adj + cMed, cMed, base + 3 * step];
+  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  return {
+    rows,
+    reasons: rows.map((vals, i) => {
+      const adj = vals[0] - vals[1];
+      if (i === winIdx) {
+        return `${adjLabel} = ${vals[0]}−${vals[1]} = ${adj}${unit}: highest true burden once confounder is removed.`;
+      }
+      if (i === r2) {
+        return `Highest ${rawLabel} (${vals[0]}${unit}), but ${vals[1]}${unit} confounder drops ${adjLabel} to ${adj}${unit}.`;
+      }
+      return `${adjLabel} = ${vals[0]}−${vals[1]} = ${adj}${unit}: below winner's ${rows[winIdx][0] - rows[winIdx][1]}${unit}.`;
+    }),
+  };
+}
+
+// HAM-Nat Proportional / Inverse Scaling Invariant (A × B = K conservation):
+// Two bays obey the same physiological product K; only the winner breaks K.
+export function buildScalingInvariant(rng, winIdx, { lawName, unit = '' }) {
+  const templates = [
+    { pairs: [[2, 6], [3, 4]], k: 12, breaks: [[2, 4], [3, 6], [4, 4]] },
+    { pairs: [[2, 9], [3, 6]], k: 18, breaks: [[2, 6], [3, 8], [4, 6]] },
+    { pairs: [[3, 8], [4, 6]], k: 24, breaks: [[3, 6], [4, 8], [2, 8]] },
+    { pairs: [[2, 10], [4, 5]], k: 20, breaks: [[2, 8], [4, 6], [5, 5]] },
+    { pairs: [[3, 10], [5, 6]], k: 30, breaks: [[3, 8], [5, 8], [4, 6]] },
+  ];
+  const tpl = pick(rng, templates);
+  const brk = pick(rng, tpl.breaks);
+  const scale = pick(rng, [1, 2]);
+  const aux = shuffle(rng, [pick(rng, [72, 78, 84]), pick(rng, [88, 92, 96]), pick(rng, [102, 108, 114])]);
+  const [p1, p2] = shuffle(rng, tpl.pairs);
+  const flip = rng() < 0.5;
+  const fmt = ([a, b], c) => flip ? [b * scale, a, c] : [a * scale, b, c];
+  const wRow = fmt(brk, aux[0]);
+  const r1Row = fmt(p1, aux[1]);
+  const r2Row = fmt(p2, aux[2]);
+  const kScaled = tpl.k * scale;
+  const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  return {
+    rows,
+    reasons: rows.map((vals, i) => {
+      const prod = vals[0] * vals[1];
+      if (i === winIdx) {
+        return `Product ${vals[0]}×${vals[1]} = ${prod}${unit} breaks the ${lawName} constant (${kScaled}${unit}) held by both peers.`;
+      }
+      return `Product ${vals[0]}×${vals[1]} = ${prod}${unit} obeys the shared ${lawName} constant (${kScaled}${unit}).`;
+    }),
+  };
+}
+
+// Joint Above-Peer-Mean Intersection (zero single-column maximum heuristic!):
+// R1 leads col A but fails col B; R2 leads col B but fails col A;
+// ONLY Winner beats the 3-patient peer mean on BOTH A and B simultaneously.
+export function buildMeanIntersection(rng, winIdx, { baseA, baseB, stepA, stepB, labelA, labelB, auxVals }) {
+  const sA = pick(rng, [-1, 0, 1, 2, 3]);
+  const sB = pick(rng, [-1, 0, 1, 2, 3]);
+  const a0 = baseA + sA * stepA;
+  const b0 = baseB + sB * stepB;
+  const [cW, c1, c2] = shuffle(rng, auxVals);
+  // Values on axis: [low=0, midHigh=+7, max=+8] -> mean = +5 -> ONLY midHigh and max > mean!
+  const wRow = [a0 + 7 * stepA, b0 + 7 * stepB, cW];
+  const r1Row = [a0 + 8 * stepA, b0, c1];
+  const r2Row = [a0, b0 + 8 * stepB, c2];
+  const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  const meanA = Math.round(((wRow[0] + r1Row[0] + r2Row[0]) / 3) * 10) / 10;
+  const meanB = Math.round(((wRow[1] + r1Row[1] + r2Row[1]) / 3) * 10) / 10;
+  return {
+    rows,
+    reasons: rows.map((vals, i) => {
+      const okA = vals[0] > meanA;
+      const okB = vals[1] > meanB;
+      if (i === winIdx) {
+        return `Beats peer mean on BOTH ${labelA} (${vals[0]}>${meanA}) and ${labelB} (${vals[1]}>${meanB})—neither axis max alone wins.`;
+      }
+      return `${labelA} ${vals[0]} (${okA ? '>' : '<'}${meanA}), ${labelB} ${vals[1]} (${okB ? '>' : '<'}${meanB}): fails joint above-mean criterion.`;
+    }),
+  };
+}
+

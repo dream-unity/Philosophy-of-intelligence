@@ -4,11 +4,12 @@ import { familiesForTier, FAMILY_BY_REASONING_ID, TIER_BY_ID } from './case-fami
 import { PHASE_ORDER } from './reasoning-types.js';
 import { chooseClinicalForm, clinicalForms, isZeroGrindForm, preferredLoadForContext } from './clinical-forms.js';
 import { generateWardCase } from './clinical-board.js';
-import { WING_COUPLED_BY_NUMBER } from './wing-coupled.js';
+import { WING_COUPLED_BY_NUMBER, isTier2CoupledEligible } from './wing-coupled.js';
 
 const LEVEL_ROTATION = Object.freeze(['atomic', 'composite', 'meta']);
 
 const COUPLED_RATE_BY_RANK = Object.freeze({
+  2: 0.42,
   3: 0.70,
   4: 0.80,
   5: 0.88,
@@ -43,8 +44,11 @@ export function synthesizeTrial({
     pool = [FAMILY_BY_REASONING_ID[pinnedReasoningType]];
   } else {
     pool = familiesForTier(tier.id);
-    if (forceCoupled && tier.rank >= 3) {
-      const coupledPool = pool.filter(f => Boolean(WING_COUPLED_BY_NUMBER[f.number]));
+    if (forceCoupled && tier.rank >= 2) {
+      const coupledPool = pool.filter(f => {
+        const m = WING_COUPLED_BY_NUMBER[f.number];
+        return Boolean(m) && (tier.rank >= 3 || isTier2CoupledEligible(m));
+      });
       if (coupledPool.length) pool = coupledPool;
     }
     if (familyFilter && familyFilter !== 'all') {
@@ -96,7 +100,8 @@ export function synthesizeTrial({
 
   const family = ranked[0];
   const c = chooseClinicalForm(family.number, rng, formIndex, previousForms[family.reasoningType], { tierRank: tier.rank });
-  const coupledCandidate = tier.rank >= 3 ? WING_COUPLED_BY_NUMBER[family.number] : null;
+  const rawCoupled = tier.rank >= 2 ? WING_COUPLED_BY_NUMBER[family.number] : null;
+  const coupledCandidate = rawCoupled && (tier.rank >= 3 || isTier2CoupledEligible(rawCoupled)) ? rawCoupled : null;
   const coupledProb = COUPLED_RATE_BY_RANK[tier.rank] || 0;
   const useCoupled = Boolean(coupledCandidate) && (forceCoupled || (formIndex === undefined && rng() < coupledProb));
   let trial = generateWardCase(c, family, tier, rng, seed, { coupledModel: useCoupled ? coupledCandidate : null });

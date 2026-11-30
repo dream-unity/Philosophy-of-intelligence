@@ -320,7 +320,7 @@ export function drawWardPanel(c, rng, size, shortlistSize, harder, tier, firstWi
   let best = original;
   const baseline = wardPanelDemand(best, model, tier, firstWing);
   let demand = baseline;
-  const attempts = [0, 1, 3, 10, 5, 6, 6][tier];
+  const attempts = [0, 1, 10, 12, 8, 8, 8][tier];
   for (let i = 0; i < attempts; i++) {
     const slot = WARD_PANEL_SLOTS + Math.floor(variantsRng() * 65536);
     const candidate = wardPanelSlot(c, size, shortlistSize, slot);
@@ -332,7 +332,7 @@ export function drawWardPanel(c, rng, size, shortlistSize, harder, tier, firstWi
     const unaided = next.withoutShortlist - baseline.withoutShortlist;
     const fitsTier = tier === 1
       ? Math.abs(aided) <= 1 && Math.abs(unaided) <= 1
-      : aided >= 0 && unaided >= 0 && next.quality >= demand.quality;
+      : aided >= -0.5 && unaided >= -0.5 && next.quality > demand.quality;
     if (fitsTier) {
       best = candidate;
       demand = next;

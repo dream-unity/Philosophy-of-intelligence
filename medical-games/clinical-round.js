@@ -7,6 +7,7 @@ import {
   reportsAgree,
   supportsPartnerExclusion,
   formatPartnerExclusion,
+  formatInferredPartnerExclusion,
 } from './nback-clashes.js';
 import { generateCoupledNBackRound } from './nback-coupled.js';
 
@@ -23,25 +24,32 @@ export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHan
   rivals.forEach((id, i) => { readings[id] = alternatives[i]; });
 
   const checkHandoff = allowClash || useHandoff;
-  const readback = checkHandoff && supportsPartnerExclusion(c.number) && rng() < 0.42;
+  const readbackProb = level >= 4 ? 0.56 : level === 3 ? 0.46 : 0.42;
+  const readback = checkHandoff && supportsPartnerExclusion(c.number) && rng() < readbackProb;
   const handoff = checkHandoff && !readback;
   const steps = handoff ? makeClinicalHandoff(rng, winIdx, rivals, allowClash, names, domain?.id || c.domain, c.number) : null;
   const excluded = readback ? (allowClash ? winIdx : pick(rng, rivals)) : null;
-  const exclusionMeta = readback ? formatPartnerExclusion(c.number, names[excluded]) : null;
   const links = steps?.links || [];
   const clash = readback ? excluded === winIdx : !reportsAgree(links, winIdx);
   const entries = shuffle(rng, [0,1,2]).map((id, i) => ({
     label:names[id], values:readings[id].values,
     report:handoff ? steps.reports[i] : '',
   }));
+  const exclusionMeta = readback
+    ? (level >= 3
+      ? formatInferredPartnerExclusion(c.number, names[excluded], entries, c.fields, rng)
+      : formatPartnerExclusion(c.number, names[excluded]))
+    : null;
   const lines = entries.map(row => [row.label, ...row.values, row.report].filter(v => v !== '').join(' '));
   const closest = rivals.reduce((best,id) => readings[id].score > readings[best].score ? id : best);
   const deduction = names[winIdx] + ': ' + c.explain(...winning.values);
-  const extraProof = handoff ? steps.proof : exclusionMeta ? exclusionMeta.text : '';
+  const extraProof = handoff ? steps.proof : exclusionMeta ? exclusionMeta.detail : '';
   return {
     directive:c.question, title:c.title, fields:c.fields, entries, lines, links, handoff,
     formIndex:c.formIndex || 0, excludedPatient:readback ? names[excluded] : null,
     exclusionText: exclusionMeta ? exclusionMeta.text : null,
+    exclusionDetail: exclusionMeta ? exclusionMeta.detail : null,
+    exclusionInferred: Boolean(exclusionMeta?.inferred),
     verdict:clash ? 'clash' : winIdx, isClash:clash,
     proof:[deduction, extraProof].filter(Boolean).join(' '),
     rival:names[closest] + ': ' + c.explain(...readings[closest].values),
@@ -55,7 +63,7 @@ export function nbackRival(trial, verdict) {
   const chosePatient = Number.isInteger(verdict) && trial.names[verdict] !== undefined;
   if ((!chosePatient && verdict !== 'clash') || verdict === trial.verdict) return fallback;
 
-  const exclLine = trial.exclusionText || (trial.excludedPatient ? 'Handoff excluded ' + trial.excludedPatient + '.' : '');
+  const exclLine = trial.exclusionDetail || trial.exclusionText || (trial.excludedPatient ? 'Handoff excluded ' + trial.excludedPatient + '.' : '');
 
   if (trial.nbackCoupledId && trial.rowReasons) {
     const name = trial.coupledBedsideWinner || trial.names[0];

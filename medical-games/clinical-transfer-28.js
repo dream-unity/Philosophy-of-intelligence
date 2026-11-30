@@ -65,7 +65,7 @@ export const transfer28 = [
   {
     number: 29, title: 'Wound scan', domain: 'hemorrhage', partner: 72,
     term: 'The scan and wound charts use clock positions in the same clockwise direction. Rotate the scan until its twelve points toward the skin mark.',
-    question: 'Rotate CT 12 to skin mark. Whose haemorrhage (bleed) matches its charted clock position?',
+    question: 'Rotate CT (scan) 12 to skin mark. Whose haemorrhage (bleed) matches its charted clock position?',
     fields: ['Skin mark', 'Scan bleed', 'Chart bleed'],
     values: [[12, 3, 6, 9], [12, 3, 6, 9], [12, 3, 6, 9]],
     score: (mark, scan, chart) => bodyClock(mark, scan) === chart,
@@ -104,7 +104,7 @@ export const transfer28 = [
   {
     number: 33, title: 'Embolus odds gate', domain: 'shock', partner: 10,
     term: 'Multiplying pre-test odds by a scan’s likelihood ratio (LR) yields post-test odds of pulmonary embolus (lung clot), governing whether to operate (OR), monitor (ICU), or observe (ward).',
-    question: 'Post-odds = Base × LR (scan factor). >1:1→OR, 1:1→ICU, <1:1→ward. Whose embolus (clot) plan matches?',
+    question: 'Post-odds = Base × LR (scan factor). >1:1→OR (surgery), 1:1→ICU (intensive), <1:1→ward. Whose clot plan fits?',
     fields: ['Base odds', 'Scan LR', 'Plan'],
     values: [['1:4', '1:2', '2:1', '4:1'], ['×½', '×1', '×2', '×4'], ['OR', 'ICU', 'ward']],
     score: (odds, lr, plan) => {
@@ -145,13 +145,13 @@ export const transfer28 = [
     explain: (left, right, surgery) => `As labelled, left minus right is ${left-right} mL. Swapping the sides gives ${right-left} mL. Surgery measured ${surgery} mL.`,
   },
   {
-    number: 37, title: 'Mask resealing', domain: 'airway', partner: 35,
-    term: 'A mask leak loses part of an inspired breath. This seal change halves the measured leak while the ventilator keeps delivering the same set volume.',
-    question: 'Resealing halves mask leak. Whose next ventilation (delivered breath) falls furthest below target?',
+    number: 37, title: 'ARDS cuff leak', domain: 'airway', partner: 35,
+    term: 'In acute respiratory distress syndrome (ARDS), an endotracheal cuff leak loses part of each ventilator breath. Reinforcing the cuff halves the measured leak.',
+    question: 'Cuff seal halves ARDS (lung failure) ventilator leak. Whose delivered breath falls furthest below target?',
     fields: ['Set dL', 'Leak dL', 'Target dL'],
     values: [[6, 7, 8, 9, 10], [2, 4, 6, 8], [5, 6, 7, 8, 9]],
     score: (set, leak, target) => Math.max(0, target-(set-leak/2)),
-    explain: (set, leak, target) => `The next leak is ${leak/2} dL. The delivered breath is ${set-leak/2} dL versus the ${target} dL goal.`,
+    explain: (set, leak, target) => `Halving the cuff leak leaves ${leak/2} dL lost, delivering ${set-leak/2} dL against the ${target} dL target.`,
   },
   {
     number: 38, title: 'Saturated liver clearance', domain: 'neuro-tox', partner: 40,
@@ -181,7 +181,7 @@ export const transfer28 = [
   {
     number: 40, title: 'ARDS oxygenation ratio', domain: 'airway', partner: 41,
     term: 'Acute respiratory distress syndrome (ARDS) grades lung failure by the P/F ratio: arterial oxygen (PaO₂) divided by inspired oxygen fraction (O₂). Lower P/F means worse lung injury.',
-    question: 'ARDS (lung failure) P/F = PaO₂ ÷ O₂. ≤100 severe; 101–200 mod; >200 mild. Whose grade matches?',
+    question: 'ARDS (lung failure) P/F = PaO₂ (blood O₂) ÷ O₂. ≤100 severe; 101–200 mod; >200 mild. Whose fits?',
     fields: ['PaO₂ mmHg', 'O₂ frac', 'Grade'],
     values: [[20, 40, 80, 120, 220], ['¼', '½', '1'], ['severe', 'mod', 'mild']],
     score: (pao2, fio2, grade) => {
@@ -216,7 +216,7 @@ export const transfer28 = [
   {
     number: 42, title: 'Acid-base compensation', domain: 'airway', partner: 11,
     term: 'In metabolic acidosis (pH<7.35 with low HCO₃⁻ base), the lungs compensate by blowing off CO₂ (acid). Normal or rising CO₂ signals failed respiratory compensation.',
-    question: 'Acidosis (pH<7.35, ↓HCO₃⁻ base) should drop CO₂. Whose blood gas shows failed compensation worst?',
+    question: 'Acidosis (pH<7.35, ↓HCO₃⁻ base) should drop CO₂ (waste gas). Whose blood gas shows failed compensation worst?',
     fields: ['pH', 'HCO₃⁻ base', 'CO₂ acid'],
     values: [[7.22, 7.28, 7.34, 7.42], ['↓↓', '↓', 'norm', '↑'], ['↓↓', '↓', 'norm', '↑']],
     score: (ph, hco3, co2) => {
@@ -254,15 +254,15 @@ export const transfer28 = [
     },
   },
   {
-    number: 45, title: 'Plasma reserve', domain: 'hemorrhage', partner: 46,
-    term: 'A backup can protect one plasma cooler before a drill puts one of the remaining coolers out of use. Choose protection first. The guarantee must hold whichever unprotected cooler fails.',
-    question: 'Protect one plasma (blood-fluid) cooler; outage ruins another. Who guarantees most usable bags?',
-    fields: ['Cooler A', 'Cooler B', 'Cooler C'],
+    number: 45, title: 'Mass-casualty blood bank', domain: 'hemorrhage', partner: 46,
+    term: 'During mass-casualty haemorrhage, backup power can shield one O-negative blood bank before surge loss ruins one unprotected bank. Choose protection first.',
+    question: 'Mass-casualty haemorrhage (bleed): shield one blood bank; surge ruins another. Who guarantees most bags?',
+    fields: ['Bank A', 'Bank B', 'Bank C'],
     values: [[2, 3, 4, 6], [2, 4, 5, 7], [1, 3, 5, 6]],
     score: (a, b, c) => Math.max(a, b, c) + Math.min(a, b, c),
     explain: (a, b, c) => {
       const [small, middle, large] = [a, b, c].sort((x, y) => x - y);
-      return `Protect a ${large}-bag cooler. Losing the larger unprotected stock (${middle}) still leaves ${large}+${small}=${large+small} bags. Protecting a smaller stock would expose a ${large}-bag cooler to failure.`;
+      return `Shield the ${large}-bag blood bank. Losing the larger unprotected bank (${middle}) still guarantees ${large}+${small}=${large+small} bags for active haemorrhage.`;
     },
   },
   {
@@ -281,7 +281,7 @@ export const transfer28 = [
     number: 47, title: 'Tamponade vs bleed cutoff', domain: 'shock', partner: 75,
     term: 'Cardiac tamponade (fluid squeezing the heart) raises venous pressure, while haemorrhage lowers it. A diagnostic cutoff separates the two only when one lies at or above it and the other below.',
     question: 'Alarm fires ≥cutoff. Which cutoff separates haemorrhage (bleed) from tamponade (heart squeeze)?',
-    fields: ['Bleed CVP', 'Tamp CVP', 'Cutoff'],
+    fields: ['Bleed vein P', 'Tamp vein P', 'Cutoff'],
     values: [[4, 6, 8], [3, 5, 7], [4, 5, 6]],
     score: (bleed, tamp, threshold) => (bleed >= threshold) !== (tamp >= threshold),
     explain: (bleed, tamp, threshold) => `At cutoff ${threshold}, haemorrhage (${bleed}) gives ${bleed >= threshold ? 'alarm' : 'silence'} and tamponade (${tamp}) gives ${tamp >= threshold ? 'alarm' : 'silence'}.`,
@@ -289,7 +289,7 @@ export const transfer28 = [
   {
     number: 48, title: 'Sedation in trauma', domain: 'neuro-tox', partner: 42,
     term: 'The chart gives two effects of sedation in this patient. A direct fall in ICP (skull pressure) competes with the indirect rise associated with retained carbon dioxide.',
-    question: 'Whose ICP (skull pressure) rises most? Sedation drops it directly; retained CO₂ raises it.',
+    question: 'Whose ICP (skull pressure) rises most? Sedation drops it directly; retained CO₂ (waste gas) raises it.',
     fields: ['Direct fall', 'CO₂ gain', 'Rise/CO₂'],
     values: [[10, 15, 20], [2, 3, 4], [3, 5, 7]],
     score: (fall, gas, perUnit) => Math.max(0, gas*perUnit-fall),
@@ -298,7 +298,7 @@ export const transfer28 = [
   {
     number: 49, title: 'VTE clot vs bleed gate', domain: 'hemorrhage', partner: 50,
     term: 'Venous thromboembolism (VTE) prophylaxis balances clot risk against bleeding risk: heparin thins blood when clot outweighs bleed, an IVC filter traps clots when both are high, else hold.',
-    question: 'VTE (clot) risk: Heparin if Clot>Bleed; IVC filter if both high; else None. Whose therapy matches?',
+    question: 'VTE (clot) risk: Heparin if Clot>Bleed; IVC (vein) filter if both high; else None. Whose therapy fits?',
     fields: ['Clot risk', 'Bleed risk', 'Therapy'],
     values: [['low', 'med', 'high'], ['low', 'med', 'high'], ['heparin', 'filter', 'none']],
     score: (clot, bleed, therapy) => {

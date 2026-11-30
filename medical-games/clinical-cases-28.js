@@ -39,7 +39,7 @@ export const cases28 = [
   {
     number: 28, title: 'Shock support tiers', domain: 'triage', partner: 17,
     term: 'HDU means high-dependency unit. ICU means intensive care unit. The grades describe the support available for this transfer.',
-    question: 'ICU (intensive) > HDU > ward. Higher covers lower. Whose unit meets lung but misses heart needs?',
+    question: 'ICU (intensive) > HDU (step-down) > ward. Higher covers lower. Whose unit meets lung, misses heart?',
     fields: ['Unit', 'Lungs', 'Heart'],
     values: [['ward', 'HDU', 'ICU'], ['ward', 'HDU', 'ICU'], ['ward', 'HDU', 'ICU']],
     score: (unit, lung, heart) => careLevel[lung] <= careLevel[unit] && careLevel[unit] < careLevel[heart],
@@ -171,7 +171,7 @@ export const cases28 = [
     number: 40, title: 'Haemoconcentration trap', domain: 'hemorrhage', partner: 57,
     term: 'Haematocrit is the ratio of red cells to total blood volume. Losing more plasma (fluid) proportionally than red cells makes haematocrit rise even during active bleeding.',
     question: 'Start plasma=4L. Whose haematocrit (cell %) rises despite red-cell loss (Start×plasma-loss > 4×cell-loss)?',
-    fields: ['Start RBC L', 'RBC lost', 'Plasma lost'],
+    fields: ['Start cell L', 'Cell lost', 'Plasma lost'],
     values: [[2, 3, 4], [0, 1, 2], [0, 1, 2, 3]],
     score: (startRbc, rbcLost, plasmaLost) => rbcLost > 0 && startRbc * plasmaLost > 4 * rbcLost
       ? startRbc * plasmaLost - 4 * rbcLost : 0,
@@ -220,18 +220,18 @@ export const cases28 = [
       : `They take coiling (${coil}<${open} min). Open surgery remains and controls our bleed in ${ours} min.`,
   },
   {
-    number: 45, title: 'Bleeding audit', domain: 'autopsy-mm', partner: 72,
-    term: 'A suction pot can contain rinse fluid as well as blood. The audit allows one pot to contain no blood and treats the other two as separate blood collections.',
-    question: 'Each pot holds blood or lavage (rinse); at most one is rinse. Whose minimum bleed is greatest?',
-    fields: ['A dL', 'B dL', 'C dL'],
+    number: 45, title: 'Massive bleed floor', domain: 'autopsy-mm', partner: 72,
+    term: 'Ultrasound fluid in chest, belly, and pelvis can include non-blood ascites (fluid) in at most one compartment. Treating the largest compartment as non-blood gives the guaranteed minimum haemorrhage.',
+    question: 'Blood spans chest, belly, pelvis; ≤1 scan is fluid (ascites). Whose guaranteed haemorrhage is highest?',
+    fields: ['Chest dL', 'Belly dL', 'Pelvis dL'],
     values: [[1, 3, 5], [2, 3, 6], [1, 4, 5]],
     score: (a, b, c) => a+b+c-Math.max(a,b,c),
-    explain: (a, b, c) => `If the largest pot (${Math.max(a,b,c)} dL) were rinse, the other pots still establish ${a+b+c-Math.max(a,b,c)} dL of blood loss.`,
+    explain: (a, b, c) => `If the largest compartment (${Math.max(a,b,c)} dL) were non-blood fluid, the other two still prove ${a+b+c-Math.max(a,b,c)} dL of haemorrhage.`,
   },
   {
     number: 46, title: 'Permissive hypotension', domain: 'hemorrhage', partner: 40,
     term: 'Permissive hypotension keeps trauma MAP (mean arterial pressure) between 65 and 85 mmHg—high enough to perfuse organs without blowing off fragile blood clots.',
-    question: 'Permissive hypotension (clot-safe BP) targets 65–85 mmHg. Whose net MAP (Start+Bolus−Bleed) lands closest to 75?',
+    question: 'Permissive hypotension (clot-safe BP): target 65–85. Whose net MAP (mean BP: Start+Bolus−Bleed) lands closest to 75?',
     fields: ['Start MAP', 'Bolus +', 'Bleed −'],
     values: [[45, 55, 65, 75], [10, 20, 30, 40], [5, 15, 25]],
     score: (start, bolus, bleed) => {

@@ -118,12 +118,37 @@ function crossWingContrast(panel, firstWing) {
   return contrasts / panel.variants.length;
 }
 
+function lurePressure(panel) {
+  let total = 0;
+  for (const version of panel.variants) {
+    const winner = version.rows[version.winner];
+    const winScore = winner.score;
+    if (!(winScore > 0)) continue;
+    const rivals = version.rows.filter((_, i) => i !== version.winner);
+    if (!rivals.length) continue;
+    let active = 0;
+    let runnerUp = -Infinity;
+    let nearMisses = 0;
+    for (const row of rivals) {
+      if (row.score > 0) active++;
+      if (row.score > runnerUp) runnerUp = row.score;
+      if (sharedFindings(row, winner) >= 2) nearMisses++;
+    }
+    const activeShare = active / rivals.length;
+    const closeness = runnerUp > 0 ? Math.max(0, 1 - (winScore - runnerUp) / winScore) : 0;
+    const binaryNearMiss = active === 0 ? 3.5 * (nearMisses / rivals.length) : 0;
+    total += 4.5 * activeShare + 3.0 * closeness + binaryNearMiss;
+  }
+  return total / panel.variants.length;
+}
+
 export function wardPanelDemand(panel, model, tier, firstWing) {
   const { withShortlist, withoutShortlist } = panelDemand(panel, model);
   const contrast = tier === 3 && firstWing ? crossWingContrast(panel, firstWing) : 0;
+  const lure = tier >= 2 ? lurePressure(panel) : 0;
   // Scale full-ward effort by the proportion of patients on the shortlist so
   // that leaving the optional aid off does not swamp the aided comparison.
   const share = panel.shortlist.length / panel.variants[0].rows.length;
-  const quality = withShortlist + share * withoutShortlist + 3 * contrast;
+  const quality = withShortlist + share * withoutShortlist + 3 * contrast + lure;
   return { withShortlist, withoutShortlist, quality };
 }

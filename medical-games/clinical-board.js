@@ -270,7 +270,7 @@ export function reserveWardChart(c, tier) {
 }
 
 export function generateWardCase(c, family, tier, rng, seed, { coupledModel = null } = {}) {
-  if (coupledModel && tier.rank >= 3) {
+  if (coupledModel && tier.rank >= 2) {
     const coupled = generateCoupledWardCase(coupledModel, family, tier, rng, seed, formatWardCheck);
     if (coupled) return coupled;
   }
@@ -287,7 +287,10 @@ export function generateWardCase(c, family, tier, rng, seed, { coupledModel = nu
   const rival = tier.rank < 3 ? rivals[0] : rivals.find(r => r.wing === winnerRows[0].wing);
   const name = id => PATIENT_BY_ID[id].name;
   const proof = winnerRows.map(r => name(r.id) + ': ' + c.explain(...r.values)).join(' ');
-  const partner = tier.disputed ? (family.number === 72 ? 17 : 72) : c.partner;
+  const basePartner = REASONING_TYPE_LIST.find(t => t.number === c.partner)?.shortName;
+  const checkPartnerNum = tier.disputed === 1 ? (family.number === 72 ? 17 : 72) : (tier.disputed > 1 ? (family.number === 44 ? 17 : 44) : null);
+  const checkPartner = checkPartnerNum ? REASONING_TYPE_LIST.find(t => t.number === checkPartnerNum)?.shortName : null;
+  const partnerLabel = [basePartner, checkPartner].filter((v, i, arr) => v && arr.indexOf(v) === i).join(' + ') || undefined;
   return {
     id:`${tier.id}-${family.id}-${seed}`, tierId:tier.id, tierRank:tier.rank, tierLabel:tier.label,
     formIndex:c.formIndex ?? 0, familyId:family.id, reasoningType:family.reasoningType, reasoningMeta:getReasoningType(family.reasoningType),
@@ -297,7 +300,7 @@ export function generateWardCase(c, family, tier, rng, seed, { coupledModel = nu
     shortlist,
     explanation:{ proof, term:c.term, rival:{patientId:rival.id,patientName:name(rival.id),reason:c.explain(...rival.values)},
       decisiveChannels:records.filter(r => r.disputed).map(r => r.channelId),
-      partner:REASONING_TYPE_LIST.find(t => t.number === partner)?.shortName },
+      partner:partnerLabel },
   };
 }
 
@@ -305,6 +308,9 @@ export function generateWardCase(c, family, tier, rng, seed, { coupledModel = nu
 export function wardRival(trial, patientId) {
   if (!patientId || !PATIENT_BY_ID[patientId]) return trial.explanation.rival;
   if (trial.coupledId && WING_COUPLED_BY_ID[trial.coupledId]) {
+    if (trial.partnerVeto?.vetoReasons?.[patientId]) {
+      return { patientId, patientName: PATIENT_BY_ID[patientId].name, reason: trial.partnerVeto.vetoReasons[patientId] };
+    }
     const model = WING_COUPLED_BY_ID[trial.coupledId];
     const row = scoreCoupledRecords(model, trial.records, trial.trueWorldMask)?.find(r => r.id === patientId);
     if (!row) return trial.explanation.rival;

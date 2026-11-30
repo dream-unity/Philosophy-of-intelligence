@@ -93,14 +93,14 @@ export const cases54 = [
       `Recorded loss minus input predicts a fall of ${urine - drip} mL. The observed fall was ${fall} mL, requiring ${hiddenLoss(drip, urine, fall)} mL of extra loss.`,
   },
   {
-    number: 58, partner: 4, domain: 'triage', title: 'Fever after transfusion',
-    term: 'A reference bath has a known temperature. A probe error that carries across settings can mimic a change in the patient.',
-    question: 'Pyrexia (fever >38°C): probe errs equally in 37°C bath. Which false fever matches spare?',
-    fields: ['First °C', 'Spare °C', 'Bath °C'],
+    number: 58, partner: 4, domain: 'triage', title: 'Hyperthermia probe offset',
+    term: 'Malignant hyperthermia is a lethal operative fever (>38°C). A drifted skin probe that shifts a normal 37°C reference equally can mimic crisis fever.',
+    question: 'Hyperthermia (lethal >38°C): probe shifts a 37°C check equally. Which false crisis matches spare?',
+    fields: ['First °C', 'Spare °C', '37°C check'],
     values: [[38, 39, 40], [37, 38, 39], [37, 38, 39]],
-    score: (first, spare, bath) => first > 38 && spare <= 38 && first - (bath - 37) === spare,
-    explain: (first, spare, bath) =>
-      `The bath reveals a ${bath - 37}°C offset. Correcting ${first}°C gives ${first - (bath - 37)}°C, against the spare's ${spare}°C and the 38°C cutoff.`,
+    score: (first, spare, check) => first > 38 && spare <= 38 && first - (check - 37) === spare,
+    explain: (first, spare, check) =>
+      `The 37°C check reveals a ${check - 37}°C probe offset. Correcting ${first}°C gives ${first - (check - 37)}°C, against the spare's ${spare}°C and the 38°C crisis cutoff.`,
   },
   {
     number: 59, partner: 19, domain: 'hemorrhage', title: '4min bleed',
@@ -144,7 +144,7 @@ export const cases54 = [
   {
     number: 62, partner: 66, domain: 'family-ethics', title: 'Surrogate directive conflict',
     term: 'A competent patient’s live preference overrides an earlier advance directive (living will). In coma, the advance directive legally binds the surrogate proxy.',
-    question: 'Live wish beats directive (living will); in coma, directive binds proxy (surrogate). Whose proxy honours the binding wish?',
+    question: 'Live wish beats directive (will); in coma, directive binds proxy on ICU (intensive)/ward/comfort. Who honours it?',
     fields: ['Directive', 'Patient now', 'Proxy urges'],
     values: [['ICU', 'ward', 'comfort'], ['ICU', 'ward', 'comfort', 'coma'], ['ICU', 'ward', 'comfort']],
     score: (directive, now, proxy) => proxy === (now === 'coma' ? directive : now),
@@ -166,14 +166,14 @@ export const cases54 = [
     },
   },
   {
-    number: 64, domain: 'family-ethics', title: 'Consent trials',
-    term: 'The patient separately rates the same proposed operation at baseline, with better survival odds alone, and with a family request alone. This comparison can support asking about the influence of family without assuming the patient is coerced.',
-    question: 'Family urges consent (surgery agreement). Whose willingness rises most only with family?',
-    fields: ['Baseline', 'Better odds', 'Family alone'],
+    number: 64, domain: 'family-ethics', title: 'Amputation consent bias',
+    term: 'During emergency limb-salvage versus amputation, comparing baseline willingness, better survival odds alone, and family pressure alone isolates undue family influence.',
+    question: 'Emergency amputation consent (agreement): whose willingness rises most only under family pressure?',
+    fields: ['Baseline', 'Better odds', 'Family push'],
     values: [[1, 3, 5, 7], [2, 4, 6, 8], [1, 3, 5, 7, 9]],
     score: (baseline, odds, family) => odds <= baseline ? Math.max(0, family - baseline) : 0,
     explain: (baseline, odds, family) =>
-      `Willingness started at ${baseline}. Better odds alone gave ${odds}, a change of ${odds - baseline}; the family's request alone gave ${family}, a change of ${family - baseline}. The proposed motivation is singled out only when just the family request raises willingness.`,
+      `Amputation willingness started at ${baseline}. Better survival odds alone gave ${odds} (${odds - baseline}); family pressure alone gave ${family} (${family - baseline}). Undue family influence stands out only when family push alone lifts willingness.`,
   },
   {
     number: 65, partner: 35, domain: 'family-ethics', title: 'Scarce blood',
@@ -231,29 +231,29 @@ export const cases54 = [
       `The chart at minute ${chart} describes onset at ${chart - delay}; sedation began at ${sedated}. Place the onset and the note separately.`,
   },
   {
-    number: 70, partner: 25, domain: 'family-ethics', title: 'Postsurgical pain',
-    term: 'Patient and nurse can observe the same current pain score yet see different trends because they began comparing it at different times.',
-    question: 'Higher pain=worse. Whose analgesia (pain relief) improved since start yet worsened since handoff most?',
-    fields: ['Patient start', 'Handoff', 'Now'],
+    number: 70, partner: 25, domain: 'airway', title: 'Airway swelling shift',
+    term: 'Anaphylactic (severe allergic) airway swelling can look better compared with arrival yet worse compared with recent handoff if rebound oedema begins.',
+    question: 'Higher swelling=worse. Whose anaphylactic (allergic) airway improved since arrival yet worsened since handoff most?',
+    fields: ['Arrival', 'Handoff', 'Now'],
     values: [[2, 4, 6, 8], [1, 3, 5, 7], [2, 4, 6, 7]],
-    score: (patientStart, handoff, now) => now < patientStart && now > handoff ? Math.min(patientStart - now, now - handoff) : 0,
-    explain: (patientStart, handoff, now) =>
-      `The patient's comparison is ${patientStart}→${now} (drop ${patientStart - now}). The nurse's comparison is ${handoff}→${now} (rise ${now - handoff}).`,
+    score: (arrival, handoff, now) => now < arrival && now > handoff ? Math.min(arrival - now, now - handoff) : 0,
+    explain: (arrival, handoff, now) =>
+      `Since arrival, airway swelling shifted ${arrival}→${now} (drop ${arrival - now}). Since handoff, it shifted ${handoff}→${now} (rebound +${now - handoff}).`,
   },
   {
-    number: 71, domain: 'hemorrhage', title: 'Audit a bleed call',
-    term: 'Confirmation bias can make a predicted result feel decisive even when a rival explanation also predicted it.',
-    question: 'I blamed pain on haemorrhage (bleed). Whose rise also fits movement alone within its max?',
-    fields: ['Before', 'Now', 'Move max'],
-    values: [[2, 4, 6], [3, 5, 7], [1, 2, 3]],
-    score: (before, now, movement) => now > before && now - before <= movement,
-    explain: (before, now, movement) =>
-      `Pain changed by ${now - before}. Movement alone could raise it by up to ${movement}. A rise within that range cannot distinguish bleeding from movement.`,
+    number: 71, domain: 'hemorrhage', title: 'Tachycardia bias audit',
+    term: 'Confirmation bias can make a rising pulse seem diagnostic of hidden haemorrhage even when fever alone could raise heart rate by the same amount.',
+    question: 'Team blamed tachycardia (fast pulse) on bleed. Whose rise also fits fever alone within its max?',
+    fields: ['Prior bpm', 'Now bpm', 'Fever max'],
+    values: [[80, 90, 100], [85, 95, 105], [5, 10, 15]],
+    score: (before, now, feverMax) => now > before && now - before <= feverMax,
+    explain: (before, now, feverMax) =>
+      `Pulse rose by ${now - before} bpm. Fever alone could raise heart rate by up to ${feverMax} bpm. A rise within that bound cannot distinguish occult bleeding from fever.`,
   },
   {
     number: 72, partner: 8, domain: 'shock', title: 'Hyperkalaemia vs haemolysis',
     term: 'Hyperkalaemia (high blood potassium, K⁺>5.5) can trigger fatal arrhythmias shown on ECG. A haemolysed (crushed) blood draw can falsely elevate K⁺ with a normal ECG.',
-    question: 'Haemolysed (crushed) draws fake high K⁺ (>5.5) if ECG (heart trace) is normal. Whose true hyperkalaemia is most urgent?',
+    question: 'Crushed draws fake K⁺ (potassium)>5.5 if ECG (heart) is normal, not peaked-T/wide-QRS (spike). Whose K⁺ is worst?',
     fields: ['K⁺ mmol/L', 'Sample', 'ECG trace'],
     values: [[4.4, 5.2, 6.2, 7.1], ['clean', 'clotted', 'haemolysed'], ['normal', 'peaked-T', 'wide-QRS']],
     score: (k, sample, ecg) => {
@@ -284,7 +284,7 @@ export const cases54 = [
     term: 'Independent confirmation requires a different imaging modality (scan type). Labelling a repeat of the same modality as independent is circular; calling two different modalities a reread mislabels valid proof.',
     question: 'Independent proof needs a different modality (scan type). Whose audit label contradicts the two scans?',
     fields: ['1st scan', '2nd scan', 'Audit'],
-    values: [['CT', 'MRI', 'US', 'Angio'], ['CT', 'MRI', 'US', 'Angio'], ['independent', 'circular', 'pending']],
+    values: [['CT-scan', 'MRI-scan', 'Ultrasound', 'Angiogram'], ['CT-scan', 'MRI-scan', 'Ultrasound', 'Angiogram'], ['independent', 'circular', 'pending']],
     score: (first, second, audit) => {
       if (audit === 'pending') return false;
       return (first === second && audit === 'independent') || (first !== second && audit === 'circular');
@@ -328,25 +328,25 @@ export const cases54 = [
     },
   },
   {
-    number: 78, partner: 3, domain: 'autopsy-mm', title: 'Drug near miss',
-    term: 'The prepared dose and the delivered dose are distinct. A prepared overdose intercepted before it reaches the patient differs from either an actual overdose or an underdose.',
-    question: 'Infused (delivered)=made−discarded. Whose surplus yielded the exact order?',
-    fields: ['Ordered', 'Made', 'Discarded'],
+    number: 78, partner: 3, domain: 'autopsy-mm', title: 'Adrenaline overdose intercept',
+    term: 'During cardiac arrest, drawing excess adrenaline (epinephrine) and discarding the surplus before infusion prevents fatal overdose while delivering the exact ordered dose.',
+    question: 'Arrest adrenaline (heart drug): infused=drawn−discarded. Whose intercepted overdose yielded the exact order?',
+    fields: ['Ordered mg', 'Drawn mg', 'Discarded'],
     values: [[3, 5, 7, 9], [5, 7, 9, 11], [0, 2, 4, 6]],
     valid: (order, made, wasted) => wasted <= made,
     score: (order, made, wasted) => made > order && made - wasted === order,
     explain: (order, made, wasted) =>
-      `The order was ${order} mg. Of ${made} mg prepared, ${wasted} mg was discarded and ${made - wasted} mg reached the patient. Check for an excess before preparation was corrected and for the exact prescribed dose afterward.`,
+      `The arrest order was ${order} mg. Of ${made} mg drawn, ${wasted} mg was discarded and ${made - wasted} mg reached the patient. Check for an intercepted surplus delivering the exact order.`,
   },
   {
-    number: 79, partner: 26, domain: 'shock', title: 'Bladder obstruction',
-    term: 'Restricting outflow may raise pressure. The reference lung trace also shows that release reversed only part of the rise.',
-    question: 'Lung stenosis (blockage) shifts pressure 2→6→4 on release. Which bladder shares that relative course?',
-    fields: ['Open', 'Blocked', 'Reopened'],
+    number: 79, partner: 26, domain: 'shock', title: 'Aortic clamp recoil',
+    term: 'Clamping a torn aorta spikes proximal pressure; releasing the clamp only partly reverses the rise when downstream spasm persists.',
+    question: 'Lung stenosis (block) shifts pressure 2→6→4 on release. Which aortic clamp trace shares that recoil?',
+    fields: ['Open', 'Clamped', 'Released'],
     values: [[2, 5, 8], [3, 6, 9], [1, 4, 7]],
-    score: (open, blocked, reopened) => blocked > reopened && reopened > open,
-    explain: (open, blocked, reopened) =>
-      `Lung pressure rose and then fell partway, ending above its starting level. The bladder trace is ${open}→${blocked}→${reopened}. Compare all three positions.`,
+    score: (open, clamped, released) => clamped > released && released > open,
+    explain: (open, clamped, released) =>
+      `Lung pressure rose and fell partway, ending above baseline. The aortic clamp trace is ${open}→${clamped}→${released}. Compare all three states.`,
   },
   {
     number: 80, partner: 30, domain: 'hemorrhage', title: 'Bleeding before repair',
