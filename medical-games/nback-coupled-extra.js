@@ -34,15 +34,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     build(rng, names, winIdx) {
       const bS = pick(rng, [0, 4, 8, 12]);
       const aS = pick(rng, [0, 1, 2, 3]);
-      const r2Row = [2, 68 + bS, 10 + aS];
-      const wRow = [1, 108 + bS, 8 + aS];
-      const r1Row = [1, 124 + bS, 5 + aS];
+      const swapPair = rng() < 0.5;
+      const trapHigh = rng() < 0.5;
+      const wBP = swapPair ? 124 + bS : 108 + bS;
+      const r1BP = swapPair ? 108 + bS : 124 + bS;
+      const r2Row = [2, 68 + bS, trapHigh ? 10 + aS : 4 + aS];
+      const wRow = [1, wBP, trapHigh ? 8 + aS : 10 + aS];
+      const r1Row = [1, r1BP, trapHigh ? 5 + aS : 7 + aS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const flow = v[1] * (v[0] ** 4);
-          if (i === r2) return `Dropped: highest Poiseuille flow (${v[1]}×${v[0]}⁴=${flow}), despite lowest BP and highest Acid (${v[2]}).`;
+          if (i === r2) return `Dropped: highest Poiseuille flow (${v[1]}×${v[0]}⁴=${flow}; Acid ${v[2]}).`;
           if (i === winIdx) return `Low flow (${flow}); higher Acid (${v[2]} vs ${rows[r1][2]}).`;
           return `Low flow (${flow}), but lower Acid (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
@@ -75,14 +79,18 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const [x, y, z] = shuffle(rng, ['A', 'B', 'C', 'D']);
       const [t1, t2] = shuffle(rng, pick(rng, [[39.1, 39.7], [39.3, 39.9], [38.9, 39.5]]));
       const oS = pick(rng, [-3, -1, 1, 3]);
-      const { rows } = assignSlots(winIdx, [x + y, t1, 86 + oS], [x + z, t2, 91 + oS], [y + z, 37.1, 82 + oS], rng);
+      const trapLow = rng() < 0.5;
+      const wO2 = trapLow ? 86 + oS : 82 + oS;
+      const r1O2 = trapLow ? 91 + oS : 87 + oS;
+      const r2O2 = trapLow ? 82 + oS : 93 + oS;
+      const { rows } = assignSlots(winIdx, [x + y, t1, wO2], [x + z, t2, r1O2], [y + z, 37.1, r2O2], rng);
       return {
         rows,
         reasons: rows.map((r, i) => {
           const [pair, temp, o2] = r;
           if (i === winIdx) return `Top-2 Fever isolate pathogen ${x}; ${pair} has lower O₂ (${o2}%) among carriers.`;
           if (pair.includes(x)) return `Carries pathogen ${x} (${pair}, ${temp}°C), but higher O₂ (${o2}%).`;
-          return `Lowest raw O₂ (${o2}%), but normal Temp (${temp}°C) rules out pathogen ${x}.`;
+          return `Normal Temp (${temp}°C) rules out pathogen ${x} (O₂ ${o2}%).`;
         }),
       };
     },
@@ -126,15 +134,21 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     build(rng, names, winIdx) {
       const m = pick(rng, [1, 2, 3]);
       const aS = pick(rng, [0, 3, 6, 9]);
-      const r2Row = [240 * m, 3, 26 + aS];
-      const wRow = [120 * m, 1, 42 + aS];
-      const r1Row = [160 * m, 2, 64 + aS];
+      const swapPair = rng() < 0.5;
+      const trapYoung = rng() < 0.5;
+      const pA = [120 * m, 1];
+      const pB = [160 * m, 2];
+      const wP = swapPair ? pB : pA;
+      const r1P = swapPair ? pA : pB;
+      const r2Row = [240 * m, 3, trapYoung ? 26 + aS : 72 + aS];
+      const wRow = [wP[0], wP[1], trapYoung ? 42 + aS : 28 + aS];
+      const r1Row = [r1P[0], r1P[1], trapYoung ? 64 + aS : 52 + aS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const rem = v[0] / (1 << v[1]);
-          if (i === r2) return `Dropped: lowest residual (${v[0]}÷2^${v[1]}=${rem}), despite highest raw Dose and youngest Age (${v[2]}).`;
+          if (i === r2) return `Dropped: lowest residual (${v[0]}÷2^${v[1]}=${rem}; Age ${v[2]}).`;
           if (i === winIdx) return `High residual (${rem}); younger Age (${v[2]} vs ${rows[r1][2]}).`;
           return `High residual (${rem}), but older Age (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
@@ -194,9 +208,10 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const rot = (h, d) => ((h - 1 + d + 12) % 12) + 1;
       const [h1, h2, h3] = shuffle(rng, [1, 2, 4, 5, 7, 8, 10, 11]);
       const sS = pick(rng, [0, 1, 2, 3]);
-      const r1Row = [h1, rot(h1, 3), 5 + sS];
-      const r2Row = [h2, rot(h2, 3), 11 + sS];
-      const wRow = [h3, rot(h3, -3), 8 + sS];
+      const [shW, sh1, sh2] = shuffle(rng, [5 + sS, 8 + sS, 11 + sS]);
+      const r1Row = [h1, rot(h1, 3), sh1];
+      const r2Row = [h2, rot(h2, 3), sh2];
+      const wRow = [h3, rot(h3, -3), shW];
       const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -222,9 +237,10 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const [h1, h2, h3] = shuffle(rng, [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]);
       const oS = pick(rng, [-2, 0, 2, 4]);
       const drift = pick(rng, [-2, 2, -3, 3]);
-      const r1Row = [h1, rot(h1, 6), 84 + oS];
-      const r2Row = [h2, rot(h2, 6), 92 + oS];
-      const wRow = [h3, rot(h3, 6 + drift), 88 + oS];
+      const [oW, o1, o2] = shuffle(rng, [84 + oS, 88 + oS, 92 + oS]);
+      const r1Row = [h1, rot(h1, 6), o1];
+      const r2Row = [h2, rot(h2, 6), o2];
+      const wRow = [h3, rot(h3, 6 + drift), oW];
       const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -257,15 +273,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
         [[30, 36], [24, 48], [18, 45]],
         [[27, 36], [21, 42], [16, 40]],
       ]);
-      const r2Row = [tpl[0][0], tpl[0][1], 78 + oS];
-      const wRow = [tpl[1][0], tpl[1][1], 86 + oS];
-      const r1Row = [tpl[2][0], tpl[2][1], 93 + oS];
+      const swapPair = rng() < 0.5;
+      const trapLow = rng() < 0.5;
+      const wP = swapPair ? tpl[2] : tpl[1];
+      const r1P = swapPair ? tpl[1] : tpl[2];
+      const r2Row = [tpl[0][0], tpl[0][1], trapLow ? 78 + oS : 95 + oS];
+      const wRow = [wP[0], wP[1], trapLow ? 86 + oS : 80 + oS];
+      const r1Row = [r1P[0], r1P[1], trapLow ? 93 + oS : 88 + oS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const ratio = (v[0] / v[1]).toFixed(2);
-          if (i === r2) return `Dropped: highest buffer ratio (${v[0]}÷${v[1]}=${ratio}), despite lowest raw O₂ (${v[2]}%).`;
+          if (i === r2) return `Dropped: highest buffer ratio (${v[0]}÷${v[1]}=${ratio}; O₂ ${v[2]}%).`;
           if (i === winIdx) return `Acidotic ratio (${ratio}); lower O₂ (${v[2]}% vs ${rows[r1][2]}%).`;
           return `Acidotic ratio (${ratio}), but higher O₂ (${v[2]}% vs ${rows[winIdx][2]}%).`;
         }),
@@ -285,16 +305,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const need = pick(rng, [[5, 7, 8], [4, 8, 9], [5, 6, 8]]);
       const rS = pick(rng, [0, 1, 2]);
       const aS = pick(rng, [0, 1, 2]);
-      const r1Row = [need[0], 7 + rS, 5 + aS];
-      const wRow = [need[1], 4 + rS, 8 + aS];   // lower Reserve 4 -> winner (MIDDLE!)
-      const r2Row = [need[2], 2 + rS, 10 + aS]; // trap lowest Reserve 2, unpairable!
+      const swapNeed = rng() < 0.5;
+      const trapLow = rng() < 0.5;
+      const [aW, a1, a2] = shuffle(rng, [5 + aS, 8 + aS, 10 + aS]);
+      const wRow = [swapNeed ? need[0] : need[1], trapLow ? 4 + rS : 2 + rS, aW];
+      const r1Row = [swapNeed ? need[1] : need[0], trapLow ? 7 + rS : 5 + rS, a1];
+      const r2Row = [need[2], trapLow ? 2 + rS : 9 + rS, a2];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           if (i === winIdx) return `Only ≤12U pair is ${v[0]}+${rows[r1][0]}=${v[0] + rows[r1][0]}U; lower Reserve (${v[1]} vs ${rows[r1][1]}).`;
           if (i === r1) return `Fits ≤12U pair (${v[0]}+${rows[winIdx][0]}=${v[0] + rows[winIdx][0]}U), but higher Reserve (${v[1]} vs ${rows[winIdx][1]}).`;
-          return `Needs ${v[0]}U: exceeds 12U with either peer, despite lowest Reserve (${v[1]}).`;
+          return `Needs ${v[0]}U: exceeds 12U with either peer (Reserve ${v[1]}).`;
         }),
       };
     },
@@ -305,7 +328,7 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     partner: 21,
     domain: 'autopsy-mm',
     title: 'Flow-resistance law',
-    question: 'Poiseuille law: two bays share the same Flow × Resist product (pressure drop). Who breaks it?',
+    question: 'Vessel law (Poiseuille): two bays share the same Flow × Resist product (pressure). Who breaks it?',
     fields: ['Flow', 'Resist', 'BP'],
     term: 'Cross-domain haemodynamics transfers the invariant flow-times-resistance pressure law across bays to detect sudden vascular collapse.',
     build(rng, names, winIdx) {
@@ -365,16 +388,18 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const sameClock = leftRef ? pick(rng, [1, 5]) : pick(rng, [7, 11]);
       const sS = pick(rng, [0, 1, 2, 3]);
       const bS = pick(rng, [0, 4, 8]);
-      const r2Row = [refClock, 3 + sS, 108 + bS];
-      const wRow = [oppClock, 7 + sS, 92 + bS];
-      const r1Row = [sameClock, 11 + sS, 78 + bS];
+      const swapShift = rng() < 0.5;
+      const [bW, b1, b2] = shuffle(rng, [78 + bS, 92 + bS, 108 + bS]);
+      const r2Row = [refClock, 3 + sS, b2];
+      const wRow = [oppClock, swapShift ? 11 + sS : 7 + sS, bW];
+      const r1Row = [sameClock, swapShift ? 7 + sS : 11 + sS, b1];
       const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           if (i === r2) return `Ref bay (lowest Shift ${v[1]} mm) at ${v[0]}h sets opposite hemifield to ${leftRef ? '7–11h' : '1–5h'}.`;
           if (i === winIdx) return `Clock ${v[0]}h sits across the 12–6 midline from ${names[r2]} (${refClock}h).`;
-          return `Clock ${v[0]}h sits on the same side as ${names[r2]} (${refClock}h), despite worse Shift (${v[1]} mm).`;
+          return `Clock ${v[0]}h sits on the same side as ${names[r2]} (${refClock}h; Shift ${v[1]} mm).`;
         }),
       };
     },
@@ -394,16 +419,18 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const trapW = rng() < 0.5 ? 'Lat' : anchorW;
       const rS = pick(rng, [0, 1, 2, 3]);
       const hS = pick(rng, [0, 4, 8]);
-      const r2Row = [anchorW, 3 + rS, 92 + hS];
-      const wRow = [oppW, 6 + rS, 114 + hS];
-      const r1Row = [trapW, 9 + rS, 132 + hS];
+      const swapRisk = rng() < 0.5;
+      const [hW, h1, h2] = shuffle(rng, [92 + hS, 114 + hS, 132 + hS]);
+      const r2Row = [anchorW, 3 + rS, h2];
+      const wRow = [oppW, swapRisk ? 9 + rS : 6 + rS, hW];
+      const r1Row = [trapW, swapRisk ? 6 + rS : 9 + rS, h1];
       const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           if (i === r2) return `Anchor (lowest Risk ${v[1]}) on ${v[0]} wall targets reciprocal ${oppW} wall.`;
           if (i === winIdx) return `Sits on opposite ${v[0]} wall to ${names[r2]}’s ${anchorW} anchor.`;
-          return `Wall ${v[0]} is not opposite ${names[r2]}’s ${anchorW} anchor, despite higher Risk (${v[1]}).`;
+          return `Wall ${v[0]} is not opposite ${names[r2]}’s ${anchorW} anchor (Risk ${v[1]}).`;
         }),
       };
     },
@@ -421,9 +448,11 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const [wit, other] = shuffle(rng, ['W1', 'W2', 'W3']);
       const aS = pick(rng, [0, 1, 2]);
       const yS = pick(rng, [0, 4, 8]);
-      const r2Row = [wit, 10 + aS, 42 + yS];
-      const wRow = [wit, 6 + aS, 36 + yS];
-      const r1Row = [other, 8 + aS, 50 + yS];
+      const swapAc = rng() < 0.5;
+      const [yW, y1, y2] = shuffle(rng, [36 + yS, 42 + yS, 50 + yS]);
+      const r2Row = [wit, 10 + aS, y2];
+      const wRow = [wit, swapAc ? 8 + aS : 6 + aS, yW];
+      const r1Row = [other, swapAc ? 6 + aS : 8 + aS, y1];
       const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -464,7 +493,7 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     partner: 46,
     domain: 'airway',
     title: 'Boyle lung-volume law',
-    question: 'Boyle gas law: two bays preserve the same Press × Vol product (constant). Who leaks (breaks it)?',
+    question: 'Gas law (Boyle): two bays preserve the same Press × Vol product (constant). Who leaks (breaks it)?',
     fields: ['Press', 'Vol', 'O₂'],
     term: 'Hypothetical ventilator stress-testing checks whether pressure times tidal volume remains conserved across bays to expose an occult air leak.',
     build(rng, names, winIdx) {
@@ -483,15 +512,21 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     build(rng, names, winIdx) {
       const gS = pick(rng, [0, 1, 2, 3]);
       const iS = pick(rng, [0, 2, 4, 6, 8]);
-      const r2Row = [7 + gS, 3, 28 + iS];
-      const wRow = [6 + gS, 1, 23 + iS];
-      const r1Row = [5 + gS, 2, 18 + iS];
+      const swapPair = rng() < 0.5;
+      const trapHigh = rng() < 0.5;
+      const pA = [6 + gS, 1];
+      const pB = [5 + gS, 2];
+      const wP = swapPair ? pB : pA;
+      const r1P = swapPair ? pA : pB;
+      const r2Row = [7 + gS, 3, trapHigh ? 28 + iS : 15 + iS];
+      const wRow = [wP[0], wP[1], trapHigh ? 23 + iS : 28 + iS];
+      const r1Row = [r1P[0], r1P[1], trapHigh ? 18 + iS : 22 + iS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const f = v[0] + 2 * v[1];
-          if (i === r2) return `Dropped: best 2h GCS (${v[0]}+2×${v[1]}=${f}), despite raw Skull P ${v[2]}.`;
+          if (i === r2) return `Dropped: best 2h GCS (${v[0]}+2×${v[1]}=${f}; Skull P ${v[2]}).`;
           if (i === winIdx) return `Poor 2h GCS (${f}); higher Skull P (${v[2]} vs ${rows[r1][2]}).`;
           return `Poor 2h GCS (${f}), but lower Skull P (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
@@ -510,15 +545,21 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     build(rng, names, winIdx) {
       const lS = pick(rng, [0, 1, 2]);
       const bS = pick(rng, [0, 4, 8]);
-      const r2Row = [3 + lS, 1, 68 + bS]; // 1h Lac = 4 (lowest -> dropped!), trap lowest BP 68!
-      const wRow = [6 + lS, 3, 78 + bS];  // 1h Lac = 9, MIDDLE on all 3! Lower BP 78!
-      const r1Row = [8 + lS, 2, 88 + bS]; // 1h Lac = 10, higher BP 88
+      const swapPair = rng() < 0.5;
+      const trapLow = rng() < 0.5;
+      const pA = [6 + lS, 3];
+      const pB = [8 + lS, 2];
+      const wP = swapPair ? pB : pA;
+      const r1P = swapPair ? pA : pB;
+      const r2Row = [3 + lS, 1, trapLow ? 68 + bS : 94 + bS];
+      const wRow = [wP[0], wP[1], trapLow ? 78 + bS : 72 + bS];
+      const r1Row = [r1P[0], r1P[1], trapLow ? 88 + bS : 84 + bS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const f = v[0] + v[1];
-          if (i === r2) return `Dropped: lowest 1h Lactate (${v[0]}+${v[1]}=${f}), despite lowest raw BP (${v[2]}).`;
+          if (i === r2) return `Dropped: lowest 1h Lactate (${v[0]}+${v[1]}=${f}; BP ${v[2]}).`;
           if (i === winIdx) return `High 1h Lactate (${f}); lower BP (${v[2]} vs ${rows[r1][2]}).`;
           return `High 1h Lactate (${f}), but higher BP (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
@@ -537,15 +578,21 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     build(rng, names, winIdx) {
       const m = pick(rng, [1, 2, 3]);
       const bS = pick(rng, [0, 1, 2, 3]);
-      const r2Row = [180 * m, 3, 10 + bS];
-      const wRow = [120 * m, 2, 8 + bS];
-      const r1Row = [40 * m, 1, 5 + bS];
+      const swapPair = rng() < 0.5;
+      const trapHigh = rng() < 0.5;
+      const pA = [120 * m, 2];
+      const pB = [40 * m, 1];
+      const wP = swapPair ? pB : pA;
+      const r1P = swapPair ? pA : pB;
+      const r2Row = [180 * m, 3, trapHigh ? 10 + bS : 4 + bS];
+      const wRow = [wP[0], wP[1], trapHigh ? 8 + bS : 10 + bS];
+      const r1Row = [r1P[0], r1P[1], trapHigh ? 5 + bS : 7 + bS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const dose = v[0] / (v[1] * v[1]);
-          if (i === r2) return `Dropped: lowest inverse-square dose (${v[0]}÷${v[1]}²=${dose}), despite highest Power and Burn (${v[2]}).`;
+          if (i === r2) return `Dropped: lowest inverse-square dose (${v[0]}÷${v[1]}²=${dose}; Burn ${v[2]}).`;
           if (i === winIdx) return `High dose (${dose}); higher Burn (${v[2]} vs ${rows[r1][2]}).`;
           return `High dose (${dose}), but lower Burn (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
@@ -572,26 +619,35 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
   {
     id: 'nb-instr-airway-pair',
     number: 47,
-    partner: 46,
+    partner: 29,
     domain: 'airway',
-    title: '10-min airway kit pair',
-    question: 'Airway kit has 10 min before arrest (cap). Find unique pair with Prep ≤10; lower O₂?',
-    fields: ['Prep', 'O₂', 'Breaths'],
-    term: 'Instrumental airway triage fits two viable setups inside a 10-minute arrest ceiling before prioritizing deeper hypoxia.',
+    title: 'Prone-flip lung quadrant',
+    question: '3D prone roll flips Ant↔Post (front/back), keeps L/R. Anchor = lowest O₂. Other bay matching flipped lobe?',
+    fields: ['Lobe', 'O₂', 'Pulse'],
+    term: 'Rolling a hypoxic patient prone inverts anterior and posterior lung quadrants while preserving left-right laterality.',
     build(rng, names, winIdx) {
-      const need = pick(rng, [[4, 6, 7], [3, 7, 8], [4, 5, 7], [3, 6, 8]]);
-      const oS = pick(rng, [-3, -1, 1, 3]);
-      const rS = pick(rng, [0, 2, 4, 6]);
-      const r1Row = [need[0], 91 + oS, 22 + rS];
-      const wRow = [need[1], 86 + oS, 28 + rS];
-      const r2Row = [need[2], 80 + oS, 34 + rS];
-      const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+      const quads = [
+        ['L-Ant', 'L-Post', 'R-Post', 'R-Ant'],
+        ['R-Ant', 'R-Post', 'L-Post', 'L-Ant'],
+        ['L-Post', 'L-Ant', 'R-Ant', 'R-Post'],
+        ['R-Post', 'R-Ant', 'L-Ant', 'L-Post'],
+      ];
+      const [anc, match, wrong1, wrong2] = pick(rng, quads);
+      const trap = rng() < 0.5 ? wrong1 : wrong2;
+      const oS = pick(rng, [-2, 0, 2]);
+      const hS = pick(rng, [0, 4, 8]);
+      const swapO2 = rng() < 0.5;
+      const [hW, h1, h2] = shuffle(rng, [104 + hS, 120 + hS, 136 + hS]);
+      const r2Row = [anc, 78 + oS, h2];
+      const wRow = [match, swapO2 ? 92 + oS : 86 + oS, hW];
+      const r1Row = [trap, swapO2 ? 86 + oS : 92 + oS, h1];
+      const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
-          if (i === winIdx) return `Only ≤10m pair is ${v[0]}+${rows[r1][0]}=${v[0] + rows[r1][0]}m; lower O₂ (${v[1]}% vs ${rows[r1][1]}%).`;
-          if (i === r1) return `Fits ≤10m pair (${v[0]}+${rows[winIdx][0]}=${v[0] + rows[winIdx][0]}m), but higher O₂ (${v[1]}% vs ${rows[winIdx][1]}%).`;
-          return `Needs ${v[0]}m: exceeds 10m with either peer, despite lowest O₂ (${v[1]}%).`;
+          if (i === r2) return `Lowest-O₂ anchor (${v[1]}%, ${anc}) flips Ant↔Post to ${match}.`;
+          if (i === winIdx) return `Matches ${names[r2]}’s prone-flipped lobe (${match}).`;
+          return `Lobe ${v[0]} does not match ${names[r2]}’s Ant↔Post flip (${match}).`;
         }),
       };
     },
@@ -613,15 +669,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
         [[140, 2], [105, 4], [85, 5]],
         [[155, 2], [115, 4], [95, 5]],
       ]);
-      const r2Row = [tpl[0][0], tpl[0][1], 10 + pS];
-      const wRow = [tpl[1][0], tpl[1][1], 8 + pS];
-      const r1Row = [tpl[2][0], tpl[2][1], 5 + pS];
+      const swapPair = rng() < 0.5;
+      const trapHigh = rng() < 0.5;
+      const wP = swapPair ? tpl[2] : tpl[1];
+      const r1P = swapPair ? tpl[1] : tpl[2];
+      const r2Row = [tpl[0][0], tpl[0][1], trapHigh ? 10 + pS : 4 + pS];
+      const wRow = [wP[0], wP[1], trapHigh ? 8 + pS : 10 + pS];
+      const r1Row = [r1P[0], r1P[1], trapHigh ? 5 + pS : 7 + pS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const ten = v[0] * v[1];
-          if (i === r2) return `Dropped: lowest Laplace tension (${v[0]}×${v[1]}=${ten}), despite highest BP and Pain (${v[2]}).`;
+          if (i === r2) return `Dropped: lowest Laplace tension (${v[0]}×${v[1]}=${ten}; Pain ${v[2]}).`;
           if (i === winIdx) return `High tension (${ten}); higher Pain (${v[2]} vs ${rows[r1][2]}).`;
           return `High tension (${ten}), but lower Pain (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
@@ -691,6 +751,8 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
         { k: 90, r1: [3, 2, 18], w: [4, 3, 10], r2: [6, 4, 9] },
         { k: 96, r1: [3, 1, 24], w: [5, 3, 10], r2: [7, 5, 8] },
         { k: 108, r1: [4, 2, 18], w: [5, 4, 10], r2: [7, 5, 9] },
+        { k: 48, r1: [4, 2, 8], w: [1, 2, 14], r2: [5, 3, 6] },
+        { k: 72, r1: [4, 2, 12], w: [6, 3, 7], r2: [3, 1, 18] },
       ]);
       const { rows } = assignSlots(winIdx, tpl.w, tpl.r1, tpl.r2, rng);
       return {
@@ -731,7 +793,7 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
     partner: 25,
     domain: 'shock',
     title: 'Fick cardiac-output law',
-    question: 'Fick law: two bays share the same Stroke × Pulse product (blood output). Who breaks it?',
+    question: 'Output law (Fick): two bays share the same Stroke × Pulse product (blood output). Who breaks it?',
     fields: ['Stroke', 'Pulse', 'O₂'],
     term: 'First-principles physiology verifies whether stroke volume times pulse rate conserves cardiac output across bays to catch pump failure.',
     build(rng, names, winIdx) {
@@ -755,15 +817,19 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
         [[100, 1], [45, 2], [22, 3]],
         [[75, 1], [32, 2], [16, 3]],
       ]);
-      const r2Row = [tpl[0][0], tpl[0][1], 68 + bS];
-      const wRow = [tpl[1][0], tpl[1][1], 78 + bS];
-      const r1Row = [tpl[2][0], tpl[2][1], 90 + bS];
+      const swapPair = rng() < 0.5;
+      const trapLow = rng() < 0.5;
+      const wP = swapPair ? tpl[2] : tpl[1];
+      const r1P = swapPair ? tpl[1] : tpl[2];
+      const r2Row = [tpl[0][0], tpl[0][1], trapLow ? 68 + bS : 96 + bS];
+      const wRow = [wP[0], wP[1], trapLow ? 78 + bS : 72 + bS];
+      const r1Row = [r1P[0], r1P[1], trapLow ? 90 + bS : 84 + bS];
       const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           const ke = v[0] * v[1] * v[1];
-          if (i === r2) return `Dropped: lowest impact energy (${v[0]}×${v[1]}²=${ke}), despite heaviest Mass and lowest BP (${v[2]}).`;
+          if (i === r2) return `Dropped: lowest impact energy (${v[0]}×${v[1]}²=${ke}; BP ${v[2]}).`;
           if (i === winIdx) return `High impact energy (${ke}); lower BP (${v[2]} vs ${rows[r1][2]}).`;
           return `High impact energy (${ke}), but higher BP (${v[2]} vs ${rows[winIdx][2]}).`;
         }),
@@ -880,16 +946,18 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const oppSide = cutSide === 'L' ? 'R' : 'L';
       const tS = pick(rng, [0, 1, 2]);
       const dS = pick(rng, [0, 4, 8]);
-      const r2Row = [2 + tS, cutSide, 48 + dS];
-      const wRow = [6 + tS, oppSide, 68 + dS];
-      const r1Row = [10 + tS, cutSide, 88 + dS];
+      const swapT = rng() < 0.5;
+      const [dW, d1, d2] = shuffle(rng, [48 + dS, 68 + dS, 88 + dS]);
+      const r2Row = [2 + tS, cutSide, d2];
+      const wRow = [swapT ? 10 + tS : 6 + tS, oppSide, dW];
+      const r1Row = [swapT ? 6 + tS : 10 + tS, cutSide, d1];
       const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           if (i === r2) return `Cord cut anchor at T${v[0]} (${v[1]}) maps contralateral tract to ${oppSide}.`;
           if (i === winIdx) return `Caudal T${v[0]} on opposite ${v[1]} side to ${names[r2]}’s ${cutSide} cord cut.`;
-          return `Same ${v[1]} side as ${names[r2]}’s cut, despite higher Deficit (${v[2]}).`;
+          return `Same ${v[1]} side as ${names[r2]}’s cut (Deficit ${v[2]}).`;
         }),
       };
     },
@@ -909,11 +977,12 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const vBase = pick(rng, [4, 5, 6]);
       const pS = pick(rng, [0, 1, 2]);
       const sameSideTrap = rng() < 0.5;
+      const swapPain = rng() < 0.5;
       const r2Row = [vBase, refSide, 9 + pS];
-      const wRow = [vBase + pick(rng, [2, 3]), oppSide, 6 + pS];
+      const wRow = [vBase + pick(rng, [2, 3]), oppSide, swapPain ? 7 + pS : 4 + pS];
       const r1Row = sameSideTrap
-        ? [vBase + 4, refSide, 4 + pS]
-        : [vBase - 2, oppSide, 7 + pS];
+        ? [vBase + 4, refSide, swapPain ? 4 + pS : 7 + pS]
+        : [vBase - 2, oppSide, swapPain ? 4 + pS : 7 + pS];
       const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
@@ -1012,14 +1081,18 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const aS = pick(rng, [0, 1, 2]);
       const bS = pick(rng, [0, 4, 8]);
       const [a1, a2] = shuffle(rng, [8 + aS, 10 + aS]);
-      const { rows } = assignSlots(winIdx, [x + y, a1, 78 + bS], [x + z, a2, 88 + bS], [y + z, 3 + aS, 70 + bS], rng);
+      const trapLow = rng() < 0.5;
+      const wBP = trapLow ? 78 + bS : 70 + bS;
+      const r1BP = trapLow ? 88 + bS : 80 + bS;
+      const r2BP = trapLow ? 70 + bS : 92 + bS;
+      const { rows } = assignSlots(winIdx, [x + y, a1, wBP], [x + z, a2, r1BP], [y + z, 3 + aS, r2BP], rng);
       return {
         rows,
         reasons: rows.map((r, i) => {
           const [pair, acid, bp] = r;
           if (i === winIdx) return `Top-2 Acid isolate Driver ${x}; ${pair} has lower BP (${bp}) among carriers.`;
           if (pair.includes(x)) return `Carries Driver ${x} (${pair}, Acid ${acid}), but higher BP (${bp}).`;
-          return `Lowest raw BP (${bp}), but low Acid (${acid}) rules out Driver ${x}.`;
+          return `Low Acid (${acid}) rules out Driver ${x} (BP ${bp}).`;
         }),
       };
     },
@@ -1039,16 +1112,18 @@ export const EXTRA_NBACK_COUPLED_MODELS = Object.freeze([
       const farZ = origin - pick(rng, [3, 4]);
       const bS = pick(rng, [0, 4, 8, 12]);
       const pS = pick(rng, [0, 1, 2]);
-      const r2Row = [origin, 152 + bS, 6 + pS];
-      const wRow = [hitZ, 168 + bS, 8 + pS];
-      const r1Row = [farZ, 184 + bS, 10 + pS];
+      const [bW, b1, b2] = shuffle(rng, [152 + bS, 168 + bS, 184 + bS]);
+      const [pW, p1, p2] = shuffle(rng, [6 + pS, 8 + pS, 10 + pS]);
+      const r2Row = [origin, b2, p2];
+      const wRow = [hitZ, bW, pW];
+      const r1Row = [farZ, b1, p1];
       const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
       return {
         rows,
         reasons: rows.map((v, i) => {
           if (i === r2) return `Origin tear at highest Zone ${v[0]} threatens Zones ${v[0] - 2}–${v[0] - 1}.`;
           if (i === winIdx) return `Zone ${v[0]} lies ≤2 zones upstream of ${names[r2]}’s Zone ${origin} tear.`;
-          return `Zone ${v[0]} is ${origin - v[0]} zones upstream (outside ≤2 window), despite highest BP (${v[1]}).`;
+          return `Zone ${v[0]} is ${origin - v[0]} zones upstream (outside ≤2 window; BP ${v[1]}).`;
         }),
       };
     },

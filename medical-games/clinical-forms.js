@@ -100,52 +100,55 @@ const ZERO_GRIND_TITLES = new Set([
   'Torn artery', 'Blood ID', 'Spinal root trauma', 'Shunt valve audit',
   'Blood compatibility', 'Emergency surrogate', 'Duty vs confidentiality',
   'Craniectomy priorities', 'Apnea', 'Shock support tiers', 'Wound scan',
-  'Brain bleed update', 'Timing collapse', 'Oxygen leak', 'Shock flow trials',
+  'Brain bleed update', 'Adjacent bay aerosol map', 'Oxygen leak', 'Shock flow trials',
   'Tamponade vs bleed cutoff', 'Airflow stops 3min apart', 'Dating a bleed',
   'Revising the blood count', 'Revising a bleed alert', 'Aortic clamp recoil',
-  'Bleeding artery ID', 'Isolated bypass', 'Shock index audit',
+  'Axial CT mirror bleed', 'Isolated bypass', 'Shock index audit',
   'Aortic bleed control', 'Bronchial stent recoil', 'Baroreceptor reflex anomaly',
   'Vascular resistance law', 'Embolus odds gate', 'ARDS oxygenation ratio',
   'VTE clot vs bleed gate', 'ATLS scan vs OR gate', 'Difficult airway flowchart',
   'DNR belief gap', 'Status epilepticus', 'Permissive hypotension',
   'Dialysis after poisoning', 'Dilution conservation', 'Airway reread',
-  'Fixed-flow airway trial', 'Lung vent test', 'Vasoconstricted shock probe',
+  '3D bronchoscopy conditional', 'Lung vent test', 'Vasoconstricted shock probe',
   'Shock reversal', 'Uncertain arrest timing', 'Respiratory acidosis',
-  'After arrest', 'Paralysis onset', 'Graft circulation', 'Bleed control',
+  'After arrest', 'Paralysis onset', 'Graft circulation', 'Retrograde aortic zone map',
   'Shock alarm', 'Infusion stop review', 'Occult blood loss', 'Hyperthermia probe offset',
-  'Ventilator pressure', 'Infusion overload', 'Clamped artery', 'Timing new weakness',
+  'Spinal cord level map', 'Infusion overload', 'Clamped artery', 'Timing new weakness',
   'Tachycardia bias audit', 'Apnea onset: 0s', 'Adrenaline overdose intercept', 'Brain bleed growth',
   'Two wounds', 'Rhythm audit', 'Analgesia trade-off', 'Chest drain fit',
   'Prone lung recruitment', 'Rechecking brain signs', 'Local oxygen failure',
   'Bleed log', 'Brain bleed maps', 'Bypass blood flow', 'Two bleeding sites',
   'Bypass circuit collapse', 'Embolus likelihood shift', 'IV line flush cascade',
   'Graft and bypass', 'Platelet audit', 'Shock reassessment', 'ARDS cuff leak',
-  'Last O-negative unit', 'Chest drain trend', 'Head trauma', 'Mass-casualty blood bank',
+  'Last O-negative unit', 'Chest drain trend', 'Collapse timeline', 'Mass-casualty blood bank',
   'Cooling feedback reversal', 'Two oxygen readings', 'Scarce blood', 'Multi-organ collapse',
+  '3D prone CT orientation', '3D chest drain mirror', '3D prone-flip lung quadrant',
+  '180° scope bleed map', '180° scope perspective flip', '90° CT clock rotation',
+  'Blocked airway tube',
 ]);
 
 const SINGLE_STEP_TITLES = new Set([
-  'Transfusion fever', 'Lung vent test', 'Vasoconstricted shock probe', 'Shock reversal',
-  'Uncertain arrest timing', 'Blood culture audit', 'Bleeding artery ID', 'Fixed-flow airway trial',
+  'Transfusion fever', 'Lung vent test', 'Shock reversal',
+  'Uncertain arrest timing', 'Blood culture audit', 'Shunt valve audit',
   'Blood infusion', 'After arrest', 'Shock support tiers', 'Blood around heart',
-  'Paralysis onset', 'Graft circulation', 'Spinal cord hemisection', 'Bleed control',
+  'Paralysis onset', 'Graft circulation', 'Apnea', 'Bypass blood flow',
   'Shock alarm', 'Infusion stop review', 'Hidden bleed', 'Hyperthermia probe offset',
-  'Ventilator pressure', 'Infusion overload', 'Surrogate directive conflict',
+  'Rhythm audit', 'Infusion overload', 'Emergency surrogate',
   'Brain bleed update', 'Clamped artery', 'Burn urine output', 'Timing new weakness',
   'Airway swelling shift', 'Tachycardia bias audit', 'Circular scan audit', 'Apnea onset: 0s',
-  'Masked bleeding shock', 'Revising a bleed alert', 'Adrenaline overdose intercept', 'Aortic clamp recoil',
-  'Shunt valve audit', 'Blood ID', 'Isolated bypass', 'Wound scan', 'Collapse timeline',
-  'Apnea', 'Brain bleed maps', 'Bypass blood flow', 'Tamponade vs bleed cutoff',
-  'Timing collapse', 'Brain bleed growth', 'Rhythm audit', 'Emergency surrogate',
+  'Shock index audit', 'Revising the blood count', 'Adrenaline overdose intercept', 'Aortic clamp recoil',
+  'Blood ID', 'Isolated bypass', 'Wound scan',
+  'Brain bleed maps', 'Tamponade vs bleed cutoff',
+  'Brain bleed growth',
   'Analgesia trade-off', 'Duty vs confidentiality', 'Chest drain fit',
-  'Prone lung recruitment', 'Craniectomy priorities', 'Dating a bleed', 'Shock index audit',
-  'Revising the blood count', 'DNR belief gap', 'Bleed log', 'Shock differential',
+  'Prone lung recruitment', 'Craniectomy priorities', 'Dating a bleed',
+  'Shock differential',
   'Toxidrome abduction', 'Autonomic polarity', 'Vascular resistance law',
-  'VTE clot vs bleed gate', 'ATLS scan vs OR gate', 'Difficult airway flowchart',
-  'Monro-Kellie skull budget', 'Aortic bleed control', 'Bronchial stent recoil',
+  'VTE clot vs bleed gate', 'ATLS scan vs OR gate',
+  'Monro-Kellie skull budget', 'Bronchial stent recoil',
   'Bypass circuit collapse', 'Embolus likelihood shift', 'IV line flush cascade',
   'Graft and bypass', 'Platelet audit', 'Shock reassessment', 'ARDS cuff leak',
-  'Last O-negative unit', 'Chest drain trend', 'Head trauma', 'Mass-casualty blood bank',
+  'Last O-negative unit', 'Chest drain trend', 'Mass-casualty blood bank',
   'Cooling feedback reversal', 'Two oxygen readings', 'Scarce blood', 'Multi-organ collapse',
 ]);
 
@@ -203,14 +206,14 @@ export function chooseClinicalForm(number, rng, formIndex, previousIndex, contex
 
   // Strict tier/N-Back load gating:
   // - T1 Intern & 1-Back: strongly prefer single-step, then zero-grind; avoid quant-rel whenever an easier form exists.
-  // - T5-T6 & 4-6-Back: strongly prefer zero-grind (or single-step structural), avoiding heavy quant-rel whenever possible.
-  // - T2-T4 & 2-3-Back: alternate forms while preferring quant-rel / structural invariants.
+  // - T5-T6 & 4-6-Back: strongly prefer pure zero-grind, then quant-rel, avoiding single-step on high tiers.
+  // - T2-T4 & 2-3-Back: prefer quant-rel / zero-grind structural invariants (avoiding single-step on T3-T4).
   const rankForContext = (form) => {
     if (preferred === 'single-step') {
       return form.loadClass === 'single-step' ? 3 : isZeroGrindForm(form) ? 2 : 0;
     }
     if (preferred === 'zero-grind') {
-      return isZeroGrindForm(form) ? 3 : form.loadClass === 'single-step' ? 2 : 0;
+      return form.loadClass === 'zero-grind' ? 3 : form.loadClass === 'quant-rel' ? 2 : 0;
     }
     if (preferred === 'quant-rel') {
       if (tierRank === 2) {
@@ -219,7 +222,7 @@ export function chooseClinicalForm(number, rng, formIndex, previousIndex, contex
       if (nbackLevel === 2) {
         return form.loadClass === 'quant-rel' ? 2 : 1;
       }
-      return form.loadClass === 'quant-rel' ? 3 : isZeroGrindForm(form) ? 2 : 1;
+      return form.loadClass === 'quant-rel' ? 3 : form.loadClass === 'zero-grind' ? 2 : 0;
     }
     return 1;
   };

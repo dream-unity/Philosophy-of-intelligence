@@ -10,10 +10,10 @@ const LEVEL_ROTATION = Object.freeze(['atomic', 'composite', 'meta']);
 
 const COUPLED_RATE_BY_RANK = Object.freeze({
   2: 0.42,
-  3: 0.70,
+  3: 0.68,
   4: 0.80,
-  5: 0.88,
-  6: 0.94,
+  5: 0.90,
+  6: 0.95,
 });
 
 /**
@@ -104,7 +104,7 @@ export function synthesizeTrial({
   const coupledCandidate = rawCoupled && (tier.rank >= 3 || isTier2CoupledEligible(rawCoupled)) ? rawCoupled : null;
   const coupledProb = COUPLED_RATE_BY_RANK[tier.rank] || 0;
   const useCoupled = Boolean(coupledCandidate)
-    && (forceCoupled || (formIndex === undefined && (rng() < coupledProb || (tier.rank >= 5 && c.loadClass === 'single-step'))));
+    && (forceCoupled || (formIndex === undefined && (rng() < coupledProb || (tier.rank >= 3 && c.loadClass === 'single-step'))));
   let trial = generateWardCase(c, family, tier, rng, seed, { coupledModel: useCoupled ? coupledCandidate : null });
   if (trial.targets.join(',') === prevTargetKey) {
     trial = generateWardCase(c, family, tier, rng, seed, { coupledModel: useCoupled ? coupledCandidate : null });

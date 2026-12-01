@@ -24,20 +24,14 @@ function woundSplits(first, second, total) {
 
 export const transfer54 = [
   {
-    number: 54, domain: 'autopsy-mm', partner: 30, title: 'Timing collapse',
-    question: 'Whose three inclusive ECG (heart-trace) & log intervals fix one collapse minute?',
-    fields: ['ECG', 'Video', 'Pulse'],
-    values: [windows, ['2–4', '3–6', '6–8'], ['1–2', '3–5', '4–7', '5–8']],
-    score: (a, b, c) => {
-      const [earliest, latest] = commonInterval(a, b, c);
-      return earliest === latest;
-    },
-    explain: (a, b, c) => {
-      const [earliest, latest] = commonInterval(a, b, c);
-      return earliest > latest ? 'The three records have no minute in common.'
-        : `The latest lower bound is ${earliest}; the earliest upper bound is ${latest}. All minutes between those bounds fit the records.`;
-    },
-    term: 'An electrocardiogram (ECG) records heart electrical activity. Here each source independently places the collapse in a range of minutes.',
+    number: 54, domain: 'airway', partner: 29, title: 'Adjacent bay aerosol map',
+    question: 'Aerosol (cough) exposes adjacent Bay #s (±1). Whose exposed bay has lowest O₂ %?',
+    fields: ['Source Bay', 'Check Bay', 'O₂ %'],
+    values: [[1, 2, 3, 4, 5], [1, 2, 3, 4, 5], [80, 84, 88, 92, 96]],
+    score: (src, chk, o2) => Math.abs(src - chk) === 1 ? 100 - o2 : 0,
+    explain: (src, chk, o2) =>
+      `Source Bay #${src} exposes adjacent Bay #${src - 1} and #${src + 1}. Check Bay #${chk} is ${Math.abs(src - chk) === 1 ? 'adjacent (exposed)' : 'not adjacent'} with O₂ ${o2}%.`,
+    term: 'Spatial triage maps physical bay adjacency (±1 bay) around an infectious aerosol source before prioritising hypoxic neighbours.',
   },
   {
     number: 55, domain: 'neuro-tox', partner: 17, title: 'Brain bleed growth',
@@ -61,7 +55,7 @@ export const transfer54 = [
   },
   {
     number: 58, domain: 'shock', partner: 37, title: 'Pressor dead-space lag',
-    question: 'Shock pressor (BP drug) flushes catheter dead-space first. Whose lag fits washout alone, not fixed pause?',
+    question: 'Shock pressor (BP drug) flushes catheter (IV tube) dead-space. Whose lag fits washout, not fixed pause?',
     fields: ['Space mL×', 'Flow ×', 'Lag ×'],
     values: [['½', 1, 2, 3, 4, 6], ['½', 1, 2, 3, 4], ['½', 1, 2, 3, 4]],
     score: (volume, flow, lag) => lag !== 1 && factor(flow) * factor(lag) === factor(volume),
@@ -129,7 +123,7 @@ export const transfer54 = [
   },
   {
     number: 64, domain: 'family-ethics', title: 'Analgesia trade-off',
-    question: 'Analgesia (pain relief) trades pain for sedation. Who stayed awake forfeiting the largest pain drop?',
+    question: 'Analgesia (pain relief) trades pain for sedation (drowsiness). Who stayed awake forfeiting most pain drop?',
     fields: ['Awake pain', 'Sedated pain', 'Chose'],
     values: [[3, 5, 7, 9], [1, 2, 4, 6], ['awake', 'sedated', 'defer']],
     score: (awake, sedated, chose) => chose === 'awake' ? Math.max(0, awake - sedated) : 0,
@@ -279,7 +273,7 @@ export const transfer54 = [
   },
   {
     number: 79, domain: 'hemorrhage', partner: 40, title: 'Ventilator vs chest drain',
-    question: 'Ventilator returns 4/10→?/20dL (fixed fraction or deficit). Which haemothorax (chest drain) matches that rule?',
+    question: 'Ventilator (breath pump) returns 4/10→?/20dL (fixed ratio or gap). Which haemothorax (chest drain) matches?',
     fields: ['Vent ?', 'Lost dL', 'Back dL'],
     values: [[8, 14], [5, 10, 15, 20, 25], [2, 4, 6, 8, 9, 12, 14]],
     valid: (second, lost, back) => back <= lost,

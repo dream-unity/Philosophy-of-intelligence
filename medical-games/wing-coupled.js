@@ -6,7 +6,7 @@
 // disputed chart swaps and ternary cross-checks.
 import { PATIENTS, PATIENT_BY_ID } from './roster.js';
 import { shuffle, pick, createRng } from './case-layout.js';
-import { findWardRelations } from './case-logic.js';
+import { findWardRelations, evalClauseOnWorld } from './case-logic.js';
 import { wardLabelOrders } from './clinical-evidence.js';
 import { getReasoningType, REASONING_TYPE_LIST, getClinicalPhase } from './reasoning-types.js';
 import { EXTRA_WING_COUPLED_MODELS } from './wing-coupled-extra.js';
@@ -35,7 +35,7 @@ function uniqueIntersection(pairs) {
   return shared.length === 1 ? shared[0] : null;
 }
 
-export const WING_COUPLED_MODELS = Object.freeze([
+const RAW_WING_COUPLED_MODELS = Object.freeze([
   {
     id: 'coupled-mills-toxin',
     number: 3,
@@ -85,19 +85,23 @@ export const WING_COUPLED_MODELS = Object.freeze([
     domain: 'shock',
     title: 'Arterial cuff drift',
     question: 'Calib bay shows cuff vs true arterial BP (same offset for wing). Whose true BP falls furthest below floor?',
-    fields: ['Role', 'Cuff mmHg', 'Ref/Floor'],
+    fields: ['Role', 'Cuff mmHg', 'True/Floor'],
     term: 'A single calibrated arterial line reveals the systematic cuff offset shared by every monitor in the wing.',
     buildWing(rng) {
       const offset = pick(rng, [10, 14, 18, -10, -14]);
-      const calibTrue = pick(rng, [88, 94, 100]);
+      const calibTrue = pick(rng, [88, 90, 92]);
       const calibCuff = calibTrue + offset;
-      const floors = shuffle(rng, [84, 88, 92, 96]);
-      const topDef = pick(rng, [11, 12, 13, 14]);
-      const deficits = [topDef, 6, 2, -4];
-      const shockRows = floors.map((fl, idx) => {
-        const trueBp = fl - deficits[idx];
-        return ['Shock', trueBp + offset, fl];
-      });
+      const topDef = pick(rng, [11, 12, 13]);
+      const hiWin = rng() < 0.5;
+      const winFloor = hiWin ? 96 : 94;
+      const runFloor = hiWin ? 88 : 98;
+      const runDef = hiWin ? 7 : 6;
+      const shockRows = [
+        ['Shock', (winFloor - topDef) + offset, winFloor],     // winner: trueBp 81..85, interior in Cuff & Ref/Floor
+        ['Shock', (runFloor - runDef) + offset, runFloor],     // tight runner-up
+        ['Shock', (76 - 4) + offset, 76],                      // low-floor decoy: trueBp 72 (strict MIN in both!)
+        ['Shock', (104 - (-4)) + offset, 104],                 // high-floor decoy: trueBp 108 (strict MAX in both!)
+      ];
       return shuffle(rng, [['Calib', calibCuff, calibTrue], ...shockRows]);
     },
     scoreWing(rows) {
@@ -210,13 +214,15 @@ export const WING_COUPLED_MODELS = Object.freeze([
     term: 'Shared surgical capacity couples every queued patient’s survival deadline to when the active operation finishes.',
     buildWing(rng) {
       const orEnd = pick(rng, [9, 11, 13, 15]);
-      const topGap = pick(rng, [1, 2, 3]);
+      const winBreach = pick(rng, [5, 6, 7]);
+      const topGap = pick(rng, [2, 3]);
+      const winPrep = topGap + winBreach; // 7..10, strictly interior between 2 and 11!
       return shuffle(rng, [
         ['In-OR', orEnd, 30],
-        ['Queue', 8, orEnd + topGap], // misses by 5..7 (winner)
-        ['Queue', 6, orEnd + 3],      // misses by 3
-        ['Queue', 4, orEnd + 8],      // safe by 4
-        ['Queue', 10, orEnd + 9],     // misses by 1
+        ['Queue', winPrep, orEnd + topGap], // breach 5..7 (winner, varies across wings for T2!)
+        ['Queue', 6, orEnd + 2],            // breach +4 (tight runner-up)
+        ['Queue', 2, orEnd + 1],            // breach +1 (strict MIN in Prep & Bleed cap!)
+        ['Queue', 11, orEnd + 10],          // breach +1 (max Queue Prep, high cap)
       ]);
     },
     scoreWing(rows) {
@@ -252,12 +258,13 @@ export const WING_COUPLED_MODELS = Object.freeze([
       const s = pick(rng, [0, 1, 2, 3]);
       const e = pick(rng, [0, 1, 2]);
       const fS = pick(rng, [0, 1, 2]);
+      const v = rng() < 0.5;
       const raw = [
-        [13 + s + e, 3 + s, 7 + fS],     // rise 10+e >= med 8, fluid 7 <= med 7 (winner, interior in all 3 cols!)
-        [12 + s, 4 + s, 6 + fS],         // rise 8 >= med 8, fluid 6 <= med 7 (runner-up)
-        [10 + s, 2 + s, 7 + fS],         // rise 8 >= med 8, fluid 7 <= med 7 (3rd qualifier)
-        [16 + s + e, 1 + s, 12 + fS],    // rise 15+e, fluid 12 > med 7 (trap: max Lac, min Prior, max Fluid)
-        [7 + s, 5 + s, 3 + fS],          // rise 2 < med 8, fluid 3 (trap: min Lac, max Prior, min Fluid)
+        v ? [13 + s + e, 3 + s, 7 + fS] : [14 + s + e, 4 + s, 6 + fS], // winner: rise 10+e >= med 8, fluid <= med 7
+        v ? [12 + s, 4 + s, 6 + fS] : [11 + s, 3 + s, 7 + fS],         // tight runner-up
+        [10 + s, 2 + s, 7 + fS],                                       // 3rd qualifier
+        [16 + s + e, 1 + s, 12 + fS],                                  // trap: max Lac, min Prior, max Fluid
+        [7 + s, 5 + s, 3 + fS],                                        // trap: min Lac, max Prior, min Fluid
       ];
       return shuffle(rng, raw);
     },
@@ -330,7 +337,7 @@ export const WING_COUPLED_MODELS = Object.freeze([
     domain: 'airway',
     title: 'Ventilator handoff',
     question: 'Wean bay frees the wing’s spare ventilator (breathing machine) at listed min. Which Wait finishes setup with tightest margin?',
-    fields: ['Status', 'Free/Setup', 'Crash m'],
+    fields: ['Status', 'Free/Set m', 'Crash m'],
     term: 'Coupled airway allocation requires matching each waiting patient’s crash deadline against when another bay actually frees the machine.',
     buildWing(rng) {
       const freeAt = pick(rng, [5, 7, 9, 11]);
@@ -410,16 +417,23 @@ export const WING_COUPLED_MODELS = Object.freeze([
     partner: 4,
     domain: 'airway',
     title: 'Pulse-ox calibration',
-    question: 'ABG (blood gas) bay reveals the wing’s shared oximeter offset. Whose true O₂ falls furthest below Goal?',
+    question: 'ABG (blood gas) bay reveals shared oximeter (O₂ sensor) offset. Whose true O₂ falls furthest below Goal?',
     fields: ['Mode', 'Sensor %', 'ABG/Goal'],
     term: 'Calibrating the wing’s shared pulse oximeter against one simultaneous arterial blood gas separates true hypoxaemia from monitor drift.',
     buildWing(rng) {
       const offset = pick(rng, [4, 6, -4]);
       const abgTrue = pick(rng, [90, 92, 94]);
-      const goals = shuffle(rng, [91, 93, 95, 97]);
-      const topDef = pick(rng, [8, 9, 10, 11]);
-      const deficits = [topDef, 5, 2, -3];
-      const monRows = goals.map((g, i) => ['Mon', g - deficits[i] + offset, g]);
+      const topDef = pick(rng, [8, 9, 10]);
+      const hiWin = rng() < 0.5;
+      const winGoal = hiWin ? 95 : 93;
+      const runGoal = hiWin ? 91 : 96;
+      const runDef = hiWin ? 5 : 6;
+      const monRows = [
+        ['Mon', (winGoal - topDef) + offset, winGoal], // winner: trueO2 83..87 (interior in both!)
+        ['Mon', (runGoal - runDef) + offset, runGoal], // tight runner-up
+        ['Mon', (84 - 3) + offset, 84],                // low-goal decoy: trueO2 81 (strict MIN in both!)
+        ['Mon', (98 - (-2)) + offset, 98],             // high-goal decoy: trueO2 100 (strict MAX in both!)
+      ];
       return shuffle(rng, [['ABG', abgTrue + offset, abgTrue], ...monRows]);
     },
     scoreWing(rows) {
@@ -455,7 +469,14 @@ export const WING_COUPLED_MODELS = Object.freeze([
       const nS = pick(rng, [0, 1, 2, 3]);
       const gS = pick(rng, [0, 1, 2, 3]);
       const gap = pick(rng, [1, 2]);
-      return shuffle(rng, [
+      const twoNo = rng() < 0.5;
+      return shuffle(rng, twoNo ? [
+        [8 + nS, 8 + gS, 'Yes'],
+        [8 - gap + nS, 8 + gS, 'Yes'],
+        [8 + nS, 8 - gap + gS, 'Yes'],
+        [10 + nS, 9 + gS, 'No'],
+        [9 + nS, 10 + gS, 'No'],
+      ] : [
         [8 + nS, 8 + gS, 'Yes'],
         [8 - gap + nS, 8 + gS, 'Yes'],
         [8 + nS, 8 - gap + gS, 'Yes'],
@@ -528,6 +549,171 @@ export const WING_COUPLED_MODELS = Object.freeze([
   ...EXTRA_WING_COUPLED_MODELS_2,
 ]);
 
+function numericColInfo(rows, col) {
+  const vals = rows.map(r => r[col]);
+  if (!vals.every(v => typeof v === 'number' && Number.isFinite(v))) return null;
+  return {
+    vals,
+    isInt: vals.every(Number.isInteger),
+    minV: Math.min(...vals),
+    maxV: Math.max(...vals),
+  };
+}
+
+function isUniqueExtremeInCol(rows, rowIdx, col) {
+  const vals = rows.map(r => r[col]);
+  if (!vals.every(v => typeof v === 'number' && Number.isFinite(v))) return false;
+  const v = vals[rowIdx];
+  const mx = Math.max(...vals);
+  const mn = Math.min(...vals);
+  return (v === mx && vals.filter(x => x === mx).length === 1)
+    || (v === mn && vals.filter(x => x === mn).length === 1);
+}
+
+function winnerHasAnyExtreme(rows, winIdx) {
+  const cols = rows[0]?.length || 0;
+  for (let c = 0; c < cols; c++) {
+    if (isUniqueExtremeInCol(rows, winIdx, c)) return true;
+  }
+  return false;
+}
+
+// Universal rank-diversification post-processor: preserves exact winner, strict
+// winning margin, active rival density, clinical column sanity, and zero
+// single-column extreme shortcuts while shattering constant cross-seed ranks.
+function diversifyWingRanks(model, rawRows, rng) {
+  if (!Array.isArray(rawRows) || rawRows.length !== 5) return rawRows;
+  const scoreIt = rows => {
+    const objs = rows.map((values, i) => ({ id: i, wing: 0, values }));
+    const scored = model.scoreWing(objs);
+    if (!scored || !scored.every(r => r.possible)) return null;
+    const keys = rows.map(r => JSON.stringify(r));
+    if (new Set(keys).size !== rows.length) return null;
+    const ranked = scored.slice().sort((a, b) => b.score - a.score);
+    if (ranked[0].score <= 0 || ranked[0].score <= ranked[1].score) return null;
+    return { winIdx: ranked[0].id, active: scored.filter(r => r.score > 0).length };
+  };
+  const base = scoreIt(rawRows);
+  if (!base) return rawRows;
+
+  let current = rawRows.map(r => r.slice());
+  let curInfo = base;
+  const winIdx = base.winIdx;
+  const numCols = [];
+  for (let c = 0; c < current[0].length; c++) {
+    if (numericColInfo(current, c)) numCols.push(c);
+  }
+  if (!numCols.length) return current;
+
+  for (const col of shuffle(rng, numCols)) {
+    const info = numericColInfo(current, col);
+    if (!info || info.maxV - info.minV <= 0) continue;
+    const wVal = current[winIdx][col];
+    const belowIdxs = [];
+    const tiedIdxs = [];
+    const aboveIdxs = [];
+    for (let i = 0; i < 5; i++) {
+      if (i === winIdx) continue;
+      if (current[i][col] < wVal) belowIdxs.push(i);
+      else if (current[i][col] > wVal) aboveIdxs.push(i);
+      else tiedIdxs.push(i);
+    }
+
+    const baseBelow = belowIdxs.length;
+    const baseAbove = aboveIdxs.length;
+    const step = info.isInt ? 1 : 0.1;
+    const roundV = v => (info.isInt ? Math.round(v) : Math.round(v * 10) / 10);
+    const pad = Math.max(step, roundV((info.maxV - info.minV) * 0.25));
+    const lowLim = info.minV > 0 ? Math.max(step, roundV(info.minV - pad)) : roundV(info.minV - pad);
+    const highLim = roundV(info.maxV + pad);
+
+    const makeTargets = (dir) => {
+      const list = [];
+      const push = v => {
+        const rv = roundV(v);
+        if (Number.isFinite(rv) && !list.includes(rv)) list.push(rv);
+      };
+      if (dir === 1) {
+        const span = Math.max(step, info.maxV - wVal);
+        push(wVal + span / 2);
+        push(wVal + step);
+        push(info.maxV);
+        push(wVal + span * 0.75);
+        push(highLim);
+        push(wVal);
+      } else if (dir === -1) {
+        const span = Math.max(step, wVal - info.minV);
+        push(wVal - span / 2);
+        push(wVal - step);
+        push(info.minV);
+        push(wVal - span * 0.75);
+        push(lowLim);
+        push(wVal);
+      } else {
+        push(wVal);
+      }
+      return shuffle(rng, list.filter(v => (dir === 1 ? v >= wVal : dir === -1 ? v <= wVal : v === wVal)));
+    };
+
+    const minActive = curInfo.active >= 3 && rng() < 0.45 ? 2 : curInfo.active;
+    const tryMove = (srcPool, dir) => {
+      const targets = makeTargets(dir);
+      for (const rowIdx of shuffle(rng, srcPool)) {
+        for (const newVal of targets) {
+          if (newVal === current[rowIdx][col]) continue;
+          const cand = current.map(r => r.slice());
+          cand[rowIdx][col] = newVal;
+          if (winnerHasAnyExtreme(cand, winIdx)) continue;
+          // Require the winner's rank count (below/above) to actually change!
+          let nBelow = 0;
+          let nAbove = 0;
+          for (let i = 0; i < 5; i++) {
+            if (i === winIdx) continue;
+            if (cand[i][col] < wVal) nBelow++;
+            else if (cand[i][col] > wVal) nAbove++;
+          }
+          if (nBelow === baseBelow && nAbove === baseAbove) continue;
+          const res = scoreIt(cand);
+          if (res && res.winIdx === winIdx && res.active >= minActive) {
+            current = cand;
+            curInfo = res;
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    // Only diversify ~65% of seeds per column so both original and shifted ranks appear!
+    if (rng() >= 0.65) continue;
+
+    const moves = [];
+    if (belowIdxs.length >= 2) moves.push([belowIdxs, 1]);
+    if (aboveIdxs.length >= 2) moves.push([aboveIdxs, -1]);
+    if (tiedIdxs.length >= 1) {
+      moves.push([tiedIdxs, 1]);
+      moves.push([tiedIdxs, -1]);
+    }
+    if (belowIdxs.length >= 1 && aboveIdxs.length >= 1) {
+      moves.push([belowIdxs, 0]);
+      moves.push([aboveIdxs, 0]);
+    }
+    for (const [pool, dir] of shuffle(rng, moves)) {
+      if (tryMove(pool, dir)) break;
+    }
+  }
+  return current;
+}
+
+export const WING_COUPLED_MODELS = Object.freeze(
+  RAW_WING_COUPLED_MODELS.map(raw => Object.freeze({
+    ...raw,
+    buildWing(rng) {
+      return diversifyWingRanks(raw, raw.buildWing(rng), rng);
+    },
+  }))
+);
+
 export const WING_COUPLED_BY_ID = Object.freeze(
   Object.fromEntries(WING_COUPLED_MODELS.map(m => [m.id, m]))
 );
@@ -554,12 +740,44 @@ export function scoreCoupledRecords(model, records, mask, partnerVeto = null) {
     if (!scored) return null;
     all.push(...scored);
   }
-  if (partnerVeto?.vetoedIds?.length) {
-    const vetoSet = new Set(partnerVeto.vetoedIds);
-    for (const row of all) {
-      if (vetoSet.has(row.id)) {
-        row.score = -9999;
-        if (partnerVeto.vetoReasons?.[row.id]) row.reason = partnerVeto.vetoReasons[row.id];
+  if (partnerVeto) {
+    const targetWings = partnerVeto.wing != null ? [partnerVeto.wing] : [0, 1];
+    if (partnerVeto.kind === 'cutoff' && typeof partnerVeto.col === 'number') {
+      const { col, op, threshold, verb, clause, tag } = partnerVeto;
+      for (const row of all) {
+        if (!targetWings.includes(row.wing)) continue;
+        const val = row.values[col];
+        if (typeof val !== 'number') continue;
+        const barred = op === '>=' ? val >= threshold : val <= threshold;
+        if (barred) {
+          row.score = -9999;
+          row.reason = partnerVeto.vetoReasons?.[row.id]
+            || `${verb} ${clause} (bay has ${tag} ${val}): barred.`;
+        }
+      }
+    } else if (partnerVeto.kind === 'extreme' && typeof partnerVeto.col === 'number') {
+      const { col, dir, verb, clause, tag } = partnerVeto;
+      for (const w of targetWings) {
+        const wRows = all.filter(r => r.wing === w && typeof r.values[col] === 'number');
+        if (!wRows.length) continue;
+        const extremeVal = dir === 'top'
+          ? Math.max(...wRows.map(r => r.values[col]))
+          : Math.min(...wRows.map(r => r.values[col]));
+        for (const row of wRows) {
+          if (row.values[col] === extremeVal) {
+            row.score = -9999;
+            row.reason = partnerVeto.vetoReasons?.[row.id]
+              || `${verb} ${clause} (bay has ${tag} ${row.values[col]}): barred.`;
+          }
+        }
+      }
+    } else if (partnerVeto.vetoedIds?.length) {
+      const vetoSet = new Set(partnerVeto.vetoedIds);
+      for (const row of all) {
+        if (vetoSet.has(row.id)) {
+          row.score = -9999;
+          if (partnerVeto.vetoReasons?.[row.id]) row.reason = partnerVeto.vetoReasons[row.id];
+        }
       }
     }
   }
@@ -785,41 +1003,97 @@ function prepareCoupledChart(model, tier, rng, formatWardCheck) {
   return checks ? { records, shortlist: shuffle(rng, shortlist), truth, checks } : null;
 }
 
-// 24 distinct partner veto rules spanning all 8 reasoning families (3 per family).
-// Every verb is strictly 2 words so Ward detail lines stay <= 11 words on both T3 & T4.
+// All 80 reasoning types represented as active clinical partner veto rules.
+// Every verb is strictly 2 words so Ward detail lines stay <= 11 words on T2–T6.
 const WING_PARTNER_VETO_RULES = Object.freeze([
-  // Family 1 · Diagnostic & Investigative
+  // Family 1 · Diagnostic & Investigative (#1–#10)
+  { number: 1, partner: 'Differential diagnosis', verb: 'Differential bars' },
+  { number: 2, partner: 'Abductive', verb: 'Abduction bars' },
   { number: 3, partner: 'Eliminative', verb: 'Exclusion bars' },
+  { number: 4, partner: 'Hypothetico-deductive', verb: 'Test bars' },
+  { number: 5, partner: 'Causal', verb: 'Cause bars' },
+  { number: 6, partner: 'Root-cause analysis', verb: 'Origin bars' },
+  { number: 7, partner: 'Mechanistic', verb: 'Pathway bars' },
+  { number: 8, partner: 'Forensic', verb: 'Trace bars' },
   { number: 9, partner: 'Evidential', verb: 'Evidence bars' },
   { number: 10, partner: 'Bayesian', verb: 'Prior bars' },
-  // Family 2 · Logical & Formal
+  // Family 2 · Logical & Formal (#11–#20)
   { number: 11, partner: 'Deductive', verb: 'Protocol bars' },
+  { number: 12, partner: 'Inductive', verb: 'Trend bars' },
+  { number: 13, partner: 'Syllogistic', verb: 'Class bars' },
   { number: 14, partner: 'Conditional', verb: 'Gate bars' },
+  { number: 15, partner: 'Transitive', verb: 'Chain bars' },
+  { number: 16, partner: 'Disjunctive', verb: 'Branch bars' },
+  { number: 17, partner: 'Contradiction-based', verb: 'Clash bars' },
+  { number: 18, partner: 'Recursive', verb: 'Cycle bars' },
+  { number: 19, partner: 'Combinatorial', verb: 'Pairing bars' },
   { number: 20, partner: 'Constraint-based', verb: 'Limit bars' },
-  // Family 3 · Relational & Abstract
+  // Family 3 · Relational & Abstract (#21–#32)
+  { number: 21, partner: 'Analogical', verb: 'Match bars' },
   { number: 22, partner: 'Anomalous', verb: 'Outlier bars' },
+  { number: 23, partner: 'Antinomic', verb: 'Conflict bars' },
+  { number: 24, partner: 'Antithetical', verb: 'Pole bars' },
+  { number: 25, partner: 'Higher-order relational', verb: 'Link bars' },
+  { number: 26, partner: 'Cross-domain', verb: 'Transfer bars' },
+  { number: 27, partner: 'Abstract', verb: 'Pattern bars' },
   { number: 28, partner: 'Hierarchical', verb: 'Tier bars' },
+  { number: 29, partner: 'Spatial', verb: 'Zone bars' },
+  { number: 30, partner: 'Temporal', verb: 'Clock bars' },
+  { number: 31, partner: 'Structural', verb: 'Axis bars' },
   { number: 32, partner: 'Semantic', verb: 'Consent bars' },
-  // Family 4 · Predictive & Quantitative
+  // Family 4 · Predictive & Quantitative (#33–#41)
   { number: 33, partner: 'Probabilistic', verb: 'Odds bars' },
+  { number: 34, partner: 'Statistical', verb: 'Median bars' },
   { number: 35, partner: 'Counterfactual', verb: 'Reserve bars' },
+  { number: 36, partner: 'Hypothetical', verb: 'Surge bars' },
+  { number: 37, partner: 'Predictive', verb: 'Forecast bars' },
+  { number: 38, partner: 'Prognostic', verb: 'Course bars' },
+  { number: 39, partner: 'Extrapolative', verb: 'Slope bars' },
   { number: 40, partner: 'Proportional', verb: 'Ratio bars' },
-  // Family 5 · Strategic & Systemic
+  { number: 41, partner: 'Mathematical', verb: 'Formula bars' },
+  // Family 5 · Strategic & Systemic (#42–#52)
   { number: 42, partner: 'Systems', verb: 'System bars' },
+  { number: 43, partner: 'Strategic', verb: 'Triage bars' },
+  { number: 44, partner: 'Game-theoretic', verb: 'Crew bars' },
+  { number: 45, partner: 'Adversarial', verb: 'Worst-case bars' },
   { number: 46, partner: 'Optimisation', verb: 'Budget bars' },
+  { number: 47, partner: 'Instrumental', verb: 'Lever bars' },
+  { number: 48, partner: 'Second-order', verb: 'Cascade bars' },
   { number: 49, partner: 'Risk-based', verb: 'Safety bars' },
-  // Family 6 · Creative & Synthetic
+  { number: 50, partner: 'Decision-theoretic', verb: 'Utility bars' },
+  { number: 51, partner: 'Algorithmic', verb: 'Step bars' },
+  { number: 52, partner: 'Reverse', verb: 'Backtrace bars' },
+  // Family 6 · Creative & Synthetic (#53–#61)
+  { number: 53, partner: 'Divergent', verb: 'Spillover bars' },
   { number: 54, partner: 'Convergent', verb: 'Filter bars' },
+  { number: 55, partner: 'Synthetic', verb: 'Synthesis bars' },
   { number: 56, partner: 'Dialectical', verb: 'Balance bars' },
+  { number: 57, partner: 'First-principles', verb: 'Law bars' },
+  { number: 58, partner: 'Lateral', verb: 'Drift bars' },
+  { number: 59, partner: 'Generative', verb: 'Pool bars' },
   { number: 60, partner: 'Decompositional', verb: 'Split bars' },
-  // Family 7 · Social, Psychological & Ethical
+  { number: 61, partner: 'Emergent', verb: 'Load bars' },
+  // Family 7 · Social, Psychological & Ethical (#62–#70)
+  { number: 62, partner: 'Interpersonal', verb: 'Proxy bars' },
+  { number: 63, partner: 'Mentalistic', verb: 'Briefing bars' },
+  { number: 64, partner: 'Motivational', verb: 'Lobby bars' },
   { number: 65, partner: 'Moral', verb: 'Duty bars' },
   { number: 66, partner: 'Ethical', verb: 'Ethics bars' },
   { number: 67, partner: 'Pragmatic', verb: 'Feasibility bars' },
-  // Family 8 · Metacognitive & Epistemological
+  { number: 68, partner: 'Contextual', verb: 'Context bars' },
+  { number: 69, partner: 'Narrative', verb: 'Timeline bars' },
+  { number: 70, partner: 'Perspectival', verb: 'View bars' },
+  // Family 8 · Metacognitive & Epistemological (#71–#80)
   { number: 71, partner: 'Metacognitive', verb: 'Bias bars' },
+  { number: 72, partner: 'Epistemic', verb: 'Source bars' },
+  { number: 73, partner: 'Reflective', verb: 'Review bars' },
   { number: 74, partner: 'Critical', verb: 'Audit bars' },
+  { number: 75, partner: 'Falsification-based', verb: 'Falsifier bars' },
+  { number: 76, partner: 'Heuristic', verb: 'Screen bars' },
   { number: 77, partner: 'Non-monotonic', verb: 'Revision bars' },
+  { number: 78, partner: 'Ontological', verb: 'Category bars' },
+  { number: 79, partner: 'Analogical abstraction', verb: 'Schema bars' },
+  { number: 80, partner: 'Integrative', verb: 'Capstone bars' },
 ]);
 
 function cleanVetoTag(field) {
@@ -830,6 +1104,81 @@ function cleanVetoTag(field) {
     .trim();
   if (!cleaned || cleaned.length > 12 || cleaned.split(/\s+/).length > 2) return '';
   return cleaned;
+}
+
+function applyTier2PartnerVeto(model, ranks, rng) {
+  const east = ranks.filter(r => r.wing === 0);
+  const west = ranks.filter(r => r.wing === 1);
+  if (east.length < 3 || west.length < 3) return null;
+  const rawTop = east[0].score > west[0].score ? east[0] : west[0];
+  const candidates = [];
+
+  for (let col = 0; col < model.fields.length; col++) {
+    const tag = cleanVetoTag(model.fields[col]);
+    if (!tag) continue;
+    if (!east.every(r => typeof r.values[col] === 'number') || !west.every(r => typeof r.values[col] === 'number')) {
+      continue;
+    }
+    const vals = [...new Set([...east, ...west].map(r => r.values[col]))];
+    for (const K of vals) {
+      for (const op of ['>=', '<=']) {
+        const bars = r => (op === '>=' ? r.values[col] >= K : r.values[col] <= K);
+        if (!bars(rawTop)) continue;
+        const eVetoList = east.filter(bars);
+        const wVetoList = west.filter(bars);
+        const totalVeto = eVetoList.length + wVetoList.length;
+        if (totalVeto < 1 || totalVeto > 4) continue;
+        const eRem = east.filter(r => !bars(r));
+        const wRem = west.filter(r => !bars(r));
+        if (eRem.length < 2 || wRem.length < 2) continue;
+        if (eRem[0].score <= 0 || eRem[0].score === eRem[1].score) continue;
+        if (wRem[0].score <= 0 || wRem[0].score === wRem[1].score) continue;
+        if (eRem[0].score === wRem[0].score) continue;
+        const sym = op === '>=' ? '≥' : '≤';
+        candidates.push({
+          kind: 'cutoff',
+          col,
+          op,
+          threshold: K,
+          tag,
+          clause: `${tag} ${sym} ${K}`,
+          vetoRows: [...eVetoList, ...wVetoList],
+          eWin: eRem[0],
+          wWin: wRem[0],
+          leadVeto: rawTop,
+          priority: totalVeto <= 2 ? 2 : 1,
+        });
+      }
+    }
+  }
+  if (!candidates.length) return null;
+  const maxPri = Math.max(...candidates.map(c => c.priority));
+  const chosen = pick(rng, candidates.filter(c => c.priority === maxPri));
+  const rulePool = WING_PARTNER_VETO_RULES.filter(r => r.number !== model.number && r.number !== model.partner);
+  const rule = pick(rng, rulePool);
+  const vetoReasons = {};
+  for (const r of chosen.vetoRows) {
+    const wingName = r.wing === 0 ? 'East' : 'West';
+    vetoReasons[r.id] = `${rule.verb} ${chosen.clause} (${wingName} bay has ${chosen.tag} ${r.values[chosen.col]}): barred.`;
+  }
+  return {
+    scope: 'both',
+    kind: chosen.kind,
+    col: chosen.col,
+    op: chosen.op,
+    threshold: chosen.threshold,
+    tag: chosen.tag,
+    clause: chosen.clause,
+    verb: rule.verb,
+    partner: rule.partner,
+    partnerNumber: rule.number,
+    vetoedIds: chosen.vetoRows.map(r => r.id),
+    vetoReasons,
+    eWin: chosen.eWin,
+    wWin: chosen.wWin,
+    eVeto: chosen.leadVeto,
+    wVeto: chosen.leadVeto,
+  };
 }
 
 function applyTier3PartnerVeto(model, ranks, rng) {
@@ -866,6 +1215,7 @@ function applyTier3PartnerVeto(model, ranks, rng) {
       const flipsBoth = eVeto.id === rawEastWin.id && wVeto.id === rawWestWin.id;
       extremeCandidates.push({
         kind: 'extreme',
+        dir,
         col,
         tag,
         clause: `${dir} ${tag} per wing`,
@@ -899,6 +1249,8 @@ function applyTier3PartnerVeto(model, ranks, rng) {
         const tight = eVetoList.length <= 2 && wVetoList.length <= 2;
         cutoffCandidates.push({
           kind: 'cutoff',
+          op,
+          threshold: K,
           col,
           tag,
           clause: `${tag} ${sym} ${K}`,
@@ -932,6 +1284,10 @@ function applyTier3PartnerVeto(model, ranks, rng) {
 
   return {
     scope: 'both',
+    kind: chosen.kind,
+    op: chosen.op || null,
+    threshold: chosen.threshold ?? null,
+    dir: chosen.dir || null,
     col: chosen.col,
     tag: chosen.tag,
     clause: chosen.clause,
@@ -969,6 +1325,8 @@ function applyCleanWingPartnerVeto(model, ranks, cleanWing, rng) {
       const rem = rows.filter(r => r.id !== vetoRow.id);
       if (rem.length < 2 || rem[0].score <= 0 || rem[0].score === rem[1].score) continue;
       candidates.push({
+        kind: 'extreme',
+        dir,
         col,
         tag,
         clause: `${dir} ${tag}`,
@@ -990,6 +1348,9 @@ function applyCleanWingPartnerVeto(model, ranks, cleanWing, rng) {
         if (rem.length < 2 || rem[0].score <= 0 || rem[0].score === rem[1].score) continue;
         const sym = op === '>=' ? '≥' : '≤';
         candidates.push({
+          kind: 'cutoff',
+          op,
+          threshold: K,
           col,
           tag,
           clause: `${tag} ${sym} ${K}`,
@@ -1015,6 +1376,10 @@ function applyCleanWingPartnerVeto(model, ranks, cleanWing, rng) {
 
   return {
     scope: 'clean-wing',
+    kind: chosen.kind,
+    op: chosen.op || null,
+    threshold: chosen.threshold ?? null,
+    dir: chosen.dir || null,
     wing: cleanWing,
     wingName,
     col: chosen.col,
@@ -1028,6 +1393,182 @@ function applyCleanWingPartnerVeto(model, ranks, cleanWing, rng) {
     cleanWin: chosen.newWin,
     cleanVeto: leadVeto,
   };
+}
+
+function applyDisputedWingPartnerVeto(model, records, truth, checks, ranks, rng) {
+  const fixed = records.reduce((m, r) => (r.disputed ? m : m | (1 << r.index)), 0);
+  const east = ranks.filter(r => r.wing === 0);
+  const west = ranks.filter(r => r.wing === 1);
+  if (east.length < 3 || west.length < 3) return null;
+  const rawEastWin = east[0];
+  const rawWestWin = west[0];
+  const rulePool = WING_PARTNER_VETO_RULES.filter(r => r.number !== model.number && r.number !== model.partner);
+  const rule = pick(rng, rulePool);
+
+  // Build candidate vetoes (both-wing and single-wing cutoffs/extremes) that flip >=1 raw winner on truth.
+  const rawCandidates = [];
+  for (let col = 0; col < model.fields.length; col++) {
+    const tag = cleanVetoTag(model.fields[col]);
+    if (!tag) continue;
+    if (!east.every(r => typeof r.values[col] === 'number') || !west.every(r => typeof r.values[col] === 'number')) {
+      continue;
+    }
+
+    const vals = [...new Set([...east, ...west].map(r => r.values[col]))];
+    for (const K of vals) {
+      for (const op of ['>=', '<=']) {
+        const sym = op === '>=' ? '≥' : '≤';
+        const bars = r => (op === '>=' ? r.values[col] >= K : r.values[col] <= K);
+        // Scope: both wings
+        if (bars(rawEastWin) || bars(rawWestWin)) {
+          const eV = east.filter(bars);
+          const wV = west.filter(bars);
+          if (eV.length <= 3 && wV.length <= 3 && (eV.length + wV.length) >= 1) {
+            rawCandidates.push({
+              scope: 'both',
+              wing: null,
+              wingName: null,
+              kind: 'cutoff',
+              col,
+              op,
+              threshold: K,
+              dir: null,
+              tag,
+              clause: `${tag} ${sym} ${K}`,
+              verb: rule.verb,
+              partner: rule.partner,
+              partnerNumber: rule.number,
+              priority: (bars(rawEastWin) && bars(rawWestWin) ? 3 : 2),
+            });
+          }
+        }
+        // Scope: single wing
+        for (const w of [0, 1]) {
+          const wRows = w === 0 ? east : west;
+          if (!bars(wRows[0])) continue;
+          const wV = wRows.filter(bars);
+          if (wV.length >= 1 && wV.length <= 3) {
+            rawCandidates.push({
+              scope: 'single-wing',
+              wing: w,
+              wingName: w === 0 ? 'East' : 'West',
+              kind: 'cutoff',
+              col,
+              op,
+              threshold: K,
+              dir: null,
+              tag,
+              clause: `${tag} ${sym} ${K}`,
+              verb: rule.verb,
+              partner: rule.partner,
+              partnerNumber: rule.number,
+              priority: 1,
+            });
+          }
+        }
+      }
+    }
+
+    for (const dir of ['top', 'lowest']) {
+      for (const w of [0, 1]) {
+        const wRows = w === 0 ? east : west;
+        const cmp = dir === 'top' ? (a, b) => b.values[col] - a.values[col] : (a, b) => a.values[col] - b.values[col];
+        const s = wRows.slice().sort(cmp);
+        if (s[0].values[col] === s[1].values[col] || s[0].id !== wRows[0].id) continue;
+        rawCandidates.push({
+          scope: 'single-wing',
+          wing: w,
+          wingName: w === 0 ? 'East' : 'West',
+          kind: 'extreme',
+          col,
+          op: null,
+          threshold: null,
+          dir,
+          tag,
+          clause: `${dir} ${tag}`,
+          verb: rule.verb,
+          partner: rule.partner,
+          partnerNumber: rule.number,
+          priority: 2,
+        });
+      }
+    }
+  }
+
+  if (!rawCandidates.length) return null;
+
+  // Verify candidate vetoes strictly across all 64 worlds:
+  // 1) Unique positive East & West winners on truth, flipping >=1 wing from raw.
+  // 2) Every world consistent with fixed + checks produces the exact same target pair.
+  // 3) Every check still retains a valid contrast world where East or West changes.
+  const ordered = shuffle(rng, rawCandidates).sort((a, b) => b.priority - a.priority);
+  for (const cand of ordered.slice(0, 28)) {
+    const truthScored = scoreCoupledRecords(model, records, truth, cand);
+    if (!truthScored) continue;
+    const tE = truthScored.filter(r => r.wing === 0);
+    const tW = truthScored.filter(r => r.wing === 1);
+    if (tE[0].score <= 0 || tE[0].score === tE[1].score) continue;
+    if (tW[0].score <= 0 || tW[0].score === tW[1].score) continue;
+    if (tE[0].id === rawEastWin.id && tW[0].id === rawWestWin.id) continue;
+    const trueKey = [tE[0].id, tW[0].id].sort().join(',');
+
+    let ambiguous = false;
+    const contrastFound = Array(checks.length).fill(false);
+    for (let w = 0; w < 64; w++) {
+      if ((w & fixed) !== fixed || w === truth) continue;
+      const failed = [];
+      for (let i = 0; i < checks.length; i++) {
+        if (!evalClauseOnWorld(checks[i], w)) failed.push(i);
+      }
+      if (failed.length === 0) {
+        const sc = scoreCoupledRecords(model, records, w, cand);
+        if (!sc) continue;
+        const wE = sc.filter(r => r.wing === 0);
+        const wW = sc.filter(r => r.wing === 1);
+        if (wE[0].score <= 0 || wE[0].score === wE[1].score) continue;
+        if (wW[0].score <= 0 || wW[0].score === wW[1].score) continue;
+        if ([wE[0].id, wW[0].id].sort().join(',') !== trueKey) {
+          ambiguous = true;
+          break;
+        }
+      } else if (failed.length === 1 && !contrastFound[failed[0]]) {
+        const sc = scoreCoupledRecords(model, records, w, cand);
+        if (!sc) continue;
+        const wE = sc.filter(r => r.wing === 0);
+        const wW = sc.filter(r => r.wing === 1);
+        if (wE[0].score <= 0 || wE[0].score === wE[1].score) continue;
+        if (wW[0].score <= 0 || wW[0].score === wW[1].score) continue;
+        if (wE[0].id !== tE[0].id || wW[0].id !== tW[0].id) {
+          contrastFound[failed[0]] = true;
+        }
+      }
+    }
+    if (ambiguous || !contrastFound.every(Boolean)) continue;
+
+    const vetoedRows = truthScored.filter(r => r.score === -9999);
+    if (!vetoedRows.length) continue;
+    const vetoReasons = {};
+    for (const r of vetoedRows) {
+      const wn = r.wing === 0 ? 'East' : 'West';
+      vetoReasons[r.id] = cand.wingName
+        ? `${cand.wingName}: ${cand.verb} ${cand.clause} (bay has ${cand.tag} ${r.values[cand.col]}): barred.`
+        : `${cand.verb} ${cand.clause} (${wn} bay has ${cand.tag} ${r.values[cand.col]}): barred.`;
+    }
+    const eVeto = vetoedRows.find(r => r.id === rawEastWin.id) || vetoedRows.find(r => r.wing === 0) || vetoedRows[0];
+    const wVeto = vetoedRows.find(r => r.id === rawWestWin.id) || vetoedRows.find(r => r.wing === 1) || vetoedRows[0];
+    const leadVeto = vetoedRows.find(r => r.id === rawEastWin.id || r.id === rawWestWin.id) || vetoedRows[0];
+    return {
+      ...cand,
+      vetoedIds: vetoedRows.map(r => r.id),
+      vetoReasons,
+      eWin: tE[0],
+      wWin: tW[0],
+      eVeto,
+      wVeto,
+      cleanVeto: leadVeto,
+    };
+  }
+  return null;
 }
 
 export function generateCoupledWardCase(model, family, tier, rng, seed, formatWardCheck) {
@@ -1055,18 +1596,26 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
   if (!eastBest || !westBest) return null;
   if (tier.rank === 2 && eastBest.score === westBest.score) return null;
 
-  // On Tier 3 · Fellow (no disputed charts), inject a live rule-inferred clinical
-  // partner veto across both wings on ~60% of coupled boards.
-  // On Tier 4 · Attending (1 disputed chart in one wing), inject a live partner veto
-  // on the clean (undisputed) wing on ~55% of coupled boards so BOTH wings are load-bearing.
+  // Live rule-inferred cross-type clinical partner vetoes calibrated across Tiers 2–6:
+  // - T2 · Resident (~36%): light ward-wide cutoff barring the raw lead contender.
+  // - T3 · Fellow (~72%): dual-wing cutoff or per-wing extreme veto.
+  // - T4 · Attending (~62%): clean-wing veto so both wings are load-bearing.
+  // - T5 · Director (~60%) & T6 · Chief (~68%): disputed-chart-safe dynamic vetoes
+  //   formally verified across all 64 worlds and check contrasts.
   let partnerVeto = null;
-  if (tier.rank === 3 && tier.disputed === 0 && rng() < 0.6) {
+  if (tier.rank === 2 && tier.disputed === 0 && rng() < 0.36) {
+    partnerVeto = applyTier2PartnerVeto(model, ranks, rng);
+    if (partnerVeto) {
+      eastBest = partnerVeto.eWin;
+      westBest = partnerVeto.wWin;
+    }
+  } else if (tier.rank === 3 && tier.disputed === 0 && rng() < 0.72) {
     partnerVeto = applyTier3PartnerVeto(model, ranks, rng);
     if (partnerVeto) {
       eastBest = partnerVeto.eWin;
       westBest = partnerVeto.wWin;
     }
-  } else if (tier.rank === 4 && tier.disputed === 1 && rng() < 0.55) {
+  } else if (tier.rank === 4 && tier.disputed === 1 && rng() < 0.62) {
     const disputedRec = records.find(r => r.disputed);
     if (disputedRec) {
       const cleanWing = 1 - disputedRec.siteIdx;
@@ -1075,6 +1624,12 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
         if (cleanWing === 0) eastBest = partnerVeto.cleanWin;
         else westBest = partnerVeto.cleanWin;
       }
+    }
+  } else if (tier.rank >= 5 && tier.disputed >= 3 && rng() < (tier.rank === 5 ? 0.64 : 0.74)) {
+    partnerVeto = applyDisputedWingPartnerVeto(model, records, truth, checks, ranks, rng);
+    if (partnerVeto) {
+      eastBest = partnerVeto.eWin;
+      westBest = partnerVeto.wWin;
     }
   }
 
@@ -1085,7 +1640,7 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
   const winnerRows = targets.map(id => ranks.find(r => r.id === id));
   const rivals = ranks.filter(r => !targets.includes(r.id) && !(partnerVeto && partnerVeto.vetoedIds.includes(r.id)));
   const leadVetoRow = partnerVeto
-    ? (partnerVeto.scope === 'clean-wing' ? partnerVeto.cleanVeto : partnerVeto.eVeto)
+    ? ((partnerVeto.scope === 'clean-wing' || partnerVeto.scope === 'single-wing') ? partnerVeto.cleanVeto : partnerVeto.eVeto)
     : null;
   const rival = leadVetoRow
     ? {
@@ -1104,13 +1659,13 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
     : partnerVeto && partnerVeto.scope === 'both'
       ? shuffle(rng, [
           eastBest.id,
-          partnerVeto.eVeto.id,
+          partnerVeto.eVeto.id !== eastBest.id ? partnerVeto.eVeto.id : ranks.find(r => r.wing === 0 && r.id !== eastBest.id).id,
           ...shuffle(rng, ranks.filter(r => r.wing === 0 && r.id !== eastBest.id && r.id !== partnerVeto.eVeto.id).map(r => r.id)).slice(0, 1),
           westBest.id,
-          partnerVeto.wVeto.id,
+          partnerVeto.wVeto.id !== westBest.id ? partnerVeto.wVeto.id : ranks.find(r => r.wing === 1 && r.id !== westBest.id).id,
           ...shuffle(rng, ranks.filter(r => r.wing === 1 && r.id !== westBest.id && r.id !== partnerVeto.wVeto.id).map(r => r.id)).slice(0, 1),
         ])
-      : partnerVeto && partnerVeto.scope === 'clean-wing'
+      : partnerVeto && (partnerVeto.scope === 'clean-wing' || partnerVeto.scope === 'single-wing')
         ? shuffle(rng, [
             eastBest.id,
             ...shuffle(rng, ranks.filter(r => r.wing === 0 && r.id !== eastBest.id).map(r => r.id)).slice(0, 2),
@@ -1120,17 +1675,17 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
         : rawShortlist;
   const name = id => PATIENT_BY_ID[id].name;
   const vetoNote = partnerVeto
-    ? partnerVeto.scope === 'clean-wing'
+    ? (partnerVeto.scope === 'clean-wing' || partnerVeto.scope === 'single-wing')
       ? ` ${partnerVeto.wingName}: ${partnerVeto.verb} ${partnerVeto.clause} (bars ${partnerVeto.vetoedIds.map(name).join(', ')}).`
       : ` ${partnerVeto.verb} ${partnerVeto.clause} (bars ${partnerVeto.vetoedIds.map(name).join(', ')}).`
     : '';
   const proof = winnerRows.map(r => `${name(r.id)}: ${r.reason}`).join(' ') + vetoNote;
   const basePartner = REASONING_TYPE_LIST.find(t => t.number === model.partner)?.shortName;
-  const checkPool1 = [72, 17, 74, 9].filter(n => n !== family.number && n !== model.partner);
-  const checkPoolMulti = [44, 17, 14, 20, 75, 77].filter(n => n !== family.number && n !== model.partner);
+  const checkPool1 = [8, 9, 11, 17, 22, 34, 71, 72, 74, 78].filter(n => n !== family.number && n !== model.partner);
+  const checkPoolMulti = [3, 8, 9, 10, 11, 14, 17, 20, 22, 34, 44, 54, 71, 72, 74, 75, 77, 78].filter(n => n !== family.number && n !== model.partner);
   const checkPartnerNum = tier.disputed === 1
-    ? checkPool1[(model.number + seed) % checkPool1.length]
-    : (tier.disputed > 1 ? checkPoolMulti[(model.number + seed) % checkPoolMulti.length] : null);
+    ? pick(rng, checkPool1)
+    : (tier.disputed > 1 ? pick(rng, checkPoolMulti) : null);
   const checkPartner = checkPartnerNum ? REASONING_TYPE_LIST.find(t => t.number === checkPartnerNum)?.shortName : null;
   const vetoPartner = partnerVeto ? partnerVeto.partner : null;
   const partnerLabel = [basePartner, vetoPartner, checkPartner].filter((v, i, arr) => v && arr.indexOf(v) === i).join(' + ') || undefined;
@@ -1150,15 +1705,21 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
     scenario: { title: model.title },
     order: model.question,
     detail: singleTargetMode
-      ? 'Wing-coupled: solve each wing’s rule, then pick the stronger wing winner.'
+      ? partnerVeto
+        ? `One overall. ${partnerVeto.verb} ${partnerVeto.clause}.`
+        : 'Wing-coupled: solve each wing’s rule, then pick the stronger wing winner.'
       : partnerVeto
-        ? partnerVeto.scope === 'clean-wing'
+        ? (partnerVeto.scope === 'clean-wing' || partnerVeto.scope === 'single-wing')
           ? `One per wing. ${partnerVeto.wingName}: ${partnerVeto.verb} ${partnerVeto.clause}.`
           : `One per wing. ${partnerVeto.verb} ${partnerVeto.clause}.`
         : 'Wing-coupled: compare peers within each wing (one per wing).',
     partnerVeto: partnerVeto
       ? {
           scope: partnerVeto.scope,
+          kind: partnerVeto.kind || null,
+          op: partnerVeto.op || null,
+          threshold: partnerVeto.threshold ?? null,
+          dir: partnerVeto.dir || null,
           wing: partnerVeto.wing ?? null,
           wingName: partnerVeto.wingName || null,
           col: partnerVeto.col,
@@ -1166,6 +1727,7 @@ export function generateCoupledWardCase(model, family, tier, rng, seed, formatWa
           tag: partnerVeto.tag,
           verb: partnerVeto.verb,
           partner: partnerVeto.partner,
+          partnerNumber: partnerVeto.partnerNumber || null,
           vetoedIds: partnerVeto.vetoedIds,
           vetoReasons: partnerVeto.vetoReasons,
         }

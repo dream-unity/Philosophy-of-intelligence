@@ -559,15 +559,15 @@ export function renderNBackView(container, {
 
       <section class="tm-nb-briefing" aria-label="Clinical case briefing">
         <div class="tm-nb-directive">${esc(trial.directive)}${trial.excludedPatient ? ` <strong>${esc(trial.exclusionText || `Handoff excluded ${trial.excludedPatient}.`)}</strong>` : ''}</div>
-        <table class="tm-case-table">
+        <div class="tm-case-table-wrap"><table class="tm-case-table">
           <thead><tr><th scope="col">Patient</th>
             ${trial.fields.map(f => `<th scope="col">${esc(f)}</th>`).join('')}
-            ${trial.handoff ? '<th scope="col">Handoffs (Call = selected patient)</th>' : ''}
+            ${trial.handoff ? '<th scope="col" class="tm-case-handoff">Handoffs (Call = selected patient)</th>' : ''}
           </tr></thead>
           <tbody>${trial.entries.map(r => `<tr><th scope="row">${esc(r.label)}</th>
             ${r.values.map(v => `<td>${esc(v)}</td>`).join('')}
-            ${trial.handoff ? `<td>${esc(r.report)}</td>` : ''}</tr>`).join('')}</tbody>
-        </table>
+            ${trial.handoff ? `<td class="tm-case-handoff">${esc(r.report)}</td>` : ''}</tr>`).join('')}</tbody>
+        </table></div>
       </section>
 
       ${consoleHtml}

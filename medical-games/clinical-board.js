@@ -312,7 +312,7 @@ export function wardRival(trial, patientId) {
       return { patientId, patientName: PATIENT_BY_ID[patientId].name, reason: trial.partnerVeto.vetoReasons[patientId] };
     }
     const model = WING_COUPLED_BY_ID[trial.coupledId];
-    const row = scoreCoupledRecords(model, trial.records, trial.trueWorldMask)?.find(r => r.id === patientId);
+    const row = scoreCoupledRecords(model, trial.records, trial.trueWorldMask, trial.partnerVeto)?.find(r => r.id === patientId);
     if (!row) return trial.explanation.rival;
     return { patientId, patientName: PATIENT_BY_ID[patientId].name, reason: row.reason };
   }

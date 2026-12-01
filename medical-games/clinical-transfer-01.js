@@ -25,17 +25,13 @@ function matchingTrialOrders(pairs) {
 
 export const transfer01 = [
   {
-    number: 1, title: 'Simulated oxygen trials', domain: 'airway', partner: 59,
-    term: 'Each trial starts from the same oxygen level. Suction is the targeted test for an obstructing mucus plug and venting for trapped air compressing the lung. Compare how much each intervention improves oxygen.',
-    question: 'Suction clears mucus, venting pneumothorax (trapped air). Whose oxygen gains favour trapped air most?',
-    fields: ['Start %', 'Suction %', 'Vent %'],
-    values: [[82, 86, 90], [82, 86, 90, 94], [82, 86, 90, 94]],
-    score: (start, suction, vent) => Math.max(0, vent - start - Math.max(0, suction - start)),
-    explain: (start, suction, vent) => {
-      const mucusGain = Math.max(0, suction - start);
-      const airGain = Math.max(0, vent - start);
-      return `From ${start}% oxygen, suction adds ${mucusGain} points and venting adds ${airGain}. The gain favouring trapped air over mucus is ${Math.max(0, airGain - mucusGain)} points.`;
-    },
+    number: 1, title: 'Poiseuille airway flow', domain: 'airway', partner: 40,
+    term: 'Poiseuille’s law scales laminar airway flow with radius to the fourth power (Press × Rad⁴), so mild swelling collapses airflow rapidly.',
+    question: 'Poiseuille (airway law): Flow = Press × Rad⁴. Whose flow falls furthest below oxygen Floor?',
+    fields: ['Press', 'Rad mm', 'Floor'],
+    values: [[20, 30, 40, 50], [1, 2, 3], [200, 450, 750]],
+    score: (press, rad, floor) => Math.max(0, floor - press * (rad ** 4)),
+    explain: (press, rad, floor) => `Poiseuille airflow is ${press}×${rad}⁴ = ${press * (rad ** 4)} against floor ${floor} (deficit ${Math.max(0, floor - press * (rad ** 4))}).`,
   },
   {
     number: 2, title: 'Audit lag 1–4min', domain: 'shock', partner: 17,
@@ -47,16 +43,13 @@ export const transfer01 = [
     explain: (dye, antibiotic, times) => `Rash/wheeze times are ${times} min. Dye at ${dye} fits ${symptomsAfter(dye, times)} of the two onsets. Antibiotic at ${antibiotic} fits ${symptomsAfter(antibiotic, times)}. Dye must explain both before its advantage over the other possible trigger counts.`,
   },
   {
-    number: 3, title: 'Bleeding artery ID', domain: 'hemorrhage', partner: 54,
-    term: 'An angiogram images blood vessels. Each scan rules out one of three candidate arteries. Reading both exclusions tells you whether the suspected artery is the sole candidate left.',
-    question: 'Arteries 1–3. Angiograms (vessel scans) exclude one each. Whose suspected bleed alone survives?',
-    fields: ['Suspect', 'Scan A', 'Scan B'],
-    values: [[1, 2, 3], [1, 2, 3], [1, 2, 3]],
-    score: (suspect, excludedA, excludedB) => new Set([suspect, excludedA, excludedB]).size === 3,
-    explain: (suspect, a, b) => {
-      const left = [1, 2, 3].filter(site => site !== a && site !== b);
-      return `The scans exclude ${a} and ${b}, leaving ${left.join(' or ')}. The suspected artery was ${suspect}.`;
-    },
+    number: 3, title: 'Axial CT mirror bleed', domain: 'neuro-tox', partner: 29,
+    term: 'Axial CT brain scans mirror left and right across the 12–6 midline, so scan clock c corresponds to surgical clock 12 − c.',
+    question: 'Axial CT (brain scan) mirrors 12–6 clock (c→12−c). Whose contralateral (opposite) bleed matches at deepest cm?',
+    fields: ['CT clock', 'True clock', 'Depth cm'],
+    values: [[2, 3, 4, 8, 9, 10], [2, 3, 4, 8, 9, 10], [3, 5, 7, 9]],
+    score: (ct, surgical, depth) => ct + surgical === 12 ? depth : 0,
+    explain: (ct, surgical, depth) => `Axial CT clock ${ct} mirrors across 12–6 to ${12 - ct} o’clock. True surgical site is ${surgical} o’clock at ${depth} cm depth.`,
   },
   {
     number: 5, title: 'Laplace aneurysm tension', domain: 'shock', partner: 35,
@@ -160,13 +153,13 @@ export const transfer01 = [
     explain: (src, first, second) => `Starting at artery ${src}, links run ${first} then ${second}. Continuous rescue flow requires starting at ${src}, joining cleanly at the relay node, and ending at zone 9.`,
   },
   {
-    number: 16, title: 'Localising haemorrhage', domain: 'hemorrhage', partner: 3,
-    term: 'The review considers one of two bleeding sites. The site with the smaller documented capacity can be excluded if the loss exceeds its limit. The other site must still accommodate the entire loss.',
-    question: 'Single-source haemorrhage (bleed)? Whose loss most exceeds one cap yet fits the other?',
-    fields: ['Loss mL', 'Chest cap', 'Belly cap'],
-    values: [[30, 50, 70, 90], [20, 40, 60, 80], [20, 40, 60, 80]],
-    score: (loss, chest, belly) => loss <= Math.max(chest, belly) ? Math.max(0, loss - Math.min(chest, belly)) : 0,
-    explain: (loss, chest, belly) => `The loss was ${loss} mL. The sites could account for up to ${chest} and ${belly} mL. The loss must exceed one limit and stay inside the other.`,
+    number: 16, title: 'Kinetic chest impact', domain: 'hemorrhage', partner: 40,
+    term: 'Kinetic impact energy grows with velocity squared (Mass × Vel²), explaining why high-speed blunt trauma ruptures internal vessels faster than slower heavy blows.',
+    question: 'Kinetic trauma (impact energy) = Mass × Vel². Whose chest impact exceeds rib Limit most?',
+    fields: ['Mass kg', 'Vel m/s', 'Limit'],
+    values: [[15, 25, 35, 45], [2, 3, 4], [140, 220, 320, 440]],
+    score: (mass, vel, limit) => Math.max(0, mass * vel * vel - limit),
+    explain: (mass, vel, limit) => `Impact energy is ${mass}×${vel}² = ${mass * vel * vel} against rib limit ${limit} (excess ${Math.max(0, mass * vel * vel - limit)}).`,
   },
   {
     number: 17, title: 'Blood ID', domain: 'hemorrhage', partner: 3,

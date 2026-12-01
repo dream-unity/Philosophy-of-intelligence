@@ -153,7 +153,7 @@ function lurePressure(panel) {
     const activeShare = active / rivals.length;
     const closeness = runnerUp > 0 ? Math.max(0, 1 - (winScore - runnerUp) / winScore) : 0;
     const binaryNearMiss = active === 0 ? 3.5 * (nearMisses / rivals.length) : 0;
-    total += 4.5 * activeShare + 3.0 * closeness + binaryNearMiss + antiShortcutScore(version);
+    total += 6.0 * activeShare + 3.0 * closeness + binaryNearMiss + antiShortcutScore(version);
   }
   return total / panel.variants.length;
 }
@@ -161,7 +161,7 @@ function lurePressure(panel) {
 export function wardPanelDemand(panel, model, tier, firstWing) {
   const { withShortlist, withoutShortlist } = panelDemand(panel, model);
   const contrast = tier === 3 && firstWing ? crossWingContrast(panel, firstWing) : 0;
-  const lure = tier >= 2 ? lurePressure(panel) : 0;
+  const lure = tier >= 2 ? lurePressure(panel) : 0.65 * lurePressure(panel);
   // Scale full-ward effort by the proportion of patients on the shortlist so
   // that leaving the optional aid off does not swamp the aided comparison.
   const share = panel.shortlist.length / panel.variants[0].rows.length;

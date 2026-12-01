@@ -24,7 +24,7 @@ export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHan
   rivals.forEach((id, i) => { readings[id] = alternatives[i]; });
 
   const checkHandoff = allowClash || useHandoff;
-  const readbackProb = level >= 4 ? 0.56 : level === 3 ? 0.46 : 0.42;
+  const readbackProb = [0, 0.36, 0.42, 0.48, 0.54, 0.58, 0.60][Math.min(6, Math.max(1, level))];
   const readback = checkHandoff && supportsPartnerExclusion(c.number) && rng() < readbackProb;
   const handoff = checkHandoff && !readback;
   const steps = handoff ? makeClinicalHandoff(rng, winIdx, rivals, allowClash, names, domain?.id || c.domain, c.number) : null;
@@ -38,7 +38,7 @@ export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHan
   const exclusionMeta = readback
     ? (level >= 3
       ? formatInferredPartnerExclusion(c.number, names[excluded], entries, c.fields, rng)
-      : formatPartnerExclusion(c.number, names[excluded]))
+      : formatPartnerExclusion(c.number, names[excluded], rng))
     : null;
   const lines = entries.map(row => [row.label, ...row.values, row.report].filter(v => v !== '').join(' '));
   const closest = rivals.reduce((best,id) => readings[id].score > readings[best].score ? id : best);
@@ -53,7 +53,7 @@ export function generateRound(c, {rng, names, winIdx, domain, allowClash, useHan
     verdict:clash ? 'clash' : winIdx, isClash:clash,
     proof:[deduction, extraProof].filter(Boolean).join(' '),
     rival:names[closest] + ': ' + c.explain(...readings[closest].values),
-    partner: exclusionMeta ? exclusionMeta.partner : handoff ? 'Temporal reconstruction' :
+    partner: exclusionMeta ? exclusionMeta.partner : handoff ? (steps?.partner || 'Temporal reconstruction') :
       REASONING_TYPE_LIST.find(t => t.number === c.partner)?.shortName,
   };
 }

@@ -876,6 +876,389 @@ test('Wave-8 precision gates: 0/80 wing single-column shortcuts, 0 unglossed cli
   assert.ok(t4VetoPct >= 25, `Expected T4 clean-wing live partner veto on >=25% of coupled boards, got ${t4VetoPct}%`);
 });
 
+test('Wave-9 precision gates: N-Back & Wing rank-freedom, 0 live wing extreme leaks, 24-type N-Back partners, T3–T6/L4–L6 zero single-step leaks, & Base-80 spatial lift', async () => {
+  const { clinicalFormsMod, caseDecks, caseLayout, nbackCases, nbackCoupled, wingCoupled } = await loadMedicalGames();
+
+  // 1) N-Back Coupled 80: 0/80 always-MAX/MIN numeric cols & <=5/80 always-MID numeric cols across 24 seeds
+  const nbAlwaysExtreme = [];
+  const nbAlwaysMid = [];
+  for (const m of nbackCoupled.NBACK_COUPLED_MODELS) {
+    const colRanks = m.fields.map(() => new Set());
+    const colIsNum = m.fields.map(() => true);
+    for (let s = 1; s <= 24; s++) {
+      const rng = caseLayout.createRng(91000 + m.number * 137 + s * 41);
+      const out = m.build(rng, ['A', 'B', 'C']);
+      const rows = out.rows;
+      for (let c = 0; c < m.fields.length; c++) {
+        const vals = rows.map((r) => r.values[c]);
+        if (!vals.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+          colIsNum[c] = false;
+          continue;
+        }
+        const w = vals[0];
+        const below = vals.slice(1).filter((v) => v < w).length;
+        const above = vals.slice(1).filter((v) => v > w).length;
+        if (below === 2) colRanks[c].add('MAX');
+        else if (above === 2) colRanks[c].add('MIN');
+        else if (below === 1 && above === 1) colRanks[c].add('MID');
+        else colRanks[c].add('TIE');
+      }
+    }
+    let hasConstExt = false;
+    let hasConstMid = false;
+    for (let c = 0; c < m.fields.length; c++) {
+      if (!colIsNum[c] || colRanks[c].size !== 1) continue;
+      const only = [...colRanks[c]][0];
+      if (only === 'MAX' || only === 'MIN') hasConstExt = true;
+      else if (only === 'MID') hasConstMid = true;
+    }
+    if (hasConstExt) nbAlwaysExtreme.push(`#${m.number} ${m.id}`);
+    if (hasConstMid) nbAlwaysMid.push(`#${m.number} ${m.id}`);
+  }
+
+  // 2) Wing-Coupled 80: 0/80 models with live 1-col extreme leaks (>=4/20 seeds) & <=18/80 constant-rank models
+  const wingLiveLeaks = [];
+  const wingAllConstRank = [];
+  const wingAnyConstRank = [];
+  for (const m of wingCoupled.WING_COUPLED_MODELS) {
+    let leakHits = 0;
+    const colRankSets = m.fields.map(() => new Set());
+    const colIsNum = m.fields.map(() => true);
+    for (let s = 1; s <= 20; s++) {
+      const rng = caseLayout.createRng(92000 + m.number * 149 + s * 37);
+      const rows = m.buildWing(rng).map((values, i) => ({ id: i, wing: 0, values }));
+      const scored = m.scoreWing(rows);
+      assert.ok(scored, `Wing #${m.number} (${m.id}) failed scoreWing`);
+      const win = scored.slice().sort((a, b) => b.score - a.score)[0];
+      let seedExtreme = false;
+      for (let c = 0; c < m.fields.length; c++) {
+        const vals = rows.map((r) => r.values[c]);
+        if (!vals.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+          colIsNum[c] = false;
+          continue;
+        }
+        const w = win.values[c];
+        const below = vals.filter((v) => v < w).length;
+        const above = vals.filter((v) => v > w).length;
+        colRankSets[c].add(`${below}:${above}`);
+        if (below === 4 || above === 4) seedExtreme = true;
+      }
+      if (seedExtreme) leakHits++;
+    }
+    if (leakHits >= 4) wingLiveLeaks.push(`#${m.number} ${m.id} (${leakHits}/20)`);
+    const numCols = m.fields.map((_, c) => c).filter((c) => colIsNum[c]);
+    if (numCols.length) {
+      if (numCols.every((c) => colRankSets[c].size === 1)) wingAllConstRank.push(`#${m.number}`);
+      if (numCols.some((c) => colRankSets[c].size === 1)) wingAnyConstRank.push(`#${m.number}`);
+    }
+  }
+
+  // 3) N-Back L4-L6: 0 non-coupled single-step leaks + L6 partner diversity
+  const nbSingleLeaks = {};
+  const l6ExclPartners = new Set();
+  const l6AllPartners = new Set();
+  for (const level of [4, 5, 6]) {
+    const stream = new nbackCases.ClinicalNBackStream(level, 93000 + level * 19);
+    let leaks = 0;
+    for (let i = 0; i < 240; i++) {
+      const trial = stream.nextTrial();
+      if (!trial.nbackCoupledId && trial.loadClass === 'single-step') leaks++;
+      if (level === 6) {
+        if (trial.explanation.partner) l6AllPartners.add(trial.explanation.partner);
+        if (trial.excludedPatient && trial.explanation.partner) l6ExclPartners.add(trial.explanation.partner);
+      }
+    }
+    nbSingleLeaks[level] = leaks;
+  }
+
+  // 4) Ward T3-T6: 0 non-coupled single-step leaks + T5/T6 partner diversity peak
+  const wardSingleLeaks = {};
+  const wardUniquePartners = {};
+  for (const tierId of ['very-easy', 'easy', 'medium', 'hard']) {
+    const sched = new caseDecks.ClinicalDeckScheduler(94000 + tierId.length * 31);
+    let leaks = 0;
+    const partners = new Set();
+    for (let i = 0; i < 160; i++) {
+      const trial = sched.nextTrial(tierId);
+      if (trial.explanation.partner) partners.add(trial.explanation.partner);
+      if (!trial.coupledId) {
+        const form = clinicalFormsMod.clinicalForm(trial.reasoningMeta.number, trial.formIndex);
+        if (form.loadClass === 'single-step') leaks++;
+      }
+    }
+    wardSingleLeaks[tierId] = leaks;
+    wardUniquePartners[tierId] = partners.size;
+  }
+
+  // 5) Base-80 spatial coverage >= 5/80
+  const spatialRe = /(mirror|3D|Ant↔Post|L↔R|clock|rotat|180°|90°|spinal cord|Cord T|upstream|hemifield|adjacent Bay)/i;
+  let baseSpatial = 0;
+  for (let n = 1; n <= 80; n++) {
+    const f0 = clinicalFormsMod.clinicalForms(n)[0];
+    if (f0 && spatialRe.test(f0.question)) baseSpatial++;
+  }
+
+  console.log('WAVE9_GATES', JSON.stringify({
+    nbAlwaysExtremeCount: nbAlwaysExtreme.length,
+    nbAlwaysMidCount: nbAlwaysMid.length,
+    wingLiveLeaksCount: wingLiveLeaks.length,
+    wingAllConstRankCount: wingAllConstRank.length,
+    wingAnyConstRankCount: wingAnyConstRank.length,
+    nbSingleLeaks,
+    l6ExclPartners: l6ExclPartners.size,
+    l6AllPartners: l6AllPartners.size,
+    wardSingleLeaks,
+    wardUniquePartners,
+    baseSpatial,
+  }));
+
+  assert.deepEqual(nbAlwaysExtreme, [], `N-Back coupled always-MAX/MIN models found: ${nbAlwaysExtreme.join(', ')}`);
+  assert.ok(nbAlwaysMid.length <= 5, `Expected <=5/80 N-Back always-MID models, got ${nbAlwaysMid.length}: ${nbAlwaysMid.join(', ')}`);
+  assert.deepEqual(wingLiveLeaks, [], `Wing-coupled live 1-col extreme leaks found: ${wingLiveLeaks.join(', ')}`);
+  assert.ok(wingAllConstRank.length <= 15, `Expected <=15/80 Wing models with all-constant ordinal rank, got ${wingAllConstRank.length}: ${wingAllConstRank.join(', ')}`);
+  assert.equal(nbSingleLeaks[4], 0, `Expected 0 L4 single-step leaks, got ${nbSingleLeaks[4]}`);
+  assert.equal(nbSingleLeaks[5], 0, `Expected 0 L5 single-step leaks, got ${nbSingleLeaks[5]}`);
+  assert.equal(nbSingleLeaks[6], 0, `Expected 0 L6 single-step leaks, got ${nbSingleLeaks[6]}`);
+  assert.ok(l6ExclPartners.size >= 16, `Expected >=16 distinct N-Back L6 exclusion partners, got ${l6ExclPartners.size}`);
+  assert.ok(l6AllPartners.size >= 34, `Expected >=34 distinct N-Back L6 total partner labels, got ${l6AllPartners.size}`);
+  for (const tierId of ['very-easy', 'easy', 'medium', 'hard']) {
+    assert.equal(wardSingleLeaks[tierId], 0, `Expected 0 Ward ${tierId} single-step leaks, got ${wardSingleLeaks[tierId]}`);
+  }
+  assert.ok(wardUniquePartners.medium >= 46, `Expected Ward T5 >=46 unique partners, got ${wardUniquePartners.medium}`);
+  assert.ok(wardUniquePartners.hard >= 46, `Expected Ward T6 >=46 unique partners, got ${wardUniquePartners.hard}`);
+  assert.ok(baseSpatial >= 5, `Expected >=5 Base-80 spatial/3D forms, got ${baseSpatial}`);
+});
+
+test('Wave-10 precision gates: 0/80 constant-rank Wing cols, 0 residual unglossed terms, 0 BOTH_SINGLE pairs, graded T1–T2 lures, Ward T2/T5/T6 live vetoes, 80-type partner pools, & monotonic N-Back ramps', async () => {
+  const {
+    clinicalFormsMod,
+    wingCoupled,
+    nbackCoupled,
+    caseDecks,
+    nbackCases,
+    caseLayout,
+    clinicalBoard,
+    wardDebrief,
+  } = await loadMedicalGames();
+
+  // 1) Zero residual unglossed mid-level terms & zero cryptic headers across all 320 prompts
+  const residualTerms = ['haemorrhage', 'ventilator', 'sedation', 'catheter', 'oximeter'];
+  const crypticHeaders = new Set(['G−A', 'G-A', 'Scan LR', 'Ref/Floor', 'Free/Setup']);
+  const residualHits = [];
+  const crypticHits = [];
+
+  const checkPrompt = (tag, question, fields) => {
+    for (const term of residualTerms) {
+      const hasTerm = new RegExp(`\\b${term}\\b`, 'i');
+      const hasGlossed = new RegExp(`\\b${term}\\b\\s*\\(`, 'i');
+      if (hasTerm.test(question) && !hasGlossed.test(question)) residualHits.push(`${tag}[${term}]`);
+    }
+    for (const f of fields || []) {
+      if (crypticHeaders.has(f)) crypticHits.push(`${tag}[${f}]`);
+    }
+  };
+
+  let bothSingleCount = 0;
+  let baseNonlinear = 0;
+  let baseSpatial = 0;
+  let transferNonlinear = 0;
+  let transferSpatial = 0;
+  const nonlinearRe = /(×|÷|²|⁴|\^2|\^4|square|half-life|halve|doubl|ratio|rate|slope|index|margin|product|radius|flow|decay|tension|pressure)/i;
+  const spatialRe = /(mirror|3D|Ant↔Post|L↔R|clock|rotat|180°|90°|spinal cord|Cord T|upstream|hemifield|adjacent Bay|cross-over|crossed|opposite side|retrograde)/i;
+
+  for (let n = 1; n <= 80; n++) {
+    const forms = clinicalFormsMod.clinicalForms(n);
+    if (forms.length >= 2 && forms[0].loadClass === 'single-step' && forms[1].loadClass === 'single-step') {
+      bothSingleCount++;
+    }
+    if (forms[0]) {
+      checkPrompt(`BASE#${n}`, forms[0].question, forms[0].fields);
+      if (nonlinearRe.test(forms[0].question)) baseNonlinear++;
+      if (spatialRe.test(forms[0].question)) baseSpatial++;
+    }
+    if (forms[1]) {
+      checkPrompt(`XFER#${n}`, forms[1].question, forms[1].fields);
+      if (nonlinearRe.test(forms[1].question)) transferNonlinear++;
+      if (spatialRe.test(forms[1].question)) transferSpatial++;
+    }
+  }
+  for (const m of wingCoupled.WING_COUPLED_MODELS) {
+    checkPrompt(`WING#${m.number}`, m.question, m.fields);
+  }
+  for (const m of nbackCoupled.NBACK_COUPLED_MODELS) {
+    checkPrompt(`NB#${m.number}`, m.question, m.fields);
+  }
+
+  // 2) Wing-80: 0/80 any-constant-rank numeric columns across 25 seeds + 12 upgraded Wing models have >= 2 active rivals
+  const wingAnyConstRank = [];
+  const upgradedNums = new Set([4, 11, 13, 14, 30, 32, 46, 47, 66, 75, 78, 80]);
+  const upgradedLowRivals = [];
+  for (const m of wingCoupled.WING_COUPLED_MODELS) {
+    const colRankSets = m.fields.map(() => new Set());
+    const colIsNum = m.fields.map(() => true);
+    let minActive = 99;
+    for (let s = 0; s < 25; s++) {
+      const rng = caseLayout.createRng(95000 + m.number * 131 + s * 17);
+      const rows = m.buildWing(rng).map((values, i) => ({ id: i, wing: 0, values }));
+      const scored = m.scoreWing(rows);
+      if (!scored) continue;
+      const pos = scored.filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
+      if (!pos.length) continue;
+      const win = pos[0];
+      if (pos.length < minActive) minActive = pos.length;
+      for (let c = 0; c < m.fields.length; c++) {
+        const vals = rows.map((r) => r.values[c]);
+        if (!vals.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+          colIsNum[c] = false;
+          continue;
+        }
+        const w = win.values[c];
+        const below = vals.filter((v) => v < w).length;
+        const above = vals.filter((v) => v > w).length;
+        colRankSets[c].add(`${below}:${above}`);
+      }
+    }
+    const numCols = colIsNum.map((ok, c) => (ok ? c : -1)).filter((c) => c >= 0);
+    if (numCols.some((c) => colRankSets[c].size === 1)) wingAnyConstRank.push(`#${m.number}`);
+    if (upgradedNums.has(m.number) && minActive < 2) upgradedLowRivals.push(`#${m.number}(minActive=${minActive})`);
+  }
+
+  // 3) Graded Ward T1-T2 dead-zero distractor rates < 45%
+  const gradedDeadZero = {};
+  for (const tierId of ['beginner', 'super-easy']) {
+    const sched = new caseDecks.ClinicalDeckScheduler(96000 + tierId.length * 41);
+    let gradedDistractors = 0;
+    let deadZeros = 0;
+    for (let i = 0; i < 120; i++) {
+      const trial = sched.nextTrial(tierId);
+      if (trial.coupledId) continue;
+      const form = clinicalFormsMod.clinicalForm(trial.reasoningMeta.number, trial.formIndex);
+      const posScores = new Set();
+      for (const a of form.values[0]) {
+        for (const b of form.values[1]) {
+          for (const c of form.values[2]) {
+            const s = Number(form.score(a, b, c));
+            if (s > 0) posScores.add(s);
+          }
+        }
+      }
+      if (posScores.size < 2) continue;
+      const ranked = clinicalBoard.scoreClinicalRecords(form, trial.records, trial.trueWorldMask);
+      const targetSet = new Set(trial.targets);
+      const shortlistSet = new Set(trial.shortlist || []);
+      for (const row of ranked) {
+        if (targetSet.has(row.id)) continue;
+        if (shortlistSet.size && !shortlistSet.has(row.id)) continue;
+        gradedDistractors++;
+        if (Number(row.score) <= 0) deadZeros++;
+      }
+    }
+    gradedDeadZero[tierId] = Number(((100 * deadZeros) / Math.max(1, gradedDistractors)).toFixed(1));
+  }
+
+  // 4) Ward T2, T5, T6 live clinical partner vetoes + 80-type partner coverage + disputed debrief integrity
+  const wardVetoPct = {};
+  const wardVetoPartners = new Set();
+  const detailWordViolations = [];
+  const contrastFailures = [];
+  for (const tierId of ['super-easy', 'very-easy', 'easy', 'medium', 'hard']) {
+    const sched = new caseDecks.ClinicalDeckScheduler(97000 + tierId.length * 53);
+    let vetoes = 0;
+    const total = 160;
+    for (let i = 0; i < total; i++) {
+      const trial = sched.nextTrial(tierId);
+      if (trial.partnerVeto) {
+        vetoes++;
+        if (trial.partnerVeto.partner) wardVetoPartners.add(trial.partnerVeto.partner);
+      }
+      if (trial.detail && wordCount(trial.detail) > 11) {
+        detailWordViolations.push(`${tierId}:${trial.detail}`);
+      }
+      if (tierId === 'medium' || tierId === 'hard') {
+        const contrasts = wardDebrief.wardCheckContrasts(trial);
+        if (!Array.isArray(contrasts) || contrasts.length === 0) {
+          contrastFailures.push(`${tierId}#${i}:no-contrasts`);
+        }
+        const rivalId = trial.records[0].shown.find((s) => !trial.targets.includes(s.id))?.id;
+        const rival = clinicalBoard.wardRival(trial, rivalId);
+        if (!rival || !rival.reason) {
+          contrastFailures.push(`${tierId}#${i}:no-rival`);
+        }
+      }
+    }
+    wardVetoPct[tierId] = Number(((100 * vetoes) / total).toFixed(1));
+  }
+
+  // 5) N-Back L1-L6 strictly monotonic coupling & dual-mechanism ramps + L6 80-type exclusion pool
+  const nbCoupledPct = {};
+  const nbDualPct = {};
+  const l6ExclPartners = new Set();
+  for (let lvl = 1; lvl <= 6; lvl++) {
+    const stream = new nbackCases.ClinicalNBackStream(lvl, 98000 + lvl * 29);
+    let coupled = 0;
+    let dual = 0;
+    const total = 240;
+    for (let i = 0; i < total; i++) {
+      const t = stream.nextTrial();
+      if (t.nbackCoupledId) coupled++;
+      if (t.excludedPatient || t.handoff) dual++;
+      if (lvl === 6 && t.excludedPatient && t.explanation.partner) {
+        l6ExclPartners.add(t.explanation.partner);
+      }
+    }
+    nbCoupledPct[lvl] = Number(((100 * coupled) / total).toFixed(1));
+    nbDualPct[lvl] = Number(((100 * dual) / total).toFixed(1));
+  }
+
+  console.log('WAVE10_GATES', JSON.stringify({
+    residualHitsCount: residualHits.length,
+    crypticHitsCount: crypticHits.length,
+    bothSingleCount,
+    baseNonlinear,
+    baseSpatial,
+    transferNonlinear,
+    transferSpatial,
+    wingAnyConstRankCount: wingAnyConstRank.length,
+    upgradedLowRivalsCount: upgradedLowRivals.length,
+    gradedDeadZero,
+    wardVetoPct,
+    wardVetoPartnersCount: wardVetoPartners.size,
+    detailWordViolationsCount: detailWordViolations.length,
+    contrastFailuresCount: contrastFailures.length,
+    nbCoupledPct,
+    nbDualPct,
+    l6ExclPartnersCount: l6ExclPartners.size,
+  }));
+
+  assert.deepEqual(residualHits, [], `Residual unglossed mid-level terms found: ${residualHits.join(', ')}`);
+  assert.deepEqual(crypticHits, [], `Cryptic undefined headers found: ${crypticHits.join(', ')}`);
+  assert.equal(bothSingleCount, 0, `Expected 0 BOTH_SINGLE type pairs, got ${bothSingleCount}`);
+  assert.ok(baseNonlinear >= 10, `Expected >=10 Base-80 nonlinear forms, got ${baseNonlinear}`);
+  assert.ok(baseSpatial >= 8, `Expected >=8 Base-80 spatial forms, got ${baseSpatial}`);
+  assert.ok(transferNonlinear >= 11, `Expected >=11 Transfer-80 nonlinear forms, got ${transferNonlinear}`);
+  assert.ok(transferSpatial >= 8, `Expected >=8 Transfer-80 spatial forms, got ${transferSpatial}`);
+  assert.deepEqual(wingAnyConstRank, [], `Expected 0/80 Wing constant-rank numeric columns, got: ${wingAnyConstRank.join(', ')}`);
+  assert.deepEqual(upgradedLowRivals, [], `Upgraded Wing models with <2 active rivals: ${upgradedLowRivals.join(', ')}`);
+  assert.ok(gradedDeadZero.beginner < 45, `Expected graded T1 dead-zero rate <45%, got ${gradedDeadZero.beginner}%`);
+  assert.ok(gradedDeadZero['super-easy'] < 45, `Expected graded T2 dead-zero rate <45%, got ${gradedDeadZero['super-easy']}%`);
+  assert.ok(wardVetoPct['super-easy'] >= 8, `Expected Ward T2 live partner vetoes >=8% of all trials, got ${wardVetoPct['super-easy']}%`);
+  assert.ok(wardVetoPct.medium >= 35, `Expected Ward T5 live partner vetoes >=35%, got ${wardVetoPct.medium}%`);
+  assert.ok(wardVetoPct.hard >= 35, `Expected Ward T6 live partner vetoes >=35%, got ${wardVetoPct.hard}%`);
+  assert.ok(wardVetoPartners.size >= 55, `Expected >=55 distinct Ward partner veto types across T2-T6, got ${wardVetoPartners.size}`);
+  assert.deepEqual(detailWordViolations, [], `Ward detail >11w violations: ${detailWordViolations.slice(0, 5).join('; ')}`);
+  assert.deepEqual(contrastFailures, [], `Ward T5/T6 debrief contrast failures: ${contrastFailures.slice(0, 5).join('; ')}`);
+  for (let lvl = 1; lvl < 6; lvl++) {
+    assert.ok(
+      nbCoupledPct[lvl] < nbCoupledPct[lvl + 1],
+      `Expected strictly monotonic N-Back coupling L${lvl} (${nbCoupledPct[lvl]}%) < L${lvl + 1} (${nbCoupledPct[lvl + 1]}%)`,
+    );
+  }
+  assert.ok(nbCoupledPct[4] >= 62 && nbCoupledPct[4] <= 82, `Expected N-Back L4 coupling in [62%, 82%], got ${nbCoupledPct[4]}%`);
+  assert.ok(nbDualPct[1] < nbDualPct[2] && nbDualPct[2] < nbDualPct[3] && nbDualPct[3] < nbDualPct[4] && nbDualPct[4] < nbDualPct[5] && nbDualPct[5] <= nbDualPct[6] + 2, `Expected monotonic N-Back dual-mechanism ramp, got ${JSON.stringify(nbDualPct)}`);
+  assert.ok(nbDualPct[1] <= 48 && nbDualPct[6] >= 80, `Expected N-Back dual-mechanism L1<=48% & L6>=80%, got L1=${nbDualPct[1]}%, L6=${nbDualPct[6]}%`);
+  assert.ok(l6ExclPartners.size >= 50, `Expected >=50 distinct N-Back L6 exclusion partner types, got ${l6ExclPartners.size}`);
+});
+
 test('Isolation & UI contract: no link to /medical-games on homepage or /games, exact ladder copy present', () => {
   const root = path.resolve(__dirname, '..');
   const homeHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

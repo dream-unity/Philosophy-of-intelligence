@@ -189,11 +189,11 @@ export class ClinicalNBackStream {
   }
 
   _coupledProb() {
-    if (this.level <= 1) return 0.28;
-    if (this.level === 2) return 0.50;
-    if (this.level === 3) return 0.68;
-    if (this.level === 4) return 0.84;
-    if (this.level === 5) return 0.94;
+    if (this.level <= 1) return 0.22;
+    if (this.level === 2) return 0.40;
+    if (this.level === 3) return 0.58;
+    if (this.level === 4) return 0.74;
+    if (this.level === 5) return 0.88;
     return 0.96;
   }
 
@@ -202,9 +202,11 @@ export class ClinicalNBackStream {
     const preferredLoad = preferredLoadForContext({ nbackLevel: this.level });
     const chooseForm = type => chooseClinicalForm(type.number, this.rng, formIndex, this.previousForms[type.id], { nbackLevel: this.level });
     const coupledFor = type => (formIndex === undefined ? NBACK_COUPLED_BY_NUMBER[type.number] || null : null);
-    const pickCoupled = (type) => {
+    const pickCoupled = (type, candidate) => {
       const m = coupledFor(type);
-      return m && this.rng() < this._coupledProb() ? m : null;
+      if (!m) return null;
+      if (this.level >= 4 && candidate?.loadClass === 'single-step') return m;
+      return this.rng() < this._coupledProb() ? m : null;
     };
     // Keep loadFit strictly <= 1.0 so it acts as a tie-breaker and NEVER overrides
     // Phase/Domain N-Back memory-lock balance (which carry +4.0 each).
@@ -230,7 +232,7 @@ export class ClinicalNBackStream {
         }
       }
       const chosenType = this.bag.splice(index, 1)[0];
-      return { type: chosenType, form, coupledModel: pickCoupled(chosenType) };
+      return { type: chosenType, form, coupledModel: pickCoupled(chosenType, form) };
     }
     // Ask for each memory comparison independently. The phase of a type and
     // the domain of the clinical form (or peer-coupled model) actually played determine the locks.
@@ -243,7 +245,7 @@ export class ClinicalNBackStream {
       const type = this.bag[i];
       if (type.id === this.lastReasoningId && this.bag.length > 1) continue;
       const candidate = chooseForm(type);
-      const coupled = wantCoupled ? coupledFor(type) : null;
+      const coupled = (wantCoupled || (this.level >= 4 && candidate.loadClass === 'single-step')) ? coupledFor(type) : null;
       const effDomain = coupled ? coupled.domain : candidate.domain;
       const samePhase = type.phase === anchor.phase;
       const sameDomain = effDomain === anchor.domain.id;
@@ -299,7 +301,7 @@ export class ClinicalNBackStream {
       if (!this.bag.length) this._refillBag();
       this.bag = this.bag.filter(r => r.id !== reasoningMeta.id);
       c = chooseClinicalForm(reasoningMeta.number, this.rng, formIndex, this.previousForms[reasoningMeta.id], { nbackLevel: this.level });
-      if (formIndex === undefined && NBACK_COUPLED_BY_NUMBER[reasoningMeta.number] && this.rng() < this._coupledProb()) {
+      if (formIndex === undefined && NBACK_COUPLED_BY_NUMBER[reasoningMeta.number] && (this.rng() < this._coupledProb() || (this.level >= 4 && c.loadClass === 'single-step'))) {
         coupledModel = NBACK_COUPLED_BY_NUMBER[reasoningMeta.number];
       }
     } else {
@@ -328,7 +330,7 @@ export class ClinicalNBackStream {
       ? oldTarget : pick(this.rng, slots.filter(i => i !== oldTarget));
     const clashCapable = CLASH_CAPABLE_SET.has(reasoningMeta.id);
     const anchorWasClash = Boolean(nBack && nBack.isClash);
-    const handoffBase = this.level >= 5 ? 0.68 : this.level === 4 ? 0.62 : this.level === 3 ? 0.56 : 0.48;
+    const handoffBase = [0, 0.34, 0.46, 0.58, 0.70, 0.80, 0.88][Math.min(6, Math.max(1, this.level))];
     const useHandoff = clashCapable && (anchorWasClash ? this.rng() < 0.78 : this.rng() < handoffBase);
     const allowClash = useHandoff && (anchorWasClash ? this.rng() < 0.54 : this.rng() < 0.28);
     const generated = NBACK_ENGINES[reasoningMeta.id]({

@@ -219,7 +219,9 @@ function matchedPanels(model, size, shortlistSize, rng) {
   const pivots = clinicalPivots(model);
   if (!pivots.length) return null;
   const first = pick(rng, pivots);
-  const second = pick(rng, model.rows.filter(row => row.score < first.score));
+  const lowerRows = model.rows.filter(row => row.score < first.score);
+  const posLower = lowerRows.filter(row => row.score > 0);
+  const second = pick(rng, posLower.length && rng() < 0.85 ? posLower : lowerRows);
 
   // Exchange the two patients' meanings in each finding, everywhere on the chart.
   // This bijection preserves every repetition and every equality between patients,
@@ -236,9 +238,21 @@ function matchedPanels(model, size, shortlistSize, rng) {
 
   const eligible = model.rows.filter(row => row.score < first.score && exchange(row).score < first.score);
   if (eligible.length < size - 2) return null;
+  const posEligible = eligible.filter(row => row.score > 0 && exchange(row).score > 0);
+  const zeroEligible = eligible.filter(row => !(row.score > 0 && exchange(row).score > 0));
   const masks = shuffle(rng, candidateMasks(size, shortlistSize).filter(mask => (mask & 3) === 3));
   for (let attempt = 0; attempt < 8; attempt++) {
-    const rows = [first, second, ...shuffle(rng, eligible).slice(0, size - 2)];
+    let rest;
+    if (attempt < 6 && posEligible.length >= 2 && zeroEligible.length > 0) {
+      const wantPos = Math.min(posEligible.length, Math.max(2, size - 3));
+      const posPick = shuffle(rng, posEligible).slice(0, wantPos);
+      const posSet = new Set(posPick);
+      const remPool = eligible.filter(r => !posSet.has(r));
+      rest = [...posPick, ...shuffle(rng, remPool).slice(0, size - 2 - posPick.length)];
+    } else {
+      rest = shuffle(rng, eligible).slice(0, size - 2);
+    }
+    const rows = [first, second, ...rest];
     const firstAlternatives = alternativesByField(model, rows, 0, rng);
     if (!firstAlternatives) {
       skipFieldShuffles(rng, size, 3);
@@ -320,18 +334,18 @@ export function drawWardPanel(c, rng, size, shortlistSize, harder, tier, firstWi
   let best = original;
   const baseline = wardPanelDemand(best, model, tier, firstWing);
   let demand = baseline;
-  const attempts = [0, 1, 10, 12, 8, 8, 8][tier];
+  const attempts = [0, 8, 12, 12, 8, 8, 8][tier];
   for (let i = 0; i < attempts; i++) {
     const slot = WARD_PANEL_SLOTS + Math.floor(variantsRng() * 65536);
     const candidate = wardPanelSlot(c, size, shortlistSize, slot);
     if (!candidate || !fitsWardReadings(candidate, original)) continue;
     const next = wardPanelDemand(candidate, model, tier, firstWing);
-    // Cap the Intern change in either aid state. Resident and up must clear
-    // both original thresholds before a candidate can win on overall quality.
+    // Cap the Intern change in either aid state while favoring live positive rivals.
+    // Resident and up must clear both original thresholds before winning on quality.
     const aided = next.withShortlist - baseline.withShortlist;
     const unaided = next.withoutShortlist - baseline.withoutShortlist;
     const fitsTier = tier === 1
-      ? Math.abs(aided) <= 1 && Math.abs(unaided) <= 1
+      ? Math.abs(aided) <= 1.2 && Math.abs(unaided) <= 1.2 && next.quality > demand.quality
       : aided >= -0.5 && unaided >= -0.5 && next.quality > demand.quality;
     if (fitsTier) {
       best = candidate;

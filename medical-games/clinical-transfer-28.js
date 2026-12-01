@@ -105,7 +105,7 @@ export const transfer28 = [
     number: 33, title: 'Embolus odds gate', domain: 'shock', partner: 10,
     term: 'Multiplying pre-test odds by a scan’s likelihood ratio (LR) yields post-test odds of pulmonary embolus (lung clot), governing whether to operate (OR), monitor (ICU), or observe (ward).',
     question: 'Post-odds = Base × LR (scan factor). >1:1→OR (surgery), 1:1→ICU (intensive), <1:1→ward. Whose clot plan fits?',
-    fields: ['Base odds', 'Scan LR', 'Plan'],
+    fields: ['Base odds', 'Scan LR×', 'Plan'],
     values: [['1:4', '1:2', '2:1', '4:1'], ['×½', '×1', '×2', '×4'], ['OR', 'ICU', 'ward']],
     score: (odds, lr, plan) => {
       const [a, b] = odds.split(':').map(Number);
@@ -147,7 +147,7 @@ export const transfer28 = [
   {
     number: 37, title: 'ARDS cuff leak', domain: 'airway', partner: 35,
     term: 'In acute respiratory distress syndrome (ARDS), an endotracheal cuff leak loses part of each ventilator breath. Reinforcing the cuff halves the measured leak.',
-    question: 'Cuff seal halves ARDS (lung failure) ventilator leak. Whose delivered breath falls furthest below target?',
+    question: 'Cuff seal halves ARDS (lung failure) ventilator (breath pump) leak. Whose breath falls furthest below target?',
     fields: ['Set dL', 'Leak dL', 'Target dL'],
     values: [[6, 7, 8, 9, 10], [2, 4, 6, 8], [5, 6, 7, 8, 9]],
     score: (set, leak, target) => Math.max(0, target-(set-leak/2)),
@@ -170,13 +170,13 @@ export const transfer28 = [
     },
   },
   {
-    number: 39, title: 'Shock trend', domain: 'shock', partner: 30,
-    term: 'The observations were taken at different intervals. A larger absolute fall can still be a slower fall per hour.',
-    question: 'Continue each hypotension (falling BP) trend 1h. Whose next reading is lowest?',
-    fields: ['First mmHg', 'Last mmHg', 'Gap h'],
-    values: [[64, 72, 80], [56, 64, 72], [1, 2, 4]],
-    score: (first, last, gap) => -(last + (last - first) / gap),
-    explain: (first, last, gap) => `The change from ${first} to ${last} over ${gap} h is ${display((last - first) / gap)} mmHg/h. The next-hour projection is ${display(last + (last - first) / gap)} mmHg.`,
+    number: 39, title: 'Acid-base buffer trend', domain: 'shock', partner: 40,
+    term: 'Henderson-Hasselbalch acid-base balance compares bicarbonate Base against dissolved CO₂ waste gas (Base ÷ CO₂); falling below floor marks severe acidosis.',
+    question: 'Buffer (acid-base) ratio = Base ÷ CO₂ (waste gas). Whose buffer falls furthest below Floor?',
+    fields: ['Base', 'CO₂', 'Floor'],
+    values: [[12, 16, 20, 24], [30, 40, 50, 60], [0.35, 0.45, 0.55, 0.65]],
+    score: (base, co2, floor) => Math.max(0, floor - base / co2),
+    explain: (base, co2, floor) => `Buffer ratio is ${base}÷${co2} = ${display(base / co2)} against floor ${floor} (deficit ${display(Math.max(0, floor - base / co2))}).`,
   },
   {
     number: 40, title: 'ARDS oxygenation ratio', domain: 'airway', partner: 41,
@@ -199,8 +199,8 @@ export const transfer28 = [
   },
   {
     number: 41, title: 'Oxygen supply-demand', domain: 'shock', partner: 40,
-    term: 'Oxygen delivery equals cardiac output (pumped flow) times haemoglobin (oxygen carrier). Tissue hypoxia worsens when demand outstrips that product.',
-    question: 'Delivery = Output× × Hb (O₂ carrier)×. Whose tissue demand outstrips delivery by highest multiple?',
+    term: 'Fick oxygen delivery multiplies cardiac output (pumped flow) by haemoglobin (oxygen carrier). Tissue hypoxia worsens when demand outstrips that product.',
+    question: 'Fick O₂ delivery = Output× × Hb (carrier)×. Whose demand outstrips delivery by highest multiple?',
     fields: ['Output ×', 'Hb ×', 'Demand ×'],
     values: [['½', '1×', '2×', '3×'], ['½', '1×', '2×', '3×'], ['½', '1×', '2×', '4×']],
     score: (out, hb, dem) => {
@@ -266,16 +266,13 @@ export const transfer28 = [
     },
   },
   {
-    number: 46, title: 'Twin oxygen circuits', domain: 'airway', partner: 45,
-    term: 'Each circuit has its own hypoxia (oxygen shortfall). Spare flow comes in whole units. Evenly splitting the available supply need not minimise the worst remaining shortage.',
-    question: 'Split whole O₂ units between two hypoxia (low O₂) deficits. Whose best split minimises the larger deficit?',
-    fields: ['A lacks', 'B lacks', 'Spare'],
-    values: [[2, 4, 6], [3, 5, 7], [2, 4, 6]],
-    score: (a, b, spare) => -bestOxygenSplit(a,b,spare).gap,
-    explain: (a, b, spare) => {
-      const best = bestOxygenSplit(a,b,spare);
-      return `Give A ${best.a} and B ${best.b} of ${spare} units. From shortages of ${a} and ${b}, the larger remaining gap is ${best.gap}. No whole-unit split improves this.`;
-    },
+    number: 46, title: 'Boyle flight lung trap', domain: 'airway', partner: 41,
+    term: 'Boyle’s gas law multiplies trapped pleural pressure by volume (Press × Vol), revealing which collapsed lung pocket expands past safe chest capacity in flight.',
+    question: 'Boyle (gas law) load = Press × Vol. Whose trapped lung air exceeds chest Limit most?',
+    fields: ['Press', 'Vol dL', 'Limit'],
+    values: [[2, 3, 4, 5], [2, 4, 6], [8, 12, 16, 20]],
+    score: (press, vol, limit) => Math.max(0, press * vol - limit),
+    explain: (press, vol, limit) => `Boyle load is ${press}×${vol} = ${press * vol} against chest limit ${limit} (excess ${Math.max(0, press * vol - limit)}).`,
   },
   {
     number: 47, title: 'Tamponade vs bleed cutoff', domain: 'shock', partner: 75,
@@ -289,7 +286,7 @@ export const transfer28 = [
   {
     number: 48, title: 'Sedation in trauma', domain: 'neuro-tox', partner: 42,
     term: 'The chart gives two effects of sedation in this patient. A direct fall in ICP (skull pressure) competes with the indirect rise associated with retained carbon dioxide.',
-    question: 'Whose ICP (skull pressure) rises most? Sedation drops it directly; retained CO₂ (waste gas) raises it.',
+    question: 'Sedation (calming drug) lowers ICP (skull pressure), retained CO₂ (gas) raises it. Whose ICP rises most?',
     fields: ['Direct fall', 'CO₂ gain', 'Rise/CO₂'],
     values: [[10, 15, 20], [2, 3, 4], [3, 5, 7]],
     score: (fall, gas, perUnit) => Math.max(0, gas*perUnit-fall),
@@ -298,7 +295,7 @@ export const transfer28 = [
   {
     number: 49, title: 'VTE clot vs bleed gate', domain: 'hemorrhage', partner: 50,
     term: 'Venous thromboembolism (VTE) prophylaxis balances clot risk against bleeding risk: heparin thins blood when clot outweighs bleed, an IVC filter traps clots when both are high, else hold.',
-    question: 'VTE (clot) risk: Heparin if Clot>Bleed; IVC (vein) filter if both high; else None. Whose therapy fits?',
+    question: 'VTE (clot): Heparin (thinner) if Clot>Bleed; IVC (vein) filter if both high; else None. Who fits?',
     fields: ['Clot risk', 'Bleed risk', 'Therapy'],
     values: [['low', 'med', 'high'], ['low', 'med', 'high'], ['heparin', 'filter', 'none']],
     score: (clot, bleed, therapy) => {
@@ -328,13 +325,13 @@ export const transfer28 = [
     },
   },
   {
-    number: 52, title: 'Lactate dilution', domain: 'shock', partner: 40,
-    term: 'Lactate is a dissolved blood marker. Adding fluid to this sample changes volume and concentration without changing the amount of lactate.',
-    question: 'Only volume multiplied during dilution. Whose original lactate (acid marker) most exceeded cutoff?',
-    fields: ['Measured', 'Factor ×', 'Cutoff'],
-    values: [[1, 2, 3], [2, 3, 4], [4, 6, 8]],
-    score: (measured, factor, cutoff) => Math.max(0, measured*factor-cutoff),
-    explain: (measured, factor, cutoff) => `Diluting ${factor}-fold produced the measured ${measured}. Original level was ${measured*factor}, compared with the cutoff of ${cutoff}.`,
+    number: 52, title: 'Fick tissue extraction', domain: 'shock', partner: 40,
+    term: 'The Fick principle multiplies cardiac flow by arteriovenous oxygen extraction (Art−Ven) to detect occult tissue hypoxia falling below metabolic floor.',
+    question: 'Fick (O₂-use law) = Flow × (Art−Ven). Whose tissue O₂ extraction falls furthest below Floor?',
+    fields: ['Flow L', 'Art−Ven', 'Floor'],
+    values: [[2, 3, 4, 5], [3, 4, 5, 6], [14, 18, 22, 26]],
+    score: (flow, av, floor) => Math.max(0, floor - flow * av),
+    explain: (flow, av, floor) => `Fick O₂ use is ${flow}×${av} = ${flow * av} against tissue floor ${floor} (deficit ${Math.max(0, floor - flow * av)}).`,
   },
   {
     number: 53, title: 'Oxygen leak', domain: 'airway', partner: 4,

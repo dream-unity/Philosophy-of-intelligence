@@ -27,36 +27,40 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     number: 4,
     partner: 9,
     domain: 'shock',
-    title: 'Fluid bolus hypothesis',
-    question: 'Hypothesis: fluid bolus (drip) fixes shock if BP rise ≥ Test bay. Failing (< Test), highest Lactate (acid)?',
-    fields: ['Role', 'BP rise', 'Lactate'],
-    term: 'Hypothetico-deductive resuscitation tests whether a fluid bolus restores blood pressure relative to the wing’s benchmark response.',
+    title: 'Fluid yield hypothesis',
+    question: 'Fluid (drip) yield = BP rise ÷ Fluid L. Below lowest-Lactate bay’s yield, highest Lactate (acid)?',
+    fields: ['BP rise', 'Fluid L', 'Lactate'],
+    term: 'Hypothetico-deductive resuscitation compares blood pressure gain per litre of fluid against the lowest-acid anchor to spot non-responders.',
     buildWing(rng) {
-      const rS = pick(rng, [0, 2, 4]);
+      const k = pick(rng, [0, 1, 2]);
       const lS = pick(rng, [0, 1, 2]);
+      const v = rng() < 0.5;
       return shuffle(rng, [
-        ['Test', 12 + rS, 3 + lS],
-        ['Case', 8 + rS, 9 + lS],   // <12 -> winner (Lac 9)
-        ['Case', 10 + rS, 8 + lS],  // <12 -> tight near-miss (Lac 8)
-        ['Case', 6 + rS, 7 + lS],   // <12 -> 3rd qualifier (Lac 7)
-        ['Case', 16 + rS, 11 + lS], // >=12 -> trap highest Lac
+        [9 + 2 * k, 1, 3 + lS],
+        v ? [15 + 3 * k, 3, 9 + lS] : [14 + 3 * k, 2, 9 + lS],
+        v ? [14 + 3 * k, 2, 8 + lS] : [15 + 3 * k, 3, 8 + lS],
+        [8 + 2 * k, 4, 6 + lS],
+        [22 + 4 * k, 2, 11 + lS],
       ]);
     },
     scoreWing(rows) {
-      const test = rows.filter(r => r.values[0] === 'Test');
-      if (test.length !== 1) return null;
-      const cut = test[0].values[1];
+      const byLac = rows.slice().sort((a, b) => a.values[2] - b.values[2]);
+      if (byLac[0].values[2] === byLac[1].values[2]) return null;
+      const anchor = byLac[0];
+      const yOf = r => r.values[0] / r.values[1];
+      const refY = yOf(anchor);
       return rows.map(r => {
-        const [role, rise, lac] = r.values;
-        if (role === 'Test') {
-          return { ...r, score: -999, possible: true, reason: `Test bay sets fluid-responder bar at BP rise ≥ ${cut} mmHg.` };
+        const [rise, fl, lac] = r.values;
+        const y = yOf(r);
+        if (r === anchor) {
+          return { ...r, score: -999, possible: true, reason: `Lowest-Lactate anchor (${lac}): fluid yield ${rise}÷${fl}=${y.toFixed(1)}/L.` };
         }
-        const fails = rise < cut;
+        const ok = y < refY - 1e-6;
         return {
           ...r,
-          score: fails ? lac : 0,
+          score: ok ? lac : 0,
           possible: true,
-          reason: fails ? `BP rise ${rise} < Test ${cut} (non-responder), Lactate ${lac}.` : `BP rise ${rise} ≥ Test ${cut} (responded to fluid).`,
+          reason: `Fluid yield ${rise}÷${fl}=${y.toFixed(1)}/L (${ok ? '<' : '≥'} anchor ${refY.toFixed(1)}), Lactate ${lac}.`,
         };
       });
     },
@@ -296,9 +300,10 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     buildWing(rng) {
       const bS = pick(rng, [0, 4, 8, 12]);
       const tpl = pick(rng, [
-        [[7, 6, 76 + bS], [6, 6, 80 + bS], [8, 5, 84 + bS], [9, 3, 68 + bS], [5, 4, 96 + bS]],
-        [[6, 7, 74 + bS], [6, 6, 78 + bS], [7, 5, 82 + bS], [8, 3, 66 + bS], [4, 4, 94 + bS]],
-        [[8, 6, 78 + bS], [7, 6, 82 + bS], [9, 5, 86 + bS], [10, 3, 70 + bS], [5, 5, 98 + bS]],
+        [[7, 6, 76 + bS], [6, 6, 80 + bS], [8, 5, 84 + bS], [9, 3, 68 + bS], [4, 7, 96 + bS]],
+        [[6, 6, 74 + bS], [7, 5, 78 + bS], [8, 5, 82 + bS], [9, 3, 66 + bS], [4, 7, 94 + bS]],
+        [[8, 6, 78 + bS], [7, 6, 82 + bS], [9, 5, 86 + bS], [10, 3, 70 + bS], [5, 7, 98 + bS]],
+        [[7, 5, 76 + bS], [6, 6, 80 + bS], [8, 5, 84 + bS], [9, 3, 68 + bS], [4, 7, 96 + bS]],
       ]);
       return shuffle(rng, tpl.map(r => r.slice()));
     },
@@ -462,36 +467,38 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     number: 32,
     partner: 66,
     domain: 'family-ethics',
-    title: 'Directive scope wording',
-    question: 'Consent (agreement) wording: Ref bay sets minimum Risk for surgery. Which Active bay exceeds Ref Risk with highest Gain?',
-    fields: ['Scope', 'Risk', 'Gain'],
-    term: 'Semantic review enforces the exact risk threshold defined in an advance directive before authorizing high-benefit surgery.',
+    title: 'Directive margin wording',
+    question: 'Consent (agreement) wording: Ref bay sets minimum Gain−Risk margin. Active bay beating Ref margin with lowest Risk?',
+    fields: ['Scope', 'Gain', 'Risk'],
+    term: 'Semantic review enforces the net benefit-over-risk margin written in a reference directive before selecting the safest qualifying bay.',
     buildWing(rng) {
+      const gS = pick(rng, [0, 1, 2, 3]);
       const rS = pick(rng, [0, 1, 2]);
-      const gS = pick(rng, [0, 1, 2]);
+      const v = rng() < 0.5;
       return shuffle(rng, [
-        ['Ref', 5 + rS, 2 + gS],
-        ['Active', 7 + rS, 8 + gS], // >5 -> winner
-        ['Active', 6 + rS, 7 + gS], // >5 -> tight near-miss!
-        ['Active', 8 + rS, 6 + gS], // >5 -> 3rd qualifier
-        ['Active', 4 + rS, 10 + gS], // <=5 -> trap highest Gain
+        ['Ref', 9 + gS + rS, 5 + rS],
+        v ? ['Active', 11 + gS + rS, 5 + rS] : ['Active', 12 + gS + rS, 6 + rS],
+        v ? ['Active', 13 + gS + rS, 6 + rS] : ['Active', 14 + gS + rS, 7 + rS],
+        ['Active', 15 + gS + rS, 8 + rS],
+        ['Active', 6 + gS + rS, 3 + rS],
       ]);
     },
     scoreWing(rows) {
       const ref = rows.filter(r => r.values[0] === 'Ref');
       if (ref.length !== 1) return null;
-      const minRisk = ref[0].values[1];
+      const minMargin = ref[0].values[1] - ref[0].values[2];
       return rows.map(r => {
-        const [scope, risk, gain] = r.values;
+        const [scope, gain, risk] = r.values;
+        const margin = gain - risk;
         if (scope === 'Ref') {
-          return { ...r, score: -999, possible: true, reason: `Ref sets minimum Risk scope at > ${minRisk}.` };
+          return { ...r, score: -999, possible: true, reason: `Ref sets minimum Gain−Risk margin at > ${minMargin}.` };
         }
-        const ok = risk > minRisk;
+        const ok = margin > minMargin;
         return {
           ...r,
-          score: ok ? gain : 0,
+          score: ok ? 30 - risk : 0,
           possible: true,
-          reason: ok ? `Active Risk ${risk} > Ref ${minRisk}, Gain ${gain}.` : `Active Risk ${risk} ≤ Ref ${minRisk}.`,
+          reason: ok ? `Active margin ${gain}−${risk}=${margin} > Ref ${minMargin}, Risk ${risk}.` : `Active margin ${gain}−${risk}=${margin} ≤ Ref ${minMargin}.`,
         };
       });
     },
@@ -548,7 +555,7 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     partner: 40,
     domain: 'shock',
     title: 'Fick oxygen extraction',
-    question: 'Fick O₂ (oxygen) use = Flow × (Art−Ven). Strictly below highest-BP bay’s use, lowest BP mmHg?',
+    question: 'Fick O₂ (oxygen-use law) = Flow × (Art−Ven). Strictly below highest-BP bay’s use, lowest BP mmHg?',
     fields: ['Flow L', 'Art−Ven', 'BP mmHg'],
     term: 'The Fick principle multiplies cardiac flow by arteriovenous oxygen extraction to detect silent tissue hypoxia masked by blood pressure.',
     buildWing(rng) {
@@ -635,36 +642,40 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     number: 47,
     partner: 46,
     domain: 'airway',
-    title: 'Fastest oxygenation lever',
-    question: 'Goal bay sets target SpO₂ (oxygen) gain. Which Case bay reaches ≥ Goal gain in fewest Prep min?',
-    fields: ['Role', 'Gain %', 'Prep m'],
-    term: 'Instrumental triage locks onto the required oxygen-gain target first, then selects the fastest intervention that achieves it.',
+    title: 'Oxygenation rate lever',
+    question: 'Oxygenation (airway) rate = Gain ÷ Prep m. Above highest-O₂ bay’s rate, lowest O₂ %?',
+    fields: ['Gain %', 'Prep m', 'O₂ %'],
+    term: 'Instrumental airway triage divides SpO₂ gain by setup minutes to pick the sickest hypoxaemic bay outpacing the reference rate.',
     buildWing(rng) {
-      const gS = pick(rng, [0, 1, 2]);
-      const pS = pick(rng, [0, 1, 2]);
+      const k = pick(rng, [0, 1, 2]);
+      const oS = pick(rng, [-2, 0, 2]);
+      const v = rng() < 0.5;
       return shuffle(rng, [
-        ['Goal', 8 + gS, 12 + pS],
-        ['Case', 9 + gS, 4 + pS],  // >=8 -> winner (Prep 4)
-        ['Case', 10 + gS, 5 + pS], // >=8 -> tight near-miss (Prep 5)
-        ['Case', 11 + gS, 6 + pS], // >=8 -> 3rd qualifier (Prep 6)
-        ['Case', 6 + gS, 2 + pS],  // <8 -> trap fastest Prep 2
+        [10 + 2 * k, 5, 95 + oS],
+        v ? [12 + 2 * k, 4, 83 + oS] : [11 + 2 * k, 3, 83 + oS],
+        v ? [11 + 2 * k, 3, 86 + oS] : [12 + 2 * k, 4, 86 + oS],
+        [6 + 2 * k, 2, 88 + oS],
+        [14 + 2 * k, 8, 78 + oS],
       ]);
     },
     scoreWing(rows) {
-      const goal = rows.filter(r => r.values[0] === 'Goal');
-      if (goal.length !== 1) return null;
-      const target = goal[0].values[1];
+      const byO2 = rows.slice().sort((a, b) => b.values[2] - a.values[2]);
+      if (byO2[0].values[2] === byO2[1].values[2]) return null;
+      const anchor = byO2[0];
+      const rOf = r => r.values[0] / r.values[1];
+      const refR = rOf(anchor);
       return rows.map(r => {
-        const [role, gain, prep] = r.values;
-        if (role === 'Goal') {
-          return { ...r, score: -999, possible: true, reason: `Goal bay sets target SpO₂ gain at ≥ ${target}%.` };
+        const [gain, prep, o2] = r.values;
+        const rate = rOf(r);
+        if (r === anchor) {
+          return { ...r, score: -999, possible: true, reason: `Highest-O₂ anchor (${o2}%): rate ${gain}÷${prep}=${rate.toFixed(1)}%/m.` };
         }
-        const ok = gain >= target;
+        const ok = rate > refR + 1e-6;
         return {
           ...r,
-          score: ok ? 50 - prep : 0,
+          score: ok ? 120 - o2 : 0,
           possible: true,
-          reason: ok ? `Gain +${gain}% meets ≥${target}% goal in ${prep} min.` : `Gain +${gain}% falls short of ${target}% goal.`,
+          reason: `Rate ${gain}÷${prep}=${rate.toFixed(1)}%/m (${ok ? '>' : '≤'} anchor ${refR.toFixed(1)}), O₂ ${o2}%.`,
         };
       });
     },
@@ -675,7 +686,7 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     partner: 42,
     domain: 'hemorrhage',
     title: 'Laplace aortic wall tension',
-    question: 'Laplace wall tension (rupture load) = BP × Rad. Exceeding lowest-Pain bay’s tension, highest Pain?',
+    question: 'Laplace (wall-rupture law) tension = BP × Rad. Exceeding lowest-Pain bay’s tension, highest Pain?',
     fields: ['BP mmHg', 'Rad cm', 'Pain'],
     term: 'Laplace’s law multiplies blood pressure by vessel radius (BP × Rad), so a wide aneurysm faces higher rupture tension even at lower BP.',
     buildWing(rng) {
@@ -717,7 +728,7 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     partner: 40,
     domain: 'airway',
     title: 'Boyle air-leak expansion',
-    question: 'Boyle gas load (trapped air) = Press × Vol. Exceeding lowest-Pulse bay’s load, highest Pulse?',
+    question: 'Boyle (gas-expansion law) load = Press × Vol. Exceeding lowest-Pulse bay’s load, highest Pulse?',
     fields: ['Press', 'Vol dL', 'Pulse'],
     term: 'Boyle’s gas law couples trapped pleural air pressure and volume (Press × Vol), identifying which collapsed lung expands dangerously during flight decompression.',
     buildWing(rng) {
@@ -1165,36 +1176,37 @@ export const EXTRA_WING_COUPLED_MODELS_2 = Object.freeze([
     number: 78,
     partner: 13,
     domain: 'autopsy-mm',
-    title: 'Driver vs bystander split',
-    question: 'Separate Drivers (primary) from Bystanders: admit Driver bays with Acid > max Bystander Acid. Lowest BP mmHg?',
-    fields: ['Kind', 'Acid', 'BP mmHg'],
-    term: 'Ontological partitioning separates primary pathological drivers from secondary bystander findings before setting an acid severity bar.',
+    title: 'Driver shock-acid floor',
+    question: 'Bystander bay sets O₂ ÷ Lactate (acid) floor. Driver bay strictly below floor with highest O₂÷Lactate?',
+    fields: ['Kind', 'O₂ %', 'Lactate'],
+    term: 'Ontological partitioning separates primary Drivers falling below the Bystander oxygen-to-lactate floor from compensated peers.',
     buildWing(rng) {
-      const aS = pick(rng, [0, 1, 2]);
-      const bS = pick(rng, [0, 4, 8]);
+      const oS = pick(rng, [-4, -2, 0, 2]);
+      const v = rng() < 0.5;
       return shuffle(rng, [
-        ['Bystand', 5 + aS, 92 + bS], // max Bystand = 5+aS
-        ['Driver', 7 + aS, 76 + bS],  // >5+aS -> winner (BP 76)
-        ['Driver', 6 + aS, 80 + bS],  // >5+aS -> tight near-miss (BP 80)
-        ['Driver', 8 + aS, 84 + bS],  // >5+aS -> 3rd qualifier (BP 84)
-        ['Driver', 4 + aS, 68 + bS],  // <=5+aS -> trap lowest BP
+        ['Bystand', 90 + oS, 6],
+        v ? ['Driver', 84 + oS, 7] : ['Driver', 94 + oS, 8],
+        v ? ['Driver', 88 + oS, 8] : ['Driver', 80 + oS, 7],
+        ['Driver', 76 + oS, 10],
+        ['Driver', 96 + oS, 5],
       ]);
     },
     scoreWing(rows) {
       const bys = rows.filter(r => r.values[0] === 'Bystand');
-      if (!bys.length) return null;
-      const maxBys = Math.max(...bys.map(r => r.values[1]));
+      if (bys.length !== 1) return null;
+      const floor = bys[0].values[1] / bys[0].values[2];
       return rows.map(r => {
-        const [kind, acid, bp] = r.values;
+        const [kind, o2, lac] = r.values;
+        const ratio = o2 / lac;
         if (kind === 'Bystand') {
-          return { ...r, score: -999, possible: true, reason: `Bystander category (Acid ${acid}); Bystander ceiling is ${maxBys}.` };
+          return { ...r, score: -999, possible: true, reason: `Bystander sets O₂÷Lactate floor at ${o2}÷${lac}=${ratio.toFixed(1)}.` };
         }
-        const ok = acid > maxBys;
+        const ok = ratio < floor - 1e-6;
         return {
           ...r,
-          score: ok ? 200 - bp : 0,
+          score: ok ? Math.round(ratio * 100) : 0,
           possible: true,
-          reason: ok ? `Driver Acid ${acid} > Bystander max ${maxBys}, BP ${bp} mmHg.` : `Driver Acid ${acid} ≤ Bystander max ${maxBys}.`,
+          reason: ok ? `Driver ratio ${o2}÷${lac}=${ratio.toFixed(1)} sits below Bystander floor ${floor.toFixed(1)}.` : `Driver ratio ${ratio.toFixed(1)} ≥ Bystander floor ${floor.toFixed(1)}.`,
         };
       });
     },

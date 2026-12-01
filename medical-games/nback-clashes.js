@@ -28,33 +28,122 @@ export function supportsPartnerExclusion(caseNumber) {
   return caseNumber >= 1 && caseNumber <= 80;
 }
 
-function partnerFamilyMeta(caseNumber) {
-  if (ETHICAL_VETO_TYPES.has(caseNumber)) {
-    return { namedVerb: 'Veto barred', inferredVerb: 'Veto bars', partner: 'Ethical constraint' };
-  }
-  if (EPISTEMIC_FAULT_TYPES.has(caseNumber)) {
-    return { namedVerb: 'Probe fault cleared', inferredVerb: 'Audit drops', partner: 'Epistemic audit' };
-  }
-  if (PROTOCOL_BAR_TYPES.has(caseNumber)) {
-    return { namedVerb: 'Protocol barred', inferredVerb: 'Protocol bars', partner: 'Protocol constraint' };
-  }
-  if (CAUSAL_PATHWAY_TYPES.has(caseNumber)) {
-    return { namedVerb: 'Pathway cleared', inferredVerb: 'Pathway clears', partner: 'Causal pathway' };
-  }
-  if (PROBABILISTIC_FILTER_TYPES.has(caseNumber)) {
-    return { namedVerb: 'Base-rate cleared', inferredVerb: 'Prior clears', partner: 'Probabilistic filter' };
-  }
-  if (COUNTERFACTUAL_TEST_TYPES.has(caseNumber)) {
-    return { namedVerb: 'Reverse-test cleared', inferredVerb: 'Reverse-test clears', partner: 'Counterfactual test' };
-  }
-  if (SYSTEMS_FEEDBACK_TYPES.has(caseNumber)) {
-    return { namedVerb: 'Feedback spared', inferredVerb: 'Feedback spares', partner: 'Homeostatic loop' };
-  }
-  return { namedVerb: 'Handoff excluded', inferredVerb: 'Handoff bars', partner: 'Independent corroboration' };
+const PARTNER_FAMILY_POOLS = Object.freeze({
+  ethical: [
+    { number: 32, namedVerb: 'Consent barred', inferredVerb: 'Consent bars', partner: 'Semantic' },
+    { number: 62, namedVerb: 'Proxy barred', inferredVerb: 'Proxy bars', partner: 'Interpersonal' },
+    { number: 63, namedVerb: 'Briefing barred', inferredVerb: 'Briefing bars', partner: 'Mentalistic' },
+    { number: 64, namedVerb: 'Lobby barred', inferredVerb: 'Lobby bars', partner: 'Motivational' },
+    { number: 65, namedVerb: 'Duty barred', inferredVerb: 'Duty bars', partner: 'Moral' },
+    { number: 66, namedVerb: 'Veto barred', inferredVerb: 'Veto bars', partner: 'Ethical' },
+    { number: 67, namedVerb: 'Feasibility barred', inferredVerb: 'Feasibility bars', partner: 'Pragmatic' },
+    { number: 68, namedVerb: 'Context barred', inferredVerb: 'Context bars', partner: 'Contextual' },
+    { number: 69, namedVerb: 'Timeline barred', inferredVerb: 'Timeline bars', partner: 'Narrative' },
+    { number: 70, namedVerb: 'View barred', inferredVerb: 'View bars', partner: 'Perspectival' },
+  ],
+  epistemic: [
+    { number: 17, namedVerb: 'Clash dropped', inferredVerb: 'Clash drops', partner: 'Contradiction-based' },
+    { number: 23, namedVerb: 'Conflict dropped', inferredVerb: 'Conflict drops', partner: 'Antinomic' },
+    { number: 58, namedVerb: 'Drift dropped', inferredVerb: 'Drift drops', partner: 'Lateral' },
+    { number: 71, namedVerb: 'Bias dropped', inferredVerb: 'Bias drops', partner: 'Metacognitive' },
+    { number: 72, namedVerb: 'Source dropped', inferredVerb: 'Source drops', partner: 'Epistemic' },
+    { number: 73, namedVerb: 'Review dropped', inferredVerb: 'Review drops', partner: 'Reflective' },
+    { number: 74, namedVerb: 'Audit dropped', inferredVerb: 'Audit drops', partner: 'Critical' },
+    { number: 75, namedVerb: 'Falsifier dropped', inferredVerb: 'Falsifier drops', partner: 'Falsification-based' },
+    { number: 77, namedVerb: 'Revision dropped', inferredVerb: 'Revision drops', partner: 'Non-monotonic' },
+    { number: 78, namedVerb: 'Category dropped', inferredVerb: 'Category drops', partner: 'Ontological' },
+  ],
+  protocol: [
+    { number: 11, namedVerb: 'Protocol barred', inferredVerb: 'Protocol bars', partner: 'Deductive' },
+    { number: 13, namedVerb: 'Class barred', inferredVerb: 'Class bars', partner: 'Syllogistic' },
+    { number: 14, namedVerb: 'Gate barred', inferredVerb: 'Gate bars', partner: 'Conditional' },
+    { number: 16, namedVerb: 'Branch barred', inferredVerb: 'Branch bars', partner: 'Disjunctive' },
+    { number: 20, namedVerb: 'Limit barred', inferredVerb: 'Limit bars', partner: 'Constraint-based' },
+    { number: 43, namedVerb: 'Triage barred', inferredVerb: 'Triage bars', partner: 'Strategic' },
+    { number: 44, namedVerb: 'Crew barred', inferredVerb: 'Crew bars', partner: 'Game-theoretic' },
+    { number: 45, namedVerb: 'Fallback barred', inferredVerb: 'Fallback bars', partner: 'Adversarial' },
+    { number: 50, namedVerb: 'Utility barred', inferredVerb: 'Utility bars', partner: 'Decision-theoretic' },
+    { number: 51, namedVerb: 'Step barred', inferredVerb: 'Step bars', partner: 'Algorithmic' },
+    { number: 76, namedVerb: 'Screen barred', inferredVerb: 'Screen bars', partner: 'Heuristic' },
+  ],
+  causal: [
+    { number: 2, namedVerb: 'Abduction cleared', inferredVerb: 'Abduction clears', partner: 'Abductive' },
+    { number: 3, namedVerb: 'Exclusion cleared', inferredVerb: 'Exclusion clears', partner: 'Eliminative' },
+    { number: 4, namedVerb: 'Test cleared', inferredVerb: 'Test clears', partner: 'Hypothetico-deductive' },
+    { number: 7, namedVerb: 'Pathway cleared', inferredVerb: 'Pathway clears', partner: 'Mechanistic' },
+    { number: 19, namedVerb: 'Pairing cleared', inferredVerb: 'Pairing clears', partner: 'Combinatorial' },
+    { number: 24, namedVerb: 'Pole cleared', inferredVerb: 'Pole clears', partner: 'Antithetical' },
+    { number: 26, namedVerb: 'Transfer cleared', inferredVerb: 'Transfer clears', partner: 'Cross-domain' },
+    { number: 27, namedVerb: 'Pattern cleared', inferredVerb: 'Pattern clears', partner: 'Abstract' },
+    { number: 47, namedVerb: 'Lever cleared', inferredVerb: 'Lever clears', partner: 'Instrumental' },
+    { number: 48, namedVerb: 'Cascade cleared', inferredVerb: 'Cascade clears', partner: 'Second-order' },
+    { number: 57, namedVerb: 'Law cleared', inferredVerb: 'Law clears', partner: 'First-principles' },
+    { number: 79, namedVerb: 'Schema cleared', inferredVerb: 'Schema clears', partner: 'Analogical abstraction' },
+  ],
+  probabilistic: [
+    { number: 10, namedVerb: 'Prior cleared', inferredVerb: 'Prior clears', partner: 'Bayesian' },
+    { number: 12, namedVerb: 'Trend cleared', inferredVerb: 'Trend clears', partner: 'Inductive' },
+    { number: 33, namedVerb: 'Odds cleared', inferredVerb: 'Odds clears', partner: 'Probabilistic' },
+    { number: 34, namedVerb: 'Median cleared', inferredVerb: 'Median clears', partner: 'Statistical' },
+    { number: 37, namedVerb: 'Forecast cleared', inferredVerb: 'Forecast clears', partner: 'Predictive' },
+    { number: 38, namedVerb: 'Course cleared', inferredVerb: 'Course clears', partner: 'Prognostic' },
+    { number: 39, namedVerb: 'Slope cleared', inferredVerb: 'Slope clears', partner: 'Extrapolative' },
+    { number: 40, namedVerb: 'Ratio cleared', inferredVerb: 'Ratio clears', partner: 'Proportional' },
+    { number: 41, namedVerb: 'Formula cleared', inferredVerb: 'Formula clears', partner: 'Mathematical' },
+  ],
+  counterfactual: [
+    { number: 21, namedVerb: 'Match cleared', inferredVerb: 'Match clears', partner: 'Analogical' },
+    { number: 25, namedVerb: 'Link cleared', inferredVerb: 'Link clears', partner: 'Higher-order relational' },
+    { number: 28, namedVerb: 'Tier cleared', inferredVerb: 'Tier clears', partner: 'Hierarchical' },
+    { number: 29, namedVerb: 'Zone cleared', inferredVerb: 'Zone clears', partner: 'Spatial' },
+    { number: 31, namedVerb: 'Axis cleared', inferredVerb: 'Axis clears', partner: 'Structural' },
+    { number: 35, namedVerb: 'Reserve cleared', inferredVerb: 'Reserve clears', partner: 'Counterfactual' },
+    { number: 36, namedVerb: 'Surge cleared', inferredVerb: 'Surge clears', partner: 'Hypothetical' },
+    { number: 46, namedVerb: 'Budget cleared', inferredVerb: 'Budget clears', partner: 'Optimisation' },
+    { number: 49, namedVerb: 'Safety cleared', inferredVerb: 'Safety clears', partner: 'Risk-based' },
+    { number: 53, namedVerb: 'Spillover cleared', inferredVerb: 'Spillover clears', partner: 'Divergent' },
+    { number: 59, namedVerb: 'Pool cleared', inferredVerb: 'Pool clears', partner: 'Generative' },
+  ],
+  systems: [
+    { number: 1, namedVerb: 'Differential spared', inferredVerb: 'Differential spares', partner: 'Differential diagnosis' },
+    { number: 5, namedVerb: 'Cause spared', inferredVerb: 'Cause spares', partner: 'Causal' },
+    { number: 42, namedVerb: 'Loop spared', inferredVerb: 'Loop spares', partner: 'Systems' },
+    { number: 54, namedVerb: 'Filter spared', inferredVerb: 'Filter spares', partner: 'Convergent' },
+    { number: 55, namedVerb: 'Synthesis spared', inferredVerb: 'Synthesis spares', partner: 'Synthetic' },
+    { number: 56, namedVerb: 'Balance spared', inferredVerb: 'Balance spares', partner: 'Dialectical' },
+    { number: 60, namedVerb: 'Split spared', inferredVerb: 'Split spares', partner: 'Decompositional' },
+    { number: 61, namedVerb: 'Load spared', inferredVerb: 'Load spares', partner: 'Emergent' },
+    { number: 80, namedVerb: 'Capstone spared', inferredVerb: 'Capstone spares', partner: 'Integrative' },
+  ],
+  corroboration: [
+    { number: 6, namedVerb: 'Origin barred', inferredVerb: 'Origin bars', partner: 'Root-cause analysis' },
+    { number: 8, namedVerb: 'Trace barred', inferredVerb: 'Trace bars', partner: 'Forensic' },
+    { number: 9, namedVerb: 'Evidence barred', inferredVerb: 'Evidence bars', partner: 'Evidential' },
+    { number: 15, namedVerb: 'Chain barred', inferredVerb: 'Chain bars', partner: 'Transitive' },
+    { number: 18, namedVerb: 'Cycle barred', inferredVerb: 'Cycle bars', partner: 'Recursive' },
+    { number: 22, namedVerb: 'Outlier barred', inferredVerb: 'Outlier bars', partner: 'Anomalous' },
+    { number: 30, namedVerb: 'Clock barred', inferredVerb: 'Clock bars', partner: 'Temporal' },
+    { number: 52, namedVerb: 'Backtrace barred', inferredVerb: 'Backtrace bars', partner: 'Reverse' },
+  ],
+});
+
+function partnerFamilyMeta(caseNumber, rng = null) {
+  let pool;
+  if (ETHICAL_VETO_TYPES.has(caseNumber)) pool = PARTNER_FAMILY_POOLS.ethical;
+  else if (EPISTEMIC_FAULT_TYPES.has(caseNumber)) pool = PARTNER_FAMILY_POOLS.epistemic;
+  else if (PROTOCOL_BAR_TYPES.has(caseNumber)) pool = PARTNER_FAMILY_POOLS.protocol;
+  else if (CAUSAL_PATHWAY_TYPES.has(caseNumber)) pool = PARTNER_FAMILY_POOLS.causal;
+  else if (PROBABILISTIC_FILTER_TYPES.has(caseNumber)) pool = PARTNER_FAMILY_POOLS.probabilistic;
+  else if (COUNTERFACTUAL_TEST_TYPES.has(caseNumber)) pool = PARTNER_FAMILY_POOLS.counterfactual;
+  else if (SYSTEMS_FEEDBACK_TYPES.has(caseNumber)) pool = PARTNER_FAMILY_POOLS.systems;
+  else pool = PARTNER_FAMILY_POOLS.corroboration;
+  const eligible = pool.filter(r => r.number !== caseNumber);
+  const src = eligible.length ? eligible : pool;
+  return rng ? pick(rng, src) : src[caseNumber % src.length];
 }
 
-export function formatPartnerExclusion(caseNumber, patientName) {
-  const { namedVerb, partner } = partnerFamilyMeta(caseNumber);
+export function formatPartnerExclusion(caseNumber, patientName, rng = null) {
+  const { namedVerb, partner } = partnerFamilyMeta(caseNumber, rng);
   const text = `${namedVerb} ${patientName}.`;
   return { text, detail: text, partner, inferred: false };
 }
@@ -82,7 +171,7 @@ function cleanFieldTag(rawField) {
 export function formatInferredPartnerExclusion(caseNumber, patientName, entries, fields = [], rng = null) {
   const targetIdx = Array.isArray(entries) ? entries.findIndex(e => e.label === patientName) : -1;
   if (targetIdx === -1 || entries.length !== 3) {
-    return formatPartnerExclusion(caseNumber, patientName);
+    return formatPartnerExclusion(caseNumber, patientName, rng);
   }
   const cleanTags = fields.map(cleanFieldTag);
   const tagCounts = cleanTags.reduce((acc, t) => {
@@ -90,7 +179,7 @@ export function formatInferredPartnerExclusion(caseNumber, patientName, entries,
     return acc;
   }, {});
 
-  const { inferredVerb, partner } = partnerFamilyMeta(caseNumber);
+  const { inferredVerb, partner } = partnerFamilyMeta(caseNumber, rng);
   const singleNumeric = [];
   const numericCols = [];
   const categorical = [];
@@ -237,5 +326,10 @@ export function makeClinicalHandoff(rng, winner, rivals, clash, names, domainId,
     : 'Clinical chain: ' + trail.map(resolved).join(' → ')
       + (clash ? '. Circular contradiction: ' + names[winner] + ' precedes itself.' : '.');
 
-  return { links, reports: links.map(report), proof };
+  const HANDOFF_PARTNERS = ['Temporal reconstruction', 'Causal chain', 'Sequential ordering', 'Contradiction check'];
+  const handoffPartner = clash
+    ? HANDOFF_PARTNERS[(caseNumber + (rng() < 0.5 ? 3 : 1)) % HANDOFF_PARTNERS.length]
+    : HANDOFF_PARTNERS[(caseNumber + (fork ? 2 : 0)) % HANDOFF_PARTNERS.length];
+
+  return { links, reports: links.map(report), proof, partner: handoffPartner };
 }

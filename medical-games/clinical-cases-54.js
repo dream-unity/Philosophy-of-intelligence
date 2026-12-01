@@ -56,17 +56,13 @@ export const cases54 = [
     },
   },
   {
-    number: 55, partner: 41, domain: 'hemorrhage', title: 'Hidden surgical loss',
-    term: 'Lavage is rinsing. Both rinse and blood can enter surgical suction. Swabs can hold blood that suction missed.',
-    question: 'Suction mixes blood and lavage (rinse); swabs hold blood. Whose sources reach 200mL only together?',
-    fields: ['Suction mL', 'Rinse mL', 'Swabs mL'],
-    values: [[245, 275, 335], [55, 95, 145], [40, 90, 220]],
-    score: (suction, rinse, swabs) => {
-      const drawnBlood = suction - rinse;
-      return drawnBlood < 200 && swabs < 200 && drawnBlood + swabs >= 200;
-    },
-    explain: (suction, rinse, swabs) =>
-      `Suction contains ${suction - rinse} mL of blood after the rinse is removed. Swabs hold ${swabs} mL. Together that is ${suction - rinse + swabs} mL.`,
+    number: 55, partner: 41, domain: 'shock', title: 'Fick oxygen delivery',
+    term: 'The Fick principle multiplies cardiac flow by haemoglobin (Hgb) to quantify oxygen delivery to tissues; deficits below demand trigger silent shock.',
+    question: 'Fick (O₂-delivery law) = Flow × Hgb (blood pigment). Whose delivery falls furthest below Need?',
+    fields: ['Flow L', 'Hgb g/dL', 'Need'],
+    values: [[2, 3, 4, 5], [6, 8, 10, 12], [28, 36, 44, 52]],
+    score: (flow, hgb, need) => Math.max(0, need - flow * hgb),
+    explain: (flow, hgb, need) => `Fick O₂ delivery is ${flow}×${hgb} = ${flow * hgb} against tissue need ${need} (deficit ${Math.max(0, need - flow * hgb)}).`,
   },
   {
     number: 56, partner: 24, domain: 'airway', title: 'Two oxygen readings',
@@ -83,14 +79,13 @@ export const cases54 = [
       `From finger ${finger}% to blood ${blood}% is a change of ${blood - finger} percentage points. From blood to the ${goal}% goal is ${goal - blood} points. Both must be positive. Their difference in size is ${Math.abs((blood - finger) - (goal - blood))} points.`,
   },
   {
-    number: 57, domain: 'shock', title: 'Burn fluid loss',
-    term: 'Body water changes by the fluid that comes in minus the fluid that goes out. An observed fall can reveal unmeasured loss.',
-    question: 'Drip adds water; diuresis (urine) removes it. Whose observed fall requires the largest extra loss?',
-    fields: ['Drip mL', 'Urine mL', 'Fall mL'],
-    values: [[20, 40, 60], [60, 80, 99], [20, 50, 80]],
-    score: hiddenLoss,
-    explain: (drip, urine, fall) =>
-      `Recorded loss minus input predicts a fall of ${urine - drip} mL. The observed fall was ${fall} mL, requiring ${hiddenLoss(drip, urine, fall)} mL of extra loss.`,
+    number: 57, partner: 41, domain: 'airway', title: 'Boyle pleural gas expansion',
+    term: 'Boyle’s gas law couples trapped pleural air pressure and volume (Press × Vol), quantifying which collapsed-lung air pocket expands dangerously past chest capacity.',
+    question: 'Boyle (gas law): Press × Vol stays fixed. Whose lung air pocket exceeds chest Cap most?',
+    fields: ['Press', 'Vol dL', 'Cap'],
+    values: [[2, 3, 4, 5], [3, 4, 5, 6], [10, 14, 18, 22]],
+    score: (press, vol, cap) => Math.max(0, press * vol - cap),
+    explain: (press, vol, cap) => `Boyle gas load is ${press}×${vol} = ${press * vol} against chest cap ${cap} (excess ${Math.max(0, press * vol - cap)}).`,
   },
   {
     number: 58, partner: 4, domain: 'triage', title: 'Hyperthermia probe offset',
@@ -122,14 +117,14 @@ export const cases54 = [
     },
   },
   {
-    number: 60, domain: 'airway', title: 'Ventilator pressure',
-    term: 'In this passive ventilator breath, stopping flow removes the resistive pressure. Pressure above baseline during the pause reflects stretch of the respiratory system.',
-    question: 'Flow adds to elastance (lung stretch) above baseline; pause drops flow. Whose peak has more stretch?',
-    fields: ['Peak', 'Pause', 'Baseline'],
-    values: [[26, 30, 34, 38], [16, 19, 22, 25], [3, 6, 9, 12]],
-    score: (peak, pause, baseline) => pause - baseline > peak - pause,
-    explain: (peak, pause, baseline) =>
-      `The pause retains ${pause - baseline} units of stretch above baseline. Stopping flow removed ${peak - pause} units. Compare these two parts of the same peak.`,
+    number: 60, partner: 29, domain: 'neuro-tox', title: 'Spinal cord level map',
+    term: 'Spinal cord hemisection interrupts pain tracts crossing to the opposite side (L→R or R→L) strictly below the cut thoracic (T) segment.',
+    question: 'Spinal cord (nerve) half-cut flips pain L↔R strictly below Cut T-level. Whose sensory loss fits deepest T?',
+    fields: ['Cut T', 'Pain T', 'Side pair'],
+    values: [[2, 4, 6, 8], [3, 5, 7, 9], ['L→R', 'R→L', 'L→L', 'R→R']],
+    score: (cut, pain, sides) => pain > cut && (sides === 'L→R' || sides === 'R→L') ? pain : 0,
+    explain: (cut, pain, sides) =>
+      `Cut at T${cut} predicts contralateral (L→R or R→L) pain loss strictly below T${cut}. Charted T${pain} (${sides}).`,
   },
   {
     number: 61, partner: 35, domain: 'shock', title: 'Infusion overload',

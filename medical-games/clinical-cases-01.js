@@ -95,13 +95,13 @@ export const cases01 = [
     explain: (cut, kink, stop) => `The kink can stop flow from minute ${kink} through ${kink + 2}; backup expires at ${cut + 3}. The recorded stop at ${stop} must fit the kink window and occur before that expiry.`,
   },
   {
-    number: 7, title: 'Brain drainage', domain: 'neuro-tox', partner: 35,
-    term: 'In this simplified model the higher of skull pressure and venous pressure sets the backpressure opposing brain outflow. Skull drainage cannot relieve the portion maintained by the veins.',
-    question: 'Backpressure = higher ICP (skull pressure) or vein. Whose drainage relieves most?',
-    fields: ['Skull', 'After', 'Vein'],
-    values: [[12, 16, 20, 24], [6, 9, 12], [6, 9, 12, 15, 18]],
-    score: (before, after, vein) => Math.max(before, vein) - Math.max(after, vein),
-    explain: (before, after, vein) => `Venous pressure stays at ${vein} mmHg. Effective backpressure was ${Math.max(before, vein)} before drainage and is ${Math.max(after, vein)} afterward. The decrease is ${Math.max(before, vein) - Math.max(after, vein)} mmHg.`,
+    number: 7, title: 'Acid-base buffer ratio', domain: 'shock', partner: 40,
+    term: 'Henderson-Hasselbalch acid-base balance tracks bicarbonate Base divided by dissolved CO₂ waste gas; falling below the safe floor marks uncompensated acidosis.',
+    question: 'Buffer (acid-base) = Base ÷ CO₂ (waste gas). Whose ratio falls furthest below Floor?',
+    fields: ['Base', 'CO₂', 'Floor'],
+    values: [[12, 18, 24, 30], [30, 40, 50, 60], [0.4, 0.5, 0.6, 0.7]],
+    score: (base, co2, floor) => Math.max(0, floor - base / co2),
+    explain: (base, co2, floor) => `Buffer ratio is ${base}÷${co2} = ${Number((base / co2).toFixed(2))} against safe floor ${floor} (deficit ${Number(Math.max(0, floor - base / co2).toFixed(2))}).`,
   },
   {
     number: 8, title: 'Uncertain arrest timing', domain: 'autopsy-mm', partner: 30,
@@ -170,23 +170,29 @@ export const cases01 = [
     explain: (logged, extra, claim) => `The chart claims ${claim}. A tear implies a scan and hence 8 mL of dye. Even allowing unlogged dye, at most ${logged + extra} mL was available; the shortfall against a tear claim is ${claim === 'kink' ? 0 : Math.max(0, 8 - logged - extra)} mL.`,
   },
   {
-    number: 14, title: 'Fixed-flow airway trial', domain: 'airway', partner: 75,
-    term: 'Airway pressure is the pressure needed to deliver a breath. This comparison keeps flow fixed. The direction predicted by the change in tube width can be tested against the trace.',
-    question: 'Stenosis (narrowing) raises airway pressure; widening lowers it. Whose change most opposes this?',
-    fields: ['Tube', 'First pressure', 'Last pressure'],
-    values: [['narrower', 'wider', 'same'], [18, 22, 26], [16, 22, 28]],
-    score: (tube, first, last) => {
-      if (tube === 'narrower') return Math.max(0, first - last);
-      if (tube === 'wider') return Math.max(0, last - first);
-      return 0;
+    number: 14, title: '3D bronchoscopy conditional', domain: 'airway', partner: 29,
+    term: 'In 3D airway orientation, a supine scope mirrors left-right (L↔R), a prone turn flips anterior-posterior (Ant↔Post), and combining both flips both axes.',
+    question: '3D scope: Supine mirrors L↔R; Prone flips Ant↔Post (front/back); Both flips all. Whose lung plug matches?',
+    fields: ['Posture', 'Scope', 'True'],
+    values: [['Supine', 'Prone', 'Both'], ['L-Ant', 'L-Post', 'R-Ant', 'R-Post'], ['L-Ant', 'L-Post', 'R-Ant', 'R-Post']],
+    score: (posture, scope, trueSite) => {
+      const [lr, ap] = scope.split('-');
+      const nLr = (posture === 'Supine' || posture === 'Both') ? (lr === 'L' ? 'R' : 'L') : lr;
+      const nAp = (posture === 'Prone' || posture === 'Both') ? (ap === 'Ant' ? 'Post' : 'Ant') : ap;
+      return trueSite === `${nLr}-${nAp}`;
     },
-    explain: (tube, first, last) => `The tube was ${tube}. Pressure changed by ${signed(last - first)}. The opposite direction is a fall after narrowing or a rise after widening.`,
+    explain: (posture, scope, trueSite) => {
+      const [lr, ap] = scope.split('-');
+      const nLr = (posture === 'Supine' || posture === 'Both') ? (lr === 'L' ? 'R' : 'L') : lr;
+      const nAp = (posture === 'Prone' || posture === 'Both') ? (ap === 'Ant' ? 'Post' : 'Ant') : ap;
+      return `With ${posture} orientation, scope ${scope} maps to true site ${nLr}-${nAp} (charted ${trueSite}).`;
+    },
   },
   {
     number: 15, title: 'Artery→graft→capillaries→vein', domain: 'hemorrhage', partner: 7,
     term: 'Each differential pressure sensor compares two nearby sites. To infer the unmeasured artery-to-vein difference, orient each local comparison along the same path from artery through graft and capillary bed to vein.',
     question: 'Which vascular chain yields the highest perfusion (artery−vein) pressure drop?',
-    fields: ['G−A', 'G−C', 'V−C'],
+    fields: ['Graft−Art', 'Graft−Cap', 'Vein−Cap'],
     values: [[-8, -4, 2], [-2, 3, 6], [-7, -2, 4]],
     score: (graftMinusArtery, graftMinusCapillaries, veinMinusCapillaries) => -graftMinusArtery + graftMinusCapillaries - veinMinusCapillaries,
     explain: (ga, gb, vb) => `Artery minus graft is ${-ga}; graft minus bed is ${gb}; bed minus vein is ${-vb}. The linked differences give an unmeasured artery-minus-vein pressure of ${-ga + gb - vb} mmHg.`,
@@ -224,20 +230,13 @@ export const cases01 = [
     },
   },
   {
-    number: 18, title: 'Lagging shock monitor', domain: 'shock', partner: 37,
-    term: 'A pulse display can lag behind a changing heart rate. Its second update takes the first displayed estimate as its starting point.',
-    question: 'Display averages new pulse and prior display. Whose display and raw pulse (heart rate) move oppositely?',
-    fields: ['Start display', 'Raw 1', 'Raw 2'],
-    values: [[56, 72, 88, 104], [64, 80, 88, 96], [60, 76, 84, 92]],
-    score: (start, first, last) => {
-      const priorDisplay = (start + first) / 2;
-      const newDisplay = (priorDisplay + last) / 2;
-      return (last - first) * (newDisplay - priorDisplay) < 0;
-    },
-    explain: (start, first, last) => {
-      const priorDisplay = (start + first) / 2;
-      return `Raw pulse: ${first}→${last}. The first display averages ${start} and ${first}, giving ${priorDisplay}. The next averages ${priorDisplay} and ${last}, giving ${(priorDisplay + last) / 2} bpm.`;
-    },
+    number: 18, title: 'Recursive half-life toxicity', domain: 'neuro-tox', partner: 37,
+    term: 'Exponential clearance halves residual toxin every half-life cycle (Dose ÷ 2^Cycles), so a smaller recent overdose can surpass a huge older ingestion.',
+    question: 'Toxin halves each cycle (Dose ÷ 2^Cycles). Whose residual load exceeds toxic Limit most?',
+    fields: ['Dose mg', 'Cycles', 'Limit mg'],
+    values: [[48, 96, 144, 192], [1, 2, 3], [18, 24, 36, 48]],
+    score: (dose, cycles, limit) => Math.max(0, dose / (1 << cycles) - limit),
+    explain: (dose, cycles, limit) => `After ${cycles} half-life cycle(s), ${dose} mg halves to ${dose / (1 << cycles)} mg against toxic limit ${limit} mg (excess ${Math.max(0, dose / (1 << cycles) - limit)} mg).`,
   },
   {
     number: 19, title: 'Plasma after severe bleeding', domain: 'hemorrhage', partner: 20,
@@ -317,18 +316,28 @@ export const cases01 = [
     explain: (pupil, pulse, tone) => `Pupil ${pupil} mm (${pupil >= 6 ? 'wide' : 'small'}) and pulse ${pulse} bpm (${pulse >= 110 ? 'fast' : 'slow'}) indicate ${pupil >= 6 && pulse >= 110 ? 'symp' : pupil <= 2 && pulse <= 60 ? 'para' : 'mixed'} autonomic tone (charted ${tone}).`,
   },
   {
-    number: 25, title: 'Oxygen after haemorrhage', domain: 'shock', partner: 41,
-    term: 'Arterial blood carries oxygen toward tissue. Venous blood returns from it. The difference between their oxygen saturations is measured in percentage points.',
-    question: 'Gap=artery−vein. Whose change (now−prior) is highest?',
-    fields: ['Artery %', 'Vein %', 'Prior gap'],
-    values: [[90, 95, 99], [68, 73, 78], [15, 20, 25]],
-    score: (artery, vein, prior) => artery - vein - prior,
-    explain: (artery, vein, prior) => `The current gap is ${artery} − ${vein} = ${artery - vein} points. Relative to the earlier gap of ${prior}, it changed by ${signed(artery - vein - prior)} points.`,
+    number: 25, title: '3D prone CT orientation', domain: 'airway', partner: 29,
+    term: 'Turning a patient prone flips anterior and posterior (Ant↔Post); axial CT flips left and right (L↔R). Combining both flips both axes.',
+    question: 'Prone flips Ant↔Post; CT (scan) mirrors L↔R. Whose charted 3D lung bleed matches view + body?',
+    fields: ['Body site', 'View', 'Charted'],
+    values: [['L-Ant', 'L-Post', 'R-Ant', 'R-Post'], ['prone', 'CT', 'both'], ['L-Ant', 'L-Post', 'R-Ant', 'R-Post']],
+    score: (site, view, charted) => {
+      const [lr, ap] = site.split('-');
+      const nLr = (view === 'CT' || view === 'both') ? (lr === 'L' ? 'R' : 'L') : lr;
+      const nAp = (view === 'prone' || view === 'both') ? (ap === 'Ant' ? 'Post' : 'Ant') : ap;
+      return charted === `${nLr}-${nAp}`;
+    },
+    explain: (site, view, charted) => {
+      const [lr, ap] = site.split('-');
+      const nLr = (view === 'CT' || view === 'both') ? (lr === 'L' ? 'R' : 'L') : lr;
+      const nAp = (view === 'prone' || view === 'both') ? (ap === 'Ant' ? 'Post' : 'Ant') : ap;
+      return `From ${site}, applying ${view} maps to ${nLr}-${nAp} (charted ${charted}).`;
+    },
   },
   {
     number: 26, title: 'Aortic bypass spasm', domain: 'shock', partner: 40,
-    term: 'An aortic bypass graft carries blood past an injury. Pressure drop across its ends divided by blood flow equals vascular resistance, which spikes during arterial spasm.',
-    question: 'Resistance = pressure drop ÷ flow. Which aortic bypass (vessel graft) shows worst spasm (narrowing)?',
+    term: 'Ohm’s haemodynamic law divides pressure drop across an aortic bypass graft by blood flow to measure vascular resistance, which spikes during arterial spasm.',
+    question: 'Ohm (vessel-flow law) resistance = (Inlet − Outlet) ÷ Flow. Which aortic (artery) bypass shows worst spasm?',
     fields: ['Inlet mmHg', 'Outlet mmHg', 'Flow mL/s'],
     values: [[72, 80, 88], [48, 56, 64], [2, 4, 8]],
     score: (inlet, outlet, flow) => (inlet - outlet) / flow,

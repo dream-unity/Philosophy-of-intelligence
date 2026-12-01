@@ -41,9 +41,13 @@ export function buildCondorcet(rng, winIdx, { axes, worseHigh }) {
 export function buildMillsTriad(rng, winIdx, { letters, metricName, tieName, highVals, lowVal, tieVals }) {
   const [x, y, z] = shuffle(rng, letters);
   const [h1, h2] = shuffle(rng, highVals);
-  const w = { values: [x + y, h1, tieVals[1]], culprit: x };
-  const r1 = { values: [x + z, h2, tieVals[0]], culprit: x };
-  const r2 = { values: [y + z, lowVal, tieVals[2]], culprit: x };
+  const trapHigh = rng() < 0.5;
+  const wTie = trapHigh ? tieVals[1] : tieVals[2];
+  const r1Tie = trapHigh ? tieVals[0] : tieVals[1];
+  const r2Tie = trapHigh ? tieVals[2] : tieVals[0];
+  const w = { values: [x + y, h1, wTie], culprit: x };
+  const r1 = { values: [x + z, h2, r1Tie], culprit: x };
+  const r2 = { values: [y + z, lowVal, r2Tie], culprit: x };
   const { rows } = assignSlots(winIdx, w, r1, r2, rng);
   return {
     rows: rows.map(r => r.values),
@@ -51,7 +55,7 @@ export function buildMillsTriad(rng, winIdx, { letters, metricName, tieName, hig
       const [pair, m, t] = r.values;
       if (i === winIdx) return `Top-2 ${metricName} (${m}) isolate culprit ${x}; ${pair} carries ${x} with higher ${tieName} (${t}).`;
       if (pair.includes(x)) return `Carries shared culprit ${x} (${pair}, ${metricName} ${m}), but lower ${tieName} (${t}) than winner.`;
-      return `Highest raw ${tieName} (${t}), but lowest ${metricName} (${m}) excludes ${pair} from culprit ${x}.`;
+      return `Lowest ${metricName} (${m}) excludes ${pair} from culprit ${x} (${tieName} ${t}).`;
     }),
   };
 }
@@ -95,9 +99,18 @@ export function buildTriangle(rng, names, winIdx, { unit, baseVals, corruptShift
 }
 
 export function buildFeasiblePair(rng, winIdx, { cap, needTriplet, prioTriplet, auxTriplet, unit, prioName }) {
-  const wRow = [needTriplet[1], prioTriplet[1], auxTriplet[1]];
-  const r1Row = [needTriplet[0], prioTriplet[0], auxTriplet[0]];
-  const r2Row = [needTriplet[2], prioTriplet[2], auxTriplet[2]];
+  const swapNeed = rng() < 0.5;
+  const wNeed = swapNeed ? needTriplet[0] : needTriplet[1];
+  const r1Need = swapNeed ? needTriplet[1] : needTriplet[0];
+  const r2Need = needTriplet[2];
+  const trapHigh = rng() < 0.5;
+  const wPrio = trapHigh ? prioTriplet[1] : prioTriplet[2];
+  const r1Prio = trapHigh ? prioTriplet[0] : prioTriplet[1];
+  const r2Prio = trapHigh ? prioTriplet[2] : prioTriplet[0];
+  const [wAux, r1Aux, r2Aux] = shuffle(rng, auxTriplet);
+  const wRow = [wNeed, wPrio, wAux];
+  const r1Row = [r1Need, r1Prio, r1Aux];
+  const r2Row = [r2Need, r2Prio, r2Aux];
   const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
   return {
     rows,
@@ -108,15 +121,39 @@ export function buildFeasiblePair(rng, winIdx, { cap, needTriplet, prioTriplet, 
       if (i === r1) {
         return `Fits the unique ≤${cap}${unit} pair (${vals[0]}+${rows[winIdx][0]}=${vals[0] + rows[winIdx][0]}${unit}), but loses on ${prioName} (${vals[1]} vs ${rows[winIdx][1]}).`;
       }
-      return `Needs ${vals[0]}${unit}: exceeds ${cap}${unit} with either peer (${vals[0]}+${rows[r1][0]} and ${vals[0]}+${rows[winIdx][0]}), despite extreme ${prioName} (${vals[1]}).`;
+      return `Needs ${vals[0]}${unit}: exceeds ${cap}${unit} with either peer (${vals[0]}+${rows[r1][0]} and ${vals[0]}+${rows[winIdx][0]}), unpairable (${prioName} ${vals[1]}).`;
     }),
   };
 }
 
 export function buildRivalGame(rng, winIdx, { rivalTakesMin, colA, colB, colC, rivalName, colALabel, colBLabel, diffScore = false }) {
-  const wRow = [colA[1], colB[1], colC[1]];
-  const r1Row = [colA[0], colB[0], colC[0]];
-  const r2Row = [colA[2], colB[2], colC[2]];
+  const swapA = rng() < 0.5;
+  const wA = swapA ? colA[0] : colA[1];
+  const r1A = swapA ? colA[1] : colA[0];
+  const r2A = colA[2];
+  const trapHigh = rng() < 0.5;
+
+  let wRow, r1Row, r2Row;
+  if (diffScore) {
+    const dLow = colB[0] - colC[0];
+    const dMid = colB[1] - colC[1];
+    const dHigh = colB[2] - colC[2];
+    const wD = trapHigh ? dMid : dHigh;
+    const r1D = trapHigh ? dLow : dMid;
+    const r2D = trapHigh ? dHigh : dLow;
+    const [wC, r1C, r2C] = shuffle(rng, colC);
+    wRow = [wA, wC + wD, wC];
+    r1Row = [r1A, r1C + r1D, r1C];
+    r2Row = [r2A, r2C + r2D, r2C];
+  } else {
+    const wB = trapHigh ? colB[1] : colB[2];
+    const r1B = trapHigh ? colB[0] : colB[1];
+    const r2B = trapHigh ? colB[2] : colB[0];
+    const [wC, r1C, r2C] = shuffle(rng, colC);
+    wRow = [wA, wB, wC];
+    r1Row = [r1A, r1B, r1C];
+    r2Row = [r2A, r2B, r2C];
+  }
   const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
   return {
     rows,
@@ -134,13 +171,38 @@ export function buildRivalGame(rng, winIdx, { rivalTakesMin, colA, colB, colC, r
 }
 
 export function buildDiscrepancyDrop(rng, winIdx, { r2Row, wRow, r1Row, gapLabel, scoreLabel }) {
-  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  const trapHigh = rng() < 0.5;
+  const swapBaseline = rng() < 0.5;
+  const flipR2Sign = rng() < 0.5;
+
+  const wScore = trapHigh ? wRow[2] : r2Row[2];
+  const r1Score = trapHigh ? r1Row[2] : wRow[2];
+  const r2Score = trapHigh ? r2Row[2] : r1Row[2];
+
+  let w0 = wRow[0], w1 = wRow[1], r10 = r1Row[0], r11 = r1Row[1];
+  if (swapBaseline) {
+    const shift = Math.round((r10 + r11 - w0 - w1) / 2);
+    w0 += shift;
+    w1 += shift;
+    r10 -= shift;
+    r11 -= shift;
+  }
+  const r20 = flipR2Sign ? r2Row[1] : r2Row[0];
+  const r21 = flipR2Sign ? r2Row[0] : r2Row[1];
+
+  const { rows, r1, r2 } = assignSlots(
+    winIdx,
+    [w0, w1, wScore],
+    [r10, r11, r1Score],
+    [r20, r21, r2Score],
+    rng
+  );
   const gap = v => Math.abs(v[0] - v[1]);
   return {
     rows,
     reasons: rows.map((vals, i) => {
       if (i === r2) {
-        return `Dropped: largest ${gapLabel} gap (${gap(vals)} = |${vals[0]}−${vals[1]}|), despite extreme ${scoreLabel} (${vals[2]}).`;
+        return `Dropped: largest ${gapLabel} gap (${gap(vals)} = |${vals[0]}−${vals[1]}|; ${scoreLabel} ${vals[2]}).`;
       }
       if (i === winIdx) {
         return `Reliable (${gapLabel} gap ${gap(vals)}); beats other reliable bay on ${scoreLabel} (${vals[2]} vs ${rows[r1][2]}).`;
@@ -183,19 +245,20 @@ export function buildPathwayCascade(rng, winIdx, { effectName, vitalBase, vitalS
 export function buildConfounderShift(rng, winIdx, { rawBase, step, unit, rawLabel, adjLabel }) {
   const s = pick(rng, [0, 1, 2, 3, 4]);
   const base = rawBase + s * step;
-  const cBig = pick(rng, [4, 5, 6]) * step;
+  const swapConf = rng() < 0.5;
+  const cBig = (swapConf ? 4 : pick(rng, [5, 6])) * step;
   const cMed = pick(rng, [1, 2]) * step;
   const cLow = 0;
-  // Decoy r2: highest Raw, huge confounder -> lowest Adjusted
+  const [auxW, aux1, aux2] = shuffle(rng, [base + step, base + 2 * step, base + 3 * step]);
   const r2Adj = base;
-  const r2Row = [r2Adj + cBig, cBig, base + 2 * step];
-  // Winner w: moderate Raw, small confounder -> highest Adjusted
   const wAdj = base + 3 * step;
-  const wRow = [wAdj + cLow, cLow, base + step];
-  // Rival r1: intermediate Adjusted
   const r1Adj = base + step;
-  const r1Row = [r1Adj + cMed, cMed, base + 3 * step];
-  const { rows, r1, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
+  const wConf = swapConf ? cMed : cLow;
+  const r1Conf = swapConf ? cLow : cMed;
+  const r2Row = [r2Adj + cBig, cBig, aux2];
+  const wRow = [wAdj + wConf, wConf, auxW];
+  const r1Row = [r1Adj + r1Conf, r1Conf, aux1];
+  const { rows, r2 } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
   return {
     rows,
     reasons: rows.map((vals, i) => {
@@ -204,7 +267,7 @@ export function buildConfounderShift(rng, winIdx, { rawBase, step, unit, rawLabe
         return `${adjLabel} = ${vals[0]}−${vals[1]} = ${adj}${unit}: highest true burden once confounder is removed.`;
       }
       if (i === r2) {
-        return `Highest ${rawLabel} (${vals[0]}${unit}), but ${vals[1]}${unit} confounder drops ${adjLabel} to ${adj}${unit}.`;
+        return `${rawLabel} ${vals[0]}${unit} minus ${vals[1]}${unit} confounder drops ${adjLabel} to ${adj}${unit}.`;
       }
       return `${adjLabel} = ${vals[0]}−${vals[1]} = ${adj}${unit}: below winner's ${rows[winIdx][0] - rows[winIdx][1]}${unit}.`;
     }),
@@ -245,19 +308,30 @@ export function buildScalingInvariant(rng, winIdx, { lawName, unit = '' }) {
   };
 }
 
-// Joint Above-Peer-Mean Intersection (zero single-column maximum heuristic!):
-// R1 leads col A but fails col B; R2 leads col B but fails col A;
-// ONLY Winner beats the 3-patient peer mean on BOTH A and B simultaneously.
+// Joint Above-Peer-Mean Intersection (zero single-column maximum or median heuristic!):
+// Across 3 regimes (mid/mid, max/mid, mid/max), ONLY Winner beats the 3-patient
+// peer mean on BOTH A and B simultaneously while neither column has a fixed rank.
 export function buildMeanIntersection(rng, winIdx, { baseA, baseB, stepA, stepB, labelA, labelB, auxVals }) {
   const sA = pick(rng, [-1, 0, 1, 2, 3]);
   const sB = pick(rng, [-1, 0, 1, 2, 3]);
   const a0 = baseA + sA * stepA;
   const b0 = baseB + sB * stepB;
   const [cW, c1, c2] = shuffle(rng, auxVals);
-  // Values on axis: [low=0, midHigh=+7, max=+8] -> mean = +5 -> ONLY midHigh and max > mean!
-  const wRow = [a0 + 7 * stepA, b0 + 7 * stepB, cW];
-  const r1Row = [a0 + 8 * stepA, b0, c1];
-  const r2Row = [a0, b0 + 8 * stepB, c2];
+  const regime = pick(rng, [0, 1, 2]);
+  let wRow, r1Row, r2Row;
+  if (regime === 0) {
+    wRow = [a0 + 7 * stepA, b0 + 7 * stepB, cW];
+    r1Row = [a0 + 8 * stepA, b0, c1];
+    r2Row = [a0, b0 + 8 * stepB, c2];
+  } else if (regime === 1) {
+    wRow = [a0 + 8 * stepA, b0 + 7 * stepB, cW];
+    r1Row = [a0 + 7 * stepA, b0, c1];
+    r2Row = [a0, b0 + 8 * stepB, c2];
+  } else {
+    wRow = [a0 + 7 * stepA, b0 + 8 * stepB, cW];
+    r1Row = [a0 + 8 * stepA, b0, c1];
+    r2Row = [a0, b0 + 7 * stepB, c2];
+  }
   const { rows } = assignSlots(winIdx, wRow, r1Row, r2Row, rng);
   const meanA = Math.round(((wRow[0] + r1Row[0] + r2Row[0]) / 3) * 10) / 10;
   const meanB = Math.round(((wRow[1] + r1Row[1] + r2Row[1]) / 3) * 10) / 10;
@@ -267,10 +341,11 @@ export function buildMeanIntersection(rng, winIdx, { baseA, baseB, stepA, stepB,
       const okA = vals[0] > meanA;
       const okB = vals[1] > meanB;
       if (i === winIdx) {
-        return `Beats peer mean on BOTH ${labelA} (${vals[0]}>${meanA}) and ${labelB} (${vals[1]}>${meanB})—neither axis max alone wins.`;
+        return `Beats peer mean on BOTH ${labelA} (${vals[0]}>${meanA}) and ${labelB} (${vals[1]}>${meanB})—neither axis alone wins.`;
       }
       return `${labelA} ${vals[0]} (${okA ? '>' : '<'}${meanA}), ${labelB} ${vals[1]} (${okB ? '>' : '<'}${meanB}): fails joint above-mean criterion.`;
     }),
   };
 }
+
 
