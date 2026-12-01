@@ -598,3 +598,153 @@ export function renderNBackView(container, {
     if (holdBtn && onHoldToggle) holdBtn.addEventListener('click', onHoldToggle);
   }
 }
+
+// ============================================================================
+// CLIMB THE LADDER — Ontological Worlds Clinical N-Back View (Friend or Foe technique)
+// Supports customizable premises per trial K in [2..6] with zero intro banner.
+// ============================================================================
+
+export const LADDER_LINE_KEYS = Object.freeze([
+  ['A', 'S'], // Line 1
+  ['D', 'F'], // Line 2
+  ['H', 'J'], // Line 3
+  ['Q', 'W'], // Line 4
+  ['E', 'R'], // Line 5
+  ['T', 'Y'], // Line 6
+]);
+
+export const LADDER_LOGIC_KEYS = Object.freeze(['K', 'L']);
+export const LADDER_ALL_KEYS = Object.freeze(['Space', 'N']);
+
+function highlightLadderPatients(text, patients) {
+  let html = esc(text);
+  const sorted = [...new Set(patients)].sort((a, b) => b.length - a.length);
+  if (!sorted.length) return html;
+  const pattern = new RegExp(`\\b(${sorted.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'g');
+  return html.replace(pattern, '<span class="tm-ladder-patient">$1</span>');
+}
+
+export function renderLadderNBackView(container, {
+  trial,
+  decisions = [],
+  onDecision,
+  onAdvance,
+}) {
+  const nb = trial.nback;
+  const k = nb.premiseCount;
+  const statementsHtml = nb.statements
+    .map((stmt, idx) => `
+      <li class="tm-ladder-stmt">
+        <span class="tm-ladder-idx">${idx + 1}.</span>
+        <span class="tm-ladder-text">${highlightLadderPatients(stmt.text, nb.patients)}</span>
+      </li>
+    `)
+    .join('');
+
+  let actionHtml = '';
+  if (nb.isEncoding) {
+    actionHtml = `
+      <button type="button" class="tm-ladder-next-btn" data-ladder-next="true">
+        Next
+      </button>
+    `;
+  } else {
+    const rows = [];
+    for (let i = 0; i < k; i++) {
+      const [yesKey, noKey] = LADDER_LINE_KEYS[i];
+      rows.push({
+        idx: i,
+        label: `Line ${i + 1}`,
+        yesLabel: 'Match',
+        noLabel: 'No',
+        yesKey,
+        noKey,
+        sep: false,
+      });
+    }
+    rows.push({
+      idx: k,
+      label: 'Logic',
+      yesLabel: 'Valid',
+      noLabel: 'Clash',
+      yesKey: LADDER_LOGIC_KEYS[0],
+      noKey: LADDER_LOGIC_KEYS[1],
+      sep: true,
+    });
+    rows.push({
+      idx: k + 1,
+      label: `All ${k}`,
+      yesLabel: 'Match',
+      noLabel: 'No',
+      yesKey: LADDER_ALL_KEYS[0],
+      noKey: LADDER_ALL_KEYS[1],
+      sep: false,
+    });
+
+    const rowsHtml = rows
+      .map((row) => {
+        const val = decisions[row.idx];
+        const yesActive = val === true;
+        const noActive = val === false;
+        return `
+          <div class="tm-ladder-row ${row.sep ? 'is-sep' : ''}" data-ladder-row="${row.idx}">
+            <span class="tm-ladder-row-label">${esc(row.label)}</span>
+            <div class="tm-ladder-pair">
+              <button
+                type="button"
+                class="tm-ladder-choice ${yesActive ? 'is-selected' : ''}"
+                data-ladder-idx="${row.idx}"
+                data-ladder-val="true"
+                aria-pressed="${yesActive ? 'true' : 'false'}"
+              >
+                <span>${esc(row.yesLabel)}</span>
+                <kbd class="tm-ladder-key">${esc(row.yesKey)}</kbd>
+              </button>
+              <button
+                type="button"
+                class="tm-ladder-choice is-no ${noActive ? 'is-selected' : ''}"
+                data-ladder-idx="${row.idx}"
+                data-ladder-val="false"
+                aria-pressed="${noActive ? 'true' : 'false'}"
+              >
+                <span>${esc(row.noLabel)}</span>
+                <kbd class="tm-ladder-key">${esc(row.noKey)}</kbd>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    actionHtml = `
+      <div class="tm-ladder-matrix" data-premises="${k}" aria-label="Compare against case ${nb.refNumber}">
+        ${rowsHtml}
+      </div>
+    `;
+  }
+
+  container.innerHTML = `
+    <div class="tm-ladder-case" data-premises="${k}">
+      <ol class="tm-ladder-statements">
+        ${statementsHtml}
+      </ol>
+      ${actionHtml}
+    </div>
+  `;
+
+  if (nb.isEncoding) {
+    const nextBtn = container.querySelector('[data-ladder-next="true"]');
+    if (nextBtn && onAdvance) {
+      nextBtn.addEventListener('click', onAdvance);
+    }
+  } else {
+    container.querySelectorAll('[data-ladder-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.ladderIdx);
+        const val = btn.dataset.ladderVal === 'true';
+        if (onDecision) onDecision(idx, val);
+      });
+    });
+  }
+}
+

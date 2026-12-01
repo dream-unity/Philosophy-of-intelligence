@@ -207,9 +207,9 @@ body[data-state="title"] .tm-ward-wrap {
 }
 
 body[data-mode="nback"] .tm-workspace {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(360px, 1.38fr) minmax(350px, 1fr);
+  gap: 8px;
 }
 
 .tm-ward-wrap {
@@ -274,11 +274,10 @@ body[data-mode="nback"] .tm-workspace {
 
 body[data-mode="nback"] .tm-dossier {
   width: 100%;
-  max-width: 820px;
-  height: auto;
-  max-height: 100%;
-  padding: 14px 18px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  height: 100%;
+  padding: 12px 14px;
+  background: var(--bg-deep);
+  border-color: var(--border-hairline);
 }
 
 .tm-dossier-header {
@@ -1930,3 +1929,285 @@ body[data-mode="nback"] .tm-dossier {
 .tm-case-table .tm-case-handoff { white-space: normal; min-width: 9.5rem; overflow-wrap: break-word; }
 .tm-case-table th { color: #a9c9cc; }
 .tm-case-table tbody th { color: #e4f3ee; }
+
+/* ==========================================================================
+   CLIMB THE LADDER — FRIEND-OR-FOE TECHNIQUE (N-Back + Customizable Premises)
+   ========================================================================== */
+.tm-hud-ladder-stat {
+  gap: 10px;
+}
+
+.tm-hud-clock {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.tm-hud-calls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--accent-teal);
+}
+
+.tm-hud-calls.is-hold {
+  color: #f6b96e;
+}
+
+.tm-ladder-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-hairline);
+}
+
+.tm-ladder-setup-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tm-ladder-setup-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tm-seg-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+  gap: 5px;
+}
+
+.tm-seg-btn {
+  min-height: 31px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.tm-seg-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.tm-seg-btn.is-active {
+  border-color: var(--accent-teal);
+  background: rgba(17, 52, 54, 0.78);
+  color: #ccfbf1;
+}
+
+/* Gameplay Dossier Panel — Zero intro banner, crisp numbered premise cards */
+.tm-ladder-case {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.tm-ladder-statements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tm-ladder-stmt {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 7px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--ink-primary);
+}
+
+.tm-ladder-idx {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent-teal);
+  flex-shrink: 0;
+  min-width: 20px;
+}
+
+.tm-ladder-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.tm-ladder-patient {
+  color: #f6b96e;
+  font-weight: 750;
+}
+
+.tm-ladder-next-btn {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  padding: 10px 18px;
+  border: none;
+  border-radius: 7px;
+  background: #f5b971;
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 80ms ease;
+}
+
+.tm-ladder-next-btn:hover {
+  background: #f8c98e;
+}
+
+.tm-ladder-next-btn:active {
+  transform: translateY(1px);
+}
+
+/* Ontological Worlds K+2 Binary Decision Matrix */
+.tm-ladder-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tm-ladder-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.tm-ladder-row.is-sep {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.tm-ladder-row-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.tm-ladder-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tm-ladder-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 110ms ease, background-color 110ms ease, color 110ms ease;
+}
+
+.tm-ladder-choice:hover {
+  border-color: var(--accent-teal);
+  background: var(--bg-elevated);
+}
+
+.tm-ladder-choice.is-selected {
+  border-color: var(--accent-teal);
+  background: rgba(45, 212, 191, 0.2);
+  color: #ccfbf1;
+}
+
+.tm-ladder-choice.is-no.is-selected {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+}
+
+.tm-ladder-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.14);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.tm-ladder-choice.is-selected .tm-ladder-key {
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+}
+
+/* Compact density for 5-6 premises so everything fits cleanly without clipping */
+.tm-ladder-case[data-premises="5"] .tm-ladder-statements,
+.tm-ladder-case[data-premises="6"] .tm-ladder-statements {
+  gap: 5px;
+}
+
+.tm-ladder-case[data-premises="5"] .tm-ladder-stmt,
+.tm-ladder-case[data-premises="6"] .tm-ladder-stmt {
+  padding: 7px 11px;
+  font-size: 13.25px;
+}
+
+.tm-ladder-case[data-premises="5"] .tm-ladder-matrix,
+.tm-ladder-case[data-premises="6"] .tm-ladder-matrix {
+  gap: 4px;
+}
+
+.tm-ladder-case[data-premises="5"] .tm-ladder-choice,
+.tm-ladder-case[data-premises="6"] .tm-ladder-choice {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 12.25px;
+}
+
+@media (max-width: 960px) {
+  body[data-mode="nback"] .tm-workspace {
+    display: flex;
+    flex-direction: column;
+  }
+  body[data-mode="nback"] .tm-dossier {
+    height: auto;
+    padding: 10px 10px 16px;
+  }
+}
+

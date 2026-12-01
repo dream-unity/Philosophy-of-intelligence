@@ -8,13 +8,22 @@ import { REASONING_TYPES } from './reasoning-types.js';
 import { ClinicalDeckScheduler } from './case-decks.js';
 import { wardRival } from './clinical-board.js';
 import { readCaseCycle, readCaseForms, rememberCase } from './case-cycle.js';
-import { ClinicalNBackStream } from './nback-cases.js';
-import { canSubmitNBack, missedNBackDeadline, TraumaSession } from './trauma-session.js';
+import {
+  DEFAULT_NBACK,
+  DEFAULT_PREMISES,
+  NBACK_COMPLEXITY_TIERS,
+  clampNBack,
+  clampPremises,
+  evaluateLadderDecisions,
+  makeLadderNBackDeck,
+} from './ladder-nback.js';
+import { TraumaSession } from './trauma-session.js';
 import { TraumaWardScene } from './ward-scene.js';
 import { ClinicalAudio } from './audio.js';
 import {
   renderClinicalDossier,
-  renderNBackView,
+  renderLadderNBackView,
+  LADDER_LINE_KEYS,
   applyPatientBoardHighlight,
 } from './case-view.js';
 
@@ -34,8 +43,11 @@ const dom = {
   diffCards: Array.from(document.querySelectorAll('[data-difficulty]')),
   casesInput: $('#cases-input'),
   speedControlCol: $('#speed-control-col'),
-  nbackControlCol: $('#nback-control-col'),
-  nbackSelect: $('#nback-select'),
+  nbackSetting: $('#nback-setting'),
+  nbackLevelBtns: Array.from(document.querySelectorAll('[data-nback]')),
+  nbackPremisesBtns: Array.from(document.querySelectorAll('[data-premises]')),
+  nbackLevelHint: $('#nback-level-hint'),
+  nbackPremisesHint: $('#nback-premises-hint'),
   speedDialBtn: $('#speed-dial-btn'),
   speedDialArc: $('#speed-dial-arc'),
   speedDialNeedle: $('#speed-dial-needle'),
@@ -51,7 +63,11 @@ const dom = {
   // Playing HUD & Controls
   hudTier: $('#hud-tier'),
   hudCase: $('#hud-case'),
+  hudClockStat: $('#hud-ladder-clock-stat'),
+  hudClock: $('#hud-clock'),
+  hudCalls: $('#hud-calls'),
   hudScore: $('#hud-score'),
+  hudStreakStat: $('#hud-streak-stat'),
   hudStreak: $('#hud-streak'),
   hudLadder: $('#hud-ladder'),
   paceControl: document.querySelector('.tm-pace-control'),
@@ -79,12 +95,35 @@ const dom = {
   summaryTitleBtn: $('#summary-title-btn'),
 };
 
+const STORAGE_NBACK = 'tm_ladder_nback_v1';
+const STORAGE_PREMISES = 'tm_ladder_premises_v1';
+
+function readStoredInt(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredInt(key, val) {
+  try {
+    window.localStorage.setItem(key, String(val));
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
 const state = {
   screen: 'title',
   selectedDifficulty: 'zero-to-hero', // 'zero-to-hero' | 'nback' | tierId
   setupMode: 'zero-to-hero', // 'zero-to-hero' | 'fixed' | 'nback'
   fixedTierId: 'super-super-easy',
-  nbackLevel: 2,
+  nbackLevel: clampNBack(readStoredInt(STORAGE_NBACK, DEFAULT_NBACK)),
+  premisesPerTrial: clampPremises(readStoredInt(STORAGE_PREMISES, DEFAULT_PREMISES)),
   casesPerShift: 20,
   useShortlist: false,
   pace: 1.0,
@@ -92,7 +131,6 @@ const state = {
 
   session: null,
   scheduler: null,
-  nbackStream: null,
   currentTrial: null,
   trialStartTs: 0,
   selectedIds: [],
@@ -104,10 +142,14 @@ const state = {
   debrief: null,
   debriefTimer: null,
 
-  nbackTrial: null,
-  nbackAnswers: null,
-  nbackDebrief: null,
-  nbackTickTimer: null,
+  // Climb the Ladder (Ontological Worlds N-Back) runtime state
+  ladderDeck: null,
+  ladderTrial: null,
+  ladderDecisions: [],
+  ladderStats: null,
+  ladderClockTimer: null,
+  ladderElapsedMs: 0,
+  ladderLastTickTs: 0,
 };
 
 const audio = new ClinicalAudio();
@@ -136,9 +178,15 @@ function updateSpeedDisplays() {
   dom.paceSlider.value = String(pace);
   dom.paceValue.textContent = label;
 
-  const tierRank = activePreviewTierRank();
-  const tierScale = tierRank >= 4 ? 1.42 : 1 - (tierRank - 1) * 0.04;
-  const baseSec = Math.max(20, Math.round(24 * tierScale));
+  let baseSec;
+  if (state.setupMode === 'nback') {
+    const premiseScale = 1.45 + Math.max(0, state.premisesPerTrial - 2) * 0.22;
+    baseSec = Math.max(32, Math.round(24 * premiseScale));
+  } else {
+    const tierRank = activePreviewTierRank();
+    const tierScale = tierRank >= 4 ? 1.42 : 1 - (tierRank - 1) * 0.04;
+    baseSec = Math.max(20, Math.round(24 * tierScale));
+  }
   const firstCrashSec = Math.max(6, Math.round(baseSec / pace));
   dom.titleSpeedCrash.textContent = `Earliest bay ${firstCrashSec} s`;
 
@@ -192,7 +240,8 @@ function setScreen(next) {
     scene.setMode('debrief');
   } else if (next === 'playing') {
     if (state.setupMode === 'nback') {
-      scene.setMode('nback');
+      state.ladderLastTickTs = performance.now();
+      scene.setMode('ladder');
     } else {
       scene.setMode(state.debrief ? 'debrief' : 'playing');
     }
@@ -206,6 +255,40 @@ function clearDebriefTimer() {
   }
 }
 
+function selectNBackLevel(level) {
+  state.nbackLevel = clampNBack(level);
+  writeStoredInt(STORAGE_NBACK, state.nbackLevel);
+  updateLadderSetupControls();
+}
+
+function selectPremisesPerTrial(count) {
+  state.premisesPerTrial = clampPremises(count);
+  writeStoredInt(STORAGE_PREMISES, state.premisesPerTrial);
+  updateLadderSetupControls();
+  updateSpeedDisplays();
+}
+
+function updateLadderSetupControls() {
+  dom.nbackLevelBtns.forEach((btn) => {
+    const active = Number(btn.dataset.nback) === state.nbackLevel;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  dom.nbackPremisesBtns.forEach((btn) => {
+    const active = Number(btn.dataset.premises) === state.premisesPerTrial;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  const tierInfo = NBACK_COMPLEXITY_TIERS[state.nbackLevel];
+  if (dom.nbackLevelHint && tierInfo) {
+    dom.nbackLevelHint.textContent = tierInfo.hint;
+  }
+  if (dom.nbackPremisesHint) {
+    const k = state.premisesPerTrial;
+    dom.nbackPremisesHint.textContent = `${k} premises · ${k} patients · ${k + 2} calls per scored case`;
+  }
+}
+
 function updateSetupVisibility() {
   dom.diffCards.forEach((btn) => {
     const active = btn.dataset.difficulty === state.selectedDifficulty;
@@ -214,11 +297,18 @@ function updateSetupVisibility() {
   });
 
   const isNback = state.setupMode === 'nback';
-  dom.speedControlCol.hidden = isNback;
-  dom.nbackControlCol.hidden = !isNback;
+  if (dom.nbackSetting) dom.nbackSetting.hidden = !isNback;
+  dom.speedControlCol.hidden = false;
 
   const tierRank = activePreviewTierRank();
   dom.shortlistRow.hidden = isNback || tierRank > 3;
+  const controlHint = document.querySelector('.tm-control-hint');
+  if (controlHint) {
+    controlHint.textContent = isNback
+      ? 'Space/Enter next on Hold · A/S D/F H/J Q/W E/R T/Y lines · K/L logic · Space/N all · P pause · M mute'
+      : 'Click bay or press 1–0 · Right-click bay to rule out · Space next · P pause · M mute';
+  }
+  updateLadderSetupControls();
   updateSpeedDisplays();
 }
 
@@ -311,41 +401,60 @@ function renderBayButtons() {
 }
 
 function updateHud() {
-  if (!state.session) return;
   if (state.setupMode === 'nback') {
-    const activeDepth = state.nbackStream ? state.nbackStream.level : state.nbackLevel;
-    dom.hudTier.textContent = `${activeDepth}-Back`;
-    dom.hudLadder.textContent = state.nbackStream
-      ? state.nbackStream.progressText()
-      : `${state.session.accuracyPercent()}% accuracy`;
-    const shownRound = state.nbackDebrief
-      ? Math.min(state.session.targetTrials, state.session.total)
-      : Math.min(state.session.targetTrials, state.session.total + 1);
-    dom.hudCase.textContent = `${shownRound}/${state.session.targetTrials}`;
-  } else {
-    const tierId = state.session.activeTierId();
-    const tierObj = DIFFICULTY_TIERS.find((t) => t.id === tierId) || DIFFICULTY_TIERS[0];
-    dom.hudTier.textContent = tierObj.short;
-    dom.hudLadder.textContent = state.session.ladder
-      ? state.session.ladder.progressText()
-      : 'Fixed Tier';
-    const shownCase = state.debrief
-      ? Math.min(state.session.targetTrials, state.session.total)
-      : Math.min(state.session.targetTrials, state.session.total + 1);
-    dom.hudCase.textContent = `${shownCase}/${state.session.targetTrials}`;
+    const stats = state.ladderStats;
+    const trial = state.ladderTrial;
+    dom.hudTier.textContent = `Climb the Ladder (${state.nbackLevel}-back)`;
+    dom.hudLadder.textContent = `${state.premisesPerTrial} premises`;
+    const shownNum = trial ? trial.nback.trialNumber : Math.min(state.casesPerShift, (stats?.trialsSeen || 0) + 1);
+    dom.hudCase.textContent = `${shownNum}/${state.casesPerShift}`;
+    dom.hudScore.textContent = `${stats ? stats.cleared : 0}/${stats ? stats.scoredTotal : 0}`;
+    if (dom.hudClockStat) dom.hudClockStat.hidden = false;
+    if (dom.hudStreakStat) dom.hudStreakStat.hidden = true;
+    updateLadderCallsHud();
+    return;
   }
+
+  if (!state.session) return;
+  if (dom.hudClockStat) dom.hudClockStat.hidden = true;
+  if (dom.hudStreakStat) dom.hudStreakStat.hidden = false;
+
+  const tierId = state.session.activeTierId();
+  const tierObj = DIFFICULTY_TIERS.find((t) => t.id === tierId) || DIFFICULTY_TIERS[0];
+  dom.hudTier.textContent = tierObj.short;
+  dom.hudLadder.textContent = state.session.ladder
+    ? state.session.ladder.progressText()
+    : 'Fixed Tier';
+  const shownCase = state.debrief
+    ? Math.min(state.session.targetTrials, state.session.total)
+    : Math.min(state.session.targetTrials, state.session.total + 1);
+  dom.hudCase.textContent = `${shownCase}/${state.session.targetTrials}`;
   dom.hudScore.textContent = `${state.session.cleared}/${state.session.total}`;
   dom.hudStreak.textContent = String(state.session.currentStreak);
 }
 
+function updateLadderCallsHud() {
+  if (!dom.hudCalls || !state.ladderTrial) return;
+  const nb = state.ladderTrial.nback;
+  if (nb.isEncoding) {
+    dom.hudCalls.classList.add('is-hold');
+    dom.hudCalls.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>Hold</span>`;
+  } else {
+    dom.hudCalls.classList.remove('is-hold');
+    const total = nb.premiseCount + 2;
+    const answered = state.ladderDecisions.filter((v) => v !== null && v !== undefined).length;
+    const remaining = Math.max(0, total - answered);
+    dom.hudCalls.textContent = remaining === 1 ? '1 call' : `${remaining} calls`;
+  }
+}
+
 function startShift({ pinnedReasoningType = null, forceCoupled = false } = {}) {
   clearDebriefTimer();
+  stopLadderClock();
   readCasesPerShift();
   if (document.activeElement && document.activeElement.blur) {
     document.activeElement.blur();
   }
-
-  state.pinnedNBackType = state.setupMode === 'nback' ? pinnedReasoningType : null;
 
   state.session = new TraumaSession({
     mode: state.setupMode,
@@ -360,10 +469,6 @@ function startShift({ pinnedReasoningType = null, forceCoupled = false } = {}) {
   if (pinnedReasoningType) {
     state.scheduler.queueReasoningType(pinnedReasoningType);
   }
-  state.nbackStream =
-    state.setupMode === 'nback'
-      ? new ClinicalNBackStream(state.nbackLevel, Date.now() % 1000000 + 509, readCaseCycle('ladder'), readCaseForms('ladder'))
-      : null;
 
   state.currentTrial = null;
   state.selectedIds = [];
@@ -372,20 +477,46 @@ function startShift({ pinnedReasoningType = null, forceCoupled = false } = {}) {
   state.highlightedPatientId = null;
   state.pinnedHighlightId = null;
   state.debrief = null;
-  state.nbackDebrief = null;
-  stopNBackClock();
 
   const isNback = state.setupMode === 'nback';
   dom.body.dataset.mode = isNback ? 'nback' : 'standard';
-  dom.wardWrap.hidden = isNback;
+  dom.wardWrap.hidden = false;
   if (dom.paceControl) dom.paceControl.hidden = false;
+
+  if (isNback) {
+    state.ladderDeck = makeLadderNBackDeck(state.nbackLevel, state.premisesPerTrial);
+    state.ladderTrial = null;
+    state.ladderDecisions = [];
+    state.ladderStats = {
+      trialsSeen: 0,
+      scoredTotal: 0,
+      cleared: 0,
+      lineCorrect: 0,
+      lineTotal: 0,
+      logicCorrect: 0,
+      fullMatchTotal: 0,
+      fullMatchHits: 0,
+      clashTotal: 0,
+      clashHits: 0,
+      timedOut: 0,
+      solveTimesMs: [],
+      currentStreak: 0,
+      bestStreak: 0,
+    };
+    dom.bayButtonsBar.innerHTML = '';
+  } else {
+    state.ladderDeck = null;
+    state.ladderTrial = null;
+    state.ladderDecisions = [];
+    state.ladderStats = null;
+  }
 
   setScreen('playing');
   scene.setPaceMultiplier(state.pace);
   requestAnimationFrame(() => scene.resize());
 
   if (isNback) {
-    advanceNBackTrial();
+    advanceLadderTrial();
   } else {
     advanceStandardTrial();
   }
@@ -512,7 +643,12 @@ function handlePatientIntervention(patientId) {
 }
 
 function handleTrialTimeout() {
-  if (state.screen !== 'playing' || state.debrief || !state.currentTrial) return;
+  if (state.screen !== 'playing') return;
+  if (state.setupMode === 'nback') {
+    handleLadderTimeout();
+    return;
+  }
+  if (state.debrief || !state.currentTrial) return;
   finishStandardTrial({ cleared: false, reason: 'timeout', wrongId: null });
 }
 
@@ -552,191 +688,211 @@ function finishStandardTrial({ cleared, reason, wrongId }) {
 }
 
 // =========================================================================
-// CLIMB THE LADDER (80-PATTERN ADAPTIVE CLINICAL N-BACK) FLOW
+// CLIMB THE LADDER — FRIEND-OR-FOE ONTOLOGICAL WORLDS N-BACK FLOW
 // =========================================================================
-function stopNBackClock() {
-  if (state.nbackTickTimer) {
-    clearInterval(state.nbackTickTimer);
-    state.nbackTickTimer = null;
+function stopLadderClock() {
+  if (state.ladderClockTimer) {
+    clearInterval(state.ladderClockTimer);
+    state.ladderClockTimer = null;
   }
 }
 
-function startNBackClock() {
-  stopNBackClock();
-  let lastTick = performance.now();
-  state.nbackTickTimer = setInterval(() => {
-    if (
-      state.screen !== 'playing' ||
-      state.setupMode !== 'nback' ||
-      !state.nbackTrial ||
-      state.nbackDebrief
-    ) {
-      lastTick = performance.now();
+function startLadderClock() {
+  stopLadderClock();
+  state.ladderElapsedMs = 0;
+  state.ladderLastTickTs = performance.now();
+  if (dom.hudClock) dom.hudClock.textContent = '0.0 s';
+
+  state.ladderClockTimer = setInterval(() => {
+    const now = performance.now();
+    if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.ladderTrial) {
+      state.ladderLastTickTs = now;
       return;
     }
-    const now = performance.now();
-    const dt = Math.min(0.25, Math.max(0, (now - lastTick) / 1000));
-    lastTick = now;
-
-    const trial = state.nbackTrial;
-
-    for (const pt of trial.patients) {
-      pt.remSec = Math.max(0, pt.remSec - dt * state.pace);
-      pt.progress = Math.max(0.06, Math.min(1, 1 - pt.remSec / pt.winSec));
-
-      const clockEl = dom.dossierContainer.querySelector(`[data-nb-clock="${pt.index}"]`);
-      if (clockEl) {
-        const s = Math.max(0, Math.ceil(pt.remSec));
-        const m = Math.floor(s / 60);
-        const rem = s % 60;
-        clockEl.textContent = s <= 0 ? 'CRIT' : `${m}:${String(rem).padStart(2, '0')}`;
-        clockEl.classList.toggle('is-crit', pt.remSec <= 15);
-        clockEl.classList.toggle('is-warn', pt.remSec > 15 && pt.remSec <= 38);
-      }
-
-      const barEl = dom.dossierContainer.querySelector(`[data-nb-bar="${pt.index}"]`);
-      if (barEl) {
-        barEl.style.width = `${Math.round(pt.progress * 100)}%`;
-        barEl.classList.toggle('is-crit', pt.remSec <= 15);
-        barEl.classList.toggle('is-warn', pt.remSec > 15 && pt.remSec <= 38);
-        barEl.classList.toggle('is-ok', pt.remSec > 38);
-      }
-
+    const dtMs = Math.min(250, Math.max(0, now - state.ladderLastTickTs));
+    state.ladderLastTickTs = now;
+    state.ladderElapsedMs += dtMs;
+    if (dom.hudClock) {
+      dom.hudClock.textContent = `${(state.ladderElapsedMs / 1000).toFixed(1)} s`;
     }
-
-    if (trial.patients.every(patient => patient.remSec <= 0)) {
-      submitNBackRound({ timedOut: true });
-    }
-  }, 120);
+  }, 100);
 }
 
-function advanceNBackTrial() {
-  clearDebriefTimer();
-  stopNBackClock();
-  if (state.session && state.session.isComplete()) {
+function advanceLadderTrial() {
+  stopLadderClock();
+  const stats = state.ladderStats;
+  if (!state.ladderDeck || !stats || stats.trialsSeen >= state.casesPerShift) {
     endShiftSummary();
     return;
   }
-  state.nbackTrial = state.nbackStream.nextTrial({ forcedReasoningId: state.pinnedNBackType });
-  state.pinnedNBackType = null;
-  rememberCase('ladder', state.nbackTrial.reasoningType, state.nbackTrial.formIndex);
-  state.nbackAnswers = { verdict: null, samePhase: null, sameTarget: null, sameDomain: null };
-  state.nbackDebrief = null;
-  state.trialStartTs = performance.now();
+
+  state.ladderTrial = state.ladderDeck.next();
+  const nb = state.ladderTrial.nback;
+  state.ladderDecisions = nb.isEncoding ? [] : new Array(nb.premiseCount + 2).fill(null);
+
+  scene.loadLadderTrial(state.ladderTrial);
+  scene.setMode('ladder');
+  startLadderClock();
   updateHud();
-  renderCurrentNBack();
-  startNBackClock();
+  renderCurrentLadder();
 }
 
-function renderCurrentNBack() {
-  if (!state.nbackTrial) return;
-  renderNBackView(dom.dossierContainer, {
-    trial: state.nbackTrial,
-    answers: state.nbackAnswers,
-    debrief: state.nbackDebrief,
-    climbProgress: state.nbackStream ? state.nbackStream.progressText() : `${state.nbackLevel}-Back`,
-    isLastCase: !!(state.session && state.session.isComplete()),
-    holdDebrief: state.holdDebrief,
-    onChooseVerdict: (val) => {
-      if (state.nbackDebrief) return;
-      state.nbackAnswers.verdict = val;
-      audio.playClick();
-      renderCurrentNBack();
-    },
-    onChooseLock: (field, val) => {
-      if (state.nbackDebrief) return;
-      state.nbackAnswers[field] = val;
-      audio.playClick();
-      renderCurrentNBack();
-    },
-    onSubmit: () => submitNBackRound({ timedOut: false }),
-    onNextRound: () => advanceNBackTrial(),
-    onHoldToggle: () => {
-      state.holdDebrief = !state.holdDebrief;
-      if (state.holdDebrief) clearDebriefTimer();
-      renderCurrentNBack();
-    },
+function renderCurrentLadder() {
+  if (!state.ladderTrial) return;
+  renderLadderNBackView(dom.dossierContainer, {
+    trial: state.ladderTrial,
+    decisions: state.ladderDecisions,
+    onDecision: (idx, val) => handleLadderDecision(idx, val),
+    onAdvance: () => handleLadderEncodingNext(),
   });
 }
 
-function submitNBackRound({ timedOut = false } = {}) {
-  if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.nbackTrial || state.nbackDebrief) {
+function handleLadderEncodingNext() {
+  if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.ladderTrial) return;
+  if (!state.ladderTrial.nback.isEncoding) return;
+  audio.playClick();
+  state.ladderStats.trialsSeen++;
+  advanceLadderTrial();
+}
+
+function handleLadderDecision(idx, val) {
+  if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.ladderTrial) return;
+  const nb = state.ladderTrial.nback;
+  if (nb.isEncoding) return;
+  if (idx < 0 || idx >= nb.premiseCount + 2) return;
+
+  state.ladderDecisions[idx] = Boolean(val);
+  updateLadderCallsHud();
+
+  const allAnswered = state.ladderDecisions.every((d) => d !== null && d !== undefined);
+  if (!allAnswered) {
+    audio.playClick();
+    renderCurrentLadder();
     return;
   }
-  if (!timedOut && !canSubmitNBack(state.nbackTrial, state.nbackAnswers)) return;
 
-  stopNBackClock();
-  const trial = state.nbackTrial;
-  const truth = trial.truth;
-  timedOut ||= missedNBackDeadline(trial);
-  const elapsedMs = Math.max(100, performance.now() - state.trialStartTs);
+  completeScoredLadderTrial({ timedOut: false });
+}
 
-  const verdictCorrect = !timedOut && state.nbackAnswers.verdict === truth.verdict;
-  let correct = verdictCorrect ? 1 : 0;
-  let totalChecks = 1;
-  const checks = { samePhase: null, sameTarget: null, sameDomain: null };
+function handleLadderTimeout() {
+  if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.ladderTrial) return;
+  const nb = state.ladderTrial.nback;
+  state.ladderStats.timedOut++;
+  audio.playMiss();
 
-  if (!truth.isEncoding) {
-    totalChecks = 4;
-    checks.samePhase = !timedOut && state.nbackAnswers.samePhase === truth.samePhase;
-    checks.sameTarget = !timedOut && state.nbackAnswers.sameTarget === truth.sameTarget;
-    checks.sameDomain = !timedOut && state.nbackAnswers.sameDomain === truth.sameDomain;
-    if (checks.samePhase) correct++;
-    if (checks.sameTarget) correct++;
-    if (checks.sameDomain) correct++;
+  if (nb.isEncoding) {
+    state.ladderStats.trialsSeen++;
+    advanceLadderTrial();
+    return;
   }
+  completeScoredLadderTrial({ timedOut: true });
+}
 
-  const perfect = correct === totalChecks;
-  trial.resultPerfect = perfect;
+function completeScoredLadderTrial({ timedOut }) {
+  stopLadderClock();
+  const trial = state.ladderTrial;
+  const nb = trial.nback;
+  const stats = state.ladderStats;
+  const elapsedMs = Math.max(100, state.ladderElapsedMs);
 
-  const ladderEvent = !truth.isEncoding ? state.nbackStream.recordRoundResult(perfect) : null;
+  stats.trialsSeen++;
+  stats.scoredTotal++;
+  stats.lineTotal += nb.premiseCount;
+  if (nb.isFullMatch) stats.fullMatchTotal++;
+  if (!nb.isConsistent) stats.clashTotal++;
 
-  state.session.recordNBackTrial({
-    trial,
-    correctCount: correct,
-    totalChecks,
-    elapsedMs,
-    peakLevel: state.nbackStream.peakLevel,
-  });
+  if (!timedOut) {
+    const evalRes = evaluateLadderDecisions(trial, state.ladderDecisions);
+    stats.lineCorrect += evalRes.lineCorrectCount;
+    if (evalRes.logicOk) stats.logicCorrect++;
+    if (nb.isFullMatch && evalRes.allMatchOk) stats.fullMatchHits++;
+    if (!nb.isConsistent && evalRes.logicOk) stats.clashHits++;
+    stats.solveTimesMs.push(elapsedMs);
 
-  state.nbackDebrief = {
-    timedOut,
-    verdictCorrect,
-    correct,
-    total: totalChecks,
-    perfect,
-    elapsedMs,
-    checks,
-    ladderEvent,
-  };
-
-  if (ladderEvent?.type === 'promoted') {
-    audio.playPromote();
-  } else if (perfect) {
-    audio.playClear(state.session.currentStreak);
+    if (evalRes.perfect) {
+      stats.cleared++;
+      stats.currentStreak++;
+      if (stats.currentStreak > stats.bestStreak) stats.bestStreak = stats.currentStreak;
+      audio.playClear(stats.currentStreak);
+    } else {
+      stats.currentStreak = 0;
+      audio.playMiss();
+    }
   } else {
-    audio.playMiss();
+    stats.currentStreak = 0;
   }
 
-  updateHud();
-  renderCurrentNBack();
-
-  if (!state.holdDebrief) {
-    const delayMs = perfect ? 5600 : 7800;
-    state.debriefTimer = setTimeout(() => {
-      if (state.screen === 'playing' && state.nbackDebrief) {
-        advanceNBackTrial();
-      }
-    }, delayMs);
-  }
+  // Straight to next trial (zero debrief interruption, matching Friend or Foe)
+  advanceLadderTrial();
 }
 
 // =========================================================================
 // END RUN SUMMARY
 // =========================================================================
+function medianSeconds(timesMs) {
+  if (!timesMs || !timesMs.length) return null;
+  const sorted = timesMs.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const ms = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return ms / 1000;
+}
+
 function endShiftSummary() {
   clearDebriefTimer();
-  stopNBackClock();
+  stopLadderClock();
+
+  if (state.setupMode === 'nback') {
+    const stats = state.ladderStats;
+    if (!stats) {
+      setScreen('title');
+      return;
+    }
+
+    const k = state.premisesPerTrial;
+    const acc = stats.scoredTotal > 0 ? Math.round((stats.cleared / stats.scoredTotal) * 100) : 0;
+    const lineAcc = stats.lineTotal > 0 ? Math.round((stats.lineCorrect / stats.lineTotal) * 100) : 0;
+    const medSec = medianSeconds(stats.solveTimesMs);
+    const fastestSec = stats.solveTimesMs.length ? Math.min(...stats.solveTimesMs) / 1000 : null;
+
+    dom.summaryHeadline.textContent = `Climb the Ladder · ${state.nbackLevel}-back (${k} premises)`;
+    dom.summaryStats.innerHTML = `
+      <div class="tm-stat-tile">
+        <span class="tm-stat-val">${acc}%</span>
+        <span class="tm-stat-label">Cleared</span>
+      </div>
+      <div class="tm-stat-tile">
+        <span class="tm-stat-val">${stats.cleared}/${stats.scoredTotal}</span>
+        <span class="tm-stat-label">Scored</span>
+      </div>
+      <div class="tm-stat-tile">
+        <span class="tm-stat-val">${lineAcc}%</span>
+        <span class="tm-stat-label">Line Acc</span>
+      </div>
+      <div class="tm-stat-tile">
+        <span class="tm-stat-val">${medSec !== null ? `${medSec.toFixed(1)}s` : '—'}</span>
+        <span class="tm-stat-label">Median Time</span>
+      </div>
+    `;
+
+    dom.summaryLevels.hidden = false;
+    dom.summaryLevels.innerHTML = `
+      <h4>Climb the Ladder Breakdown</h4>
+      <ul class="tm-breakdown-list">
+        <li><span>N-back depth</span><span class="tm-tabular">${state.nbackLevel}-back</span></li>
+        <li><span>Premises per trial</span><span class="tm-tabular">${k} premises (${k + 2} calls)</span></li>
+        <li><span>Logic calls (Valid / Clash)</span><span class="tm-tabular">${stats.logicCorrect}/${stats.scoredTotal}</span></li>
+        <li><span>Full ${k}/${k} matches caught</span><span class="tm-tabular">${stats.fullMatchHits}/${stats.fullMatchTotal}</span></li>
+        <li><span>Irreducible clashes caught</span><span class="tm-tabular">${stats.clashHits}/${stats.clashTotal}</span></li>
+        <li><span>Bays crashed (timeout)</span><span class="tm-tabular">${stats.timedOut}</span></li>
+        <li><span>Fastest scored case</span><span class="tm-tabular">${fastestSec !== null ? `${fastestSec.toFixed(1)}s` : '—'}</span></li>
+      </ul>
+    `;
+    dom.summaryPhases.hidden = true;
+    dom.summaryReasoning.hidden = true;
+    setScreen('gameover');
+    return;
+  }
+
   const snap = state.session ? state.session.snapshot() : null;
   if (!snap) {
     setScreen('title');
@@ -744,11 +900,9 @@ function endShiftSummary() {
   }
 
   dom.summaryHeadline.textContent =
-    snap.mode === 'nback'
-      ? `Climb the Ladder · Peak ${snap.peakNBackLevel || snap.nbackLevel}-Back Complete`
-      : snap.cleared >= Math.max(1, Math.ceil(snap.total * 0.7))
-        ? 'Shift Complete · Strong Clinical Judgment'
-        : 'Shift Review · Reasoning Breakdown';
+    snap.cleared >= Math.max(1, Math.ceil(snap.total * 0.7))
+      ? 'Shift Complete · Strong Clinical Judgment'
+      : 'Shift Review · Reasoning Breakdown';
 
   const medText = snap.medianSec !== null ? `${snap.medianSec.toFixed(1)}s` : '—';
   dom.summaryStats.innerHTML = `
@@ -861,8 +1015,16 @@ dom.casesInput.addEventListener('blur', () => {
   readCasesPerShift();
 });
 
-dom.nbackSelect.addEventListener('change', () => {
-  state.nbackLevel = Number(dom.nbackSelect.value) || 2;
+dom.nbackLevelBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    selectNBackLevel(Number(btn.dataset.nback));
+  });
+});
+
+dom.nbackPremisesBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    selectPremisesPerTrial(Number(btn.dataset.premises));
+  });
 });
 
 dom.speedDialBtn.addEventListener('click', () => {
@@ -961,27 +1123,50 @@ window.addEventListener('keydown', (e) => {
   if (state.screen !== 'playing') return;
 
   if (state.setupMode === 'nback') {
-    const k = e.key.toLowerCase();
-    if (state.nbackDebrief) {
-      if (e.key === ' ' || e.key === 'Enter' || k === 'n') {
+    if (!state.ladderTrial) return;
+    const nb = state.ladderTrial.nback;
+    if (nb.isEncoding) {
+      if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
-        advanceNBackTrial();
+        handleLadderEncodingNext();
       }
       return;
     }
-    if (k === '1') { state.nbackAnswers.verdict = 0; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === '2') { state.nbackAnswers.verdict = 1; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === '3') { state.nbackAnswers.verdict = 2; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === '4') { state.nbackAnswers.verdict = 'clash'; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === 'a') { state.nbackAnswers.samePhase = true; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === 's') { state.nbackAnswers.samePhase = false; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === 'd') { state.nbackAnswers.sameTarget = true; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === 'f') { state.nbackAnswers.sameTarget = false; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === 'h') { state.nbackAnswers.sameDomain = true; audio.playClick(); renderCurrentNBack(); return; }
-    if (k === 'j') { state.nbackAnswers.sameDomain = false; audio.playClick(); renderCurrentNBack(); return; }
-    if (e.key === ' ' || e.key === 'Enter') {
+
+    const key = e.key.toLowerCase();
+    const k = nb.premiseCount;
+    for (let i = 0; i < k; i++) {
+      const [yesK, noK] = LADDER_LINE_KEYS[i];
+      if (key === yesK.toLowerCase()) {
+        e.preventDefault();
+        handleLadderDecision(i, true);
+        return;
+      }
+      if (key === noK.toLowerCase()) {
+        e.preventDefault();
+        handleLadderDecision(i, false);
+        return;
+      }
+    }
+    if (key === 'k') {
       e.preventDefault();
-      submitNBackRound({ timedOut: false });
+      handleLadderDecision(k, true);
+      return;
+    }
+    if (key === 'l') {
+      e.preventDefault();
+      handleLadderDecision(k, false);
+      return;
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      handleLadderDecision(k + 1, true);
+      return;
+    }
+    if (key === 'n') {
+      e.preventDefault();
+      handleLadderDecision(k + 1, false);
+      return;
     }
     return;
   }
@@ -1019,8 +1204,12 @@ function initFromUrl() {
 
   const nParam = Number(params.get('n'));
   if (nParam >= 1 && nParam <= 6) {
-    state.nbackLevel = nParam;
-    dom.nbackSelect.value = String(nParam);
+    state.nbackLevel = clampNBack(nParam);
+  }
+
+  const premisesParam = Number(params.get('premises'));
+  if (premisesParam >= 2 && premisesParam <= 6) {
+    state.premisesPerTrial = clampPremises(premisesParam);
   }
 
   const casesParam = Number(params.get('cases'));

@@ -300,6 +300,48 @@ export class TraumaWardScene {
     this.render();
   }
 
+  loadLadderTrial(trial) {
+    this.timeoutFired = false;
+    this.highlightedPatientId = null;
+    this.rings.length = 0;
+    this.popups.length = 0;
+
+    const k = (trial && trial.nback && trial.nback.premiseCount) || 3;
+    const trialNum = (trial && trial.nback && trial.nback.trialNumber) || 1;
+    const slots = WIDE_COUNTDOWN_SLOTS.map((s) => ({ ...s }));
+    let seed = (trialNum * 1301 + k * 257 + Math.floor(this.elapsedTime * 1000)) >>> 0;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = slots.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      [slots[i], slots[j]] = [slots[j], slots[i]];
+    }
+
+    // Scale bay countdowns proportionally to premise count K so 4-6 premise rounds remain fair.
+    const premiseScale = 1.45 + Math.max(0, k - 2) * 0.22;
+    const phases = ['before', 'after', 'transfer'];
+
+    this.bays.forEach((bay, i) => {
+      const slot = slots[i];
+      const jitter = Math.round((nextRand() - 0.5) * 4);
+      const rem = Math.max(32, Math.round(slot.rem * premiseScale) + jitter);
+      const win = Math.max(rem + 12, Math.round(slot.win * premiseScale));
+
+      bay.condition = getPatientCondition(bay.patient.id, phases[(trialNum + i) % phases.length]);
+      bay.inShortlist = true;
+      bay.state = 'active';
+      bay.remainingSec = rem;
+      bay.windowSec = win;
+      bay.progress = Math.max(0.06, Math.min(0.68, 1 - rem / win));
+      bay.flashTimer = 0;
+      bay.hovered = false;
+      bay.ruledOut = false;
+    });
+    this.render();
+  }
+
   markPatientResult(patientId, isCorrect) {
     const bay = this.bays.find((b) => b.patient.id === patientId);
     if (!bay) return;
@@ -439,14 +481,15 @@ export class TraumaWardScene {
 
     this.elapsedTime += dt;
 
+    const isLiveWard = this.mode === 'playing' || this.mode === 'ladder';
     for (const bay of this.bays) {
       const rate =
-        this.mode === 'playing' && bay.state === 'active'
+        isLiveWard && bay.state === 'active'
           ? 1.7 + bay.progress * 3.1
           : 1.2;
       bay.ecgPhase += dt * rate;
 
-      if (this.mode === 'playing' && bay.state === 'active') {
+      if (isLiveWard && bay.state === 'active') {
         bay.remainingSec = Math.max(0, bay.remainingSec - dt * this.paceMultiplier);
         bay.progress = Math.max(0.04, Math.min(1, 1 - bay.remainingSec / bay.windowSec));
       } else if (this.mode === 'title') {
@@ -458,6 +501,10 @@ export class TraumaWardScene {
     // simply waiting could exclude patients without reading their charts.
     if (this.mode === 'playing' && !this.timeoutFired &&
         this.bays.every(bay => bay.state !== 'active' || bay.remainingSec <= 0)) {
+      this.timeoutFired = true;
+      this.onTimeout();
+    } else if (this.mode === 'ladder' && !this.timeoutFired &&
+        this.bays.some(bay => bay.state === 'active' && bay.remainingSec <= 0)) {
       this.timeoutFired = true;
       this.onTimeout();
     }
@@ -558,8 +605,9 @@ export class TraumaWardScene {
     let barColor = '#2dd4bf';
     const liveBpm = Math.round((bay.patient.baseBpm || 86) + progress * 48);
 
+    const isLive = this.mode === 'playing' || this.mode === 'ladder';
     let topRightText =
-      this.mode === 'playing' || isTallCard
+      isLive || isTallCard
         ? formatCountdown(remainingSec)
         : `${liveBpm} BPM`;
     let topRightColor = this.mode === 'debrief' ? '#64748b' : '#cbd5e1';
@@ -599,7 +647,7 @@ export class TraumaWardScene {
       barColor = '#475569';
       topRightText = '✕ OUT';
       topRightColor = '#64748b';
-    } else if (this.mode === 'playing' && (remainingSec <= 15 || progress >= 0.78)) {
+    } else if (isLive && (remainingSec <= 15 || progress >= 0.78)) {
       const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 7);
       borderColor = `rgba(239, 68, 68, ${0.65 + pulse * 0.35})`;
       bgFill = '#22141a';
@@ -607,13 +655,13 @@ export class TraumaWardScene {
       barColor = '#ef4444';
       topRightText = remainingSec <= 0 ? 'CRIT' : formatCountdown(remainingSec);
       topRightColor = '#fca5a5';
-    } else if (this.mode === 'playing' && (remainingSec <= 38 || progress >= 0.52)) {
+    } else if (isLive && (remainingSec <= 38 || progress >= 0.52)) {
       borderColor = 'rgba(245, 158, 11, 0.72)';
       bgFill = '#1c1d22';
       waveColor = '#fbbf24';
       barColor = '#f59e0b';
       topRightColor = '#fcd34d';
-    } else if (this.mode === 'playing' && progress >= 0.34) {
+    } else if (isLive && progress >= 0.34) {
       barColor = '#38bdf8';
       topRightColor = '#bae6fd';
     }
