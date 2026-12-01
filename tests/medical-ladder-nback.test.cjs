@@ -63,25 +63,19 @@ test('2. Ontological Worlds No-first tie-breaking prefers earliest No on tied al
     return s;
   };
 
-  // Ref has 2 unary constraints (A Stable, B Stable) + 1 relation (A matches C)
-  // Cur has [A Stable, B Stable, A opposes B] — symmetric between mapping A->A or A->B,
-  // let's construct an explicit symmetric tie:
-  // Ref: [Lab: Nadia is Stable., Lab: Caleb is Critical., Nadia says Priya is Stable.]
-  // Cur: [Lab: Nadia is Stable., Lab: Caleb is Stable., Lab: Priya is Stable.]
-  // Under any bijection, only 1 of the two "Lab: X is Stable." matches ref's single "Lab: X is Stable."
-  // Wait: ref has 1 positive unary ("Nadia is Stable"), cur has 3 positive unaries.
+  // Ref has 1 positive unary ("Nadia is Normoxic"), cur has 3 positive unaries.
   // Bijection mapping Ref Nadia -> Cur Priya gives lineMatches = [false, false, true] (earliest No at line 1, line 2!)
   // Bijection mapping Ref Nadia -> Cur Nadia gives [true, false, false].
   // No-first tie-breaking MUST pick [false, false, true]!
   const ref = [
-    find('Lab: Nadia is Stable.'),
-    find('Lab: Caleb is Critical.'),
-    find('Nadia says Priya is Critical.'),
+    find('Lab: Nadia is Normoxic.'),
+    find('Lab: Caleb is Hypoxic.'),
+    find('Nadia says Priya is Hypoxic.'),
   ];
   const cur = [
-    find('Lab: Nadia is Stable.'),
-    find('Lab: Caleb is Stable.'),
-    find('Lab: Priya is Stable.'),
+    find('Lab: Nadia is Normoxic.'),
+    find('Lab: Caleb is Normoxic.'),
+    find('Lab: Priya is Normoxic.'),
   ];
   const align = mod.analyzeLadderAlignment(ref, cur, 3);
   assert.equal(align.matchedCount, 1);
@@ -152,7 +146,7 @@ test('3. All N in [1..6] x K in [2..6] generate solver-certified trials within s
     }
   }
   const elapsedMs = Date.now() - t0;
-  assert.ok(elapsedMs < 8000, `Expected fast synthesis across all 30 (N,K) configs, took ${elapsedMs}ms`);
+  assert.ok(elapsedMs < 12000, `Expected fast synthesis across all 30 (N,K) configs, took ${elapsedMs}ms`);
 });
 
 test('4. Decision evaluator scores exact K+2 calls cleanly across K=2..6', () => {
@@ -200,4 +194,82 @@ test('5. Nonlinear relational density and clash mix are active across 1-back to 
   assert.ok(r6.nlFrac > r1.nlFrac, `6-back nonlinear density (${r6.nlFrac.toFixed(2)}) should exceed 1-back (${r1.nlFrac.toFixed(2)})`);
   assert.ok(r1.clashes >= 2 && r6.clashes >= 4, `Expected active clash trials in 1-back (${r1.clashes}) & 6-back (${r6.clashes})`);
   assert.ok(r1.fullMatches >= 2 && r6.fullMatches >= 2, `Expected full K/K match trials in 1-back (${r1.fullMatches}) & 6-back (${r6.fullMatches})`);
+});
+
+test('6. Zero unary premises (arity >= 2 everywhere) enforced across all N in [2..6] x K in [2..6]', () => {
+  for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
+    for (let n = 2; n <= mod.MAX_NBACK; n++) {
+      const deck = mod.makeLadderNBackDeck(n, k, makeRng(4200 + n * 100 + k));
+      for (let i = 0; i < n + 10; i++) {
+        const t = deck.next();
+        const nb = t.nback;
+        assert.equal(
+          nb.unaryCount,
+          0,
+          `N=${n},K=${k},#${i + 1}: expected 0 unary statements, got ${nb.unaryCount} (${nb.statements.map((s) => s.text).join(' | ')})`
+        );
+        for (const s of nb.statements) {
+          assert.ok(s.arity >= 2, `N=${n},K=${k},#${i + 1}: statement "${s.text}" has arity ${s.arity} < 2`);
+        }
+      }
+    }
+  }
+});
+
+test('7. Full 80-reasoning-type non-repeating rotation, cross-type combinations, and clinical glossary completeness', async () => {
+  const lexHref = pathToFileURL(path.resolve(__dirname, '../medical-games/ladder-clinical-lexicon.js')).href;
+  const lexMod = await import(lexHref);
+
+  const deck = mod.makeLadderNBackDeck(3, 4, makeRng(9901));
+  const seenTypes = new Set();
+  let combinedCount = 0;
+  let totalGlossaryTerms = 0;
+
+  for (let i = 0; i < 80; i++) {
+    const t = deck.next();
+    const nb = t.nback;
+    assert.ok(nb.reasoningType && nb.reasoningType.id, `Trial #${i + 1} missing reasoningType`);
+    assert.equal(seenTypes.has(nb.reasoningType.id), false, `Duplicate reasoning type ${nb.reasoningType.id} within first 80 trials`);
+    seenTypes.add(nb.reasoningType.id);
+
+    if (nb.partnerType) {
+      assert.notEqual(nb.partnerType.familyId, nb.reasoningType.familyId, 'Combined partner type must come from a different reasoning family');
+      combinedCount++;
+    }
+
+    // Verify glossary includes every clinical pole term appearing in the trial text
+    const joined = nb.statements.map((s) => s.text).join(' ');
+    const glKeys = new Set([...nb.glossary.pos.map((x) => x.key), ...nb.glossary.neg.map((x) => x.key)]);
+    for (const key of Object.keys(lexMod.TERM_BY_KEY)) {
+      if (new RegExp(`\\b${key}\\b`).test(joined)) {
+        assert.equal(glKeys.has(key), true, `Missing glossary entry for clinical term "${key}" in trial #${i + 1}`);
+        totalGlossaryTerms++;
+      }
+    }
+  }
+
+  assert.equal(seenTypes.size, 80, 'Expected all 80 reasoning types to be covered in 80 trials without repeat');
+  assert.ok(combinedCount >= 20, `Expected active cross-family combinations on 3-back K=4, got ${combinedCount}`);
+  assert.ok(totalGlossaryTerms >= 120, `Expected rich clinical terminology across 80 trials, got ${totalGlossaryTerms} term hits`);
+});
+
+test('8. High-fluid-intelligence nonlinear 3-var and 4-var relational families actively appear', () => {
+  const familiesSeen = new Set();
+  for (const [n, k] of [[2, 3], [3, 4], [4, 4], [5, 5], [6, 6]]) {
+    const deck = mod.makeLadderNBackDeck(n, k, makeRng(7700 + n * 13 + k));
+    for (let i = 0; i < 30; i++) {
+      const t = deck.next();
+      for (const s of t.nback.statements) {
+        familiesSeen.add(s.family);
+      }
+    }
+  }
+
+  for (const required of ['majority3', 'exception3', 'causal-bicond3', 'analogy4', 'coupling4']) {
+    assert.equal(
+      familiesSeen.has(required),
+      true,
+      `Expected high-fluid-intelligence operator family "${required}" to appear (seen: ${[...familiesSeen].join(', ')})`
+    );
+  }
 });

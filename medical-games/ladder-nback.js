@@ -1,9 +1,19 @@
-// Climb the Ladder — Ontological Worlds clinical N-back engine for Trauma Doctor.
-// Follows the exact solver-certified epistemic/relational N-back technique from
-// Friend or Foe, extended cleanly to support customizable premise counts K in [2..6]
-// and N-back levels N in [1..6] with authentic Trauma Doctor clinical semantics.
+// Climb the Ladder — Maximal-Relational Ontological Worlds Clinical N-Back Engine.
+// Unifies Friend or Foe's solver-certified semantic N-back technique (with customizable
+// premises per trial K in [2..6] and N-back levels N in [1..6]) with all 80 clinical
+// reasoning types, 16 high-fluid-intelligence relational operator families (including
+// 3-var nonlinear majority/exception/causal-biconditional & 4-var analogies/couplings),
+// zero-unary guarantees for N >= 2, strict word/char budgets, and high-acuity clinical
+// terminology learned on the fly with zero prior knowledge.
 
 import { PATIENTS } from './roster.js';
+import {
+  ALL_LADDER_TYPE_IDS,
+  CLINICAL_LEXICONS,
+  LADDER_80_PROFILES,
+  TERM_BY_KEY,
+  extractClinicalGlossary,
+} from './ladder-clinical-lexicon.js';
 
 export const MIN_NBACK = 1;
 export const MAX_NBACK = 6;
@@ -21,15 +31,39 @@ export const NONLINEAR_FAMILIES = new Set([
   'conditional3',
   'lab-cond',
   'epistemic-nonlinear',
+  'majority3',
+  'exception3',
+  'causal-bicond3',
+  'coupling4',
 ]);
 
-// Word & character ceilings scaled proportionally to Friend or Foe's K=3 budget (25w / 129c).
+export const ALL_OPERATOR_FAMILIES = Object.freeze([
+  'lab-unary',
+  'lab-rel',
+  'smullyan',
+  'nested3',
+  'analogy',
+  'epistemic-parity',
+  'conditional2',
+  'lab-cond',
+  'disjunction2',
+  'conditional3',
+  'epistemic-nonlinear',
+  'majority3',
+  'exception3',
+  'causal-bicond3',
+  'analogy4',
+  'coupling4',
+]);
+
+// Word & character ceilings matching Friend or Foe's exact K=3 budget (25w / 129c),
+// scaled cleanly for customizable K in [2..6].
 export function ladderBudgetForPremises(premiseCount) {
   const k = clampPremises(premiseCount);
   if (k === 3) return { maxWords: 25, maxChars: 129 };
   return {
-    maxWords: Math.round((25 * k) / 3) + (k >= 5 ? 3 : 1),
-    maxChars: Math.round((129 * k) / 3) + (k >= 5 ? 18 : 6),
+    maxWords: Math.round((25 * k) / 3) + (k >= 5 ? 4 : 1),
+    maxChars: Math.round((129 * k) / 3) + (k >= 5 ? 24 : 8),
   };
 }
 
@@ -38,88 +72,105 @@ export const NBACK_COMPLEXITY_TIERS = Object.freeze({
     nBack: 1,
     label: '1-back',
     hint: 'Compare each case with the previous case',
+    allowUnary: true,
     minNonlinear: 0,
     minDistinctFamilies: 2,
-    decoyOverlapRate: 0.40,
-    rewriteRate: 0.50,
+    combineRate: 0.25,
+    decoyOverlapRate: 0.42,
+    rewriteRate: 0.55,
     clashRate: 0.32,
     allowedFamilies: [
-      'smullyan', 'nested2', 'analogy', 'lab',
-      'epistemic-parity', 'conditional2', 'disjunction2',
+      'lab-unary', 'lab-rel', 'smullyan', 'analogy', 'epistemic-parity',
+      'conditional2', 'disjunction2', 'majority3',
     ],
   },
   2: {
     nBack: 2,
     label: '2-back',
-    hint: 'Compare with the case 2 steps back',
+    hint: 'Compare with the case 2 steps back · 0 unary shortcuts',
+    allowUnary: false,
     minNonlinear: 1,
     minDistinctFamilies: 2,
-    decoyOverlapRate: 0.58,
-    rewriteRate: 0.66,
+    combineRate: 0.48,
+    decoyOverlapRate: 0.60,
+    rewriteRate: 0.70,
     clashRate: 0.35,
     allowedFamilies: [
-      'smullyan', 'nested2', 'nested3', 'analogy', 'lab', 'lab-cond',
-      'epistemic-parity', 'conditional2', 'disjunction2',
+      'lab-rel', 'smullyan', 'nested3', 'analogy', 'epistemic-parity',
+      'conditional2', 'lab-cond', 'disjunction2', 'majority3', 'exception3',
+      'analogy4',
     ],
   },
   3: {
     nBack: 3,
     label: '3-back',
-    hint: 'Compare with the case 3 steps back',
-    minNonlinear: 1,
+    hint: 'Compare 3 steps back · coupled nonlinear & dual-type cases',
+    allowUnary: false,
+    minNonlinear: 2,
     minDistinctFamilies: 3,
-    decoyOverlapRate: 0.72,
-    rewriteRate: 0.78,
+    combineRate: 0.68,
+    decoyOverlapRate: 0.74,
+    rewriteRate: 0.80,
     clashRate: 0.38,
     allowedFamilies: [
-      'smullyan', 'nested2', 'nested3', 'analogy', 'lab', 'lab-cond',
-      'epistemic-parity', 'conditional2', 'disjunction2',
-      'conditional3', 'epistemic-nonlinear',
+      'lab-rel', 'smullyan', 'nested3', 'analogy', 'epistemic-parity',
+      'conditional2', 'lab-cond', 'disjunction2', 'conditional3',
+      'epistemic-nonlinear', 'majority3', 'exception3', 'causal-bicond3',
+      'analogy4', 'coupling4',
     ],
   },
   4: {
     nBack: 4,
     label: '4-back',
-    hint: 'Compare with the case 4 steps back',
+    hint: 'Compare 4 steps back · high-arity relational coupling',
+    allowUnary: false,
     minNonlinear: 2,
     minDistinctFamilies: 3,
-    decoyOverlapRate: 0.82,
-    rewriteRate: 0.86,
+    combineRate: 0.82,
+    decoyOverlapRate: 0.84,
+    rewriteRate: 0.88,
     clashRate: 0.42,
     allowedFamilies: [
-      'smullyan', 'nested2', 'nested3', 'analogy', 'lab', 'lab-cond',
-      'epistemic-parity', 'conditional2', 'disjunction2',
-      'conditional3', 'epistemic-nonlinear',
+      'lab-rel', 'smullyan', 'nested3', 'analogy', 'epistemic-parity',
+      'conditional2', 'lab-cond', 'disjunction2', 'conditional3',
+      'epistemic-nonlinear', 'majority3', 'exception3', 'causal-bicond3',
+      'analogy4', 'coupling4',
     ],
   },
   5: {
     nBack: 5,
     label: '5-back',
-    hint: 'Compare with the case 5 steps back',
-    minNonlinear: 2,
+    hint: 'Compare 5 steps back · near-ceiling fluid load',
+    allowUnary: false,
+    minNonlinear: 3,
     minDistinctFamilies: 3,
-    decoyOverlapRate: 0.90,
-    rewriteRate: 0.92,
+    combineRate: 0.92,
+    decoyOverlapRate: 0.92,
+    rewriteRate: 0.94,
     clashRate: 0.45,
     allowedFamilies: [
-      'smullyan', 'nested2', 'nested3', 'analogy', 'lab', 'lab-cond',
-      'epistemic-parity', 'conditional2', 'disjunction2',
-      'conditional3', 'epistemic-nonlinear',
+      'lab-rel', 'smullyan', 'nested3', 'analogy', 'epistemic-parity',
+      'conditional2', 'lab-cond', 'disjunction2', 'conditional3',
+      'epistemic-nonlinear', 'majority3', 'exception3', 'causal-bicond3',
+      'analogy4', 'coupling4',
     ],
   },
   6: {
     nBack: 6,
     label: '6-back',
-    hint: 'Compare with the case 6 steps back',
+    hint: 'Compare 6 steps back · maximum fluid intelligence ceiling',
+    allowUnary: false,
     minNonlinear: 3,
     minDistinctFamilies: 3,
+    combineRate: 1.0,
     decoyOverlapRate: 0.96,
-    rewriteRate: 0.96,
+    rewriteRate: 0.98,
     clashRate: 0.48,
     allowedFamilies: [
-      'smullyan', 'nested2', 'nested3', 'analogy', 'lab', 'lab-cond',
-      'epistemic-parity', 'conditional2', 'disjunction2',
-      'conditional3', 'epistemic-nonlinear',
+      'lab-rel', 'smullyan', 'nested3', 'analogy', 'epistemic-parity',
+      'conditional2', 'lab-cond', 'disjunction2', 'conditional3',
+      'epistemic-nonlinear', 'majority3', 'exception3', 'causal-bicond3',
+      'analogy4', 'coupling4',
     ],
   },
 });
@@ -196,9 +247,6 @@ export function getPermutations(k) {
   return res;
 }
 
-// Permutes a truth-set mask over K ref variables along bijection phi: refIdx -> curIdx.
-// A cur world wCur belongs to the permuted mask iff wRef (with bit i = bit(wCur, phi[i]))
-// belonged to refMask.
 export function permuteMask(refMask, phi, k) {
   const total = 1 << k;
   let out = 0n;
@@ -239,13 +287,31 @@ export function statementStats(statements) {
 }
 
 // ---------------------------------------------------------------------------
-// Clinical statement catalog over K patients
-//   +1 pole: Stable / Clear / Normal (bay monitor reports truth)
-//   -1 pole: Critical / Shock / Bleed (bay monitor reports false / errs)
-//   Lab: objective bedside laboratory readout (always factual)
+// Cached 16-Family Clinical Relational Statement Blueprints
+//   Masks depend ONLY on (k, allowedFamilies) — cached once, bound to any
+//   patient names & high-acuity clinical lexicon in O(1).
 // ---------------------------------------------------------------------------
 
+const DEFAULT_LEXICON = CLINICAL_LEXICONS[0];
 const BLUEPRINT_CACHE = new Map();
+
+function resolveLex(lexicon) {
+  const raw = lexicon || DEFAULT_LEXICON;
+  const p1 = TERM_BY_KEY[raw.pos1] || TERM_BY_KEY.Normoxic;
+  const p2 = TERM_BY_KEY[raw.pos2] || TERM_BY_KEY.Perfused;
+  const n1 = TERM_BY_KEY[raw.neg1] || TERM_BY_KEY.Hypoxic;
+  const n2 = TERM_BY_KEY[raw.neg2] || TERM_BY_KEY.Acidotic;
+  return {
+    pos1: p1.text,
+    pos2: p2.text,
+    neg1: n1.text,
+    neg2: n2.text,
+    pos1P: p1.phrase,
+    pos2P: p2.phrase,
+    neg1P: n1.phrase,
+    neg2P: n2.phrase,
+  };
+}
 
 function getStatementBlueprints(k, allowedFamilies = null) {
   const key = `${k}:${allowedFamilies ? allowedFamilies.slice().sort().join(',') : '*'}`;
@@ -256,7 +322,6 @@ function getStatementBlueprints(k, allowedFamilies = null) {
   const templates = [];
   let seq = 0;
 
-  // Precompute sign table for all 2^k worlds once per k
   const total = 1 << k;
   const signTable = new Array(total);
   for (let w = 0; w < total; w++) {
@@ -274,6 +339,7 @@ function getStatementBlueprints(k, allowedFamilies = null) {
       id: seq++,
       family,
       nonlinear: NONLINEAR_FAMILIES.has(family),
+      arity: vars.length,
       mask,
       popcount: popcountBig(mask),
       vars,
@@ -281,77 +347,61 @@ function getStatementBlueprints(k, allowedFamilies = null) {
     });
   }
 
-  // 1. Lab unary (1-var, halving)
-  if (!allow || allow.has('lab')) {
+  // 1. Lab unary (1-var, ONLY enabled on 1-back; forbidden on N >= 2)
+  if (!allow || allow.has('lab-unary')) {
     for (let a = 0; a < k; a++) {
-      add('lab', (p) => `Lab: ${p[a]} is Stable.`, (v) => v[a] === 1, [a]);
-      add('lab', (p) => `Lab: ${p[a]} is Clear.`, (v) => v[a] === 1, [a]);
-      add('lab', (p) => `Lab: ${p[a]} is Critical.`, (v) => v[a] === -1, [a]);
-      add('lab', (p) => `Lab: ${p[a]} is in Shock.`, (v) => v[a] === -1, [a]);
+      add('lab-unary', (p, l) => `Lab: ${p[a]} ${l.pos1P}.`, (v) => v[a] === 1, [a]);
+      add('lab-unary', (p, l) => `Lab: ${p[a]} ${l.neg1P}.`, (v) => v[a] === -1, [a]);
     }
   }
 
-  // 2. Pairwise families (2 vars: a !== b)
+  // 2. Pairwise relational families (arity 2)
   for (let a = 0; a < k; a++) {
     for (let b = 0; b < k; b++) {
       if (a === b) continue;
 
       if (!allow || allow.has('smullyan')) {
-        add('smullyan', (p) => `${p[a]} says ${p[b]} is Stable.`, (v) => v[a] === v[b], [a, b]);
-        add('smullyan', (p) => `${p[a]} says ${p[b]} is Clear.`, (v) => v[a] === v[b], [a, b]);
-        add('smullyan', (p) => `${p[a]} says ${p[b]} is Normal.`, (v) => v[a] === v[b], [a, b]);
-        add('smullyan', (p) => `${p[a]} says ${p[b]} is Critical.`, (v) => v[a] === -v[b], [a, b]);
-        add('smullyan', (p) => `${p[a]} says ${p[b]} is in Shock.`, (v) => v[a] === -v[b], [a, b]);
-        add('smullyan', (p) => `${p[a]} says ${p[b]} is a Bleed.`, (v) => v[a] === -v[b], [a, b]);
+        add('smullyan', (p, l) => `${p[a]} says ${p[b]} ${l.pos1P}.`, (v) => v[a] === v[b], [a, b]);
+        add('smullyan', (p, l) => `${p[a]} says ${p[b]} ${l.pos2P}.`, (v) => v[a] === v[b], [a, b]);
+        add('smullyan', (p, l) => `${p[a]} says ${p[b]} ${l.neg1P}.`, (v) => v[a] === -v[b], [a, b]);
+        add('smullyan', (p, l) => `${p[a]} says ${p[b]} ${l.neg2P}.`, (v) => v[a] === -v[b], [a, b]);
       }
 
-      if (!allow || allow.has('nested2')) {
-        add('nested2', (p) => `${p[a]} says ${p[b]} matches ${p[a]}.`, (v) => v[a] === (v[b] === v[a] ? 1 : -1), [a, b]);
-        add('nested2', (p) => `${p[a]} says ${p[b]} opposes ${p[a]}.`, (v) => v[a] === (v[b] === -v[a] ? 1 : -1), [a, b]);
-        add('nested2', (p) => `${p[a]} says ${p[b]} is ${p[a]}'s opposite.`, (v) => v[a] === (v[b] === -v[a] ? 1 : -1), [a, b]);
-        add('nested2', (p) => `${p[a]} says ${p[b]} opposes ${p[a]}'s opposite.`, (v) => v[a] === (v[b] === v[a] ? 1 : -1), [a, b]);
-      }
-
-      if ((!allow || allow.has('lab')) && a < b) {
-        add('lab', (p) => `Lab: ${p[a]} matches ${p[b]}.`, (v) => v[a] === v[b], [a, b]);
-        add('lab', (p) => `Lab: ${p[a]} mirrors ${p[b]}.`, (v) => v[a] === v[b], [a, b]);
-        add('lab', (p) => `Lab: ${p[a]} opposes ${p[b]}.`, (v) => v[a] === -v[b], [a, b]);
-      }
-
-      if (!allow || allow.has('epistemic-parity')) {
-        add('epistemic-parity', (p) => `${p[a]} says ${p[b]} calls ${p[a]} Stable.`, (v) => v[a] === (v[b] === v[a] ? 1 : -1), [a, b]);
-        add('epistemic-parity', (p) => `${p[a]} says ${p[b]} calls ${p[a]} Critical.`, (v) => v[a] === (v[b] === -v[a] ? 1 : -1), [a, b]);
+      if ((!allow || allow.has('lab-rel')) && a < b) {
+        add('lab-rel', (p) => `Lab: ${p[a]} matches ${p[b]}.`, (v) => v[a] === v[b], [a, b]);
+        add('lab-rel', (p) => `Lab: ${p[a]} mirrors ${p[b]}.`, (v) => v[a] === v[b], [a, b]);
+        add('lab-rel', (p) => `Lab: ${p[a]} opposes ${p[b]}.`, (v) => v[a] === -v[b], [a, b]);
       }
 
       if (!allow || allow.has('conditional2')) {
-        add('conditional2', (p) => `If ${p[a]} is Stable, ${p[b]} is Critical.`, (v) => (v[a] === 1 ? v[b] === -1 : true), [a, b]);
-        add('conditional2', (p) => `If ${p[a]} is Stable, ${p[b]} is Clear.`, (v) => (v[a] === 1 ? v[b] === 1 : true), [a, b]);
-        add('conditional2', (p) => `If ${p[a]} is Critical, ${p[b]} is Stable.`, (v) => (v[a] === -1 ? v[b] === 1 : true), [a, b]);
-        add('conditional2', (p) => `If ${p[a]} is Shock, ${p[b]} is Bleed.`, (v) => (v[a] === -1 ? v[b] === -1 : true), [a, b]);
-        add('conditional2', (p) => `${p[a]} errs only if ${p[b]} is Critical.`, (v) => (v[a] === -1 ? v[b] === -1 : true), [a, b]);
-        add('conditional2', (p) => `${p[a]} errs only if ${p[b]} is Stable.`, (v) => (v[a] === -1 ? v[b] === 1 : true), [a, b]);
+        add('conditional2', (p, l) => `If ${p[a]} ${l.pos1P}, ${p[b]} ${l.neg1P}.`, (v) => (v[a] === 1 ? v[b] === -1 : true), [a, b]);
+        add('conditional2', (p, l) => `If ${p[a]} ${l.pos1P}, ${p[b]} ${l.pos2P}.`, (v) => (v[a] === 1 ? v[b] === 1 : true), [a, b]);
+        add('conditional2', (p, l) => `If ${p[a]} ${l.neg1P}, ${p[b]} ${l.pos1P}.`, (v) => (v[a] === -1 ? v[b] === 1 : true), [a, b]);
+        add('conditional2', (p, l) => `If ${p[a]} ${l.neg1P}, ${p[b]} ${l.neg2P}.`, (v) => (v[a] === -1 ? v[b] === -1 : true), [a, b]);
+        add('conditional2', (p, l) => `${p[a]} errs only if ${p[b]} ${l.neg1P}.`, (v) => (v[a] === -1 ? v[b] === -1 : true), [a, b]);
+        add('conditional2', (p, l) => `${p[a]} errs only if ${p[b]} ${l.pos1P}.`, (v) => (v[a] === -1 ? v[b] === 1 : true), [a, b]);
       }
 
       if (!allow || allow.has('lab-cond')) {
-        add('lab-cond', (p) => `Lab: if ${p[a]} is Stable, ${p[b]} is Shock.`, (v) => (v[a] === 1 ? v[b] === -1 : true), [a, b]);
-        add('lab-cond', (p) => `Lab: if ${p[a]} is Critical, ${p[b]} is Clear.`, (v) => (v[a] === -1 ? v[b] === 1 : true), [a, b]);
-        add('lab-cond', (p) => `Lab: if ${p[a]} is Clear, ${p[b]} is Normal.`, (v) => (v[a] === 1 ? v[b] === 1 : true), [a, b]);
-        add('lab-cond', (p) => `Lab: if ${p[a]} is Bleed, ${p[b]} is Critical.`, (v) => (v[a] === -1 ? v[b] === -1 : true), [a, b]);
+        add('lab-cond', (p, l) => `Lab: if ${p[a]} ${l.pos1P}, ${p[b]} ${l.neg1P}.`, (v) => (v[a] === 1 ? v[b] === -1 : true), [a, b]);
+        add('lab-cond', (p, l) => `Lab: if ${p[a]} ${l.neg1P}, ${p[b]} ${l.pos1P}.`, (v) => (v[a] === -1 ? v[b] === 1 : true), [a, b]);
+        add('lab-cond', (p, l) => `Lab: if ${p[a]} ${l.pos2P}, ${p[b]} ${l.pos1P}.`, (v) => (v[a] === 1 ? v[b] === 1 : true), [a, b]);
+        add('lab-cond', (p, l) => `Lab: if ${p[a]} ${l.neg2P}, ${p[b]} ${l.neg1P}.`, (v) => (v[a] === -1 ? v[b] === -1 : true), [a, b]);
       }
 
       if (!allow || allow.has('disjunction2')) {
         if (a < b) {
-          add('disjunction2', (p) => `${p[a]} or ${p[b]} is Stable.`, (v) => v[a] === 1 || v[b] === 1, [a, b]);
-          add('disjunction2', (p) => `${p[a]} or ${p[b]} is Critical.`, (v) => v[a] === -1 || v[b] === -1, [a, b]);
-          add('disjunction2', (p) => `Not both ${p[a]} and ${p[b]} are Stable.`, (v) => !(v[a] === 1 && v[b] === 1), [a, b]);
-          add('disjunction2', (p) => `Not both ${p[a]} and ${p[b]} are Critical.`, (v) => !(v[a] === -1 && v[b] === -1), [a, b]);
+          add('disjunction2', (p, l) => `${p[a]} or ${p[b]} ${l.pos1P}.`, (v) => v[a] === 1 || v[b] === 1, [a, b]);
+          add('disjunction2', (p, l) => `${p[a]} or ${p[b]} ${l.neg1P}.`, (v) => v[a] === -1 || v[b] === -1, [a, b]);
+          add('disjunction2', (p, l) => `Not both ${p[a]} and ${p[b]} are ${l.pos1}.`, (v) => !(v[a] === 1 && v[b] === 1), [a, b]);
+          add('disjunction2', (p, l) => `Not both ${p[a]} and ${p[b]} are ${l.neg1}.`, (v) => !(v[a] === -1 && v[b] === -1), [a, b]);
         }
-        add('disjunction2', (p) => `${p[a]} is Stable or ${p[b]} is Shock.`, (v) => v[a] === 1 || v[b] === -1, [a, b]);
+        add('disjunction2', (p, l) => `${p[a]} ${l.pos1P} or ${p[b]} ${l.neg2P}.`, (v) => v[a] === 1 || v[b] === -1, [a, b]);
       }
     }
   }
 
-  // 3. Ternary families (3 distinct vars — active when K >= 3)
+  // 3. Ternary relational families (arity 3 — active when K >= 3)
   if (k >= 3) {
     for (let a = 0; a < k; a++) {
       for (let b = 0; b < k; b++) {
@@ -369,39 +419,86 @@ function getStatementBlueprints(k, allowedFamilies = null) {
           }
 
           if ((!allow || allow.has('analogy')) && a < b) {
-            add('analogy', (p) => `As ${p[a]} is to ${p[b]}, ${p[c]} is Stable.`, (v) => (v[a] * v[b]) === v[c], [a, b, c]);
-            add('analogy', (p) => `As ${p[a]} is to ${p[b]}, ${p[c]} is Critical.`, (v) => (v[a] * v[b]) === -v[c], [a, b, c]);
-            add('analogy', (p) => `${p[a]} to ${p[b]} equals ${p[c]} to Clear.`, (v) => (v[a] * v[b]) === v[c], [a, b, c]);
-            add('analogy', (p) => `${p[a]} to ${p[b]} equals ${p[c]} to Shock.`, (v) => (v[a] * v[b]) === -v[c], [a, b, c]);
+            add('analogy', (p, l) => `As ${p[a]} is to ${p[b]}, ${p[c]} ${l.pos1P}.`, (v) => (v[a] * v[b]) === v[c], [a, b, c]);
+            add('analogy', (p, l) => `As ${p[a]} is to ${p[b]}, ${p[c]} ${l.neg1P}.`, (v) => (v[a] * v[b]) === -v[c], [a, b, c]);
+            add('analogy', (p, l) => `${p[a]} matches ${p[b]} iff ${p[c]} ${l.pos2P}.`, (v) => (v[a] * v[b]) === v[c], [a, b, c]);
+            add('analogy', (p, l) => `${p[a]} matches ${p[b]} iff ${p[c]} ${l.neg2P}.`, (v) => (v[a] * v[b]) === -v[c], [a, b, c]);
           }
 
           if (!allow || allow.has('epistemic-parity')) {
             if (b < c) {
-              add('epistemic-parity', (p) => `${p[a]} says ${p[b]} calls ${p[c]} Stable.`, (v) => v[a] === (v[b] === v[c] ? 1 : -1), [a, b, c]);
-              add('epistemic-parity', (p) => `${p[a]} says ${p[b]} calls ${p[c]} Critical.`, (v) => v[a] === (v[b] === -v[c] ? 1 : -1), [a, b, c]);
-            }
-            if (a < b && b < c) {
-              add('epistemic-parity', (p) => `Lab: odd ${p[a]}, ${p[b]}, ${p[c]} are Critical.`, (v) => (v[a] * v[b] * v[c]) === -1, [a, b, c]);
-              add('epistemic-parity', (p) => `Lab: even ${p[a]}, ${p[b]}, ${p[c]} are Critical.`, (v) => (v[a] * v[b] * v[c]) === 1, [a, b, c]);
+              add('epistemic-parity', (p, l) => `${p[a]} says ${p[b]} calls ${p[c]} ${l.pos1}.`, (v) => v[a] === (v[b] === v[c] ? 1 : -1), [a, b, c]);
+              add('epistemic-parity', (p, l) => `${p[a]} says ${p[b]} finds ${p[c]} ${l.neg1 === 'Tamponade' ? 'in Tamponade' : l.neg1}.`, (v) => v[a] === (v[b] === -v[c] ? 1 : -1), [a, b, c]);
+              add('epistemic-parity', (p) => `${p[a]} errs iff ${p[b]} and ${p[c]} differ.`, (v) => (v[a] === -1) === (v[b] !== v[c]), [a, b, c]);
+              add('epistemic-parity', (p) => `${p[a]} errs iff ${p[b]} and ${p[c]} match.`, (v) => (v[a] === -1) === (v[b] === v[c]), [a, b, c]);
             }
           }
 
           if ((!allow || allow.has('conditional3')) && b < c) {
-            add('conditional3', (p) => `If ${p[a]} is Stable, ${p[b]} matches ${p[c]}.`, (v) => (v[a] === 1 ? v[b] === v[c] : true), [a, b, c]);
-            add('conditional3', (p) => `If ${p[a]} is Stable, ${p[b]} opposes ${p[c]}.`, (v) => (v[a] === 1 ? v[b] === -v[c] : true), [a, b, c]);
-            add('conditional3', (p) => `If ${p[a]} is Critical, ${p[b]} matches ${p[c]}.`, (v) => (v[a] === -1 ? v[b] === v[c] : true), [a, b, c]);
-            add('conditional3', (p) => `If ${p[a]} is Critical, ${p[b]} opposes ${p[c]}.`, (v) => (v[a] === -1 ? v[b] === -v[c] : true), [a, b, c]);
+            add('conditional3', (p, l) => `If ${p[a]} ${l.pos1P}, ${p[b]} matches ${p[c]}.`, (v) => (v[a] === 1 ? v[b] === v[c] : true), [a, b, c]);
+            add('conditional3', (p, l) => `If ${p[a]} ${l.pos1P}, ${p[b]} opposes ${p[c]}.`, (v) => (v[a] === 1 ? v[b] === -v[c] : true), [a, b, c]);
+            add('conditional3', (p, l) => `If ${p[a]} ${l.neg1P}, ${p[b]} matches ${p[c]}.`, (v) => (v[a] === -1 ? v[b] === v[c] : true), [a, b, c]);
+            add('conditional3', (p, l) => `If ${p[a]} ${l.neg1P}, ${p[b]} opposes ${p[c]}.`, (v) => (v[a] === -1 ? v[b] === -v[c] : true), [a, b, c]);
           }
 
           if (!allow || allow.has('epistemic-nonlinear')) {
-            add('epistemic-nonlinear', (p) => `${p[a]} says: if ${p[b]} is Stable, ${p[c]} is Critical.`, (v) => (v[a] === 1) === (v[b] === 1 ? v[c] === -1 : true), [a, b, c]);
-            add('epistemic-nonlinear', (p) => `${p[a]} says: if ${p[b]} is Stable, ${p[c]} is Clear.`, (v) => (v[a] === 1) === (v[b] === 1 ? v[c] === 1 : true), [a, b, c]);
-            add('epistemic-nonlinear', (p) => `${p[a]} says: if ${p[b]} is Critical, ${p[c]} is Stable.`, (v) => (v[a] === 1) === (v[b] === -1 ? v[c] === 1 : true), [a, b, c]);
+            add('epistemic-nonlinear', (p, l) => `${p[a]} says: if ${p[b]} ${l.pos1P}, ${p[c]} ${l.neg1P}.`, (v) => (v[a] === 1) === (v[b] === 1 ? v[c] === -1 : true), [a, b, c]);
+            add('epistemic-nonlinear', (p, l) => `${p[a]} says: if ${p[b]} ${l.pos1P}, ${p[c]} ${l.pos2P}.`, (v) => (v[a] === 1) === (v[b] === 1 ? v[c] === 1 : true), [a, b, c]);
+            add('epistemic-nonlinear', (p, l) => `${p[a]} says: if ${p[b]} ${l.neg1P}, ${p[c]} ${l.pos1P}.`, (v) => (v[a] === 1) === (v[b] === -1 ? v[c] === 1 : true), [a, b, c]);
             if (b < c) {
-              add('epistemic-nonlinear', (p) => `${p[a]} says ${p[b]} or ${p[c]} is Stable.`, (v) => (v[a] === 1) === (v[b] === 1 || v[c] === 1), [a, b, c]);
-              add('epistemic-nonlinear', (p) => `${p[a]} says ${p[b]} or ${p[c]} is Critical.`, (v) => (v[a] === 1) === (v[b] === -1 || v[c] === -1), [a, b, c]);
+              add('epistemic-nonlinear', (p, l) => `${p[a]} says ${p[b]} or ${p[c]} ${l.pos1P}.`, (v) => (v[a] === 1) === (v[b] === 1 || v[c] === 1), [a, b, c]);
+              add('epistemic-nonlinear', (p, l) => `${p[a]} says ${p[b]} or ${p[c]} ${l.neg1P}.`, (v) => (v[a] === 1) === (v[b] === -1 || v[c] === -1), [a, b, c]);
             }
           }
+
+          // Majority threshold (3-var nonlinear & halving — quantitative/statistical fluid g!)
+          if ((!allow || allow.has('majority3')) && a < b && b < c) {
+            add('majority3', (p, l) => `Most of ${p[a]}, ${p[b]}, ${p[c]} are ${l.pos1}.`, (v) => (v[a] + v[b] + v[c]) > 0, [a, b, c]);
+            add('majority3', (p, l) => `Most of ${p[a]}, ${p[b]}, ${p[c]} ${l.neg1 === 'Tamponade' ? 'have Tamponade' : `are ${l.neg1}`}.`, (v) => (v[a] + v[b] + v[c]) < 0, [a, b, c]);
+          }
+
+          // Non-monotonic exception / defeasible clinical rule (3-var nonlinear 3/4)
+          if ((!allow || allow.has('exception3')) && a < b) {
+            add('exception3', (p, l) => `${p[a]} matches ${p[b]} unless ${p[c]} ${l.neg1P}.`, (v) => (v[c] === -1 ? true : v[a] === v[b]), [a, b, c]);
+            add('exception3', (p, l) => `${p[a]} opposes ${p[b]} unless ${p[c]} ${l.pos1P}.`, (v) => (v[c] === 1 ? true : v[a] === -v[b]), [a, b, c]);
+            add('exception3', (p, l) => `${p[a]} matches ${p[b]} unless ${p[c]} ${l.pos1P}.`, (v) => (v[c] === 1 ? true : v[a] === v[b]), [a, b, c]);
+            add('exception3', (p, l) => `${p[a]} opposes ${p[b]} unless ${p[c]} ${l.neg1P}.`, (v) => (v[c] === -1 ? true : v[a] === -v[b]), [a, b, c]);
+          }
+
+          // Causal/diagnostic biconditional (3-var nonlinear & halving — abductive/mechanistic!)
+          if ((!allow || allow.has('causal-bicond3')) && b < c) {
+            add('causal-bicond3', (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} and ${p[c]} err.`, (v) => (v[a] === -1) === (v[b] === -1 && v[c] === -1), [a, b, c]);
+            add('causal-bicond3', (p, l) => `${p[a]} ${l.pos1P} iff ${p[b]} or ${p[c]} ${l.pos1P}.`, (v) => (v[a] === 1) === (v[b] === 1 || v[c] === 1), [a, b, c]);
+            add('causal-bicond3', (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} or ${p[c]} errs.`, (v) => (v[a] === -1) === (v[b] === -1 || v[c] === -1), [a, b, c]);
+            add('causal-bicond3', (p, l) => `${p[a]} ${l.pos1P} iff neither ${p[b]} nor ${p[c]} errs.`, (v) => (v[a] === 1) === (v[b] === 1 && v[c] === 1), [a, b, c]);
+          }
+        }
+      }
+    }
+  }
+
+  // 4. Quaternary relational families (arity 4 — active when K >= 4)
+  if (k >= 4) {
+    const pairs = [];
+    for (let i = 0; i < k; i++) {
+      for (let j = i + 1; j < k; j++) pairs.push([i, j]);
+    }
+    for (let p1 = 0; p1 < pairs.length; p1++) {
+      const [a, b] = pairs[p1];
+      for (let p2 = 0; p2 < pairs.length; p2++) {
+        const [c, d] = pairs[p2];
+        if (c === a || c === b || d === a || d === b) continue;
+
+        if ((!allow || allow.has('analogy4')) && p1 < p2) {
+          add('analogy4', (p) => `As ${p[a]} is to ${p[b]}, ${p[c]} is to ${p[d]}.`, (v) => (v[a] * v[b]) === (v[c] * v[d]), [a, b, c, d]);
+          add('analogy4', (p) => `${p[a]} to ${p[b]} opposes ${p[c]} to ${p[d]}.`, (v) => (v[a] * v[b]) === -(v[c] * v[d]), [a, b, c, d]);
+        }
+
+        if (!allow || allow.has('coupling4')) {
+          add('coupling4', (p) => `If ${p[a]} matches ${p[b]}, ${p[c]} opposes ${p[d]}.`, (v) => (v[a] === v[b] ? v[c] === -v[d] : true), [a, b, c, d]);
+          add('coupling4', (p) => `If ${p[a]} opposes ${p[b]}, ${p[c]} matches ${p[d]}.`, (v) => (v[a] === -v[b] ? v[c] === v[d] : true), [a, b, c, d]);
+          add('coupling4', (p) => `If ${p[a]} matches ${p[b]}, ${p[c]} matches ${p[d]}.`, (v) => (v[a] === v[b] ? v[c] === v[d] : true), [a, b, c, d]);
+          add('coupling4', (p) => `If ${p[a]} opposes ${p[b]}, ${p[c]} opposes ${p[d]}.`, (v) => (v[a] === -v[b] ? v[c] === -v[d] : true), [a, b, c, d]);
         }
       }
     }
@@ -411,13 +508,15 @@ function getStatementBlueprints(k, allowedFamilies = null) {
   return templates;
 }
 
-export function buildClinicalStatements(patients, allowedFamilies = null) {
+export function buildClinicalStatements(patients, allowedFamilies = null, lexicon = null) {
   const blueprints = getStatementBlueprints(patients.length, allowedFamilies);
+  const lex = resolveLex(lexicon);
   return blueprints.map((bp) => {
-    const text = bp.render(patients);
+    const text = bp.render(patients, lex);
     return {
       family: bp.family,
       nonlinear: bp.nonlinear,
+      arity: bp.arity,
       text,
       mask: bp.mask,
       popcount: bp.popcount,
@@ -432,7 +531,7 @@ export function buildClinicalStatements(patients, allowedFamilies = null) {
 // Exhaustive 2^K World Solver & Strict Minimality / Irreducible Clash Verifier
 // ---------------------------------------------------------------------------
 
-export function solveLadderCell(patients, statements, opts = {}) {
+export function solveLadderCell(patients, statements) {
   const k = patients.length;
   const full = allWorldsMask(k);
   const masks = statements.map((s) => s.mask);
@@ -452,7 +551,6 @@ export function solveLadderCell(patients, statements, opts = {}) {
   const hasUniqueWorld = solutions.length === 1;
   const uniqueWorldBalanced = hasUniqueWorld && isBalancedWorld(solutions[0], k);
 
-  // Check every (K-1)-subset when statements.length === k
   let minimalConsistent = false;
   let irreducibleClash = false;
 
@@ -485,18 +583,11 @@ export function solveLadderCell(patients, statements, opts = {}) {
   }
 
   const distinctMasks = new Set(masks).size === statements.length;
-  const certified = distinctMasks && (
-    (minimalConsistent && uniqueWorldBalanced) ||
-    (opts.requireIrreducibleClash ? irreducibleClash : irreducibleClash)
-  );
+  const certified = distinctMasks && ((minimalConsistent && uniqueWorldBalanced) || irreducibleClash);
 
   const world = hasUniqueWorld ? worldBitsToSigns(solutions[0], k) : null;
-  const criticals = world
-    ? patients.filter((_, i) => world[i] === -1)
-    : [];
-  const stables = world
-    ? patients.filter((_, i) => world[i] === 1)
-    : [];
+  const criticals = world ? patients.filter((_, i) => world[i] === -1) : [];
+  const stables = world ? patients.filter((_, i) => world[i] === 1) : [];
 
   return {
     k,
@@ -539,7 +630,6 @@ export function analyzeLadderAlignment(refStatements, curStatements, k) {
 
   for (let p = 0; p < perms.length; p++) {
     const phi = perms[p];
-    // Count mapped ref masks (supports duplicate masks cleanly if ever tested).
     const mappedCounts = new Map();
     for (let i = 0; i < k; i++) {
       const m = permuteMask(refMasks[i], phi, k);
@@ -579,7 +669,7 @@ export function analyzeLadderAlignment(refStatements, curStatements, k) {
 }
 
 // ---------------------------------------------------------------------------
-// Constructive Fast Samplers for K in {2, 3, 4, 5, 6}
+// Constructive Fast Samplers with 80-Type Preference & Zero-Unary Discipline
 // ---------------------------------------------------------------------------
 
 function shuffle(arr, draw) {
@@ -611,10 +701,10 @@ function indexByMask(catalog) {
 }
 
 function pickStatementForMask(bucket, opts, draw) {
-  const { avoidFamily, preferNonlinear, maxWordLen } = opts || {};
+  const { avoidFamily, preferNonlinear, preferredFamilies, preferCompact } = opts || {};
   let pool = bucket;
-  if (maxWordLen) {
-    const tight = pool.filter((s) => s.words <= maxWordLen);
+  if (preferCompact) {
+    const tight = pool.filter((s) => s.chars <= 42);
     if (tight.length) pool = tight;
   }
   if (preferNonlinear) {
@@ -625,12 +715,17 @@ function pickStatementForMask(bucket, opts, draw) {
     const diff = pool.filter((s) => s.family !== avoidFamily);
     if (diff.length) pool = diff;
   }
+  if (preferredFamilies && preferredFamilies.size) {
+    const pref = pool.filter((s) => preferredFamilies.has(s.family));
+    if (pref.length && draw() < 0.78) pool = pref;
+  }
   return pick(pool, draw);
 }
 
 function meetsTierCriteria(statements, tier, k, budget, strict = true) {
   const stats = statementStats(statements);
   if (stats.words > budget.maxWords || stats.chars > budget.maxChars) return false;
+  if (!tier.allowUnary && statements.some((s) => s.arity < 2)) return false;
   if (!strict) return true;
 
   const families = new Set(statements.map((s) => s.family));
@@ -638,8 +733,6 @@ function meetsTierCriteria(statements, tier, k, budget, strict = true) {
   if (families.size < minFam) return false;
 
   const nlCount = statements.filter((s) => s.nonlinear).length;
-  // For K=2, a consistent cell can hold at most 1 nonlinear (3/4-world) statement,
-  // and a 2-premise clash requires two 2-world statements (0 nonlinear).
   const maxPossibleNl = k === 2 ? 1 : k;
   const minNl = Math.min(tier.minNonlinear, maxPossibleNl);
   if (nlCount < minNl) return false;
@@ -647,15 +740,16 @@ function meetsTierCriteria(statements, tier, k, budget, strict = true) {
   return true;
 }
 
-function sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw, opts = {}) {
+function sampleMinimalConsistentCell(patients, byMask, tier, draw, opts = {}) {
   const k = patients.length;
   const full = allWorldsMask(k);
   const budget = ladderBudgetForPremises(k);
   const bal = balancedWorlds(k);
   const allMasks = Array.from(byMask.keys());
   const halfPop = 1 << (k - 1);
-  const maxAttempts = opts.maxAttempts || 160;
+  const maxAttempts = opts.maxAttempts || 180;
   const strict = opts.strict !== false;
+  const preferredFamilies = opts.preferredFamilies || null;
 
   const halvingMasks = allMasks.filter((m) => popcountBig(m) === halfPop);
   const nonlinearHalving = halvingMasks.filter((m) =>
@@ -664,6 +758,9 @@ function sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw, opts
   const nonlinearAll = allMasks.filter((m) =>
     byMask.get(m).some((s) => s.nonlinear)
   );
+  const preferredMasks = preferredFamilies && preferredFamilies.size
+    ? allMasks.filter((m) => byMask.get(m).some((s) => preferredFamilies.has(s.family)))
+    : [];
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const wTarget = pick(bal, draw);
@@ -685,7 +782,9 @@ function sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw, opts
       let pool;
       if (isLast) {
         pool = needNlNow && nonlinearAll.length ? nonlinearAll : allMasks;
-      } else if (needNlNow && nonlinearHalving.length && draw() < 0.72) {
+      } else if (step === 0 && preferredMasks.length && draw() < 0.55) {
+        pool = preferredMasks;
+      } else if (needNlNow && nonlinearHalving.length && draw() < 0.78) {
         pool = nonlinearHalving;
       } else if (k === 3 && step === 0 && needNlNow && draw() < 0.45) {
         pool = nonlinearAll;
@@ -693,7 +792,6 @@ function sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw, opts
         pool = halvingMasks;
       }
 
-      // Filter masks that contain wTarget and shrink rem appropriately
       const candidates = [];
       for (let i = 0; i < pool.length; i++) {
         const m = pool[i];
@@ -712,7 +810,6 @@ function sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw, opts
         }
       }
 
-      // Fallback to allMasks if specialized pool came up empty
       if (candidates.length === 0 && pool !== allMasks) {
         for (let i = 0; i < allMasks.length; i++) {
           const m = allMasks[i];
@@ -742,16 +839,18 @@ function sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw, opts
 
     if (!ok) continue;
 
-    // Realize chosen masks into diverse clinical sentences
     const usedFamilies = new Set();
     const statements = [];
     for (let i = 0; i < k; i++) {
       const bucket = byMask.get(chosenMasks[i]);
       const preferNl = statements.filter((s) => s.nonlinear).length < wantNl;
-      // Prefer a family not yet used
       let filtered = bucket.filter((s) => !usedFamilies.has(s.family));
       if (!filtered.length) filtered = bucket;
-      const chosenStmt = pickStatementForMask(filtered, { preferNonlinear: preferNl }, draw);
+      const chosenStmt = pickStatementForMask(
+        filtered,
+        { preferNonlinear: preferNl, preferredFamilies, preferCompact: attempt > 80 },
+        draw
+      );
       usedFamilies.add(chosenStmt.family);
       statements.push(chosenStmt);
     }
@@ -768,14 +867,15 @@ function sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw, opts
   return null;
 }
 
-function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts = {}) {
+function sampleIrreducibleClashCell(patients, byMask, tier, draw, opts = {}) {
   const k = patients.length;
   const full = allWorldsMask(k);
   const budget = ladderBudgetForPremises(k);
   const allMasks = Array.from(byMask.keys());
   const halfPop = 1 << (k - 1);
-  const maxAttempts = opts.maxAttempts || 160;
+  const maxAttempts = opts.maxAttempts || 180;
   const strict = opts.strict !== false;
+  const preferredFamilies = opts.preferredFamilies || null;
 
   const halvingMasks = allMasks.filter((m) => popcountBig(m) === halfPop);
   const nonlinearHalving = halvingMasks.filter((m) =>
@@ -786,7 +886,6 @@ function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts 
   );
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    // Build a (K-1)-statement independent core whose intersection has size 2 (or 1..3 for K<=3)
     const core = [];
     const used = new Set();
     let rem = full;
@@ -797,7 +896,7 @@ function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts 
     for (let step = 0; step < k - 1; step++) {
       const targetAfter = 1 << (k - 1 - step);
       const needNl = nlPlaced < wantNl;
-      let pool = needNl && nonlinearHalving.length && draw() < 0.72
+      const pool = needNl && nonlinearHalving.length && draw() < 0.78
         ? nonlinearHalving
         : halvingMasks;
 
@@ -805,9 +904,7 @@ function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts 
       for (let i = 0; i < pool.length; i++) {
         const m = pool[i];
         if (used.has(m)) continue;
-        const nextRem = rem & m;
-        const nextCount = popcountBig(nextRem);
-        if (nextCount === targetAfter) candidates.push(m);
+        if (popcountBig(rem & m) === targetAfter) candidates.push(m);
       }
 
       if (candidates.length === 0 && pool !== halvingMasks) {
@@ -832,7 +929,6 @@ function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts 
 
     if (!ok || rem === 0n) continue;
 
-    // Precompute every (K-2)-subset intersection of core
     const withoutJ = new Array(k - 1);
     for (let drop = 0; drop < k - 1; drop++) {
       let sub = full;
@@ -842,13 +938,12 @@ function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts 
       withoutJ[drop] = sub;
     }
 
-    // Find closing mask mLast disjoint from rem, yet consistent with EVERY withoutJ[drop]
     const needClosingNl = nlPlaced < wantNl;
     const searchOrder = needClosingNl && nonlinearAll.length
       ? [nonlinearAll, allMasks]
       : [allMasks];
 
-    let closingCandidates = [];
+    const closingCandidates = [];
     for (const pool of searchOrder) {
       for (let i = 0; i < pool.length; i++) {
         const m = pool[i];
@@ -878,17 +973,20 @@ function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts 
       const preferNl = statements.filter((s) => s.nonlinear).length < wantNl;
       let filtered = bucket.filter((s) => !usedFamilies.has(s.family));
       if (!filtered.length) filtered = bucket;
-      const chosenStmt = pickStatementForMask(filtered, { preferNonlinear: preferNl }, draw);
+      const chosenStmt = pickStatementForMask(
+        filtered,
+        { preferNonlinear: preferNl, preferredFamilies, preferCompact: attempt > 80 },
+        draw
+      );
       usedFamilies.add(chosenStmt.family);
       statements.push(chosenStmt);
     }
 
     const shuffled = shuffle(statements, draw);
-    // For K=2 clashes, nonlinear is impossible (both masks must have popcount 2), so adjust check.
     const clashTier = k === 2 ? { ...tier, minNonlinear: 0 } : tier;
     if (!meetsTierCriteria(shuffled, clashTier, k, budget, strict)) continue;
 
-    const solved = solveLadderCell(patients, shuffled, { requireIrreducibleClash: true });
+    const solved = solveLadderCell(patients, shuffled);
     if (solved.irreducibleClash) {
       return { statements: shuffled, solved };
     }
@@ -897,38 +995,44 @@ function sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw, opts 
   return null;
 }
 
-// Guaranteed algebraic fallback so generation NEVER fails for any (N, K).
-function fallbackConsistentCell(patients, catalog, byMask, draw) {
+// Guaranteed zero-unary algebraic fallbacks for ANY K in {2..6}.
+function fallbackConsistentCell(patients, byMask, tier, lexicon, draw) {
   const k = patients.length;
   const result = sampleMinimalConsistentCell(
-    patients, catalog, byMask, NBACK_COMPLEXITY_TIERS[1], draw,
-    { maxAttempts: 200, strict: false }
+    patients, byMask, tier, draw,
+    { maxAttempts: 180, strict: false }
   );
   if (result) return result;
-  // Deterministic minimal chain: Lab P0 Stable, P0 says P1 Stable, ..., P_{k-2} says P_{k-1} Critical
-  const fullCatalog = buildClinicalStatements(patients, null);
+
+  // Deterministic zero-unary minimal balanced chain:
+  // v[0]=v[1], ..., v[k-3]=v[k-2], v[k-2]=-v[k-1], and (v[0]=-1 => v[k-1]=-1)
+  // Leaves uniquely { (+, +, ..., +, -) } with 0 unary statements!
+  const relAllowed = tier.allowedFamilies.filter((f) => f !== 'lab-unary');
+  const fullCatalog = buildClinicalStatements(patients, relAllowed, lexicon);
   const fullByMask = indexByMask(fullCatalog);
   const stmts = [];
-  const m0 = computeMask(k, (v) => v[0] === 1);
-  stmts.push(fullByMask.get(m0)[0]);
   for (let i = 0; i < k - 1; i++) {
     const sign = i === k - 2 ? -1 : 1;
     const mi = computeMask(k, (v) => v[i] === sign * v[i + 1]);
     stmts.push(fullByMask.get(mi)[0]);
   }
+  const mBreak = computeMask(k, (v) => (v[0] === -1 ? v[k - 1] === -1 : true));
+  stmts.push(fullByMask.get(mBreak)[0]);
   const solved = solveLadderCell(patients, stmts);
   return { statements: stmts, solved };
 }
 
-function fallbackClashCell(patients, catalog, byMask, draw) {
+function fallbackClashCell(patients, byMask, tier, lexicon, draw) {
   const k = patients.length;
   const result = sampleIrreducibleClashCell(
-    patients, catalog, byMask, NBACK_COMPLEXITY_TIERS[1], draw,
-    { maxAttempts: 200, strict: false }
+    patients, byMask, tier, draw,
+    { maxAttempts: 180, strict: false }
   );
   if (result) return result;
-  // Deterministic odd-parity cycle: P0=P1, P1=P2, ..., P_{k-2}=P_{k-1}, P_{k-1}=-P0
-  const fullCatalog = buildClinicalStatements(patients, null);
+
+  // Deterministic zero-unary odd-parity cycle
+  const relAllowed = tier.allowedFamilies.filter((f) => f !== 'lab-unary');
+  const fullCatalog = buildClinicalStatements(patients, relAllowed, lexicon);
   const fullByMask = indexByMask(fullCatalog);
   const stmts = [];
   for (let i = 0; i < k - 1; i++) {
@@ -937,7 +1041,7 @@ function fallbackClashCell(patients, catalog, byMask, draw) {
   }
   const mLast = computeMask(k, (v) => v[k - 1] === -v[0]);
   stmts.push(fullByMask.get(mLast)[0]);
-  const solved = solveLadderCell(patients, stmts, { requireIrreducibleClash: true });
+  const solved = solveLadderCell(patients, stmts);
   return { statements: stmts, solved };
 }
 
@@ -949,7 +1053,6 @@ function choosePatients(k, refPatients, decoyOverlapRate, draw) {
   if (!refPatients || draw() >= decoyOverlapRate) {
     return shuffle(LADDER_ROSTER, draw).slice(0, k);
   }
-  // Reuse 1..(k-1) patient names from the reference trial, shuffled into new roles
   const maxOverlap = Math.min(k - 1, refPatients.length);
   const overlapCount = Math.max(1, Math.min(maxOverlap, Math.round(k * 0.6)));
   const reused = shuffle(refPatients, draw).slice(0, overlapCount);
@@ -959,16 +1062,19 @@ function choosePatients(k, refPatients, decoyOverlapRate, draw) {
 }
 
 // ---------------------------------------------------------------------------
-// Synthesize Full Match / Partial Match / Fresh Mismatch
+// Synthesize Full Match / Partial Match
 // ---------------------------------------------------------------------------
 
-function synthesizeFullMatch(refTrial, tier, draw) {
+function synthesizeFullMatch(refTrial, tier, lexicon, preferredFamilies, draw) {
   const k = refTrial.nback.premiseCount;
   const budget = ladderBudgetForPremises(k);
   const curPatients = choosePatients(k, refTrial.nback.patients, tier.decoyOverlapRate, draw);
-  const catalog = buildClinicalStatements(curPatients, tier.allowedFamilies);
+  const catalog = buildClinicalStatements(curPatients, tier.allowedFamilies, lexicon);
   const byMask = indexByMask(catalog);
-  const fullCatalog = buildClinicalStatements(curPatients, null);
+  const fallbackAllowed = tier.allowUnary
+    ? ALL_OPERATOR_FAMILIES
+    : ALL_OPERATOR_FAMILIES.filter((f) => f !== 'lab-unary');
+  const fullCatalog = buildClinicalStatements(curPatients, fallbackAllowed, lexicon);
   const fullByMask = indexByMask(fullCatalog);
 
   const perms = shuffle(getPermutations(k), draw);
@@ -990,7 +1096,11 @@ function synthesizeFullMatch(refTrial, tier, draw) {
       const forceRewrite = draw() < tier.rewriteRate;
       const stmt = pickStatementForMask(
         bucket,
-        { avoidFamily: forceRewrite ? refStmt.family : null },
+        {
+          avoidFamily: forceRewrite ? refStmt.family : null,
+          preferredFamilies,
+          preferCompact: p > 12,
+        },
         draw
       );
       rewritten.push(stmt);
@@ -1000,6 +1110,7 @@ function synthesizeFullMatch(refTrial, tier, draw) {
     const shuffled = shuffle(rewritten, draw);
     const stats = statementStats(shuffled);
     if (stats.words > budget.maxWords || stats.chars > budget.maxChars) continue;
+    if (!tier.allowUnary && shuffled.some((s) => s.arity < 2)) continue;
 
     const solved = solveLadderCell(curPatients, shuffled);
     if (!solved.certified) continue;
@@ -1013,16 +1124,15 @@ function synthesizeFullMatch(refTrial, tier, draw) {
   return null;
 }
 
-function synthesizePartialMatch(refTrial, wantClash, tier, draw) {
+function synthesizePartialMatch(refTrial, wantClash, tier, lexicon, preferredFamilies, draw) {
   const k = refTrial.nback.premiseCount;
   const full = allWorldsMask(k);
   const budget = ladderBudgetForPremises(k);
   const curPatients = choosePatients(k, refTrial.nback.patients, tier.decoyOverlapRate, draw);
-  const catalog = buildClinicalStatements(curPatients, tier.allowedFamilies);
+  const catalog = buildClinicalStatements(curPatients, tier.allowedFamilies, lexicon);
   const byMask = indexByMask(catalog);
   const allMasks = Array.from(byMask.keys());
 
-  // Only attempt structural partial copy when consistency matches OR when replacing >= 1 statement
   const keepCount = k === 2 ? 1 : (draw() < 0.65 ? k - 1 : Math.max(1, k - 2));
   const perms = shuffle(getPermutations(k), draw);
 
@@ -1049,7 +1159,11 @@ function synthesizePartialMatch(refTrial, wantClash, tier, draw) {
       rem &= m;
       const stmt = pickStatementForMask(
         bucket,
-        { avoidFamily: draw() < tier.rewriteRate ? refStmt.family : null },
+        {
+          avoidFamily: draw() < tier.rewriteRate ? refStmt.family : null,
+          preferredFamilies,
+          preferCompact: attempt > 14,
+        },
         draw
       );
       keptStmts.push(stmt);
@@ -1057,13 +1171,11 @@ function synthesizePartialMatch(refTrial, wantClash, tier, draw) {
 
     if (!ok || rem === 0n) continue;
 
-    // Complete the remaining (k - keepCount) statements
     const need = k - keepCount;
     let added = null;
 
     if (need === 1) {
       if (wantClash) {
-        // Need closing mask disjoint from rem yet consistent with every (k-2) subset of keptMasks
         const withoutJ = [];
         for (let drop = 0; drop < keptMasks.length; drop++) {
           let sub = full;
@@ -1079,10 +1191,9 @@ function synthesizePartialMatch(refTrial, wantClash, tier, draw) {
         });
         if (cands.length) {
           const mLast = pick(cands, draw);
-          added = [pickStatementForMask(byMask.get(mLast), {}, draw)];
+          added = [pickStatementForMask(byMask.get(mLast), { preferredFamilies }, draw)];
         }
       } else {
-        // Consistent minimal completion: pick balanced world in rem and a mask narrowing rem to {w}
         const balInRem = balancedWorlds(k).filter((w) => (rem >> BigInt(w)) & 1n);
         if (balInRem.length) {
           const wTarget = pick(balInRem, draw);
@@ -1092,7 +1203,7 @@ function synthesizePartialMatch(refTrial, wantClash, tier, draw) {
           );
           if (cands.length) {
             const mLast = pick(cands, draw);
-            added = [pickStatementForMask(byMask.get(mLast), {}, draw)];
+            added = [pickStatementForMask(byMask.get(mLast), { preferredFamilies }, draw)];
           }
         }
       }
@@ -1103,8 +1214,9 @@ function synthesizePartialMatch(refTrial, wantClash, tier, draw) {
     const candidate = shuffle([...keptStmts, ...added], draw);
     const stats = statementStats(candidate);
     if (stats.words > budget.maxWords || stats.chars > budget.maxChars) continue;
+    if (!tier.allowUnary && candidate.some((s) => s.arity < 2)) continue;
 
-    const solved = solveLadderCell(curPatients, candidate, { requireIrreducibleClash: wantClash });
+    const solved = solveLadderCell(curPatients, candidate);
     const validKind = wantClash ? solved.irreducibleClash : (solved.minimalConsistent && solved.uniqueWorldBalanced);
     if (!validKind) continue;
 
@@ -1124,18 +1236,14 @@ function synthesizePartialMatch(refTrial, wantClash, tier, draw) {
 export function expectedLadderDecisions(trial) {
   const nb = trial.nback;
   if (nb.isEncoding) return [];
-  return [
-    ...nb.alignment.lineMatches,
-    nb.isConsistent,
-    nb.isFullMatch,
-  ];
+  return [...nb.alignment.lineMatches, nb.isConsistent, nb.isFullMatch];
 }
 
 export function evaluateLadderDecisions(trial, decisions) {
   const nb = trial.nback;
   const k = nb.premiseCount;
   const expected = nb.expectedDecisions;
-  const total = expected.length; // k + 2
+  const total = expected.length;
 
   const perRow = expected.map((exp, idx) => Boolean(decisions[idx] === exp));
   const lineResults = perRow.slice(0, k);
@@ -1158,17 +1266,48 @@ export function evaluateLadderDecisions(trial, decisions) {
 }
 
 // ---------------------------------------------------------------------------
-// LadderNBackDeck — Trial Stream Generator
+// LadderNBackDeck — 80-Reasoning-Type Rotating & Combining Trial Stream
 // ---------------------------------------------------------------------------
 
 export class LadderNBackDeck {
-  constructor(nBack = DEFAULT_NBACK, premiseCount = DEFAULT_PREMISES, draw = Math.random) {
+  constructor(nBack = DEFAULT_NBACK, premiseCount = DEFAULT_PREMISES, draw = Math.random, opts = {}) {
     this.nBack = clampNBack(nBack);
     this.premiseCount = clampPremises(premiseCount);
     this.draw = typeof draw === 'function' ? draw : Math.random;
     this.tier = NBACK_COMPLEXITY_TIERS[this.nBack];
     this.history = [];
     this.recentFullMatches = 0;
+
+    // Non-repeating 80-type rotation queue (honors prior shift history if supplied)
+    const seen = new Set(Array.isArray(opts.previousTypes) ? opts.previousTypes : []);
+    const unseen = ALL_LADDER_TYPE_IDS.filter((id) => !seen.has(id));
+    this.typeQueue = shuffle(unseen.length ? unseen : ALL_LADDER_TYPE_IDS, this.draw);
+  }
+
+  _drawNextReasoningProfile() {
+    if (this.typeQueue.length === 0) {
+      this.typeQueue = shuffle(ALL_LADDER_TYPE_IDS, this.draw);
+    }
+    const primaryId = this.typeQueue.shift();
+    const primary = LADDER_80_PROFILES[primaryId];
+
+    // Combine with a secondary reasoning type from a different cognitive family
+    // according to N-back level and premise count.
+    const combineProb = Math.min(1, this.tier.combineRate + (this.premiseCount >= 4 ? 0.18 : 0));
+    let partner = null;
+    if (this.draw() < combineProb) {
+      const diffFam = ALL_LADDER_TYPE_IDS.filter(
+        (id) => LADDER_80_PROFILES[id].type.familyId !== primary.type.familyId
+      );
+      partner = LADDER_80_PROFILES[pick(diffFam, this.draw)];
+    }
+
+    const preferredFamilies = new Set([
+      ...primary.families,
+      ...(partner ? partner.families : []),
+    ]);
+
+    return { primary, partner, preferredFamilies };
   }
 
   next() {
@@ -1180,22 +1319,28 @@ export class LadderNBackDeck {
     const tier = this.tier;
     const draw = this.draw;
 
+    const { primary, partner, preferredFamilies } = this._drawNextReasoningProfile();
+    const lexicon = primary.lexicon;
+    const effectiveClashRate = primary.preferClash
+      ? Math.min(0.72, tier.clashRate + 0.22)
+      : tier.clashRate;
+
     let built = null;
 
     if (isEncoding) {
-      const wantClash = draw() < tier.clashRate;
+      const wantClash = draw() < effectiveClashRate;
       const prevPatients = this.history.length
         ? this.history[this.history.length - 1].nback.patients
         : null;
       const patients = choosePatients(k, prevPatients, tier.decoyOverlapRate * 0.5, draw);
-      const catalog = buildClinicalStatements(patients, tier.allowedFamilies);
+      const catalog = buildClinicalStatements(patients, tier.allowedFamilies, lexicon);
       const byMask = indexByMask(catalog);
 
       const sampled = wantClash
-        ? (sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw) ||
-           fallbackClashCell(patients, catalog, byMask, draw))
-        : (sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw) ||
-           fallbackConsistentCell(patients, catalog, byMask, draw));
+        ? (sampleIrreducibleClashCell(patients, byMask, tier, draw, { preferredFamilies }) ||
+           fallbackClashCell(patients, byMask, tier, lexicon, draw))
+        : (sampleMinimalConsistentCell(patients, byMask, tier, draw, { preferredFamilies }) ||
+           fallbackConsistentCell(patients, byMask, tier, lexicon, draw));
 
       built = {
         patients,
@@ -1204,29 +1349,27 @@ export class LadderNBackDeck {
         alignment: null,
       };
     } else {
-      // Decide target match structure: ~34% full K/K match (avoid 3 full matches in a row)
       const wantFullMatch = this.recentFullMatches < 2 && draw() < 0.34;
       if (wantFullMatch) {
-        built = synthesizeFullMatch(refTrial, tier, draw);
+        built = synthesizeFullMatch(refTrial, tier, lexicon, preferredFamilies, draw);
       }
 
       if (!built) {
-        const wantClash = draw() < tier.clashRate;
-        // ~45% chance of structured partial match (high relational lure), else fresh cell
+        const wantClash = draw() < effectiveClashRate;
         if (draw() < 0.45) {
-          built = synthesizePartialMatch(refTrial, wantClash, tier, draw);
+          built = synthesizePartialMatch(refTrial, wantClash, tier, lexicon, preferredFamilies, draw);
         }
 
         if (!built) {
           for (let tries = 0; tries < 6 && !built; tries++) {
             const patients = choosePatients(k, refTrial.nback.patients, tier.decoyOverlapRate, draw);
-            const catalog = buildClinicalStatements(patients, tier.allowedFamilies);
+            const catalog = buildClinicalStatements(patients, tier.allowedFamilies, lexicon);
             const byMask = indexByMask(catalog);
             const sampled = wantClash
-              ? (sampleIrreducibleClashCell(patients, catalog, byMask, tier, draw) ||
-                 fallbackClashCell(patients, catalog, byMask, draw))
-              : (sampleMinimalConsistentCell(patients, catalog, byMask, tier, draw) ||
-                 fallbackConsistentCell(patients, catalog, byMask, draw));
+              ? (sampleIrreducibleClashCell(patients, byMask, tier, draw, { preferredFamilies }) ||
+                 fallbackClashCell(patients, byMask, tier, lexicon, draw))
+              : (sampleMinimalConsistentCell(patients, byMask, tier, draw, { preferredFamilies }) ||
+                 fallbackConsistentCell(patients, byMask, tier, lexicon, draw));
             const alignment = analyzeLadderAlignment(refTrial.nback.statements, sampled.statements, k);
             if (!alignment.isFullMatch || tries === 5) {
               built = {
@@ -1248,6 +1391,9 @@ export class LadderNBackDeck {
     }
 
     const stats = statementStats(built.statements);
+    const glossary = extractClinicalGlossary(built.statements);
+    const unaryCount = built.statements.filter((s) => s.arity < 2).length;
+    const arityAvg = built.statements.reduce((sum, s) => sum + s.arity, 0) / built.statements.length;
     const expectedDecisions = isEncoding
       ? []
       : [...built.alignment.lineMatches, isConsistent, isFullMatch];
@@ -1284,6 +1430,12 @@ export class LadderNBackDeck {
         expectedDecisions,
         words: stats.words,
         chars: stats.chars,
+        reasoningType: primary.type,
+        partnerType: partner ? partner.type : null,
+        lexicon,
+        glossary,
+        unaryCount,
+        arityAvg,
       },
     };
 
@@ -1295,7 +1447,8 @@ export class LadderNBackDeck {
 export function makeLadderNBackDeck(
   nBack = DEFAULT_NBACK,
   premiseCount = DEFAULT_PREMISES,
-  draw = Math.random
+  draw = Math.random,
+  opts = {}
 ) {
-  return new LadderNBackDeck(nBack, premiseCount, draw);
+  return new LadderNBackDeck(nBack, premiseCount, draw, opts);
 }

@@ -484,7 +484,9 @@ function startShift({ pinnedReasoningType = null, forceCoupled = false } = {}) {
   if (dom.paceControl) dom.paceControl.hidden = false;
 
   if (isNback) {
-    state.ladderDeck = makeLadderNBackDeck(state.nbackLevel, state.premisesPerTrial);
+    state.ladderDeck = makeLadderNBackDeck(state.nbackLevel, state.premisesPerTrial, Math.random, {
+      previousTypes: readCaseCycle('ladder80'),
+    });
     state.ladderTrial = null;
     state.ladderDecisions = [];
     state.ladderStats = {
@@ -498,10 +500,12 @@ function startShift({ pinnedReasoningType = null, forceCoupled = false } = {}) {
       fullMatchHits: 0,
       clashTotal: 0,
       clashHits: 0,
+      combinedTrials: 0,
       timedOut: 0,
       solveTimesMs: [],
       currentStreak: 0,
       bestStreak: 0,
+      byReasoningType: Object.create(null),
     };
     dom.bayButtonsBar.innerHTML = '';
   } else {
@@ -728,6 +732,9 @@ function advanceLadderTrial() {
 
   state.ladderTrial = state.ladderDeck.next();
   const nb = state.ladderTrial.nback;
+  if (nb.reasoningType?.id) {
+    rememberCase('ladder80', nb.reasoningType.id, 0);
+  }
   state.ladderDecisions = nb.isEncoding ? [] : new Array(nb.premiseCount + 2).fill(null);
 
   scene.loadLadderTrial(state.ladderTrial);
@@ -800,7 +807,9 @@ function completeScoredLadderTrial({ timedOut }) {
   stats.lineTotal += nb.premiseCount;
   if (nb.isFullMatch) stats.fullMatchTotal++;
   if (!nb.isConsistent) stats.clashTotal++;
+  if (nb.partnerType) stats.combinedTrials++;
 
+  let perfectCall = false;
   if (!timedOut) {
     const evalRes = evaluateLadderDecisions(trial, state.ladderDecisions);
     stats.lineCorrect += evalRes.lineCorrectCount;
@@ -810,6 +819,7 @@ function completeScoredLadderTrial({ timedOut }) {
     stats.solveTimesMs.push(elapsedMs);
 
     if (evalRes.perfect) {
+      perfectCall = true;
       stats.cleared++;
       stats.currentStreak++;
       if (stats.currentStreak > stats.bestStreak) stats.bestStreak = stats.currentStreak;
@@ -820,6 +830,14 @@ function completeScoredLadderTrial({ timedOut }) {
     }
   } else {
     stats.currentStreak = 0;
+  }
+
+  if (nb.reasoningType?.id) {
+    const rid = nb.reasoningType.id;
+    const entry = stats.byReasoningType[rid] || { total: 0, cleared: 0 };
+    entry.total++;
+    if (perfectCall) entry.cleared++;
+    stats.byReasoningType[rid] = entry;
   }
 
   // Straight to next trial (zero debrief interruption, matching Friend or Foe)
@@ -883,12 +901,37 @@ function endShiftSummary() {
         <li><span>Logic calls (Valid / Clash)</span><span class="tm-tabular">${stats.logicCorrect}/${stats.scoredTotal}</span></li>
         <li><span>Full ${k}/${k} matches caught</span><span class="tm-tabular">${stats.fullMatchHits}/${stats.fullMatchTotal}</span></li>
         <li><span>Irreducible clashes caught</span><span class="tm-tabular">${stats.clashHits}/${stats.clashTotal}</span></li>
+        <li><span>Combined multi-type cases</span><span class="tm-tabular">${stats.combinedTrials}/${stats.scoredTotal}</span></li>
         <li><span>Bays crashed (timeout)</span><span class="tm-tabular">${stats.timedOut}</span></li>
         <li><span>Fastest scored case</span><span class="tm-tabular">${fastestSec !== null ? `${fastestSec.toFixed(1)}s` : '—'}</span></li>
       </ul>
     `;
     dom.summaryPhases.hidden = true;
-    dom.summaryReasoning.hidden = true;
+
+    const practiced = Object.entries(stats.byReasoningType || {})
+      .map(([id, rec]) => ({ meta: REASONING_TYPES[id], ...rec }))
+      .filter((x) => x.meta)
+      .sort((a, b) => a.meta.number - b.meta.number);
+
+    if (practiced.length) {
+      dom.summaryReasoning.hidden = false;
+      dom.summaryReasoning.innerHTML = `
+        <h4>Reasoning Patterns Practiced This Shift (${practiced.length}/80)</h4>
+        <ul class="tm-breakdown-list">
+          ${practiced
+            .map(
+              (r) => `<li>
+                <span>#${r.meta.number} ${r.meta.name} (${r.meta.levelLabel})</span>
+                <span class="tm-tabular">${r.cleared}/${r.total}</span>
+              </li>`
+            )
+            .join('')}
+        </ul>
+      `;
+    } else {
+      dom.summaryReasoning.hidden = true;
+    }
+
     setScreen('gameover');
     return;
   }

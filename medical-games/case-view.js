@@ -5,6 +5,7 @@ import { wardCheckContrasts } from './ward-debrief.js';
 import { nbackRival } from './clinical-round.js';
 import { TOTAL_REASONING_TYPES } from './reasoning-types.js';
 import { canSubmitNBack } from './trauma-session.js';
+import { TERM_BY_KEY } from './ladder-clinical-lexicon.js';
 
 function esc(str) {
   return String(str)
@@ -616,12 +617,26 @@ export const LADDER_LINE_KEYS = Object.freeze([
 export const LADDER_LOGIC_KEYS = Object.freeze(['K', 'L']);
 export const LADDER_ALL_KEYS = Object.freeze(['Space', 'N']);
 
-function highlightLadderPatients(text, patients) {
-  let html = esc(text);
-  const sorted = [...new Set(patients)].sort((a, b) => b.length - a.length);
-  if (!sorted.length) return html;
-  const pattern = new RegExp(`\\b(${sorted.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'g');
-  return html.replace(pattern, '<span class="tm-ladder-patient">$1</span>');
+const CLINICAL_TERM_KEYS = Object.keys(TERM_BY_KEY).sort((a, b) => b.length - a.length);
+
+function highlightLadderTokens(text, patients) {
+  const html = esc(text);
+  const patientSet = new Set(patients);
+  const tokens = [...new Set([...patients, ...CLINICAL_TERM_KEYS])].sort((a, b) => b.length - a.length);
+  if (!tokens.length) return html;
+  const pattern = new RegExp(`\\b(${tokens.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'g');
+  return html.replace(pattern, (match) => {
+    if (patientSet.has(match)) {
+      return `<span class="tm-ladder-patient">${match}</span>`;
+    }
+    const info = TERM_BY_KEY[match];
+    if (info) {
+      const cls = info.polarity === 1 ? 'tm-ladder-pos' : 'tm-ladder-neg';
+      const prefix = info.polarity === 1 ? 'Truth (+)' : 'False (−)';
+      return `<span class="${cls}" title="${prefix}: ${esc(info.gloss)}">${match}</span>`;
+    }
+    return match;
+  });
 }
 
 export function renderLadderNBackView(container, {
@@ -636,7 +651,7 @@ export function renderLadderNBackView(container, {
     .map((stmt, idx) => `
       <li class="tm-ladder-stmt">
         <span class="tm-ladder-idx">${idx + 1}.</span>
-        <span class="tm-ladder-text">${highlightLadderPatients(stmt.text, nb.patients)}</span>
+        <span class="tm-ladder-text">${highlightLadderTokens(stmt.text, nb.patients)}</span>
       </li>
     `)
     .join('');
@@ -723,12 +738,41 @@ export function renderLadderNBackView(container, {
     `;
   }
 
+  const gl = nb.glossary || { pos: [], neg: [] };
+  const glossaryParts = [];
+  if (gl.pos.length) {
+    glossaryParts.push(
+      `<span class="tm-ladder-gl-pos"><b>+</b> ${gl.pos.map((t) => `<strong>${esc(t.text)}</strong> (${esc(t.gloss)})`).join(', ')}</span>`
+    );
+  }
+  if (gl.neg.length) {
+    glossaryParts.push(
+      `<span class="tm-ladder-gl-neg"><b>−</b> ${gl.neg.map((t) => `<strong>${esc(t.text)}</strong> (${esc(t.gloss)})`).join(', ')}</span>`
+    );
+  }
+  const rPrimary = nb.reasoningType;
+  const rPartner = nb.partnerType;
+  const typeTag = rPrimary
+    ? `#${rPrimary.number}/${TOTAL_REASONING_TYPES} ${esc(rPrimary.shortName || rPrimary.name)}${
+        rPartner ? ` + #${rPartner.number} ${esc(rPartner.shortName || rPartner.name)}` : ''
+      }${nb.lexicon ? ` · ${esc(nb.lexicon.label)}` : ''}`
+    : '';
+
+  const footerHtml =
+    glossaryParts.length || typeTag
+      ? `<footer class="tm-ladder-footer" aria-label="On-the-fly clinical key and reasoning type">
+          ${glossaryParts.length ? `<div class="tm-ladder-glossary">${glossaryParts.join('<span class="tm-ladder-gl-sep" aria-hidden="true">·</span>')}</div>` : ''}
+          ${typeTag ? `<div class="tm-ladder-type-line">${typeTag}</div>` : ''}
+        </footer>`
+      : '';
+
   container.innerHTML = `
     <div class="tm-ladder-case" data-premises="${k}">
       <ol class="tm-ladder-statements">
         ${statementsHtml}
       </ol>
       ${actionHtml}
+      ${footerHtml}
     </div>
   `;
 

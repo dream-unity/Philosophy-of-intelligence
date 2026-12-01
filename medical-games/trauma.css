@@ -2064,6 +2064,65 @@ body[data-mode="nback"] .tm-dossier {
   font-weight: 750;
 }
 
+.tm-ladder-pos {
+  color: #5eead4;
+  font-weight: 700;
+  text-decoration: underline dotted rgba(45, 212, 191, 0.45);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.tm-ladder-neg {
+  color: #fda4af;
+  font-weight: 700;
+  text-decoration: underline dotted rgba(251, 113, 133, 0.45);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.tm-ladder-footer {
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.32;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.tm-ladder-glossary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 7px;
+}
+
+.tm-ladder-gl-pos b,
+.tm-ladder-gl-pos strong {
+  color: #5eead4;
+  font-weight: 700;
+}
+
+.tm-ladder-gl-neg b,
+.tm-ladder-gl-neg strong {
+  color: #fda4af;
+  font-weight: 700;
+}
+
+.tm-ladder-gl-sep {
+  color: rgba(148, 163, 184, 0.45);
+}
+
+.tm-ladder-type-line {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #94a3b8;
+  letter-spacing: 0.01em;
+}
+
 .tm-ladder-next-btn {
   width: 100%;
   min-height: 46px;
@@ -2177,15 +2236,21 @@ body[data-mode="nback"] .tm-dossier {
 }
 
 /* Compact density for 5-6 premises so everything fits cleanly without clipping */
+.tm-ladder-case[data-premises="5"],
+.tm-ladder-case[data-premises="6"] {
+  gap: 7px;
+}
+
 .tm-ladder-case[data-premises="5"] .tm-ladder-statements,
 .tm-ladder-case[data-premises="6"] .tm-ladder-statements {
-  gap: 5px;
+  gap: 4px;
 }
 
 .tm-ladder-case[data-premises="5"] .tm-ladder-stmt,
 .tm-ladder-case[data-premises="6"] .tm-ladder-stmt {
-  padding: 7px 11px;
-  font-size: 13.25px;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.3;
 }
 
 .tm-ladder-case[data-premises="5"] .tm-ladder-matrix,
@@ -2193,11 +2258,23 @@ body[data-mode="nback"] .tm-dossier {
   gap: 4px;
 }
 
+.tm-ladder-case[data-premises="5"] .tm-ladder-row.is-sep,
+.tm-ladder-case[data-premises="6"] .tm-ladder-row.is-sep {
+  margin-top: 2px;
+  padding-top: 5px;
+}
+
 .tm-ladder-case[data-premises="5"] .tm-ladder-choice,
 .tm-ladder-case[data-premises="6"] .tm-ladder-choice {
-  min-height: 30px;
-  padding: 4px 9px;
-  font-size: 12.25px;
+  min-height: 29px;
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+.tm-ladder-case[data-premises="5"] .tm-ladder-footer,
+.tm-ladder-case[data-premises="6"] .tm-ladder-footer {
+  padding-top: 5px;
+  font-size: 10.5px;
 }
 
 @media (max-width: 960px) {
