@@ -273,3 +273,123 @@ test('8. High-fluid-intelligence nonlinear 3-var and 4-var relational families a
     );
   }
 });
+
+test('9. 100% connected variable graph across all 30 (N,K) configs and maxUnary <= 1 on 1-back', () => {
+  for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
+    for (let n = mod.MIN_NBACK; n <= mod.MAX_NBACK; n++) {
+      const deck = mod.makeLadderNBackDeck(n, k, makeRng(5100 + n * 41 + k * 7));
+      for (let i = 0; i < n + 8; i++) {
+        const t = deck.next();
+        const nb = t.nback;
+        assert.equal(
+          nb.connectedGraph,
+          true,
+          `N=${n},K=${k},#${i + 1}: premises must form a single connected patient graph (${nb.statements.map((s) => s.text).join(' | ')})`
+        );
+        if (n === 1) {
+          assert.ok(
+            nb.unaryCount <= 1,
+            `1-back K=${k},#${i + 1}: expected at most 1 unary premise, got ${nb.unaryCount}`
+          );
+        } else {
+          assert.equal(nb.unaryCount, 0, `N=${n},K=${k},#${i + 1}: expected 0 unary premises`);
+        }
+      }
+    }
+  }
+});
+
+test('10. Monotonic ternary/quaternary relational density & 100% arity >= 3 on 6-back (K >= 3)', () => {
+  const avgArity = (nBack, k) => {
+    const deck = mod.makeLadderNBackDeck(nBack, k, makeRng(6200 + nBack * 31 + k));
+    let sumArity = 0;
+    let total = 0;
+    let quatCount = 0;
+    let minAritySeen = Infinity;
+    for (let i = 0; i < nBack + 18; i++) {
+      const t = deck.next();
+      for (const s of t.nback.statements) {
+        sumArity += s.arity;
+        total++;
+        if (s.arity >= 4) quatCount++;
+        if (s.arity < minAritySeen) minAritySeen = s.arity;
+      }
+    }
+    return { avg: sumArity / total, quatCount, minAritySeen };
+  };
+
+  const a1 = avgArity(1, 4);
+  const a3 = avgArity(3, 4);
+  const a6k3 = avgArity(6, 3);
+  const a6k4 = avgArity(6, 4);
+  const a6k5 = avgArity(6, 5);
+
+  assert.ok(a3.avg > a1.avg, `3-back avg arity (${a3.avg.toFixed(2)}) should exceed 1-back (${a1.avg.toFixed(2)})`);
+  assert.ok(a6k4.avg > a3.avg, `6-back avg arity (${a6k4.avg.toFixed(2)}) should exceed 3-back (${a3.avg.toFixed(2)})`);
+  assert.equal(a6k3.minAritySeen, 3, `6-back K=3 must have 100% ternary premises (min arity was ${a6k3.minAritySeen})`);
+  assert.ok(a6k4.minAritySeen >= 3, `6-back K=4 must have 100% ternary/quaternary premises (min arity was ${a6k4.minAritySeen})`);
+  assert.ok(a6k5.minAritySeen >= 3, `6-back K=5 must have 100% ternary/quaternary premises (min arity was ${a6k5.minAritySeen})`);
+  assert.ok(a6k4.quatCount >= 20, `6-back K=4 should have heavy quaternary density, got ${a6k4.quatCount}`);
+});
+
+test('11. All 6 new HAM-Nat/TMS/EMS operator families appear & all 80 bespoke specs realize strongly', async () => {
+  const lexHref = pathToFileURL(path.resolve(__dirname, '../medical-games/ladder-clinical-lexicon.js')).href;
+  const lexMod = await import(lexHref);
+
+  assert.equal(Object.keys(lexMod.BESPOKE_80_SPECS).length, 80, 'Expected all 80 reasoning types to have bespoke specs');
+  assert.equal(lexMod.CLINICAL_LEXICONS.length, 12, 'Expected 12 high-acuity clinical lexicons');
+
+  const familiesSeen = new Set();
+  let primaryHits = 0;
+  let partnerTotal = 0;
+  let partnerHits = 0;
+
+  const deck = mod.makeLadderNBackDeck(4, 4, makeRng(8300));
+  for (let i = 0; i < 80; i++) {
+    const t = deck.next();
+    const nb = t.nback;
+    if (nb.primaryRealized) primaryHits++;
+    if (nb.partnerType) {
+      partnerTotal++;
+      if (nb.partnerRealized) partnerHits++;
+    }
+    for (const s of nb.statements) familiesSeen.add(s.family);
+  }
+
+  for (const required of ['exclusive2', 'nested-cond3', 'exactly-one3', 'at-most-one3', 'parity4', 'nested-epistemic4']) {
+    assert.equal(
+      familiesSeen.has(required),
+      true,
+      `Expected new HAM-Nat/TMS/EMS operator family "${required}" to appear (seen: ${[...familiesSeen].join(', ')})`
+    );
+  }
+  assert.ok(primaryHits >= 55, `Expected strong primary 80-type realization across 80 trials, got ${primaryHits}/80`);
+  assert.ok(partnerTotal >= 40 && partnerHits >= 20, `Expected active partner realization, got ${partnerHits}/${partnerTotal}`);
+});
+
+test('12. Partial matches include both k-1 and k-2 lures AND N >= 2 enforces 100% cross-lexicon transfer', () => {
+  const deck = mod.makeLadderNBackDeck(2, 4, makeRng(9404));
+  let match3of4 = 0;
+  let match2of4 = 0;
+  let full4of4 = 0;
+  let scoredCount = 0;
+  let crossLexCount = 0;
+
+  for (let i = 0; i < 45; i++) {
+    const t = deck.next();
+    const nb = t.nback;
+    if (!nb.isEncoding) {
+      scoredCount++;
+      if (nb.crossLexiconTransfer) crossLexCount++;
+      const mc = nb.alignment.matchedCount;
+      if (mc === 4) full4of4++;
+      else if (mc === 3) match3of4++;
+      else if (mc === 2) match2of4++;
+    }
+  }
+
+  assert.equal(crossLexCount, scoredCount, `Expected 100% cross-lexicon transfer on 2-back scored trials (${crossLexCount}/${scoredCount})`);
+  assert.ok(full4of4 >= 3, `Expected full 4/4 matches, got ${full4of4}`);
+  assert.ok(match3of4 >= 3, `Expected adversarial k-1 (3/4) near-misses, got ${match3of4}`);
+  assert.ok(match2of4 >= 2, `Expected adversarial k-2 (2/4) partial matches, got ${match2of4}`);
+});
