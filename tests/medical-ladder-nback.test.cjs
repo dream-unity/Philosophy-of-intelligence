@@ -274,7 +274,7 @@ test('8. High-fluid-intelligence nonlinear 3-var and 4-var relational families a
   }
 });
 
-test('9. 100% connected variable graph across all 30 (N,K) configs and maxUnary <= 1 on 1-back', () => {
+test('9. 100% connected variable graph & 0 unary shortcuts across ALL 30 (N=1..6, K=2..6) configs', () => {
   for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
     for (let n = mod.MIN_NBACK; n <= mod.MAX_NBACK; n++) {
       const deck = mod.makeLadderNBackDeck(n, k, makeRng(5100 + n * 41 + k * 7));
@@ -286,14 +286,11 @@ test('9. 100% connected variable graph across all 30 (N,K) configs and maxUnary 
           true,
           `N=${n},K=${k},#${i + 1}: premises must form a single connected patient graph (${nb.statements.map((s) => s.text).join(' | ')})`
         );
-        if (n === 1) {
-          assert.ok(
-            nb.unaryCount <= 1,
-            `1-back K=${k},#${i + 1}: expected at most 1 unary premise, got ${nb.unaryCount}`
-          );
-        } else {
-          assert.equal(nb.unaryCount, 0, `N=${n},K=${k},#${i + 1}: expected 0 unary premises`);
-        }
+        assert.equal(
+          nb.unaryCount,
+          0,
+          `N=${n},K=${k},#${i + 1}: expected 0 unary shortcuts even on 1-back, got ${nb.unaryCount}`
+        );
       }
     }
   }
@@ -392,4 +389,53 @@ test('12. Partial matches include both k-1 and k-2 lures AND N >= 2 enforces 100
   assert.ok(full4of4 >= 3, `Expected full 4/4 matches, got ${full4of4}`);
   assert.ok(match3of4 >= 3, `Expected adversarial k-1 (3/4) near-misses, got ${match3of4}`);
   assert.ok(match2of4 >= 2, `Expected adversarial k-2 (2/4) partial matches, got ${match2of4}`);
+});
+
+test('13. Friend-or-Foe parity: 3rd-order smullyan-reflexive traps, decoy bijection shifting, disguised rewrites & zero-match lures', () => {
+  // Verify exact self-referential collapse math on smullyan-reflexive templates
+  const cat = mod.buildClinicalStatements(['Nadia', 'Caleb', 'Priya'], ['smullyan-reflexive']);
+  const oppOpp = cat.find((s) => s.text === "Nadia says Caleb opposes Nadia's opposite.");
+  const matchOpp = cat.find((s) => s.text === "Nadia says Caleb matches Nadia's opposite.");
+  assert.ok(oppOpp && matchOpp, 'Expected Friend-or-Foe reflexive Smullyan statements in catalog');
+  assert.equal(oppOpp.arity, 2);
+  // Every world in oppOpp.mask must have Caleb (bit 1) = 1; every world in matchOpp.mask must have Caleb = 0
+  for (let w = 0; w < 8; w++) {
+    assert.equal(Boolean((oppOpp.mask >> BigInt(w)) & 1n), Boolean((w >> 1) & 1));
+    assert.equal(Boolean((matchOpp.mask >> BigInt(w)) & 1n), !Boolean((w >> 1) & 1));
+  }
+
+  // Verify live appearance, decoy-shifted full matches, disguised rewriting, and zero-match lures
+  let reflexiveHits = 0;
+  let fullMatchTotal = 0;
+  let decoyShiftedHits = 0;
+  let rewrittenLines = 0;
+  let fullMatchLines = 0;
+  let zeroMatchLures = 0;
+
+  for (const [n, k] of [[1, 3], [3, 3], [5, 3], [4, 4]]) {
+    const deck = mod.makeLadderNBackDeck(n, k, makeRng(13000 + n * 53 + k));
+    for (let i = 0; i < n + 26; i++) {
+      const t = deck.next();
+      const nb = t.nback;
+      for (const s of nb.statements) {
+        if (s.family === 'smullyan-reflexive') reflexiveHits++;
+      }
+      if (!nb.isEncoding) {
+        if (nb.isFullMatch) {
+          fullMatchTotal++;
+          if (nb.decoyShifted) decoyShiftedHits++;
+          rewrittenLines += nb.rewrittenCount;
+          fullMatchLines += k;
+        } else if (nb.alignment.matchedCount === 0) {
+          zeroMatchLures++;
+        }
+      }
+    }
+  }
+
+  assert.ok(reflexiveHits >= 4, `Expected smullyan-reflexive traps to appear actively, got ${reflexiveHits}`);
+  assert.ok(fullMatchTotal >= 14, `Expected calibrated ~35% full-match volume across 4 decks, got ${fullMatchTotal}`);
+  assert.ok(decoyShiftedHits / fullMatchTotal >= 0.75, `Expected decoy-shifted bijections on full matches (${decoyShiftedHits}/${fullMatchTotal})`);
+  assert.ok(rewrittenLines / fullMatchLines >= 0.75, `Expected high cross-template rewrite rate on full matches (${rewrittenLines}/${fullMatchLines})`);
+  assert.ok(zeroMatchLures >= 3, `Expected explicit 0-match lures alongside k-1/k-2 lures, got ${zeroMatchLures}`);
 });

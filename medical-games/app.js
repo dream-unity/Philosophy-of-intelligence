@@ -74,6 +74,7 @@ const dom = {
   paceSlider: $('#pace-slider'),
   paceValue: $('#pace-value'),
   muteBtn: $('#mute-btn'),
+  hudHelpBtn: $('#hud-help-btn'),
   pauseBtn: $('#pause-btn'),
   endRunBtn: $('#end-run-btn'),
   wardWrap: $('#ward-stage-wrap'),
@@ -150,6 +151,7 @@ const state = {
   ladderClockTimer: null,
   ladderElapsedMs: 0,
   ladderLastTickTs: 0,
+  guidePausedFromPlay: false,
 };
 
 const audio = new ClinicalAudio();
@@ -1092,8 +1094,35 @@ dom.shortlistCheck.addEventListener('change', () => {
 
 dom.startBtn.addEventListener('click', () => startShift());
 
-dom.openGuideBtn.addEventListener('click', () => { dom.guideModal.hidden = false; });
-dom.closeGuideBtn.addEventListener('click', () => { dom.guideModal.hidden = true; });
+function openGuideModal() {
+  if (!dom.guideModal.hidden) return;
+  state.guidePausedFromPlay = state.screen === 'playing';
+  if (state.guidePausedFromPlay) {
+    clearDebriefTimer();
+    scene.setMode('paused');
+    state.screen = 'paused';
+    dom.body.dataset.state = 'paused';
+  }
+  dom.guideModal.hidden = false;
+}
+
+function closeGuideModal() {
+  if (dom.guideModal.hidden) return;
+  dom.guideModal.hidden = true;
+  if (state.guidePausedFromPlay) {
+    state.guidePausedFromPlay = false;
+    setScreen('playing');
+  }
+}
+
+dom.openGuideBtn.addEventListener('click', () => openGuideModal());
+if (dom.hudHelpBtn) {
+  dom.hudHelpBtn.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    openGuideModal();
+  });
+}
+dom.closeGuideBtn.addEventListener('click', () => closeGuideModal());
 
 dom.muteBtn.addEventListener('click', (e) => {
   e.currentTarget.blur();
@@ -1130,7 +1159,12 @@ dom.summaryTitleBtn.addEventListener('click', () => setScreen('title'));
 
 window.addEventListener('keydown', (e) => {
   if (!dom.guideModal.hidden) {
-    if (e.key === 'Escape') dom.guideModal.hidden = true;
+    if (e.key === 'Escape') closeGuideModal();
+    return;
+  }
+  if (e.key === '?' && state.screen === 'playing') {
+    e.preventDefault();
+    openGuideModal();
     return;
   }
 

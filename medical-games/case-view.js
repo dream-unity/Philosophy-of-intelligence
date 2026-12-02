@@ -1,5 +1,5 @@
 // Ward record, disputed-chart scratchpad, and three-patient N-back views.
-import { PATIENT_BY_ID } from './roster.js';
+import { PATIENTS, PATIENT_BY_ID } from './roster.js';
 import { evalClauseOnWorld } from './case-logic.js';
 import { wardCheckContrasts } from './ward-debrief.js';
 import { nbackRival } from './clinical-round.js';
@@ -618,6 +618,7 @@ export const LADDER_LOGIC_KEYS = Object.freeze(['K', 'L']);
 export const LADDER_ALL_KEYS = Object.freeze(['Space', 'N']);
 
 const CLINICAL_TERM_KEYS = Object.keys(TERM_BY_KEY).sort((a, b) => b.length - a.length);
+const PATIENT_ID_BY_NAME = Object.freeze(Object.fromEntries(PATIENTS.map((p) => [p.name, p.id])));
 
 function highlightLadderTokens(text, patients) {
   const html = esc(text);
@@ -627,7 +628,9 @@ function highlightLadderTokens(text, patients) {
   const pattern = new RegExp(`\\b(${tokens.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'g');
   return html.replace(pattern, (match) => {
     if (patientSet.has(match)) {
-      return `<span class="tm-ladder-patient">${match}</span>`;
+      const pid = PATIENT_ID_BY_NAME[match];
+      const attr = pid ? ` data-pid="${esc(pid)}"` : '';
+      return `<span class="tm-ladder-patient tm-pname"${attr}>${match}</span>`;
     }
     const info = TERM_BY_KEY[match];
     if (info) {
