@@ -571,4 +571,102 @@ test('15. Single-premise mode (K=1) scales arity 2->5 with N-back, covers all 4 
   );
 });
 
+test('16. Phase-2 relational depth: K=2 conjunction2 nonlinear clashes, K=1 dual-type realization, K=6 senary mix, calibrated clash balance & Tamponade grammar', () => {
+  // 1. K=2 across N=1..6: strong nonlinear density, active conjunction2, high rewrite/decoy, no clash runaway
+  let k2Nl = 0;
+  let k2TotalStmts = 0;
+  let k2Rw = 0;
+  let k2FmLines = 0;
+  let k2Decoy = 0;
+  let k2Fm = 0;
+  const k2Fams = new Set();
+  for (let n = 1; n <= 6; n++) {
+    const deck = mod.makeLadderNBackDeck(n, 2, makeRng(16000 + n * 43));
+    const total = n + 24;
+    let clashes = 0;
+    for (let i = 0; i < total; i++) {
+      const nb = deck.next().nback;
+      if (!nb.isConsistent) clashes++;
+      for (const s of nb.statements) {
+        k2TotalStmts++;
+        if (s.nonlinear) k2Nl++;
+        k2Fams.add(s.family);
+        if (/\bin Tamponade\b/.test(s.text)) {
+          assert.ok(
+            /\b(is in Tamponade|finds [A-Z][a-z]+ in Tamponade)\b/.test(s.text),
+            `Ungrammatical Tamponade phrasing: "${s.text}"`
+          );
+        }
+      }
+      if (!nb.isEncoding && nb.isFullMatch) {
+        k2Fm++;
+        k2Rw += nb.rewrittenCount;
+        k2FmLines += 2;
+        if (nb.decoyShifted) k2Decoy++;
+      }
+    }
+    assert.ok(clashes / total <= 0.60, `K=2 N=${n}: clash rate runaway (${clashes}/${total})`);
+  }
+  assert.ok(k2Fams.has('conjunction2'), `Expected conjunction2 nonlinear family on K=2 (seen: ${[...k2Fams].join(', ')})`);
+  assert.ok(k2Nl / k2TotalStmts >= 0.55, `Expected >= 55% nonlinear density on K=2, got ${(100 * k2Nl / k2TotalStmts).toFixed(1)}%`);
+  assert.ok(k2Rw / k2FmLines >= 0.80, `Expected >= 80% rewrite rate on K=2 full matches, got ${(100 * k2Rw / k2FmLines).toFixed(1)}%`);
+  assert.ok(k2Decoy / k2Fm >= 0.80, `Expected >= 80% decoy-shift rate on K=2 full matches, got ${(100 * k2Decoy / k2Fm).toFixed(1)}%`);
+
+  // 2. K=1 across N=1..6: strong primary & dual-type partner realization + high rewrite rate + Tamponade grammar
+  let k1Prim = 0;
+  let k1Total = 0;
+  let k1Part = 0;
+  let k1PartTotal = 0;
+  let k1Rw = 0;
+  let k1Fm = 0;
+  for (let n = 1; n <= 6; n++) {
+    const deck = mod.makeLadderNBackDeck(n, 1, makeRng(16200 + n * 59));
+    const total = n + 24;
+    for (let i = 0; i < total; i++) {
+      const nb = deck.next().nback;
+      k1Total++;
+      if (nb.primaryRealized) k1Prim++;
+      if (nb.partnerType) {
+        k1PartTotal++;
+        if (nb.partnerRealized) k1Part++;
+      }
+      if (!nb.isEncoding && nb.isFullMatch) {
+        k1Fm++;
+        k1Rw += nb.rewrittenCount;
+      }
+      const line = nb.statements[0].text;
+      if (/\bin Tamponade\b/.test(line)) {
+        assert.ok(
+          /\b(is in Tamponade|finds [A-Z][a-z]+ in Tamponade)\b/.test(line),
+          `Ungrammatical Tamponade phrasing on K=1: "${line}"`
+        );
+      }
+    }
+  }
+  assert.ok(k1Prim / k1Total >= 0.70, `Expected >= 70% primary 80-type realization on K=1, got ${(100 * k1Prim / k1Total).toFixed(1)}%`);
+  assert.ok(k1Part / k1PartTotal >= 0.45, `Expected >= 45% dual-type partner realization on K=1, got ${(100 * k1Part / k1PartTotal).toFixed(1)}%`);
+  assert.ok(k1Rw / k1Fm >= 0.85, `Expected >= 85% rewrite rate on K=1 full matches, got ${(100 * k1Rw / k1Fm).toFixed(1)}%`);
+
+  // 3. K=6 N=4..6: coupling6 / causal-bicond6 active + calibrated clash balance (no 65%+ runaway)
+  const k6Senary = new Set();
+  for (let n = 4; n <= 6; n++) {
+    const deck = mod.makeLadderNBackDeck(n, 6, makeRng(16600 + n * 73));
+    const total = n + 20;
+    let clashes = 0;
+    for (let i = 0; i < total; i++) {
+      const nb = deck.next().nback;
+      if (!nb.isConsistent) clashes++;
+      for (const s of nb.statements) {
+        if (s.arity === 6) k6Senary.add(s.family);
+      }
+    }
+    assert.ok(clashes / total <= 0.62, `K=6 N=${n}: clash rate runaway (${clashes}/${total})`);
+  }
+  assert.ok(
+    k6Senary.has('coupling6') || k6Senary.has('causal-bicond6'),
+    `Expected new senary families (coupling6 / causal-bicond6) on K=6 (seen: ${[...k6Senary].join(', ')})`
+  );
+});
+
+
 
