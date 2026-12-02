@@ -439,3 +439,53 @@ test('13. Friend-or-Foe parity: 3rd-order smullyan-reflexive traps, decoy biject
   assert.ok(rewrittenLines / fullMatchLines >= 0.75, `Expected high cross-template rewrite rate on full matches (${rewrittenLines}/${fullMatchLines})`);
   assert.ok(zeroMatchLures >= 3, `Expected explicit 0-match lures alongside k-1/k-2 lures, got ${zeroMatchLures}`);
 });
+
+test('14. Arity 2..6 maximal relational operators (quinary K=5 & senary K=6) and K=2 80-type realization', () => {
+  // K=2: verify strong 80-type primary realization & new nonlinear arity-2 families
+  const k2Deck = mod.makeLadderNBackDeck(1, 2, makeRng(14002));
+  let k2PrimaryHits = 0;
+  let k2Consistent = 0;
+  let k2ConsistentNl = 0;
+  const k2Fams = new Set();
+  for (let i = 0; i < 40; i++) {
+    const t = k2Deck.next();
+    const nb = t.nback;
+    if (nb.primaryRealized) k2PrimaryHits++;
+    if (nb.isConsistent) {
+      k2Consistent++;
+      if (nb.statements.some((s) => s.nonlinear)) k2ConsistentNl++;
+    }
+    for (const s of nb.statements) k2Fams.add(s.family);
+  }
+  assert.ok(k2PrimaryHits >= 24, `Expected >= 60% primary 80-type realization on K=2, got ${k2PrimaryHits}/40`);
+  assert.equal(k2ConsistentNl, k2Consistent, `Every consistent K=2 trial must include a nonlinear premise (${k2ConsistentNl}/${k2Consistent})`);
+  assert.ok(k2Fams.has('exception2') || k2Fams.has('epistemic-self2'), `Expected new nonlinear arity-2 families on K=2 (seen: ${[...k2Fams].join(', ')})`);
+
+  // K=5 & K=6: verify quinary (arity 5) and senary (arity 6) operators actively appear within budgets
+  const highArityFams = new Set();
+  let quinaryHits = 0;
+  let senaryHits = 0;
+  for (const [n, k] of [[4, 5], [6, 5], [4, 6], [6, 6]]) {
+    const deck = mod.makeLadderNBackDeck(n, k, makeRng(14500 + n * 17 + k));
+    const budget = mod.ladderBudgetForPremises(k);
+    for (let i = 0; i < n + 16; i++) {
+      const t = deck.next();
+      const nb = t.nback;
+      assert.ok(nb.words <= budget.maxWords && nb.chars <= budget.maxChars, `N=${n},K=${k} exceeded budget`);
+      quinaryHits += nb.quinaryCount;
+      senaryHits += nb.senaryCount;
+      for (const s of nb.statements) highArityFams.add(s.family);
+    }
+  }
+  assert.ok(quinaryHits >= 15, `Expected active quinary (arity >= 5) relational premises on K=5..6, got ${quinaryHits}`);
+  assert.ok(senaryHits >= 4, `Expected active senary (arity 6) relational premises on K=6, got ${senaryHits}`);
+  assert.ok(
+    highArityFams.has('majority5') || highArityFams.has('nested-epistemic5') || highArityFams.has('parity5'),
+    `Expected quinary families on K=5..6 (seen: ${[...highArityFams].join(', ')})`
+  );
+  assert.ok(
+    highArityFams.has('nested-epistemic6') || highArityFams.has('parity6'),
+    `Expected senary families on K=6 (seen: ${[...highArityFams].join(', ')})`
+  );
+});
+
