@@ -115,7 +115,7 @@
             <span class="tm-radio-dot" aria-hidden="true"></span>
             <span class="tm-diff-copy">
               <strong>Climb the Ladder</strong>
-              <span>Clinical N-back (1–6 back) with customizable 2–6 premises per trial. Compare every premise against N cases back and judge validity.</span>
+              <span>Clinical N-back (1–6 back) with customizable 1–6 premises per trial. Compare every premise against N cases back and judge validity.</span>
             </span>
           </button>
 
@@ -191,6 +191,7 @@
               <span class="tm-input-hint" id="nback-premises-hint">3 premises · 3 patients · 5 calls per scored case</span>
             </div>
             <div class="tm-seg-row" id="nback-premises-group" role="radiogroup" aria-labelledby="nback-premises-label">
+              <button type="button" class="tm-seg-btn" data-premises="1" role="radio" aria-checked="false">1</button>
               <button type="button" class="tm-seg-btn" data-premises="2" role="radio" aria-checked="false">2</button>
               <button type="button" class="tm-seg-btn is-active" data-premises="3" role="radio" aria-checked="true">3</button>
               <button type="button" class="tm-seg-btn" data-premises="4" role="radio" aria-checked="false">4</button>
@@ -283,7 +284,7 @@
         <li><strong>Direct ward interaction:</strong> Each of the 10 bays shows a patient, wing and countdown clock. Click any bay (or press keys <strong>1–9, 0</strong>) to treat each target before its clock expires. A clock reaching zero gives no hint about the answer. Timing is scored when you act. <strong>Right-click</strong> (or Shift+Click) a bay to rule them out.</li>
         <li><strong>Smart chart tools &amp; cross-highlighting:</strong> Hover any bay or patient name to highlight every mention across all six charts at once. Use the toolbar to re-sort charts <strong>By Finding</strong> or <strong>By Wing</strong> to bring the readings you are comparing together.</li>
         <li><strong>Disputed charts (Tiers 4–6).</strong> At Attending, an independent observation tells you which patient labels fit. At Trauma Lead and Chief, combine the checks across charts. “A,C,F: odd swaps” means one or three of those charts have swapped labels. “Most” means at least two of the three. Select <strong>? Test Flip</strong> to preview a different filing. In the debrief, opening a check pauses auto-next and shows which patient the alternative filing would favour.</li>
-        <li><strong>Climb the Ladder (Clinical N-Back).</strong> Pick <strong>1-back to 6-back</strong> and <strong>2 to 6 premises per trial</strong>. Every bay monitor is either compensated physiology (<strong>+ teal</strong>, e.g. <em>Normoxic</em>, <em>Perfused</em>, <em>Sinus</em> — reports truth) or critical pathology (<strong>− coral</strong>, e.g. <em>Hypoxic</em>, <em>Tamponade</em>, <em>Acidotic</em> — reports false / errs); <strong>Lab</strong> is always objective fact, and the on-the-fly Clinical Key beneath the controls defines every term used. Trials rotate across all <strong>80 reasoning types</strong> (and combine cross-family patterns on deeper levels). Hold the first N cases with <strong>Next</strong> (Space/Enter), then decide whether each premise semantically matches N steps back, whether the current premises are <strong>Valid</strong> or a <strong>Clash</strong> (<strong>K/L</strong>), and whether <strong>All K</strong> match (<strong>Space/N</strong>). Line keys: <strong>A/S</strong>, <strong>D/F</strong>, <strong>H/J</strong>, <strong>Q/W</strong>, <strong>E/R</strong>, <strong>T/Y</strong>.</li>
+        <li><strong>Climb the Ladder (Clinical N-Back).</strong> Pick <strong>1-back to 6-back</strong> and <strong>1 to 6 premises per trial</strong>. Every bay monitor is either compensated physiology (<strong>+ teal</strong>, e.g. <em>Normoxic</em>, <em>Perfused</em>, <em>Sinus</em> — reports truth) or critical pathology (<strong>− coral</strong>, e.g. <em>Hypoxic</em>, <em>Tamponade</em>, <em>Acidotic</em> — reports false / errs); <strong>Lab</strong> is always objective fact, and the on-the-fly Clinical Key beneath the controls defines every term used. Trials rotate across all <strong>80 reasoning types</strong> (and combine cross-family patterns on deeper levels). Hold the first N cases with <strong>Next</strong> (Space/Enter), then decide whether each premise semantically matches N steps back, whether the current premises are <strong>Valid</strong> or a <strong>Clash</strong> (<strong>K/L</strong>), and (for 2–6 premises) whether <strong>All K</strong> match (<strong>Space/N</strong>; on 1-premise mode, <strong>A/S</strong> or <strong>Space/N</strong> answers Line 1). Line keys: <strong>A/S</strong>, <strong>D/F</strong>, <strong>H/J</strong>, <strong>Q/W</strong>, <strong>E/R</strong>, <strong>T/Y</strong>.</li>
       </ul>
       <div class="tm-modal-actions">
         <button type="button" class="tm-btn tm-btn-primary" id="close-guide-btn">Got It</button>

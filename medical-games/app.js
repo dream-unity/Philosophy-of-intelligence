@@ -15,6 +15,8 @@ import {
   clampNBack,
   clampPremises,
   evaluateLadderDecisions,
+  ladderCallCountForPremises,
+  ladderVarCountForPremises,
   makeLadderNBackDeck,
 } from './ladder-nback.js';
 import { TraumaSession } from './trauma-session.js';
@@ -182,8 +184,8 @@ function updateSpeedDisplays() {
 
   let baseSec;
   if (state.setupMode === 'nback') {
-    const premiseScale = 1.45 + Math.max(0, state.premisesPerTrial - 2) * 0.22;
-    baseSec = Math.max(32, Math.round(24 * premiseScale));
+    const premiseScale = state.premisesPerTrial === 1 ? 1.15 : 1.45 + Math.max(0, state.premisesPerTrial - 2) * 0.22;
+    baseSec = Math.max(24, Math.round(24 * premiseScale));
   } else {
     const tierRank = activePreviewTierRank();
     const tierScale = tierRank >= 4 ? 1.42 : 1 - (tierRank - 1) * 0.04;
@@ -287,7 +289,12 @@ function updateLadderSetupControls() {
   }
   if (dom.nbackPremisesHint) {
     const k = state.premisesPerTrial;
-    dom.nbackPremisesHint.textContent = `${k} premises · ${k} patients · ${k + 2} calls per scored case`;
+    const v = ladderVarCountForPremises(k, state.nbackLevel);
+    const calls = ladderCallCountForPremises(k);
+    dom.nbackPremisesHint.textContent =
+      k === 1
+        ? `1 premise · ${v} patients · ${calls} calls per scored case`
+        : `${k} premises · ${v} patients · ${calls} calls per scored case`;
   }
 }
 
@@ -407,7 +414,7 @@ function updateHud() {
     const stats = state.ladderStats;
     const trial = state.ladderTrial;
     dom.hudTier.textContent = `Climb the Ladder (${state.nbackLevel}-back)`;
-    dom.hudLadder.textContent = `${state.premisesPerTrial} premises`;
+    dom.hudLadder.textContent = state.premisesPerTrial === 1 ? '1 premise' : `${state.premisesPerTrial} premises`;
     const shownNum = trial ? trial.nback.trialNumber : Math.min(state.casesPerShift, (stats?.trialsSeen || 0) + 1);
     dom.hudCase.textContent = `${shownNum}/${state.casesPerShift}`;
     dom.hudScore.textContent = `${stats ? stats.cleared : 0}/${stats ? stats.scoredTotal : 0}`;
@@ -443,7 +450,7 @@ function updateLadderCallsHud() {
     dom.hudCalls.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>Hold</span>`;
   } else {
     dom.hudCalls.classList.remove('is-hold');
-    const total = nb.premiseCount + 2;
+    const total = ladderCallCountForPremises(nb.premiseCount);
     const answered = state.ladderDecisions.filter((v) => v !== null && v !== undefined).length;
     const remaining = Math.max(0, total - answered);
     dom.hudCalls.textContent = remaining === 1 ? '1 call' : `${remaining} calls`;
@@ -737,7 +744,7 @@ function advanceLadderTrial() {
   if (nb.reasoningType?.id) {
     rememberCase('ladder80', nb.reasoningType.id, 0);
   }
-  state.ladderDecisions = nb.isEncoding ? [] : new Array(nb.premiseCount + 2).fill(null);
+  state.ladderDecisions = nb.isEncoding ? [] : new Array(ladderCallCountForPremises(nb.premiseCount)).fill(null);
 
   scene.loadLadderTrial(state.ladderTrial);
   scene.setMode('ladder');
@@ -768,7 +775,7 @@ function handleLadderDecision(idx, val) {
   if (state.screen !== 'playing' || state.setupMode !== 'nback' || !state.ladderTrial) return;
   const nb = state.ladderTrial.nback;
   if (nb.isEncoding) return;
-  if (idx < 0 || idx >= nb.premiseCount + 2) return;
+  if (idx < 0 || idx >= ladderCallCountForPremises(nb.premiseCount)) return;
 
   state.ladderDecisions[idx] = Boolean(val);
   updateLadderCallsHud();
@@ -874,7 +881,9 @@ function endShiftSummary() {
     const medSec = medianSeconds(stats.solveTimesMs);
     const fastestSec = stats.solveTimesMs.length ? Math.min(...stats.solveTimesMs) / 1000 : null;
 
-    dom.summaryHeadline.textContent = `Climb the Ladder · ${state.nbackLevel}-back (${k} premises)`;
+    const premiseLabel = k === 1 ? '1 premise' : `${k} premises`;
+    const callsCount = ladderCallCountForPremises(k);
+    dom.summaryHeadline.textContent = `Climb the Ladder · ${state.nbackLevel}-back (${premiseLabel})`;
     dom.summaryStats.innerHTML = `
       <div class="tm-stat-tile">
         <span class="tm-stat-val">${acc}%</span>
@@ -899,9 +908,9 @@ function endShiftSummary() {
       <h4>Climb the Ladder Breakdown</h4>
       <ul class="tm-breakdown-list">
         <li><span>N-back depth</span><span class="tm-tabular">${state.nbackLevel}-back</span></li>
-        <li><span>Premises per trial</span><span class="tm-tabular">${k} premises (${k + 2} calls)</span></li>
+        <li><span>Premises per trial</span><span class="tm-tabular">${premiseLabel} (${callsCount} calls)</span></li>
         <li><span>Logic calls (Valid / Clash)</span><span class="tm-tabular">${stats.logicCorrect}/${stats.scoredTotal}</span></li>
-        <li><span>Full ${k}/${k} matches caught</span><span class="tm-tabular">${stats.fullMatchHits}/${stats.fullMatchTotal}</span></li>
+        <li><span>${k === 1 ? 'Semantic matches caught' : `Full ${k}/${k} matches caught`}</span><span class="tm-tabular">${stats.fullMatchHits}/${stats.fullMatchTotal}</span></li>
         <li><span>Irreducible clashes caught</span><span class="tm-tabular">${stats.clashHits}/${stats.clashTotal}</span></li>
         <li><span>Combined multi-type cases</span><span class="tm-tabular">${stats.combinedTrials}/${stats.scoredTotal}</span></li>
         <li><span>Bays crashed (timeout)</span><span class="tm-tabular">${stats.timedOut}</span></li>
@@ -1237,12 +1246,12 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.key === ' ') {
       e.preventDefault();
-      handleLadderDecision(k + 1, true);
+      handleLadderDecision(k === 1 ? 0 : k + 1, true);
       return;
     }
     if (key === 'n') {
       e.preventDefault();
-      handleLadderDecision(k + 1, false);
+      handleLadderDecision(k === 1 ? 0 : k + 1, false);
       return;
     }
     return;
@@ -1285,7 +1294,7 @@ function initFromUrl() {
   }
 
   const premisesParam = Number(params.get('premises'));
-  if (premisesParam >= 2 && premisesParam <= 6) {
+  if (premisesParam >= 1 && premisesParam <= 6) {
     state.premisesPerTrial = clampPremises(premisesParam);
   }
 

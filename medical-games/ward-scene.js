@@ -319,14 +319,14 @@ export class TraumaWardScene {
       [slots[i], slots[j]] = [slots[j], slots[i]];
     }
 
-    // Scale bay countdowns proportionally to premise count K so 4-6 premise rounds remain fair.
-    const premiseScale = 1.45 + Math.max(0, k - 2) * 0.22;
+    // Scale bay countdowns proportionally to premise count K so 1-6 premise rounds remain well paced.
+    const premiseScale = k === 1 ? 1.15 : 1.45 + Math.max(0, k - 2) * 0.22;
     const phases = ['before', 'after', 'transfer'];
 
     this.bays.forEach((bay, i) => {
       const slot = slots[i];
       const jitter = Math.round((nextRand() - 0.5) * 4);
-      const rem = Math.max(32, Math.round(slot.rem * premiseScale) + jitter);
+      const rem = Math.max(24, Math.round(slot.rem * premiseScale) + jitter);
       const win = Math.max(rem + 12, Math.round(slot.win * premiseScale));
 
       bay.condition = getPatientCondition(bay.patient.id, phases[(trialNum + i) % phases.length]);

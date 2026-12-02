@@ -602,7 +602,7 @@ export function renderNBackView(container, {
 
 // ============================================================================
 // CLIMB THE LADDER — Ontological Worlds Clinical N-Back View (Friend or Foe technique)
-// Supports customizable premises per trial K in [2..6] with zero intro banner.
+// Supports customizable premises per trial K in [1..6] with zero intro banner.
 // ============================================================================
 
 export const LADDER_LINE_KEYS = Object.freeze([
@@ -689,15 +689,17 @@ export function renderLadderNBackView(container, {
       noKey: LADDER_LOGIC_KEYS[1],
       sep: true,
     });
-    rows.push({
-      idx: k + 1,
-      label: `All ${k}`,
-      yesLabel: 'Match',
-      noLabel: 'No',
-      yesKey: LADDER_ALL_KEYS[0],
-      noKey: LADDER_ALL_KEYS[1],
-      sep: false,
-    });
+    if (k >= 2) {
+      rows.push({
+        idx: k + 1,
+        label: `All ${k}`,
+        yesLabel: 'Match',
+        noLabel: 'No',
+        yesKey: LADDER_ALL_KEYS[0],
+        noKey: LADDER_ALL_KEYS[1],
+        sep: false,
+      });
+    }
 
     const rowsHtml = rows
       .map((row) => {

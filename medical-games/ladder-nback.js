@@ -27,7 +27,7 @@ export const MIN_NBACK = 1;
 export const MAX_NBACK = 6;
 export const DEFAULT_NBACK = 1;
 
-export const MIN_PREMISES = 2;
+export const MIN_PREMISES = 1;
 export const MAX_PREMISES = 6;
 export const DEFAULT_PREMISES = 3;
 
@@ -53,8 +53,14 @@ export const NONLINEAR_FAMILIES = new Set([
   'majority4',
   'nested-epistemic4',
   'majority5',
+  'coupling5',
+  'causal-bicond5',
   'nested-epistemic5',
   'nested-epistemic6',
+  'epistemic-clash2',
+  'epistemic-clash3',
+  'epistemic-clash4',
+  'epistemic-clash5',
 ]);
 
 export const ALL_OPERATOR_FAMILIES = Object.freeze([
@@ -88,15 +94,41 @@ export const ALL_OPERATOR_FAMILIES = Object.freeze([
   'nested-epistemic4',
   'majority5',
   'parity5',
+  'coupling5',
+  'causal-bicond5',
   'nested-epistemic5',
   'parity6',
   'nested-epistemic6',
 ]);
 
+// Number of active patient variables for a given (premiseCount, nBack) configuration.
+// For K >= 2, each premise introduces a coupled variable (V = K).
+// For K === 1 (single-premise mode), relational arity scales monotonically with N-back
+// difficulty (2 -> 3 -> 4 -> 5 patients) so even 1-premise trials maximally stress
+// fluid relational reasoning with zero unary shortcuts.
+export function ladderVarCountForPremises(premiseCount, nBack = DEFAULT_NBACK) {
+  const k = clampPremises(premiseCount);
+  if (k >= 2) return k;
+  const n = clampNBack(nBack);
+  if (n <= 1) return 2;
+  if (n <= 3) return 3;
+  if (n <= 5) return 4;
+  return 5;
+}
+
+// Decision rows per scored trial:
+//   - K === 1: 2 non-redundant calls (Line 1 Match/No + Logic Valid/Clash; All 1 === Line 1)
+//   - K >= 2:  K + 2 calls (Line 1..K + Logic Valid/Clash + All K Match/No)
+export function ladderCallCountForPremises(premiseCount) {
+  const k = clampPremises(premiseCount);
+  return k === 1 ? 2 : k + 2;
+}
+
 // Word & character ceilings matching Friend or Foe's exact K=3 budget (25w / 129c),
-// scaled cleanly for customizable K in [2..6].
+// scaled cleanly for customizable K in [1..6].
 export function ladderBudgetForPremises(premiseCount) {
   const k = clampPremises(premiseCount);
+  if (k === 1) return { maxWords: 16, maxChars: 86 };
   if (k === 3) return { maxWords: 25, maxChars: 129 };
   const wordBonus = k === 6 ? 5 : k === 5 ? 4 : 1;
   const charBonus = k === 6 ? 32 : k === 5 ? 24 : 8;
@@ -836,6 +868,105 @@ function getStatementBlueprints(k, allowedFamilies = null) {
         }
       }
     }
+
+    // 5-patient systems coupling (arity 5, NONLINEAR, exact halving 16/32, cross-template twins!)
+    if (!allow || allow.has('coupling5')) {
+      for (let a = 0; a < k; a++) {
+        for (let b = a + 1; b < k; b++) {
+          const rest = [];
+          for (let r = 0; r < k; r++) if (r !== a && r !== b) rest.push(r);
+          for (let i1 = 0; i1 < rest.length; i1++) {
+            for (let i2 = i1 + 1; i2 < rest.length; i2++) {
+              for (let i3 = i2 + 1; i3 < rest.length; i3++) {
+                const c = rest[i1];
+                const d = rest[i2];
+                const e = rest[i3];
+                add(
+                  'coupling5',
+                  (p, l) => `${p[a]} matches ${p[b]} iff most of ${p[c]}, ${p[d]}, ${p[e]} ${l.pos1Pl}.`,
+                  (v) => (v[a] === v[b]) === ((v[c] + v[d] + v[e]) > 0),
+                  [a, b, c, d, e],
+                  'm-mp'
+                );
+                add(
+                  'coupling5',
+                  (p, l) => `${p[a]} opposes ${p[b]} iff most of ${p[c]}, ${p[d]}, ${p[e]} ${l.neg1Pl}.`,
+                  (v) => (v[a] === -v[b]) === ((v[c] + v[d] + v[e]) < 0),
+                  [a, b, c, d, e],
+                  'o-mn'
+                );
+                add(
+                  'coupling5',
+                  (p, l) => `${p[a]} matches ${p[b]} iff most of ${p[c]}, ${p[d]}, ${p[e]} ${l.neg1Pl}.`,
+                  (v) => (v[a] === v[b]) === ((v[c] + v[d] + v[e]) < 0),
+                  [a, b, c, d, e],
+                  'm-mn'
+                );
+                add(
+                  'coupling5',
+                  (p, l) => `${p[a]} opposes ${p[b]} iff most of ${p[c]}, ${p[d]}, ${p[e]} ${l.pos1Pl}.`,
+                  (v) => (v[a] === -v[b]) === ((v[c] + v[d] + v[e]) > 0),
+                  [a, b, c, d, e],
+                  'o-mp'
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 5-patient causal biconditional (arity 5, NONLINEAR, exact halving 16/32, De Morgan twins!)
+    if (!allow || allow.has('causal-bicond5')) {
+      for (let a = 0; a < k; a++) {
+        const rest = [];
+        for (let r = 0; r < k; r++) if (r !== a) rest.push(r);
+        for (let i1 = 0; i1 < rest.length; i1++) {
+          for (let i2 = i1 + 1; i2 < rest.length; i2++) {
+            for (let i3 = i2 + 1; i3 < rest.length; i3++) {
+              for (let i4 = i3 + 1; i4 < rest.length; i4++) {
+                const q = [rest[i1], rest[i2], rest[i3], rest[i4]];
+                const pairings = [
+                  [q[0], q[1], q[2], q[3]],
+                  [q[0], q[2], q[1], q[3]],
+                  [q[0], q[3], q[1], q[2]],
+                ];
+                for (const [b, c, d, e] of pairings) {
+                  add(
+                    'causal-bicond5',
+                    (p, l) => `${p[a]} ${l.pos1P} iff ${p[b]} matches ${p[c]} and ${p[d]} matches ${p[e]}.`,
+                    (v) => (v[a] === 1) === (v[b] === v[c] && v[d] === v[e]),
+                    [a, b, c, d, e],
+                    'p-mm'
+                  );
+                  add(
+                    'causal-bicond5',
+                    (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} opposes ${p[c]} or ${p[d]} opposes ${p[e]}.`,
+                    (v) => (v[a] === -1) === (v[b] !== v[c] || v[d] !== v[e]),
+                    [a, b, c, d, e],
+                    'n-oo'
+                  );
+                  add(
+                    'causal-bicond5',
+                    (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} matches ${p[c]} and ${p[d]} matches ${p[e]}.`,
+                    (v) => (v[a] === -1) === (v[b] === v[c] && v[d] === v[e]),
+                    [a, b, c, d, e],
+                    'n-mm'
+                  );
+                  add(
+                    'causal-bicond5',
+                    (p, l) => `${p[a]} ${l.pos1P} iff ${p[b]} opposes ${p[c]} or ${p[d]} opposes ${p[e]}.`,
+                    (v) => (v[a] === 1) === (v[b] !== v[c] || v[d] !== v[e]),
+                    [a, b, c, d, e],
+                    'p-oo'
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   // 6. Senary relational families (arity 6 — active when K === 6, ALL exact halving 32/64!)
@@ -1029,19 +1160,238 @@ export function buildClinicalStatements(patients, allowedFamilies = null, lexico
 }
 
 // ---------------------------------------------------------------------------
+// Certified Single-Premise Relational & Smullyan Contradiction Blueprints (K=1)
+// Every entry is exhaustively verified to have mask === 0n across all 2^V worlds
+// and spans ALL V patients (arity === V, connected graph, zero unary shortcuts).
+// ---------------------------------------------------------------------------
+
+const SINGLE_CLASH_CACHE = new Map();
+
+function getSinglePremiseClashBlueprints(vCount) {
+  if (SINGLE_CLASH_CACHE.has(vCount)) return SINGLE_CLASH_CACHE.get(vCount);
+  const out = [];
+  const addClash = (family, render, predicate, vars, tag) => {
+    const mask = computeMask(vCount, predicate);
+    if (mask !== 0n) {
+      throw new Error(`Single-premise clash blueprint ${family}:${tag} is not unsatisfiable (mask=${mask})`);
+    }
+    const uniqueVars = Array.from(new Set(vars)).sort((a, b) => a - b);
+    out.push({
+      templateId: `${family}:${tag}`,
+      family,
+      nonlinear: NONLINEAR_FAMILIES.has(family),
+      arity: uniqueVars.length,
+      render,
+      mask,
+      popcount: 0,
+      vars: uniqueVars,
+    });
+  };
+
+  if (vCount === 2) {
+    for (const [a, b] of [[0, 1], [1, 0]]) {
+      addClash(
+        'epistemic-clash2',
+        (p, l) => `${p[a]} says ${p[a]} opposes ${p[b]} iff ${p[b]} ${l.pos1P}.`,
+        (v) => (v[a] === 1) === ((v[a] === -v[b]) === (v[b] === 1)),
+        [a, b],
+        'opp-iff-p'
+      );
+      addClash(
+        'epistemic-clash2',
+        (p, l) => `${p[a]} says ${p[a]} matches ${p[b]} iff ${p[b]} ${l.neg1P}.`,
+        (v) => (v[a] === 1) === ((v[a] === v[b]) === (v[b] === -1)),
+        [a, b],
+        'mat-iff-n'
+      );
+      addClash(
+        'epistemic-clash2',
+        (p, l) => `${p[a]} says ${p[a]} opposes ${p[b]} if ${p[b]} ${l.pos1P}, else matches ${p[b]}.`,
+        (v) => (v[a] === 1) === (v[b] === 1 ? v[a] === -v[b] : v[a] === v[b]),
+        [a, b],
+        'split-p'
+      );
+    }
+    addClash(
+      'lab-clash2',
+      (p, l) => `Lab: ${p[0]} mirrors ${p[1]}, yet only one ${l.neg1P}.`,
+      (v) => v[0] === v[1] && ((v[0] === -1 ? 1 : 0) + (v[1] === -1 ? 1 : 0)) === 1,
+      [0, 1],
+      'mir-one-n'
+    );
+    addClash(
+      'lab-clash2',
+      (p, l) => `Lab: ${p[0]} opposes ${p[1]}, yet both ${l.pos1Pl}.`,
+      (v) => v[0] === -v[1] && v[0] === 1 && v[1] === 1,
+      [0, 1],
+      'opp-both-p'
+    );
+    addClash(
+      'lab-clash2',
+      (p, l) => `Lab: ${p[0]} opposes ${p[1]}, yet neither ${l.pos1P}.`,
+      (v) => v[0] === -v[1] && v[0] === -1 && v[1] === -1,
+      [0, 1],
+      'opp-none-p'
+    );
+  } else if (vCount === 3) {
+    for (let a = 0; a < 3; a++) {
+      const [b, c] = [0, 1, 2].filter((x) => x !== a);
+      addClash(
+        'epistemic-clash3',
+        (p, l) => `${p[a]} says ${p[b]} matches ${p[c]} iff odd count of ${p[a]}, ${p[b]}, ${p[c]} ${l.neg1Pl}.`,
+        (v) => (v[a] === 1) === ((v[b] === v[c]) === ((v[a] * v[b] * v[c]) === -1)),
+        [a, b, c],
+        'mat-odd-n'
+      );
+      addClash(
+        'epistemic-clash3',
+        (p, l) => `${p[a]} says ${p[b]} opposes ${p[c]} iff even count of ${p[a]}, ${p[b]}, ${p[c]} ${l.neg1Pl}.`,
+        (v) => (v[a] === 1) === ((v[b] === -v[c]) === ((v[a] * v[b] * v[c]) === 1)),
+        [a, b, c],
+        'opp-even-n'
+      );
+    }
+    addClash(
+      'cycle-clash3',
+      (p) => `Lab: ${p[0]} mirrors ${p[1]}, ${p[1]} mirrors ${p[2]}, yet ${p[0]} opposes ${p[2]}.`,
+      (v) => v[0] === v[1] && v[1] === v[2] && v[0] === -v[2],
+      [0, 1, 2],
+      'trans-cycle'
+    );
+    addClash(
+      'cycle-clash3',
+      (p) => `Lab: ${p[0]} opposes ${p[1]}, ${p[1]} opposes ${p[2]}, and ${p[0]} opposes ${p[2]}.`,
+      (v) => v[0] === -v[1] && v[1] === -v[2] && v[0] === -v[2],
+      [0, 1, 2],
+      'odd-triad'
+    );
+    addClash(
+      'parity-clash3',
+      (p, l) => `Lab: only one of ${p[0]}, ${p[1]}, ${p[2]} ${l.neg1P}, yet all 3 match.`,
+      (v) => ((v[0] === -1 ? 1 : 0) + (v[1] === -1 ? 1 : 0) + (v[2] === -1 ? 1 : 0)) === 1 && v[0] === v[1] && v[1] === v[2],
+      [0, 1, 2],
+      'one-allmatch'
+    );
+    addClash(
+      'parity-clash3',
+      (p) => `Lab: ${p[0]} matches ${p[1]} iff ${p[1]} opposes ${p[2]}, yet ${p[0]} matches ${p[2]}.`,
+      (v) => ((v[0] === v[1]) === (v[1] === -v[2])) && v[0] === v[2],
+      [0, 1, 2],
+      'bicond-cycle'
+    );
+  } else if (vCount === 4) {
+    for (let a = 0; a < 4; a++) {
+      const [b, c, d] = [0, 1, 2, 3].filter((x) => x !== a);
+      addClash(
+        'epistemic-clash4',
+        (p, l) => `${p[a]} says ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}: odd ${l.neg1} iff other 3 even.`,
+        (v) => (v[a] === 1) === (((v[a] * v[b] * v[c] * v[d]) === -1) === ((v[b] * v[c] * v[d]) === 1)),
+        [a, b, c, d],
+        'odd-other-even'
+      );
+      addClash(
+        'epistemic-clash4',
+        (p, l) => `${p[a]} says ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}: even ${l.neg1} iff other 3 odd.`,
+        (v) => (v[a] === 1) === (((v[a] * v[b] * v[c] * v[d]) === 1) === ((v[b] * v[c] * v[d]) === -1)),
+        [a, b, c, d],
+        'even-other-odd'
+      );
+    }
+    addClash(
+      'cycle-clash4',
+      (p) => `Lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]} all match, yet ${p[0]} opposes ${p[3]}.`,
+      (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && v[0] === -v[3],
+      [0, 1, 2, 3],
+      'all-opp'
+    );
+    addClash(
+      'cycle-clash4',
+      (p) => `Lab: ${p[0]} opposes ${p[1]}, ${p[1]} opposes ${p[2]}, ${p[2]} matches ${p[3]}, ${p[0]} opposes ${p[3]}.`,
+      (v) => v[0] === -v[1] && v[1] === -v[2] && v[2] === v[3] && v[0] === -v[3],
+      [0, 1, 2, 3],
+      'signed-4cycle'
+    );
+    addClash(
+      'parity-clash4',
+      (p, l) => `Lab: all 4 of ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]} match, yet odd count ${l.neg1Pl}.`,
+      (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && (v[0] * v[1] * v[2] * v[3]) === -1,
+      [0, 1, 2, 3],
+      'all4-odd'
+    );
+    addClash(
+      'parity-clash4',
+      (p, l) => `Lab: all 4 of ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]} match, yet only 1 ${l.neg1P}.`,
+      (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && ((v[0] === -1 ? 1 : 0) + (v[1] === -1 ? 1 : 0) + (v[2] === -1 ? 1 : 0) + (v[3] === -1 ? 1 : 0)) === 1,
+      [0, 1, 2, 3],
+      'all4-one'
+    );
+  } else if (vCount === 5) {
+    for (let a = 0; a < 5; a++) {
+      const [b, c, d, e] = [0, 1, 2, 3, 4].filter((x) => x !== a);
+      addClash(
+        'epistemic-clash5',
+        (p, l) => `${p[a]} says ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]}: odd ${l.neg1} iff other 4 even.`,
+        (v) => (v[a] === 1) === (((v[a] * v[b] * v[c] * v[d] * v[e]) === -1) === ((v[b] * v[c] * v[d] * v[e]) === 1)),
+        [a, b, c, d, e],
+        'odd-other-even'
+      );
+      addClash(
+        'epistemic-clash5',
+        (p, l) => `${p[a]} says ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]}: even ${l.neg1} iff other 4 odd.`,
+        (v) => (v[a] === 1) === (((v[a] * v[b] * v[c] * v[d] * v[e]) === 1) === ((v[b] * v[c] * v[d] * v[e]) === -1)),
+        [a, b, c, d, e],
+        'even-other-odd'
+      );
+    }
+    addClash(
+      'cycle-clash5',
+      (p) => `Lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]} all match, yet ${p[0]} opposes ${p[4]}.`,
+      (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && v[3] === v[4] && v[0] === -v[4],
+      [0, 1, 2, 3, 4],
+      'all5-opp'
+    );
+    addClash(
+      'cycle-clash5',
+      (p) => `Lab: ${p[0]} opposes ${p[1]} and ${p[4]}, ${p[1]} opposes ${p[2]}, ${p[2]} opposes ${p[3]}, ${p[3]} opposes ${p[4]}.`,
+      (v) => v[0] === -v[1] && v[1] === -v[2] && v[2] === -v[3] && v[3] === -v[4] && v[0] === -v[4],
+      [0, 1, 2, 3, 4],
+      'odd-5cycle'
+    );
+    addClash(
+      'parity-clash5',
+      (p, l) => `Lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]} all match, yet only 1 ${l.neg1P}.`,
+      (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && v[3] === v[4] && ((v[0] === -1 ? 1 : 0) + (v[1] === -1 ? 1 : 0) + (v[2] === -1 ? 1 : 0) + (v[3] === -1 ? 1 : 0) + (v[4] === -1 ? 1 : 0)) === 1,
+      [0, 1, 2, 3, 4],
+      'all5-one'
+    );
+    addClash(
+      'parity-clash5',
+      (p, l) => `Lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]} all match, yet 2 ${l.neg1Pl}.`,
+      (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && v[3] === v[4] && ((v[0] === -1 ? 1 : 0) + (v[1] === -1 ? 1 : 0) + (v[2] === -1 ? 1 : 0) + (v[3] === -1 ? 1 : 0) + (v[4] === -1 ? 1 : 0)) === 2,
+      [0, 1, 2, 3, 4],
+      'all5-two'
+    );
+  }
+
+  SINGLE_CLASH_CACHE.set(vCount, out);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Exhaustive 2^K World Solver & Strict Minimality / Irreducible Clash Verifier
 // ---------------------------------------------------------------------------
 
 export function solveLadderCell(patients, statements) {
-  const k = patients.length;
-  const full = allWorldsMask(k);
+  const varCount = patients.length;
+  const stmtCount = statements.length;
+  const full = allWorldsMask(varCount);
   const masks = statements.map((s) => s.mask);
 
   let intersection = full;
   for (const m of masks) intersection &= m;
 
   const solutions = [];
-  const total = 1 << k;
+  const total = 1 << varCount;
   for (let w = 0; w < total; w++) {
     if ((intersection >> BigInt(w)) & 1n) {
       solutions.push(w);
@@ -1050,17 +1400,26 @@ export function solveLadderCell(patients, statements) {
 
   const isConsistent = solutions.length > 0;
   const hasUniqueWorld = solutions.length === 1;
-  const uniqueWorldBalanced = hasUniqueWorld && isBalancedWorld(solutions[0], k);
+  const uniqueWorldBalanced = hasUniqueWorld && isBalancedWorld(solutions[0], varCount);
 
   let minimalConsistent = false;
   let irreducibleClash = false;
 
-  if (statements.length === k) {
+  if (stmtCount === 1) {
+    // Single-premise relational trial over V >= 2 patients:
+    //   - Consistent (Valid): strictly contingent (0 < |S| < 2^V) with at least one balanced world
+    //   - Clash: unsatisfiable (mask === 0n) relational / Smullyan / cycle contradiction
+    if (isConsistent && solutions.length < total && solutions.some((w) => isBalancedWorld(w, varCount))) {
+      minimalConsistent = true;
+    } else if (!isConsistent) {
+      irreducibleClash = true;
+    }
+  } else if (stmtCount === varCount) {
     if (hasUniqueWorld) {
       minimalConsistent = true;
-      for (let drop = 0; drop < k; drop++) {
+      for (let drop = 0; drop < varCount; drop++) {
         let sub = full;
-        for (let j = 0; j < k; j++) {
+        for (let j = 0; j < varCount; j++) {
           if (j !== drop) sub &= masks[j];
         }
         if (popcountBig(sub) < 2) {
@@ -1070,9 +1429,9 @@ export function solveLadderCell(patients, statements) {
       }
     } else if (!isConsistent) {
       irreducibleClash = true;
-      for (let drop = 0; drop < k; drop++) {
+      for (let drop = 0; drop < varCount; drop++) {
         let sub = full;
-        for (let j = 0; j < k; j++) {
+        for (let j = 0; j < varCount; j++) {
           if (j !== drop) sub &= masks[j];
         }
         if (sub === 0n) {
@@ -1083,16 +1442,20 @@ export function solveLadderCell(patients, statements) {
     }
   }
 
-  const distinctMasks = new Set(masks).size === statements.length;
-  const connected = isConnectedGraph(statements, k);
-  const certified = distinctMasks && ((minimalConsistent && uniqueWorldBalanced) || irreducibleClash);
+  const distinctMasks = new Set(masks).size === stmtCount;
+  const connected = isConnectedGraph(statements, varCount);
+  const certified = stmtCount === 1
+    ? (connected && (minimalConsistent || irreducibleClash))
+    : (distinctMasks && ((minimalConsistent && uniqueWorldBalanced) || irreducibleClash));
 
-  const world = hasUniqueWorld ? worldBitsToSigns(solutions[0], k) : null;
+  const world = hasUniqueWorld ? worldBitsToSigns(solutions[0], varCount) : null;
   const criticals = world ? patients.filter((_, i) => world[i] === -1) : [];
   const stables = world ? patients.filter((_, i) => world[i] === 1) : [];
 
   return {
-    k,
+    k: varCount,
+    varCount,
+    premiseCount: stmtCount,
     solutions,
     intersection,
     isConsistent,
@@ -1113,8 +1476,8 @@ export function solveLadderCell(patients, statements) {
 // Exact Semantic N-Back Alignment with Ontological Worlds No-First Tie-Break
 // ---------------------------------------------------------------------------
 
-function isBetterNoFirstBits(candBits, bestBits, k) {
-  for (let i = 0; i < k; i++) {
+function isBetterNoFirstBits(candBits, bestBits, stmtCount) {
+  for (let i = 0; i < stmtCount; i++) {
     const a = (candBits >> i) & 1;
     const b = (bestBits >> i) & 1;
     if (a !== b) return a === 0;
@@ -1122,20 +1485,21 @@ function isBetterNoFirstBits(candBits, bestBits, k) {
   return false;
 }
 
-export function analyzeLadderAlignment(refStatements, curStatements, k) {
-  const perms = getPermutations(k);
-  const worldMaps = getPermWorldMaps(k);
-  const total = 1 << k;
+export function analyzeLadderAlignment(refStatements, curStatements, varCount) {
+  const stmtCount = curStatements.length;
+  const perms = getPermutations(varCount);
+  const worldMaps = getPermWorldMaps(varCount);
+  const total = 1 << varCount;
   const loLim = Math.min(total, 32);
 
-  const refLo = new Uint32Array(k);
-  const refHi = new Uint32Array(k);
-  const refPop = new Uint8Array(k);
-  const curLo = new Uint32Array(k);
-  const curHi = new Uint32Array(k);
-  const curPop = new Uint8Array(k);
+  const refLo = new Uint32Array(stmtCount);
+  const refHi = new Uint32Array(stmtCount);
+  const refPop = new Uint8Array(stmtCount);
+  const curLo = new Uint32Array(stmtCount);
+  const curHi = new Uint32Array(stmtCount);
+  const curPop = new Uint8Array(stmtCount);
 
-  for (let i = 0; i < k; i++) {
+  for (let i = 0; i < stmtCount; i++) {
     const rm = refStatements[i].mask;
     refLo[i] = Number(rm & 0xffffffffn) >>> 0;
     refHi[i] = total > 32 ? (Number((rm >> 32n) & 0xffffffffn) >>> 0) : 0;
@@ -1150,9 +1514,9 @@ export function analyzeLadderAlignment(refStatements, curStatements, k) {
   // Permuting variables never changes popcount: only ref masks whose popcount appears
   // in curPop can ever match any cur statement under any bijection phi.
   const activeRefIdx = [];
-  for (let i = 0; i < k; i++) {
+  for (let i = 0; i < stmtCount; i++) {
     const rp = refPop[i];
-    for (let c = 0; c < k; c++) {
+    for (let c = 0; c < stmtCount; c++) {
       if (curPop[c] === rp) {
         activeRefIdx.push(i);
         break;
@@ -1164,7 +1528,7 @@ export function analyzeLadderAlignment(refStatements, curStatements, k) {
   if (maxPossible === 0) {
     return {
       matchedCount: 0,
-      lineMatches: new Array(k).fill(false),
+      lineMatches: new Array(stmtCount).fill(false),
       isFullMatch: false,
       bijection: perms[0],
     };
@@ -1204,7 +1568,7 @@ export function analyzeLadderAlignment(refStatements, curStatements, k) {
       const mLo = outLo >>> 0;
       const mHi = outHi >>> 0;
 
-      for (let c = 0; c < k; c++) {
+      for (let c = 0; c < stmtCount; c++) {
         if ((usedCur & (1 << c)) === 0 && curLo[c] === mLo && curHi[c] === mHi) {
           usedCur |= (1 << c);
           count++;
@@ -1215,25 +1579,25 @@ export function analyzeLadderAlignment(refStatements, curStatements, k) {
 
     if (
       count > bestCount ||
-      (count === bestCount && isBetterNoFirstBits(usedCur, bestBits, k))
+      (count === bestCount && isBetterNoFirstBits(usedCur, bestBits, stmtCount))
     ) {
       bestCount = count;
       bestBits = usedCur;
       bestPhi = perms[p];
-      // If full match (all k bits set), no bijection can improve count or No-first tie-break!
-      if (bestCount === k) break;
+      // If full match (all stmtCount bits set), no bijection can improve count or No-first tie-break!
+      if (bestCount === stmtCount) break;
     }
   }
 
-  const lineMatches = new Array(k);
-  for (let c = 0; c < k; c++) {
+  const lineMatches = new Array(stmtCount);
+  for (let c = 0; c < stmtCount; c++) {
     lineMatches[c] = Boolean((bestBits >> c) & 1);
   }
 
   return {
     matchedCount: bestCount,
     lineMatches,
-    isFullMatch: bestCount === k,
+    isFullMatch: bestCount === stmtCount,
     bijection: bestPhi,
   };
 }
@@ -2375,12 +2739,267 @@ function synthesizePartialMatch(refTrial, wantClash, tier, lexicon, primaryFamil
 }
 
 // ---------------------------------------------------------------------------
-// Decision Evaluation (K line calls + Logic + All K)
+// Single-Premise (K = 1) Maximal-Relational N-Back Synthesizer
+// Scales arity V = 2..5 with N-back level (1..6), supports Valid & Clash trials
+// and all 4 quadrants: (Match, Valid), (No, Valid), (Match, Clash), (No, Clash).
+// ---------------------------------------------------------------------------
+
+function fitsBudget(stmt, budget) {
+  return stmt.words <= budget.maxWords && stmt.chars <= budget.maxChars;
+}
+
+function sampleSingleValid(patients, bpIndex, lex, varCount, tier, primaryFamilies, partnerFamilies, draw, opts = {}) {
+  const budget = ladderBudgetForPremises(1);
+  const fullArityBps = bpIndex.blueprints.filter((bp) => bp.arity === varCount);
+  const preferNl = tier.nBack >= 3 || (tier.nBack >= 1 && draw() < 0.72);
+  const targetPop = opts.preferPopcount || 0;
+  const excludeMaskCheck = opts.excludeMatchAgainst || null;
+
+  const primBps = primaryFamilies && primaryFamilies.size
+    ? fullArityBps.filter((bp) => primaryFamilies.has(bp.family))
+    : [];
+  const partBps = partnerFamilies && partnerFamilies.size
+    ? fullArityBps.filter((bp) => partnerFamilies.has(bp.family))
+    : [];
+  const nlBps = fullArityBps.filter((bp) => bp.nonlinear);
+
+  const pools = [];
+  if (primBps.length) pools.push(primBps);
+  if (partBps.length) pools.push(partBps);
+  if (preferNl && nlBps.length) pools.push(nlBps);
+  pools.push(fullArityBps);
+
+  for (let pIdx = 0; pIdx < pools.length; pIdx++) {
+    const basePool = pools[pIdx];
+    const popPool = targetPop > 0 ? basePool.filter((bp) => bp.popcount === targetPop) : [];
+    const tryList = popPool.length && draw() < 0.7 ? [popPool, basePool] : [basePool];
+
+    for (const pool of tryList) {
+      const lim = Math.min(pool.length, 40);
+      for (let t = 0; t < lim; t++) {
+        const bp = pick(pool, draw);
+        const stmt = materializeStatement(bp, patients, lex);
+        if (!fitsBudget(stmt, budget)) continue;
+        const solved = solveLadderCell(patients, [stmt]);
+        if (!solved.certified || !solved.isConsistent) continue;
+        if (excludeMaskCheck) {
+          const align = analyzeLadderAlignment(excludeMaskCheck, [stmt], varCount);
+          if (align.matchedCount > 0) continue;
+          return { statements: [stmt], solved, alignment: align };
+        }
+        return { statements: [stmt], solved, alignment: null };
+      }
+    }
+  }
+  return null;
+}
+
+function sampleSingleClash(patients, varCount, lex, draw, opts = {}) {
+  const budget = ladderBudgetForPremises(1);
+  const allClash = getSinglePremiseClashBlueprints(varCount);
+  const avoidFamily = opts.avoidFamily || null;
+  const avoidTemplateId = opts.avoidTemplateId || null;
+
+  const diffBoth = (avoidFamily || avoidTemplateId)
+    ? allClash.filter((bp) => (!avoidFamily || bp.family !== avoidFamily) && (!avoidTemplateId || bp.templateId !== avoidTemplateId))
+    : [];
+  const pools = diffBoth.length ? [diffBoth, allClash] : [allClash];
+
+  for (const pool of pools) {
+    const shuffled = shuffle(pool, draw);
+    for (let i = 0; i < shuffled.length; i++) {
+      const stmt = materializeStatement(shuffled[i], patients, lex);
+      if (!fitsBudget(stmt, budget)) continue;
+      const solved = solveLadderCell(patients, [stmt]);
+      if (solved.certified && solved.irreducibleClash) {
+        return { statements: [stmt], solved };
+      }
+    }
+  }
+  // Shortest guaranteed fallback
+  const mat = allClash.map((bp) => materializeStatement(bp, patients, lex)).sort((a, b) => a.chars - b.chars);
+  const best = mat[0];
+  return { statements: [best], solved: solveLadderCell(patients, [best]) };
+}
+
+function synthesizeSinglePremiseTrial({
+  isEncoding,
+  refTrial,
+  prevPatients,
+  tier,
+  lexicon,
+  varCount,
+  bpIndex,
+  lex,
+  primaryFamilies,
+  partnerFamilies,
+  effectiveClashRate,
+  wantFullMatch,
+  draw,
+}) {
+  const budget = ladderBudgetForPremises(1);
+
+  if (isEncoding) {
+    const patients = choosePatients(varCount, prevPatients, tier.decoyOverlapRate * 0.5, draw);
+    const wantClash = draw() < effectiveClashRate;
+    const sampled = wantClash
+      ? sampleSingleClash(patients, varCount, lex, draw)
+      : (sampleSingleValid(patients, bpIndex, lex, varCount, tier, primaryFamilies, partnerFamilies, draw) ||
+         sampleSingleClash(patients, varCount, lex, draw));
+    return {
+      patients,
+      statements: sampled.statements,
+      solved: sampled.solved,
+      alignment: null,
+      rewrittenCount: 0,
+      decoyShifted: false,
+    };
+  }
+
+  const refStmt = refTrial.nback.statements[0];
+  const refPatients = refTrial.nback.patients;
+  const curPatients = choosePatients(varCount, refPatients, Math.max(0.5, tier.decoyOverlapRate), draw);
+
+  if (wantFullMatch) {
+    if (!refTrial.nback.isConsistent) {
+      // Both anchor & current are Clash (⊥ ≡ ⊥) disguised across DIFFERENT clash families & lexicons!
+      const clash = sampleSingleClash(curPatients, varCount, lex, draw, {
+        avoidFamily: refStmt.family,
+        avoidTemplateId: refStmt.templateId,
+      });
+      const alignment = analyzeLadderAlignment(refTrial.nback.statements, clash.statements, varCount);
+      const rewritten = clash.statements[0].templateId !== refStmt.templateId || clash.statements[0].family !== refStmt.family ? 1 : 0;
+      const decoyShifted = refPatients.every((name, idx) => curPatients[alignment.bijection[idx]] !== name);
+      return {
+        patients: curPatients,
+        statements: clash.statements,
+        solved: clash.solved,
+        alignment,
+        rewrittenCount: rewritten,
+        decoyShifted,
+      };
+    }
+
+    // Valid full match: permute refStmt.mask along decoy-shifted bijection & disguise wording/family/lexicon!
+    const perms = orderDecoyBijections(refPatients, curPatients, varCount, draw);
+    const limit = Math.min(perms.length, 24);
+    for (let pass = 0; pass < 2; pass++) {
+      const compactMode = pass === 1;
+      for (let p = 0; p < limit; p++) {
+        const phi = perms[p];
+        const targetMask = permuteMask(refStmt.mask, phi, varCount);
+        const rawBucket = bpIndex.byMask.get(targetMask);
+        if (!rawBucket || !rawBucket.length) continue;
+        const bucket = rawBucket.filter((bp) => bp.arity === varCount);
+        if (!bucket.length) continue;
+
+        const stmt = pickStatementForMask(
+          bucket,
+          {
+            avoidFamily: refStmt.family,
+            avoidTemplateId: refStmt.templateId,
+            preferArity: varCount,
+            primaryFamilies,
+            partnerFamilies,
+            preferCompact: compactMode,
+            patients: curPatients,
+            lex,
+          },
+          draw
+        );
+        if (!fitsBudget(stmt, budget)) continue;
+        const solved = solveLadderCell(curPatients, [stmt]);
+        if (!solved.certified || !solved.isConsistent) continue;
+        const alignment = analyzeLadderAlignment(refTrial.nback.statements, [stmt], varCount);
+        if (alignment.isFullMatch) {
+          const rewritten = stmt.templateId !== refStmt.templateId || stmt.family !== refStmt.family ? 1 : 0;
+          const decoyShifted = refPatients.every((name, idx) => curPatients[phi[idx]] !== name);
+          return {
+            patients: curPatients,
+            statements: [stmt],
+            solved,
+            alignment,
+            rewrittenCount: rewritten,
+            decoyShifted,
+          };
+        }
+      }
+    }
+  }
+
+  // Non-match trial (adversarial near-miss Valid OR Clash opposite to anchor!)
+  const wantClash = refTrial.nback.isConsistent && draw() < effectiveClashRate;
+  if (wantClash) {
+    const clash = sampleSingleClash(curPatients, varCount, lex, draw);
+    const alignment = analyzeLadderAlignment(refTrial.nback.statements, clash.statements, varCount);
+    return {
+      patients: curPatients,
+      statements: clash.statements,
+      solved: clash.solved,
+      alignment,
+      rewrittenCount: 0,
+      decoyShifted: false,
+    };
+  }
+
+  const sampled = sampleSingleValid(
+    curPatients,
+    bpIndex,
+    lex,
+    varCount,
+    tier,
+    primaryFamilies,
+    partnerFamilies,
+    draw,
+    {
+      preferPopcount: refTrial.nback.isConsistent ? refStmt.popcount : 0,
+      excludeMatchAgainst: refTrial.nback.statements,
+    }
+  );
+  if (sampled) {
+    return {
+      patients: curPatients,
+      statements: sampled.statements,
+      solved: sampled.solved,
+      alignment: sampled.alignment,
+      rewrittenCount: 0,
+      decoyShifted: false,
+    };
+  }
+
+  // Fallback to guaranteed non-matching Clash if valid anchor, else guaranteed Valid
+  if (refTrial.nback.isConsistent) {
+    const clash = sampleSingleClash(curPatients, varCount, lex, draw);
+    return {
+      patients: curPatients,
+      statements: clash.statements,
+      solved: clash.solved,
+      alignment: analyzeLadderAlignment(refTrial.nback.statements, clash.statements, varCount),
+      rewrittenCount: 0,
+      decoyShifted: false,
+    };
+  }
+  const anyValid = sampleSingleValid(curPatients, bpIndex, lex, varCount, tier, primaryFamilies, partnerFamilies, draw);
+  return {
+    patients: curPatients,
+    statements: anyValid.statements,
+    solved: anyValid.solved,
+    alignment: analyzeLadderAlignment(refTrial.nback.statements, anyValid.statements, varCount),
+    rewrittenCount: 0,
+    decoyShifted: false,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Decision Evaluation (K line calls + Logic + All K for K>=2; Line 1 + Logic for K=1)
 // ---------------------------------------------------------------------------
 
 export function expectedLadderDecisions(trial) {
   const nb = trial.nback;
   if (nb.isEncoding) return [];
+  if (nb.premiseCount === 1) {
+    return [nb.alignment.lineMatches[0], nb.isConsistent];
+  }
   return [...nb.alignment.lineMatches, nb.isConsistent, nb.isFullMatch];
 }
 
@@ -2393,7 +3012,7 @@ export function evaluateLadderDecisions(trial, decisions) {
   const perRow = expected.map((exp, idx) => Boolean(decisions[idx] === exp));
   const lineResults = perRow.slice(0, k);
   const logicOk = perRow[k];
-  const allMatchOk = perRow[k + 1];
+  const allMatchOk = k === 1 ? perRow[0] : perRow[k + 1];
   const correctCount = perRow.filter(Boolean).length;
   const perfect = correctCount === total;
 
@@ -2418,6 +3037,7 @@ export class LadderNBackDeck {
   constructor(nBack = DEFAULT_NBACK, premiseCount = DEFAULT_PREMISES, draw = Math.random, opts = {}) {
     this.nBack = clampNBack(nBack);
     this.premiseCount = clampPremises(premiseCount);
+    this.varCount = ladderVarCountForPremises(this.premiseCount, this.nBack);
     this.draw = typeof draw === 'function' ? draw : Math.random;
     this.tier = NBACK_COMPLEXITY_TIERS[this.nBack];
     this.history = [];
@@ -2440,7 +3060,9 @@ export class LadderNBackDeck {
 
     // Combine with a secondary reasoning type from a different cognitive family
     // according to N-back level and premise count.
-    const combineProb = Math.min(1, this.tier.combineRate + (this.premiseCount >= 4 ? 0.16 : 0));
+    const combineProb = this.premiseCount === 1
+      ? Math.min(0.85, this.tier.combineRate * 0.75)
+      : Math.min(1, this.tier.combineRate + (this.premiseCount >= 4 ? 0.16 : 0));
     let partner = null;
     if (this.draw() < combineProb) {
       const diffFam = ALL_LADDER_TYPE_IDS.filter(
@@ -2471,6 +3093,7 @@ export class LadderNBackDeck {
     const refTrial = isEncoding ? null : this.history[this.history.length - this.nBack];
     const refNumber = refTrial ? refTrial.nback.trialNumber : null;
     const k = this.premiseCount;
+    const varCount = this.varCount;
     const tier = this.tier;
     const draw = this.draw;
 
@@ -2482,10 +3105,33 @@ export class LadderNBackDeck {
 
     let built = null;
 
-    const bpIndex = getBlueprintIndex(k, tier.allowedFamilies);
+    const bpIndex = getBlueprintIndex(varCount, tier.allowedFamilies);
     const lex = resolveLex(lexicon);
 
-    if (isEncoding) {
+    if (k === 1) {
+      const prevPatients = this.history.length
+        ? this.history[this.history.length - 1].nback.patients
+        : null;
+      const scoredSoFar = this.fullMatches + this.nonMatches;
+      const matchRatio = scoredSoFar ? this.fullMatches / scoredSoFar : 0.36;
+      const wantFullMatch = !isEncoding && this.recentFullMatches < 2 && (matchRatio < 0.37 ? draw() < 0.66 : draw() < 0.22);
+
+      built = synthesizeSinglePremiseTrial({
+        isEncoding,
+        refTrial,
+        prevPatients,
+        tier,
+        lexicon,
+        varCount,
+        bpIndex,
+        lex,
+        primaryFamilies,
+        partnerFamilies,
+        effectiveClashRate,
+        wantFullMatch,
+        draw,
+      });
+    } else if (isEncoding) {
       const wantClash = draw() < effectiveClashRate;
       const prevPatients = this.history.length
         ? this.history[this.history.length - 1].nback.patients
@@ -2567,14 +3213,16 @@ export class LadderNBackDeck {
     const quinaryCount = built.statements.filter((s) => s.arity >= 5).length;
     const senaryCount = built.statements.filter((s) => s.arity >= 6).length;
     const arityAvg = built.statements.reduce((sum, s) => sum + s.arity, 0) / built.statements.length;
-    const connectedGraph = isConnectedGraph(built.statements, k);
+    const connectedGraph = isConnectedGraph(built.statements, built.patients.length);
     const primaryRealized = built.statements.some((s) => primaryFamilies.has(s.family));
     const partnerRealized = partnerFamilies ? built.statements.some((s) => partnerFamilies.has(s.family)) : false;
     const crossLexiconTransfer = Boolean(refTrial && refTrial.nback.lexicon && refTrial.nback.lexicon.id !== lexicon.id);
 
     const expectedDecisions = isEncoding
       ? []
-      : [...built.alignment.lineMatches, isConsistent, isFullMatch];
+      : k === 1
+        ? [built.alignment.lineMatches[0], isConsistent]
+        : [...built.alignment.lineMatches, isConsistent, isFullMatch];
 
     const trial = {
       id: `ladder-${this.nBack}b-${k}p-${trialNumber}`,
@@ -2584,6 +3232,7 @@ export class LadderNBackDeck {
         order: '',
         nBack: this.nBack,
         premiseCount: k,
+        varCount: built.patients.length,
         trialNumber,
         refNumber,
         isEncoding,
@@ -2595,6 +3244,7 @@ export class LadderNBackDeck {
       nback: {
         nBack: this.nBack,
         premiseCount: k,
+        varCount: built.patients.length,
         tier: tier.nBack,
         trialNumber,
         refNumber,

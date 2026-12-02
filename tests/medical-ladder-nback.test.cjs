@@ -82,11 +82,13 @@ test('2. Ontological Worlds No-first tie-breaking prefers earliest No on tied al
   assert.deepEqual(align.lineMatches, [false, false, true]);
 });
 
-test('3. All N in [1..6] x K in [2..6] generate solver-certified trials within strict budgets', () => {
+test('3. All N in [1..6] x K in [1..6] generate solver-certified trials within strict budgets', () => {
   const t0 = Date.now();
   for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
     const budget = mod.ladderBudgetForPremises(k);
+    const expectedCalls = mod.ladderCallCountForPremises(k);
     for (let n = mod.MIN_NBACK; n <= mod.MAX_NBACK; n++) {
+      const expectedVars = mod.ladderVarCountForPremises(k, n);
       const deck = mod.makeLadderNBackDeck(n, k, makeRng(n * 1000 + k * 37));
       const trialsPerConfig = n + 8;
 
@@ -98,9 +100,10 @@ test('3. All N in [1..6] x K in [2..6] generate solver-certified trials within s
         assert.equal(ev.mode, 'climb-the-ladder');
         assert.equal(ev.order, '', 'Climb the Ladder must have empty intro banner');
         assert.equal(ev.premiseCount, k);
+        assert.equal(ev.varCount, expectedVars);
         assert.equal(ev.nBack, n);
         assert.equal(ev.statements.length, k);
-        assert.equal(nb.patients.length, k);
+        assert.equal(nb.patients.length, expectedVars);
 
         // Encoding vs scored
         if (i < n) {
@@ -108,24 +111,31 @@ test('3. All N in [1..6] x K in [2..6] generate solver-certified trials within s
           assert.equal(nb.expectedDecisions.length, 0);
         } else {
           assert.equal(nb.isEncoding, false);
-          assert.equal(nb.expectedDecisions.length, k + 2);
+          assert.equal(nb.expectedDecisions.length, expectedCalls);
           assert.equal(nb.refNumber, i + 1 - n);
 
           // Re-verify alignment independently
           const refTrial = deck.history[i - n];
-          const recheck = mod.analyzeLadderAlignment(refTrial.nback.statements, nb.statements, k);
+          const recheck = mod.analyzeLadderAlignment(refTrial.nback.statements, nb.statements, expectedVars);
           assert.deepEqual(recheck.lineMatches, nb.alignment.lineMatches);
           assert.equal(recheck.isFullMatch, nb.isFullMatch);
         }
 
-        // Strict solver certification (either minimal unique balanced world OR irreducible K-premise clash)
+        // Strict solver certification (either minimal consistent balanced world OR irreducible clash)
         const reSolved = mod.solveLadderCell(nb.patients, nb.statements, {
           requireIrreducibleClash: !nb.isConsistent,
         });
         assert.equal(reSolved.distinctMasks, true, `N=${n},K=${k},#${i + 1}: masks must be distinct`);
         if (nb.isConsistent) {
           assert.equal(reSolved.minimalConsistent, true, `N=${n},K=${k},#${i + 1}: must be strictly minimal consistent`);
-          assert.equal(reSolved.uniqueWorldBalanced, true, `N=${n},K=${k},#${i + 1}: unique world must be balanced`);
+          if (k >= 2) {
+            assert.equal(reSolved.uniqueWorldBalanced, true, `N=${n},K=${k},#${i + 1}: unique world must be balanced`);
+          } else {
+            assert.ok(
+              reSolved.solutions.length > 0 && reSolved.solutions.length < (1 << expectedVars),
+              `N=${n},K=1,#${i + 1}: single premise must be strictly contingent`
+            );
+          }
         } else {
           assert.equal(reSolved.irreducibleClash, true, `N=${n},K=${k},#${i + 1}: clash must be irreducible across all ${k} premises`);
         }
@@ -146,27 +156,28 @@ test('3. All N in [1..6] x K in [2..6] generate solver-certified trials within s
     }
   }
   const elapsedMs = Date.now() - t0;
-  assert.ok(elapsedMs < 12000, `Expected fast synthesis across all 30 (N,K) configs, took ${elapsedMs}ms`);
+  assert.ok(elapsedMs < 12000, `Expected fast synthesis across all 36 (N,K) configs, took ${elapsedMs}ms`);
 });
 
-test('4. Decision evaluator scores exact K+2 calls cleanly across K=2..6', () => {
+test('4. Decision evaluator scores exact calls cleanly across K=1..6', () => {
   for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
+    const expectedCalls = mod.ladderCallCountForPremises(k);
     const deck = mod.makeLadderNBackDeck(1, k, makeRng(555 + k));
     deck.next(); // encoding
     const scored = deck.next();
     const expected = scored.nback.expectedDecisions;
-    assert.equal(expected.length, k + 2);
+    assert.equal(expected.length, expectedCalls);
 
     const perfectEval = mod.evaluateLadderDecisions(scored, expected);
     assert.equal(perfectEval.perfect, true);
-    assert.equal(perfectEval.correctCount, k + 2);
+    assert.equal(perfectEval.correctCount, expectedCalls);
     assert.equal(perfectEval.lineCorrectCount, k);
 
     const flipped = expected.slice();
     flipped[0] = !flipped[0];
     const missEval = mod.evaluateLadderDecisions(scored, flipped);
     assert.equal(missEval.perfect, false);
-    assert.equal(missEval.correctCount, k + 1);
+    assert.equal(missEval.correctCount, expectedCalls - 1);
     assert.equal(missEval.lineResults[0], false);
   }
 });
@@ -196,7 +207,7 @@ test('5. Nonlinear relational density and clash mix are active across 1-back to 
   assert.ok(r1.fullMatches >= 2 && r6.fullMatches >= 2, `Expected full K/K match trials in 1-back (${r1.fullMatches}) & 6-back (${r6.fullMatches})`);
 });
 
-test('6. Zero unary premises (arity >= 2 everywhere) enforced across all N in [2..6] x K in [2..6]', () => {
+test('6. Zero unary premises (arity >= 2 everywhere) enforced across all N in [2..6] x K in [1..6]', () => {
   for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
     for (let n = 2; n <= mod.MAX_NBACK; n++) {
       const deck = mod.makeLadderNBackDeck(n, k, makeRng(4200 + n * 100 + k));
@@ -274,7 +285,7 @@ test('8. High-fluid-intelligence nonlinear 3-var and 4-var relational families a
   }
 });
 
-test('9. 100% connected variable graph & 0 unary shortcuts across ALL 30 (N=1..6, K=2..6) configs', () => {
+test('9. 100% connected variable graph & 0 unary shortcuts across ALL 36 (N=1..6, K=1..6) configs', () => {
   for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
     for (let n = mod.MIN_NBACK; n <= mod.MAX_NBACK; n++) {
       const deck = mod.makeLadderNBackDeck(n, k, makeRng(5100 + n * 41 + k * 7));
@@ -488,4 +499,76 @@ test('14. Arity 2..6 maximal relational operators (quinary K=5 & senary K=6) and
     `Expected senary families on K=6 (seen: ${[...highArityFams].join(', ')})`
   );
 });
+
+test('15. Single-premise mode (K=1) scales arity 2->5 with N-back, covers all 4 quadrants & 80 types, and activates coupling5/causal-bicond5', () => {
+  assert.equal(mod.MIN_PREMISES, 1);
+  assert.equal(mod.ladderCallCountForPremises(1), 2);
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6].map((n) => mod.ladderVarCountForPremises(1, n)),
+    [2, 3, 3, 4, 4, 5]
+  );
+
+  const budget1 = mod.ladderBudgetForPremises(1);
+  assert.ok(budget1.maxWords <= 16 && budget1.maxChars <= 86);
+
+  // Verify all 4 semantic quadrants + cross-lexicon transfer + zero unary + connected graph across 1..6 back
+  const quadrants = { mv: 0, nv: 0, mc: 0, nc: 0 };
+  const famsK1 = new Set();
+  for (let n = 1; n <= 6; n++) {
+    const deck = mod.makeLadderNBackDeck(n, 1, makeRng(15000 + n * 71));
+    const expectedV = mod.ladderVarCountForPremises(1, n);
+    let scored = 0;
+    let crossLex = 0;
+    let clashes = 0;
+    for (let i = 0; i < n + 26; i++) {
+      const t = deck.next();
+      const nb = t.nback;
+      assert.equal(nb.premiseCount, 1);
+      assert.equal(nb.varCount, expectedV);
+      assert.equal(nb.patients.length, expectedV);
+      assert.equal(nb.statements.length, 1);
+      assert.equal(nb.unaryCount, 0);
+      assert.equal(nb.connectedGraph, true);
+      assert.equal(nb.statements[0].arity, expectedV, `K=1 N=${n}: expected arity ${expectedV}, got ${nb.statements[0].arity} (${nb.statements[0].text})`);
+      assert.ok(nb.words <= budget1.maxWords && nb.chars <= budget1.maxChars);
+      assert.equal(BANNED_COPY.test(nb.statements[0].text), false);
+      famsK1.add(nb.statements[0].family);
+
+      if (!nb.isConsistent) clashes++;
+      if (!nb.isEncoding) {
+        scored++;
+        if (nb.crossLexiconTransfer) crossLex++;
+        assert.equal(nb.expectedDecisions.length, 2);
+        if (nb.isFullMatch && nb.isConsistent) quadrants.mv++;
+        else if (!nb.isFullMatch && nb.isConsistent) quadrants.nv++;
+        else if (nb.isFullMatch && !nb.isConsistent) quadrants.mc++;
+        else quadrants.nc++;
+      }
+    }
+    if (n >= 2) {
+      assert.equal(crossLex, scored, `K=1 N=${n}: expected 100% cross-lexicon transfer (${crossLex}/${scored})`);
+    }
+    assert.ok(clashes >= 3, `K=1 N=${n}: expected active single-premise relational clashes, got ${clashes}`);
+  }
+
+  assert.ok(quadrants.mv >= 15, `Expected Match+Valid quadrant on K=1, got ${quadrants.mv}`);
+  assert.ok(quadrants.nv >= 30, `Expected No+Valid quadrant on K=1, got ${quadrants.nv}`);
+  assert.ok(quadrants.mc >= 4, `Expected Match+Clash (⊥ ≡ ⊥) quadrant on K=1, got ${quadrants.mc}`);
+  assert.ok(quadrants.nc >= 8, `Expected No+Clash quadrant on K=1, got ${quadrants.nc}`);
+
+  // Verify 80-type rotation without repeat on K=1 (6-back, V=5) and new arity-5 operators
+  const deck80 = mod.makeLadderNBackDeck(6, 1, makeRng(15880));
+  const seen80 = new Set();
+  for (let i = 0; i < 80; i++) {
+    const t = deck80.next();
+    seen80.add(t.nback.reasoningType.id);
+    famsK1.add(t.nback.statements[0].family);
+  }
+  assert.equal(seen80.size, 80, 'Expected full 80-reasoning-type non-repeating rotation on K=1');
+  assert.ok(
+    famsK1.has('coupling5') || famsK1.has('causal-bicond5'),
+    `Expected new arity-5 families (coupling5 / causal-bicond5) on 6-back K=1 (seen: ${[...famsK1].join(', ')})`
+  );
+});
+
 
