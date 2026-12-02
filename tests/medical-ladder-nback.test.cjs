@@ -331,12 +331,14 @@ test('10. Monotonic ternary/quaternary relational density & 100% arity >= 3 on 6
   const a6k3 = avgArity(6, 3);
   const a6k4 = avgArity(6, 4);
   const a6k5 = avgArity(6, 5);
+  const a6k6 = avgArity(6, 6);
 
   assert.ok(a3.avg > a1.avg, `3-back avg arity (${a3.avg.toFixed(2)}) should exceed 1-back (${a1.avg.toFixed(2)})`);
   assert.ok(a6k4.avg > a3.avg, `6-back avg arity (${a6k4.avg.toFixed(2)}) should exceed 3-back (${a3.avg.toFixed(2)})`);
   assert.equal(a6k3.minAritySeen, 3, `6-back K=3 must have 100% ternary premises (min arity was ${a6k3.minAritySeen})`);
   assert.ok(a6k4.minAritySeen >= 3, `6-back K=4 must have 100% ternary/quaternary premises (min arity was ${a6k4.minAritySeen})`);
-  assert.ok(a6k5.minAritySeen >= 3, `6-back K=5 must have 100% ternary/quaternary premises (min arity was ${a6k5.minAritySeen})`);
+  assert.ok(a6k5.minAritySeen >= 3, `6-back K=5 must have 100% ternary-to-quinary premises (min arity was ${a6k5.minAritySeen})`);
+  assert.ok(a6k6.minAritySeen >= 3, `6-back K=6 must have 100% ternary-to-senary premises with zero binary fallback (min arity was ${a6k6.minAritySeen})`);
   assert.ok(a6k4.quatCount >= 20, `6-back K=4 should have heavy quaternary density, got ${a6k4.quatCount}`);
 });
 
@@ -612,16 +614,33 @@ test('16. Phase-2 relational depth: K=2 conjunction2 nonlinear clashes, K=1 dual
   assert.ok(k2Rw / k2FmLines >= 0.80, `Expected >= 80% rewrite rate on K=2 full matches, got ${(100 * k2Rw / k2FmLines).toFixed(1)}%`);
   assert.ok(k2Decoy / k2Fm >= 0.80, `Expected >= 80% decoy-shift rate on K=2 full matches, got ${(100 * k2Decoy / k2Fm).toFixed(1)}%`);
 
-  // 2. K=1 across N=1..6: strong primary & dual-type partner realization + high rewrite rate + Tamponade grammar
+  // 2. K=1 across N=1..6: strong primary & dual-type partner realization + high rewrite rate + full essential arity + high clinical glossary coverage + Tamponade grammar
+  const essentialArity = (mask, vCount) => {
+    const totalW = 1 << vCount;
+    let ess = 0;
+    for (let bit = 0; bit < vCount; bit++) {
+      const flip = 1 << bit;
+      for (let w = 0; w < totalW; w++) {
+        if (w & flip) continue;
+        if (((mask >> BigInt(w)) & 1n) !== ((mask >> BigInt(w | flip)) & 1n)) {
+          ess++;
+          break;
+        }
+      }
+    }
+    return ess;
+  };
   let k1Prim = 0;
   let k1Total = 0;
   let k1Part = 0;
   let k1PartTotal = 0;
   let k1Rw = 0;
   let k1Fm = 0;
+  let k1Gloss = 0;
   for (let n = 1; n <= 6; n++) {
     const deck = mod.makeLadderNBackDeck(n, 1, makeRng(16200 + n * 59));
     const total = n + 24;
+    const expectedV = mod.ladderVarCountForPremises(1, n);
     for (let i = 0; i < total; i++) {
       const nb = deck.next().nback;
       k1Total++;
@@ -629,6 +648,14 @@ test('16. Phase-2 relational depth: K=2 conjunction2 nonlinear clashes, K=1 dual
       if (nb.partnerType) {
         k1PartTotal++;
         if (nb.partnerRealized) k1Part++;
+      }
+      if (nb.glossary.pos.length + nb.glossary.neg.length > 0) k1Gloss++;
+      if (nb.isConsistent) {
+        assert.equal(
+          essentialArity(nb.statements[0].mask, expectedV),
+          expectedV,
+          `K=1 N=${n}: valid premise must have full essential arity ${expectedV} ("${nb.statements[0].text}")`
+        );
       }
       if (!nb.isEncoding && nb.isFullMatch) {
         k1Fm++;
@@ -646,6 +673,7 @@ test('16. Phase-2 relational depth: K=2 conjunction2 nonlinear clashes, K=1 dual
   assert.ok(k1Prim / k1Total >= 0.70, `Expected >= 70% primary 80-type realization on K=1, got ${(100 * k1Prim / k1Total).toFixed(1)}%`);
   assert.ok(k1Part / k1PartTotal >= 0.45, `Expected >= 45% dual-type partner realization on K=1, got ${(100 * k1Part / k1PartTotal).toFixed(1)}%`);
   assert.ok(k1Rw / k1Fm >= 0.85, `Expected >= 85% rewrite rate on K=1 full matches, got ${(100 * k1Rw / k1Fm).toFixed(1)}%`);
+  assert.ok(k1Gloss / k1Total >= 0.85, `Expected >= 85% clinical terminology coverage on K=1, got ${(100 * k1Gloss / k1Total).toFixed(1)}%`);
 
   // 3. K=6 N=4..6: coupling6 / causal-bicond6 active + calibrated clash balance (no 65%+ runaway)
   const k6Senary = new Set();

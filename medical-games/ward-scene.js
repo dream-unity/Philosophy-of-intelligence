@@ -321,7 +321,9 @@ export class TraumaWardScene {
 
     // Scale bay countdowns proportionally to premise count K so 1-6 premise rounds remain well paced.
     const premiseScale = k === 1 ? 1.15 : 1.45 + Math.max(0, k - 2) * 0.22;
-    const phases = ['before', 'after', 'transfer'];
+    // Exclusively genuine acute critical-care emergencies (zero administrative/non-acute labels)
+    const phases = ['before', 'inside'];
+    const activeNames = new Set((trial && trial.nback && trial.nback.patients) || []);
 
     this.bays.forEach((bay, i) => {
       const slot = slots[i];
@@ -330,7 +332,7 @@ export class TraumaWardScene {
       const win = Math.max(rem + 12, Math.round(slot.win * premiseScale));
 
       bay.condition = getPatientCondition(bay.patient.id, phases[(trialNum + i) % phases.length]);
-      bay.inShortlist = true;
+      bay.inShortlist = activeNames.size ? activeNames.has(bay.patient.name) : true;
       bay.state = 'active';
       bay.remainingSec = rem;
       bay.windowSec = win;

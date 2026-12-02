@@ -246,7 +246,7 @@ export const NBACK_COMPLEXITY_TIERS = Object.freeze({
     minTernaryPlus: 3,
     minQuaternary: 1,
     minQuinary: 1,
-    minSenary: 0,
+    minSenary: 1,
     minDistinctFamilies: 3,
     minRewrittenOnMatch: 6,
     combineRate: 0.94,
@@ -631,16 +631,18 @@ function getStatementBlueprints(k, allowedFamilies = null) {
           if (c === a || c === b) continue;
 
           if (!allow || allow.has('smullyan-reflexive')) {
-            add('smullyan-reflexive', (p) => `${p[a]} says ${p[b]} matches ${p[a]} on ${p[c]}.`, (v) => (v[a] === 1) === (v[b] === v[a]), [a, b, c], 'match-on');
-            add('smullyan-reflexive', (p) => `${p[a]} claims ${p[b]} mirrors ${p[a]} over ${p[c]}.`, (v) => (v[a] === 1) === (v[b] === v[a]), [a, b, c], 'mir-on');
-            add('smullyan-reflexive', (p) => `${p[a]} says ${p[b]} differs from ${p[a]} on ${p[c]}.`, (v) => (v[a] === 1) === (v[b] === -v[a]), [a, b, c], 'diff-on');
-            add('smullyan-reflexive', (p) => `${p[a]} claims ${p[b]} opposes ${p[a]} over ${p[c]}.`, (v) => (v[a] === 1) === (v[b] === -v[a]), [a, b, c], 'opp-on');
+            add('smullyan-reflexive', (p, l) => `${p[a]} says ${p[b]} opposes ${p[a]}'s opposite iff ${p[c]} ${l.pos1P}.`, (v) => (v[a] === 1) === ((v[b] === v[a]) === (v[c] === 1)), [a, b, c], 'opp-iff-p');
+            add('smullyan-reflexive', (p, l) => `${p[a]} claims ${p[b]} mirrors ${p[a]}'s opposite iff ${p[c]} ${l.neg1P}.`, (v) => (v[a] === 1) === ((v[b] === -v[a]) === (v[c] === -1)), [a, b, c], 'mir-iff-n');
+            add('smullyan-reflexive', (p, l) => `${p[a]} says ${p[b]} matches ${p[a]}'s opposite iff ${p[c]} ${l.pos1P}.`, (v) => (v[a] === 1) === ((v[b] === -v[a]) === (v[c] === 1)), [a, b, c], 'mat-iff-p');
+            add('smullyan-reflexive', (p, l) => `${p[a]} claims ${p[b]} opposes ${p[a]}'s opposite iff ${p[c]} ${l.neg1P}.`, (v) => (v[a] === 1) === ((v[b] === v[a]) === (v[c] === -1)), [a, b, c], 'opp-iff-n');
           }
 
           if (!allow || allow.has('nested3')) {
             if (b < c) {
               add('nested3', (p) => `${p[a]} says ${p[b]} matches ${p[c]}.`, (v) => v[a] === (v[b] === v[c] ? 1 : -1), [a, b, c], 'match');
+              add('nested3', (p) => `${p[a]} claims ${p[b]} mirrors ${p[c]}.`, (v) => v[a] === (v[b] === v[c] ? 1 : -1), [a, b, c], 'mir');
               add('nested3', (p) => `${p[a]} says ${p[b]} opposes ${p[c]}.`, (v) => v[a] === (v[b] === -v[c] ? 1 : -1), [a, b, c], 'opp');
+              add('nested3', (p) => `${p[a]} claims ${p[b]} differs from ${p[c]}.`, (v) => v[a] === (v[b] === -v[c] ? 1 : -1), [a, b, c], 'diff');
             }
             add('nested3', (p) => `${p[a]} says ${p[b]} opposes ${p[c]}'s opposite.`, (v) => v[a] === (v[b] === v[c] ? 1 : -1), [a, b, c], 'opp-opp');
             add('nested3', (p) => `${p[a]} says ${p[b]} matches ${p[c]}'s opposite.`, (v) => v[a] === (v[b] === -v[c] ? 1 : -1), [a, b, c], 'match-opp');
@@ -764,8 +766,10 @@ function getStatementBlueprints(k, allowedFamilies = null) {
 
         if (!allow || allow.has('coupling4')) {
           add('coupling4', (p) => `If ${p[a]} matches ${p[b]}, ${p[c]} opposes ${p[d]}.`, (v) => (v[a] === v[b] ? v[c] === -v[d] : true), [a, b, c, d], 'm-o');
+          add('coupling4', (p) => `${p[a]} matches ${p[b]} only if ${p[c]} opposes ${p[d]}.`, (v) => (v[a] === v[b] ? v[c] === -v[d] : true), [a, b, c, d], 'oi-m-o');
           add('coupling4', (p) => `${p[a]} opposes ${p[b]} unless ${p[c]} opposes ${p[d]}.`, (v) => (v[c] === -v[d] ? true : v[a] === -v[b]), [a, b, c, d], 'u-o-o');
           add('coupling4', (p) => `If ${p[a]} opposes ${p[b]}, ${p[c]} matches ${p[d]}.`, (v) => (v[a] === -v[b] ? v[c] === v[d] : true), [a, b, c, d], 'o-m');
+          add('coupling4', (p) => `${p[a]} opposes ${p[b]} only if ${p[c]} matches ${p[d]}.`, (v) => (v[a] === -v[b] ? v[c] === v[d] : true), [a, b, c, d], 'oi-o-m');
           add('coupling4', (p) => `${p[a]} matches ${p[b]} unless ${p[c]} matches ${p[d]}.`, (v) => (v[c] === v[d] ? true : v[a] === v[b]), [a, b, c, d], 'u-m-m');
           add('coupling4', (p) => `If ${p[a]} matches ${p[b]}, ${p[c]} matches ${p[d]}.`, (v) => (v[a] === v[b] ? v[c] === v[d] : true), [a, b, c, d], 'm-m');
           add('coupling4', (p) => `${p[a]} matches ${p[b]} only if ${p[c]} matches ${p[d]}.`, (v) => (v[a] === v[b] ? v[c] === v[d] : true), [a, b, c, d], 'oi-m-m');
@@ -789,10 +793,10 @@ function getStatementBlueprints(k, allowedFamilies = null) {
         for (let c = b + 1; c < k; c++) {
           for (let d = c + 1; d < k; d++) {
             if (!allow || allow.has('parity4')) {
-              add('parity4', (p, l) => `Even count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]} ${l.neg1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === 1, [a, b, c, d], 'even-n');
-              add('parity4', (p, l) => `Even count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]} ${l.pos1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === 1, [a, b, c, d], 'even-p');
-              add('parity4', (p, l) => `Odd count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]} ${l.neg1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === -1, [a, b, c, d], 'odd-n');
-              add('parity4', (p, l) => `Odd count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]} ${l.pos1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === -1, [a, b, c, d], 'odd-p');
+              add('parity4', (p, l) => `Even ${l.neg1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === 1, [a, b, c, d], 'even-n');
+              add('parity4', (p, l) => `Even ${l.pos1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === 1, [a, b, c, d], 'even-p');
+              add('parity4', (p, l) => `Odd ${l.neg1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === -1, [a, b, c, d], 'odd-n');
+              add('parity4', (p, l) => `Odd ${l.pos1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}.`, (v) => (v[a] * v[b] * v[c] * v[d]) === -1, [a, b, c, d], 'odd-p');
             }
             if (!allow || allow.has('exactly-one4')) {
               add('exactly-one4', (p, l) => `Only one of ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]} ${l.neg1P}.`, (v) => (v[a] === -1 ? 1 : 0) + (v[b] === -1 ? 1 : 0) + (v[c] === -1 ? 1 : 0) + (v[d] === -1 ? 1 : 0) === 1, [a, b, c, d], 'one-n');
@@ -869,10 +873,10 @@ function getStatementBlueprints(k, allowedFamilies = null) {
                 add('majority5', (p, l) => `3+ of ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]} ${l.neg1Pl}.`, (v) => (v[a] + v[b] + v[c] + v[d] + v[e]) < 0, [a, b, c, d, e], '3p-n');
               }
               if (!allow || allow.has('parity5')) {
-                add('parity5', (p, l) => `Even count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]} ${l.neg1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === 1, [a, b, c, d, e], 'even-n');
-                add('parity5', (p, l) => `Odd count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]} ${l.pos1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === 1, [a, b, c, d, e], 'odd-p');
-                add('parity5', (p, l) => `Odd count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]} ${l.neg1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === -1, [a, b, c, d, e], 'odd-n');
-                add('parity5', (p, l) => `Even count: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]} ${l.pos1Pl}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === -1, [a, b, c, d, e], 'even-p');
+                add('parity5', (p, l) => `Even ${l.neg1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === 1, [a, b, c, d, e], 'even-n');
+                add('parity5', (p, l) => `Odd ${l.pos1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === 1, [a, b, c, d, e], 'odd-p');
+                add('parity5', (p, l) => `Odd ${l.neg1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === -1, [a, b, c, d, e], 'odd-n');
+                add('parity5', (p, l) => `Even ${l.pos1}: ${p[a]}, ${p[b]}, ${p[c]}, ${p[d]}, ${p[e]}.`, (v) => (v[a] * v[b] * v[c] * v[d] * v[e]) === -1, [a, b, c, d, e], 'even-p');
               }
             }
           }
@@ -1031,10 +1035,10 @@ function getStatementBlueprints(k, allowedFamilies = null) {
   // 6. Senary relational families (arity 6 — active when K === 6, ALL exact halving 32/64!)
   if (k === 6) {
     if (!allow || allow.has('parity6')) {
-      add('parity6', (p, l) => `Even count: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]} ${l.neg1Pl}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === 1, [0, 1, 2, 3, 4, 5], 'even-n');
-      add('parity6', (p, l) => `Even count: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]} ${l.pos1Pl}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === 1, [0, 1, 2, 3, 4, 5], 'even-p');
-      add('parity6', (p, l) => `Odd count: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]} ${l.neg1Pl}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === -1, [0, 1, 2, 3, 4, 5], 'odd-n');
-      add('parity6', (p, l) => `Odd count: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]} ${l.pos1Pl}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === -1, [0, 1, 2, 3, 4, 5], 'odd-p');
+      add('parity6', (p, l) => `Even ${l.neg1}: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === 1, [0, 1, 2, 3, 4, 5], 'even-n');
+      add('parity6', (p, l) => `Even ${l.pos1}: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === 1, [0, 1, 2, 3, 4, 5], 'even-p');
+      add('parity6', (p, l) => `Odd ${l.neg1}: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === -1, [0, 1, 2, 3, 4, 5], 'odd-n');
+      add('parity6', (p, l) => `Odd ${l.pos1}: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]}.`, (v) => (v[0] * v[1] * v[2] * v[3] * v[4] * v[5]) === -1, [0, 1, 2, 3, 4, 5], 'odd-p');
     }
     if (!allow || allow.has('nested-epistemic6')) {
       for (let a = 0; a < 6; a++) {
@@ -1117,28 +1121,28 @@ function getStatementBlueprints(k, allowedFamilies = null) {
             const [d, e, f] = rest.filter((x) => x !== b && x !== c);
             add(
               'causal-bicond6',
-              (p, l) => `${p[a]} ${l.pos1P} iff ${p[b]} matches ${p[c]} and most of ${p[d]}, ${p[e]}, ${p[f]} ${l.pos1Pl}.`,
+              (p, l) => `${p[a]} ${l.pos1P} iff ${p[b]} matches ${p[c]} and 2+ of ${p[d]}, ${p[e]}, ${p[f]} ${l.pos1Pl}.`,
               (v) => (v[a] === 1) === (v[b] === v[c] && (v[d] + v[e] + v[f]) > 0),
               [a, b, c, d, e, f],
               'p-m-mp'
             );
             add(
               'causal-bicond6',
-              (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} opposes ${p[c]} or most of ${p[d]}, ${p[e]}, ${p[f]} ${l.neg1Pl}.`,
+              (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} opposes ${p[c]} or 2+ of ${p[d]}, ${p[e]}, ${p[f]} ${l.neg1Pl}.`,
               (v) => (v[a] === -1) === (v[b] !== v[c] || (v[d] + v[e] + v[f]) < 0),
               [a, b, c, d, e, f],
               'n-o-mn'
             );
             add(
               'causal-bicond6',
-              (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} matches ${p[c]} and most of ${p[d]}, ${p[e]}, ${p[f]} ${l.neg1Pl}.`,
+              (p, l) => `${p[a]} ${l.neg1P} iff ${p[b]} matches ${p[c]} and 2+ of ${p[d]}, ${p[e]}, ${p[f]} ${l.neg1Pl}.`,
               (v) => (v[a] === -1) === (v[b] === v[c] && (v[d] + v[e] + v[f]) < 0),
               [a, b, c, d, e, f],
               'n-m-mn'
             );
             add(
               'causal-bicond6',
-              (p, l) => `${p[a]} ${l.pos1P} iff ${p[b]} opposes ${p[c]} or most of ${p[d]}, ${p[e]}, ${p[f]} ${l.pos1Pl}.`,
+              (p, l) => `${p[a]} ${l.pos1P} iff ${p[b]} opposes ${p[c]} or 2+ of ${p[d]}, ${p[e]}, ${p[f]} ${l.pos1Pl}.`,
               (v) => (v[a] === 1) === (v[b] !== v[c] || (v[d] + v[e] + v[f]) > 0),
               [a, b, c, d, e, f],
               'p-o-mp'
@@ -1389,14 +1393,14 @@ function getSinglePremiseClashBlueprints(vCount) {
     }
     addClash(
       'cycle-clash3',
-      (p) => `Lab: ${p[0]} mirrors ${p[1]}, ${p[1]} mirrors ${p[2]}, yet ${p[0]} opposes ${p[2]}.`,
+      (p, l) => `${l.neg1} lab: ${p[0]} mirrors ${p[1]}, ${p[1]} mirrors ${p[2]}, yet ${p[0]} opposes ${p[2]}.`,
       (v) => v[0] === v[1] && v[1] === v[2] && v[0] === -v[2],
       [0, 1, 2],
       'trans-cycle'
     );
     addClash(
       'cycle-clash3',
-      (p) => `Lab: ${p[0]} opposes ${p[1]}, ${p[1]} opposes ${p[2]}, and ${p[0]} opposes ${p[2]}.`,
+      (p, l) => `${l.pos1} lab: ${p[0]} opposes ${p[1]}, ${p[1]} opposes ${p[2]}, and ${p[0]} opposes ${p[2]}.`,
       (v) => v[0] === -v[1] && v[1] === -v[2] && v[0] === -v[2],
       [0, 1, 2],
       'odd-triad'
@@ -1410,7 +1414,7 @@ function getSinglePremiseClashBlueprints(vCount) {
     );
     addClash(
       'parity-clash3',
-      (p) => `Lab: ${p[0]} matches ${p[1]} iff ${p[1]} opposes ${p[2]}, yet ${p[0]} matches ${p[2]}.`,
+      (p, l) => `${l.neg1} lab: ${p[0]} matches ${p[1]} iff ${p[1]} opposes ${p[2]}, yet ${p[0]} matches ${p[2]}.`,
       (v) => ((v[0] === v[1]) === (v[1] === -v[2])) && v[0] === v[2],
       [0, 1, 2],
       'bicond-cycle'
@@ -1435,14 +1439,14 @@ function getSinglePremiseClashBlueprints(vCount) {
     }
     addClash(
       'cycle-clash4',
-      (p) => `Lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]} all match, yet ${p[0]} opposes ${p[3]}.`,
+      (p, l) => `${l.neg1} lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]} all match, yet ${p[0]} opposes ${p[3]}.`,
       (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && v[0] === -v[3],
       [0, 1, 2, 3],
       'all-opp'
     );
     addClash(
       'cycle-clash4',
-      (p) => `Lab: ${p[0]} opposes ${p[1]}, ${p[1]} opposes ${p[2]}, ${p[2]} matches ${p[3]}, ${p[0]} opposes ${p[3]}.`,
+      (p, l) => `${l.pos1} lab: ${p[0]} opposes ${p[1]} and ${p[3]}, ${p[1]} opposes ${p[2]}, ${p[2]} matches ${p[3]}.`,
       (v) => v[0] === -v[1] && v[1] === -v[2] && v[2] === v[3] && v[0] === -v[3],
       [0, 1, 2, 3],
       'signed-4cycle'
@@ -1481,14 +1485,14 @@ function getSinglePremiseClashBlueprints(vCount) {
     }
     addClash(
       'cycle-clash5',
-      (p) => `Lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]} all match, yet ${p[0]} opposes ${p[4]}.`,
+      (p, l) => `${l.neg1} lab: ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]} all match, yet ${p[0]} opposes ${p[4]}.`,
       (v) => v[0] === v[1] && v[1] === v[2] && v[2] === v[3] && v[3] === v[4] && v[0] === -v[4],
       [0, 1, 2, 3, 4],
       'all5-opp'
     );
     addClash(
       'cycle-clash5',
-      (p) => `Lab: ${p[0]} opposes ${p[1]} and ${p[4]}, ${p[1]} opposes ${p[2]}, ${p[2]} opposes ${p[3]}, ${p[3]} opposes ${p[4]}.`,
+      (p, l) => `${l.pos1} lab: ring ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]} each opposes the next.`,
       (v) => v[0] === -v[1] && v[1] === -v[2] && v[2] === -v[3] && v[3] === -v[4] && v[0] === -v[4],
       [0, 1, 2, 3, 4],
       'odd-5cycle'
@@ -2039,10 +2043,10 @@ function sampleMinimalConsistentCell(patients, bpIndex, lex, tier, draw, opts = 
       const needSenNow = senPlaced < wantSen;
 
       let pool;
-      if (step === 0 && primBase.length && draw() < 0.96) {
-        pool = primBase;
-      } else if (needSenNow && senaryAll.length && (step === 1 || step === 2 || isLast)) {
+      if (needSenNow && senaryAll.length && (step === 0 || step === 1 || isLast)) {
         pool = senaryAll;
+      } else if (step === 0 && primBase.length && draw() < 0.96) {
+        pool = primBase;
       } else if (step === 1 && partBase.length && k >= 3 && draw() < 0.88) {
         pool = partBase;
       } else if (needQuinNow && (isLast ? quinaryAll.length : quinHalving.length || quinaryAll.length)) {
@@ -2114,7 +2118,7 @@ function sampleMinimalConsistentCell(patients, bpIndex, lex, tier, draw, opts = 
         wantSen,
         primaryFamilies,
         partnerFamilies,
-        preferCompact: k >= 6 ? attempt > 1 : attempt > 24,
+        preferCompact: k >= 6 ? true : attempt > 24,
         patients,
         lex,
       },
@@ -2353,7 +2357,7 @@ function fallbackConsistentCell(patients, bpIndex, lex, tier, draw) {
   const k = patients.length;
   const result = sampleMinimalConsistentCell(
     patients, bpIndex, lex, tier, draw,
-    { maxAttempts: 240, strict: false }
+    { maxAttempts: k >= 6 ? 320 : 240, strict: false }
   );
   if (result) return result;
 
@@ -2897,11 +2901,34 @@ function fitsBudget(stmt, budget) {
   return stmt.words <= budget.maxWords && stmt.chars <= budget.maxChars;
 }
 
+const ABSTRACT_ONLY_FAMILIES = new Set(['lab-rel', 'nested3', 'analogy4', 'coupling4']);
+
+function hasFullEssentialArity(mask, varCount) {
+  const totalW = 1 << varCount;
+  for (let bit = 0; bit < varCount; bit++) {
+    const flip = 1 << bit;
+    let depends = false;
+    for (let w = 0; w < totalW; w++) {
+      if (w & flip) continue;
+      if (((mask >> BigInt(w)) & 1n) !== ((mask >> BigInt(w | flip)) & 1n)) {
+        depends = true;
+        break;
+      }
+    }
+    if (!depends) return false;
+  }
+  return true;
+}
+
 function sampleSingleValid(patients, bpIndex, lex, varCount, tier, primaryFamilies, partnerFamilies, draw, opts = {}) {
   const budget = ladderBudgetForPremises(1);
-  const fullArityBps = bpIndex.blueprints.filter((bp) => bp.arity === varCount);
+  // Strictly enforce full mathematical essential arity === varCount on K=1 (zero unary collapse!)
+  const fullArityBps = bpIndex.blueprints.filter(
+    (bp) => bp.arity === varCount && bp.family !== 'smullyan-reflexive' && hasFullEssentialArity(bp.mask, varCount)
+  );
   const nlProb = [0, 0.55, 0.72, 0.80, 0.88, 0.94, 1.0][tier.nBack] || 0.75;
   const preferNl = draw() < nlProb;
+  const preferClinical = draw() < 0.88;
   const targetPop = opts.preferPopcount || 0;
   const excludeMaskCheck = opts.excludeMatchAgainst || null;
 
@@ -2924,10 +2951,12 @@ function sampleSingleValid(patients, bpIndex, lex, varCount, tier, primaryFamili
 
   const pools = [];
   for (const rp of rawPools) {
-    if (preferNl) {
-      const nlSub = rp.filter((bp) => bp.nonlinear);
-      if (nlSub.length) pools.push(nlSub);
-    }
+    const clinSub = preferClinical ? rp.filter((bp) => !ABSTRACT_ONLY_FAMILIES.has(bp.family)) : [];
+    const nlClinSub = preferNl && clinSub.length ? clinSub.filter((bp) => bp.nonlinear) : [];
+    const nlSub = preferNl ? rp.filter((bp) => bp.nonlinear) : [];
+    if (nlClinSub.length) pools.push(nlClinSub);
+    if (clinSub.length) pools.push(clinSub);
+    if (nlSub.length) pools.push(nlSub);
     pools.push(rp);
   }
   if (preferNl && nlBps.length) pools.push(nlBps);
@@ -3074,7 +3103,9 @@ function synthesizeSinglePremiseTrial({
         const targetMask = permuteMask(refStmt.mask, phi, varCount);
         const rawBucket = bpIndex.byMask.get(targetMask);
         if (!rawBucket || !rawBucket.length) continue;
-        const bucket = rawBucket.filter((bp) => bp.arity === varCount);
+        const bucket = rawBucket.filter(
+          (bp) => bp.arity === varCount && bp.family !== 'smullyan-reflexive' && hasFullEssentialArity(bp.mask, varCount)
+        );
         if (!bucket.length) continue;
 
         const stmt = pickStatementForMask(
@@ -3248,7 +3279,7 @@ export class LadderNBackDeck {
     // Combine with a secondary reasoning type from a different cognitive family
     // according to N-back level and premise count.
     const combineProb = this.premiseCount === 1
-      ? Math.min(0.85, this.tier.combineRate * 0.75)
+      ? Math.min(0.85, Math.max(0.32, this.tier.combineRate * 0.78))
       : Math.min(1, this.tier.combineRate + (this.premiseCount >= 4 ? 0.16 : 0));
     let partner = null;
     if (this.draw() < combineProb) {
@@ -3256,12 +3287,14 @@ export class LadderNBackDeck {
         (id) => LADDER_80_PROFILES[id].type.familyId !== primary.type.familyId
       );
       if (this.premiseCount === 1) {
-        // On K=1, choose a partner from a different family that shares an operator active at this.varCount
+        // On K=1, choose a partner from a different family that shares a full-essential-arity operator at this.varCount
         // so the single compound premise authentically realizes BOTH reasoning types!
         const activeAtV = new Set();
         const bpIdx = getBlueprintIndex(this.varCount, this.tier.allowedFamilies);
         for (const bp of bpIdx.blueprints) {
-          if (bp.arity === this.varCount) activeAtV.add(bp.family);
+          if (bp.arity === this.varCount && bp.family !== 'smullyan-reflexive' && hasFullEssentialArity(bp.mask, this.varCount)) {
+            activeAtV.add(bp.family);
+          }
         }
         for (const bp of getSinglePremiseClashBlueprints(this.varCount)) {
           activeAtV.add(bp.family);
