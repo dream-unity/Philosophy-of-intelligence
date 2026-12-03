@@ -1,848 +1,467 @@
-// Pure N-back game engine for Quad Box (exact parity with Quad Box v3 logic)
-// Zero DOM dependencies so all core mechanics are deterministically unit-testable in Node.
+export const MODALITIES = ['position', 'color', 'shape', 'audio'];
 
-export const MODALITIES = ['position', 'color', 'shape', 'image', 'audio'];
+export const MODES = ['QUAD', 'TRI', 'DUAL', 'CUSTOM A', 'CUSTOM B'];
 
-export const ALL_MODES = ['quad', 'dual', 'custom', 'customB', 'tally', 'vtally', 'atally'];
-
-export const MODE_DISPLAY_NAMES = {
-  quad: 'QUAD',
-  dual: 'DUAL',
-  custom: 'CUSTOM A',
-  customB: 'CUSTOM B',
-  tally: 'TALLY',
-  vtally: 'VTALLY',
-  atally: 'ATALLY'
+export const AUDIO_SETS = {
+  'Letters M1': { voice: 'male-1', pitch: 0.85, rate: 1.05, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
+  'Letters M2': { voice: 'male-2', pitch: 0.72, rate: 0.98, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
+  'Letters F1': { voice: 'female-1', pitch: 1.18, rate: 1.06, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
+  'Letters F2': { voice: 'female-2', pitch: 1.32, rate: 1.0, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
+  'Letters F3': { voice: 'female-3', pitch: 1.06, rate: 1.12, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
+  'Numbers': { voice: 'neutral', pitch: 1.0, rate: 1.05, items: ['1', '2', '3', '4', '5', '6', '7', '8'] },
+  'NATO': { voice: 'neutral', pitch: 0.95, rate: 1.12, items: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'] },
+  '5 syllables': { voice: 'neutral', pitch: 1.05, rate: 1.08, items: ['Ba', 'De', 'Fi', 'Go', 'Ku'] },
+  '10 syllables': { voice: 'neutral', pitch: 1.05, rate: 1.08, items: ['Ba', 'De', 'Fi', 'Go', 'Ku', 'La', 'Mo', 'Ni', 'Po', 'Ru'] }
 };
 
-export const DEFAULT_HOTKEYS = {
-  position: 'A',
-  color: 'F',
-  shape: 'J',
-  audio: 'L'
+export const COLOR_PALETTES = {
+  Basic: [
+    { id: 'crimson', label: 'Crimson', hex: '#b91c2e', accent: '#ef4444' },
+    { id: 'cobalt', label: 'Cobalt', hex: '#2563eb', accent: '#60a5fa' },
+    { id: 'emerald', label: 'Emerald', hex: '#15803d', accent: '#4ade80' },
+    { id: 'amber', label: 'Gold', hex: '#d97706', accent: '#facc15' },
+    { id: 'violet', label: 'Violet', hex: '#7e22ce', accent: '#c084fc' },
+    { id: 'cyan', label: 'Cyan', hex: '#0e7490', accent: '#22d3ee' },
+    { id: 'magenta', label: 'Magenta', hex: '#be185d', accent: '#f472b6' },
+    { id: 'tangerine', label: 'Orange', hex: '#ea580c', accent: '#fb923c' }
+  ],
+  Gradient: [
+    { id: 'g-sunset', label: 'Sunset', stops: ['#ef4444', '#f59e0b'] },
+    { id: 'g-ocean', label: 'Ocean', stops: ['#1d4ed8', '#06b6d4'] },
+    { id: 'g-forest', label: 'Forest', stops: ['#15803d', '#84cc16'] },
+    { id: 'g-berry', label: 'Berry', stops: ['#7e22ce', '#ec4899'] },
+    { id: 'g-ember', label: 'Ember', stops: ['#991b1b', '#f97316'] },
+    { id: 'g-aurora', label: 'Aurora', stops: ['#0d9488', '#818cf8'] },
+    { id: 'g-solar', label: 'Solar', stops: ['#ca8a04', '#fde047'] },
+    { id: 'g-slate', label: 'Steel', stops: ['#334155', '#94a3b8'] }
+  ],
+  Voronoi: [
+    { id: 'v-ruby', label: 'Ruby Cells', seed: 11, colors: ['#7f1d1d', '#dc2626', '#fca5a5'] },
+    { id: 'v-sapphire', label: 'Sapphire Cells', seed: 23, colors: ['#1e3a8a', '#2563eb', '#93c5fd'] },
+    { id: 'v-jade', label: 'Jade Cells', seed: 37, colors: ['#14532d', '#16a34a', '#86efac'] },
+    { id: 'v-topaz', label: 'Topaz Cells', seed: 53, colors: ['#78350f', '#d97706', '#fde68a'] },
+    { id: 'v-amethyst', label: 'Amethyst Cells', seed: 71, colors: ['#4c1d95', '#9333ea', '#d8b4fe'] },
+    { id: 'v-aqua', label: 'Aqua Cells', seed: 89, colors: ['#164e63', '#0891b2', '#67e8f9'] },
+    { id: 'v-rose', label: 'Rose Cells', seed: 101, colors: ['#831843', '#db2777', '#f9a8d4'] },
+    { id: 'v-copper', label: 'Copper Cells', seed: 131, colors: ['#7c2d12', '#ea580c', '#fdba74'] }
+  ],
+  'Generative Art': [
+    { id: 'a-rings', label: 'Concentric', seed: 17, bg: '#1e1b4b', fg: '#f43f5e', hi: '#fbbf24' },
+    { id: 'a-chevron', label: 'Chevrons', seed: 29, bg: '#064e3b', fg: '#34d399', hi: '#fef08a' },
+    { id: 'a-grid', label: 'Bauhaus', seed: 41, bg: '#7f1d1d', fg: '#facc15', hi: '#f8fafc' },
+    { id: 'a-waves', label: 'Waves', seed: 59, bg: '#0c4a6e', fg: '#38bdf8', hi: '#e0f2fe' },
+    { id: 'a-burst', label: 'Sunburst', seed: 73, bg: '#581c87', fg: '#e879f9', hi: '#fde047' },
+    { id: 'a-checker', label: 'Op-Art', seed: 97, bg: '#18181b', fg: '#f97316', hi: '#fafafa' },
+    { id: 'a-prism', label: 'Prism', seed: 109, bg: '#134e4a', fg: '#2dd4bf', hi: '#f472b6' },
+    { id: 'a-lattice', label: 'Lattice', seed: 137, bg: '#3f3f46', fg: '#a3e635', hi: '#38bdf8' }
+  ]
 };
 
-export const COLORS_LIGHT = {
-  red: '#FF2233',
-  green: '#35FF55',
-  blue: '#2545FF',
-  yellow: '#FBFB61',
-  purple: '#8831EA',
-  cyan: '#69FCFF',
-  orange: '#FF9320',
-  pink: '#FC75BA',
-  inner: '#313131'
+export const SHAPE_SETS = {
+  Basic: ['cross', 'circle', 'triangle', 'square', 'diamond', 'star', 'ring', 'pentagon'],
+  Tetris: ['tet-i', 'tet-o', 'tet-t', 'tet-s', 'tet-z', 'tet-j', 'tet-l', 'tet-plus'],
+  'Icons A': ['moon', 'sun', 'bolt', 'anchor', 'crown', 'eye', 'flame', 'heart'],
+  'Icons B': ['leaf', 'key', 'gear', 'bell', 'hourglass', 'compass', 'shield', 'arrow']
 };
-
-export const COLORS_DARK = {
-  red: '#A4031F',
-  green: '#09AA40',
-  blue: '#1616CA',
-  yellow: '#DFAC28',
-  purple: '#56255D',
-  cyan: '#57B6C3',
-  orange: '#CC5000',
-  pink: '#F27191',
-  inner: '#FFFFFF'
-};
-
-export const BASIC_COLORS = Object.keys(COLORS_LIGHT).filter((k) => k !== 'inner');
-
-export const SHAPES_BASIC = [
-  'diamond', 'heart', 'hemicircle', 'octagon', 'square', 'star', 'triangle', 'cross', 'crescent'
+SHAPE_SETS['All Shapes'] = [
+  ...SHAPE_SETS.Basic,
+  ...SHAPE_SETS.Tetris.slice(0, 4),
+  ...SHAPE_SETS['Icons A'].slice(0, 4)
 ];
 
-export const SHAPES_TETRIS = [
-  'tetris_i', 'tetris_t', 'tetris_z', 'tetris_l', 'tetris_u',
-  'tetris_arrow', 'tetris_cross', 'tetris_zig', 'tetris_corner'
-];
-
-export const SHAPES_ICONS_A = [
-  'full_lucide_cookie', 'full_lucide_swatch_book', 'full_graphene_apps', 'full_mindustry',
-  'full_biome', 'full_emoji_tooth', 'full_nebbia_kwgt', 'full_signal_alt_1', 'full_guardians',
-  'full_grasshopper', 'full_goodtime', 'full_gms_flags', 'full_tokyo_amesh_log', 'full_toogoodtogo',
-  'full_canli_doviz', 'full_beehive', 'full_diaspora', 'full_bubble_pop', 'full_officesuite',
-  'full_status2', 'full_youdao_note', 'full_unity_remote', 'full_unacademy', 'full_tuta_alt',
-  'full_toast_takeout', 'full_siyuan', 'full_airtel', 'full_alfred_camera', 'full_apcoa_flow',
-  'full_cloud', 'full_deezer', 'full_emoji_beans', 'full_2050', 'full_lucide_command',
-  'full_domestika', 'full_mbills', 'big_lightbulb', 'big_stairs', 'big_parent',
-  'big_alarm', 'big_brush', 'big_gate'
-];
-
-export const SHAPES_ICONS_B = [
-  'full_lucide_bean', 'full_lucide_snail', 'full_lucide_hamburger', 'full_lucide_worm',
-  'full_lucide_fish', 'full_breadboard', 'full_money_manager', 'full_afvalwijzer',
-  'full_toxic', 'full_emoji_baby_bottle', 'full_emoji_bat', 'full_emoji_thunder_cloud_and_rain',
-  'full_lego_builder', 'full_quacker', 'full_samsung_gift_indonesia', 'full_altcoinprices',
-  'full_oroaming', 'full_emoji_mushroom', 'full_repainter', 'full_bos_funk',
-  'full_cherrygram', 'full_life_fits_into_home', 'full_meditation_assistant_alt',
-  'full_functiongenerator', 'big_cake', 'big_beer', 'big_plant', 'big_camera', 'big_planet'
-];
-
-export const SHAPES_ALL = [
-  ...SHAPES_BASIC,
-  ...SHAPES_TETRIS,
-  ...SHAPES_ICONS_A,
-  ...SHAPES_ICONS_B
-];
-
-export const AUDIO_OPTIONS = [
-  ['letters2', 'Letters M1'],
-  ['letters3', 'Letters M2'],
-  ['letters5', 'Letters F1'],
-  ['letters4', 'Letters F2'],
-  ['letters', 'Letters F3'],
-  ['numbers', 'Numbers'],
-  ['nato', 'NATO'],
-  ['syl5', 'Syl 5'],
-  ['syl10', 'Syl 10']
-];
-
-export const COLOR_OPTIONS = [
-  ['basic', 'Basic'],
-  ['gradient', 'Gradient'],
-  ['voronoi', 'Voronoi'],
-  ['generative', 'Generative Art']
-];
-
-export const SHAPE_OPTIONS = [
-  ['basic', 'Basic'],
-  ['tetris', 'Tetris'],
-  ['iconsA', 'Icons A'],
-  ['iconsB', 'Icons B'],
-  ['all', 'All Shapes']
-];
-
-export const IMAGE_OPTIONS = [
-  ['voronoi', 'Voronoi'],
-  ['generative', 'Generative Art']
-];
-
-const AUDIO_POOLS = {
-  letters: ['b', 'c', 'g', 'i', 'j', 'm', 'l', 't', 'k'].map((c) => `LettersF3/${c}`),
-  letters2: ['a', 'd', 'g', 'i', 'k', 'm', 'o', 's', 'z', 'b', 'e', 'j'].map((c) => `LettersM1/${c}`),
-  letters3: ['a', 'c', 'd', 'e', 'h', 'i', 'j', 'k', 'l', 'm', 'p', 'q', 't', 'u', 'v'].map((c) => `LettersM2/${c}`),
-  letters4: ['a', 'b', 'c', 'd', 'f', 'g', 'k', 'l', 'm', 'q', 'r', 'x', 'y', 'z'].map((c) => `LettersF2/${c}`),
-  letters5: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'w', 'x', 'y', 'z'].map((c) => `LettersF1/${c}`),
-  numbers: ['1', '2', '3', '4', '5', '6', '7', '8'].map((c) => `Natural-Numbers/${c}`),
-  nato: 'abcdefghijklmnopqrstuvwxyz'.split('').map((c) => `Nato/${c}`),
-  syl5: ['a', 'c', 'e', 'g', 'i', 'k', 'm', 'o', 'q', 's', 'u', 'b', 'd', 'f', 'h', 'j', 'l', 'n', 'p', 'r', 't', 'v'].map((c) => `syl5/${c}`),
-  syl10: ['a', 'd', 'f', 'h', 'j', 'l', 'n', 'p', 'r', 't', 'b', 'e', 'g', 'i', 'k', 'm', 'o', 'q', 's', 'u'].map((c) => `syl10/${c}`)
-};
-
-export function getAudioPool(audioSource) {
-  return (AUDIO_POOLS[audioSource] || AUDIO_POOLS.letters2).slice();
-}
-
-export const POSITIONS_3D = [
-  '0-0-0', '0-0-1', '0-0-2', '0-1-0', '0-1-1', '0-1-2', '0-2-0', '0-2-1', '0-2-2',
-  '1-0-0', '1-0-1', '1-0-2', '1-1-0', '1-1-1', '1-1-2', '1-2-0', '1-2-1', '1-2-2',
-  '2-0-0', '2-0-1', '2-0-2', '2-1-0', '2-1-1', '2-1-2', '2-2-0', '2-2-1', '2-2-2'
-];
-
-export const POSITIONS_2D = [
-  '0-0', '0-1', '0-2',
-  '1-0', '1-1', '1-2',
-  '2-0', '2-1', '2-2'
-];
-
-/**
- * Exact Lehmer PRNG matching Quad Box's Eo(seed).
- */
-export function createLehmerRng(seed) {
-  const m = 2147483647;
-  const a = 48271;
-  const c = 1;
-  let s = Math.abs(Math.floor(Number(seed) || 1)) % m;
-  if (s === 0) s = 1;
-  for (let i = 0; i < 10; i++) {
-    s = (a * s + c) % m;
-  }
-  return () => {
-    s = (a * s + c) % m;
-    return s / m;
-  };
-}
+export const DEFAULT_KEYBINDINGS = Object.freeze({
+  position: 'a',
+  color: 'f',
+  shape: 'j',
+  audio: 'l'
+});
 
 export function createDefaultSettings() {
   return {
-    version: 'v3',
-    mode: 'quad',
-    theme: 'dark',
-    gameSettings: {
-      quad: {
-        nBack: 2,
-        numTrials: 35,
-        trialTime: 2500,
-        matchChance: 25,
-        interference: 20,
-        enableAudio: true,
-        enableShape: true,
-        enableColor: true,
-        enableImage: false,
-        grid: 'rotate3D',
-        rules: 'none',
-        audioSource: 'letters2',
-        colorSource: 'basic',
-        shapeSource: 'basic',
-        imageSource: 'voronoi'
-      },
-      dual: {
-        nBack: 2,
-        numTrials: 35,
-        trialTime: 2500,
-        matchChance: 30,
-        interference: 20,
-        enableAudio: true,
-        enableShape: false,
-        enableColor: false,
-        enableImage: false,
-        grid: 'rotate3D',
-        rules: 'none',
-        audioSource: 'letters2',
-        colorSource: 'basic',
-        shapeSource: 'basic',
-        imageSource: 'voronoi'
-      },
-      custom: {
-        nBack: 2,
-        numTrials: 40,
-        trialTime: 2500,
-        matchChance: 25,
-        interference: 20,
-        enableAudio: true,
-        enableShape: false,
-        enableColor: true,
-        enableImage: false,
-        grid: 'rotate3D',
-        rules: 'none',
-        audioSource: 'letters2',
-        colorSource: 'basic',
-        shapeSource: 'basic',
-        imageSource: 'voronoi'
-      },
-      customB: {
-        nBack: 2,
-        numTrials: 40,
-        trialTime: 2500,
-        matchChance: 25,
-        interference: 20,
-        enableAudio: true,
-        enableShape: false,
-        enableColor: false,
-        enableImage: true,
-        grid: 'rotate3D',
-        rules: 'none',
-        audioSource: 'letters2',
-        colorSource: 'voronoi',
-        shapeSource: 'basic',
-        imageSource: 'generative'
-      },
-      tally: {
-        nBack: 2,
-        numTrials: 60,
-        trialTime: 2500,
-        matchChance: 25,
-        interference: 20,
-        positionWidth: 2,
-        enablePositionWidthSequence: false,
-        positionWidthSequence: [2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        enableAudio: false,
-        enableShape: false,
-        enableColor: false,
-        enableImage: false,
-        grid: 'rotate3D',
-        rules: 'tally',
-        audioSource: 'letters2',
-        colorSource: 'basic',
-        shapeSource: 'basic',
-        imageSource: 'voronoi'
-      },
-      vtally: {
-        nBack: 2,
-        numTrials: 60,
-        trialTime: 2500,
-        matchChance: 25,
-        interference: 20,
-        positionWidth: 2,
-        enablePositionWidthSequence: false,
-        positionWidthSequence: [2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        enableAudio: false,
-        enableShape: true,
-        enableColor: true,
-        enableImage: false,
-        grid: 'rotate3D',
-        rules: 'vtally',
-        audioSource: 'letters2',
-        colorSource: 'basic',
-        shapeSource: 'all',
-        imageSource: 'generative'
-      },
-      atally: {
-        nBack: 2,
-        numTrials: 60,
-        trialTime: 2500,
-        matchChance: 25,
-        interference: 20,
-        enableAudio: true,
-        enableShape: false,
-        enableColor: false,
-        enableImage: false,
-        grid: 'rotate3D',
-        rules: 'atally',
-        audioSource: 'letters2',
-        colorSource: 'basic',
-        shapeSource: 'basic',
-        imageSource: 'voronoi'
-      }
-    },
-    feedback: 'show',
+    mode: 'QUAD',
+    nBack: 2,
+    variableN: false,
+    perModalityN: { position: 2, color: 2, shape: 2, audio: 2 },
+    trialTime: 2500,
+    numTrials: 35,
+    matchChance: 25,
+    interference: 20,
+    grid: '3D',
+    audioSet: 'Letters M1',
+    colorStyle: 'Basic',
+    shapeStyle: 'Basic',
+    feedback: 'Show',
     rotationSpeed: 35,
-    morphEnabled: true,
-    morphSpeed: 45,
-    morphFx: 'full',
-    enableAutoProgression: true,
-    successCriteria: 80,
-    successComboRequired: 1,
-    failureCriteria: 50,
-    failureComboRequired: 3,
-    hotkeys: { ...DEFAULT_HOTKEYS },
-    enabledModes: ['quad', 'dual', 'custom']
+    autoProgression: true,
+    winThreshold: 80,
+    winAfter: 1,
+    loseThreshold: 50,
+    loseAfter: 3,
+    theme: 'dark',
+    customModalities: {
+      'CUSTOM A': { position: true, color: true, shape: true, audio: true },
+      'CUSTOM B': { position: true, color: false, shape: true, audio: true }
+    },
+    keybindings: { ...DEFAULT_KEYBINDINGS }
   };
 }
 
-function clamp(v, min, max, fallback) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
+export function clamp(val, min, max) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
 }
 
-function sanitizeGameSettings(raw, fallback) {
-  const src = raw && typeof raw === 'object' ? raw : {};
-  const seq = Array.isArray(src.positionWidthSequence)
-    ? src.positionWidthSequence.slice(0, 12).map((v, i) => clamp(Math.round(v), 1, 4, fallback.positionWidthSequence?.[i] ?? 1))
-    : (fallback.positionWidthSequence ? [...fallback.positionWidthSequence] : [2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
-  while (seq.length < 12) seq.push(1);
-
-  return {
-    ...fallback,
-    nBack: clamp(Math.round(src.nBack ?? fallback.nBack), 1, 12, fallback.nBack),
-    numTrials: clamp(Math.round(src.numTrials ?? fallback.numTrials), 10, 999, fallback.numTrials),
-    trialTime: clamp(Math.round((src.trialTime ?? fallback.trialTime) / 100) * 100, 1000, 5000, fallback.trialTime),
-    matchChance: clamp(Math.round(src.matchChance ?? fallback.matchChance), 5, 75, fallback.matchChance),
-    interference: clamp(Math.round(src.interference ?? fallback.interference), 0, 75, fallback.interference),
-    enableAudio: src.enableAudio !== undefined ? Boolean(src.enableAudio) : fallback.enableAudio,
-    enableShape: src.enableShape !== undefined ? Boolean(src.enableShape) : fallback.enableShape,
-    enableColor: src.enableColor !== undefined ? Boolean(src.enableColor) : fallback.enableColor,
-    enableImage: src.enableImage !== undefined ? Boolean(src.enableImage) : fallback.enableImage,
-    grid: src.grid === 'static2D' ? 'static2D' : 'rotate3D',
-    rules: ['none', 'variable', 'tally', 'vtally', 'atally'].includes(src.rules) ? src.rules : fallback.rules,
-    audioSource: AUDIO_POOLS[src.audioSource] ? src.audioSource : fallback.audioSource,
-    colorSource: ['basic', 'gradient', 'voronoi', 'generative'].includes(src.colorSource) ? src.colorSource : fallback.colorSource,
-    shapeSource: ['basic', 'tetris', 'iconsA', 'iconsB', 'all'].includes(src.shapeSource) ? src.shapeSource : fallback.shapeSource,
-    imageSource: ['voronoi', 'generative'].includes(src.imageSource) ? src.imageSource : fallback.imageSource,
-    positionWidth: clamp(Math.round(src.positionWidth ?? fallback.positionWidth ?? 2), 1, 4, fallback.positionWidth ?? 2),
-    enablePositionWidthSequence: Boolean(src.enablePositionWidthSequence ?? fallback.enablePositionWidthSequence),
-    positionWidthSequence: seq
-  };
-}
-
-export function sanitizeSettings(raw) {
+export function sanitizeSettings(raw = {}) {
   const def = createDefaultSettings();
-  const src = raw && typeof raw === 'object' ? raw : {};
-  const gameSettings = {};
-  for (const mode of ALL_MODES) {
-    gameSettings[mode] = sanitizeGameSettings(src.gameSettings?.[mode], def.gameSettings[mode]);
+  const mode = MODES.includes(raw.mode) ? raw.mode : def.mode;
+  const nBack = Math.round(clamp(raw.nBack ?? def.nBack, 1, 12));
+  const perModalityN = {};
+  for (const m of MODALITIES) {
+    perModalityN[m] = Math.round(clamp(raw.perModalityN?.[m] ?? nBack, 1, 12));
   }
-  // Enforce mode invariants for preset modes
-  gameSettings.quad.enableAudio = true;
-  gameSettings.quad.enableColor = true;
-  gameSettings.quad.enableShape = true;
-  gameSettings.quad.enableImage = false;
-  gameSettings.dual.enableAudio = true;
-  gameSettings.dual.enableColor = false;
-  gameSettings.dual.enableShape = false;
-  gameSettings.dual.enableImage = false;
-  gameSettings.tally.rules = 'tally';
-  gameSettings.vtally.rules = 'vtally';
-  gameSettings.atally.rules = 'atally';
-
-  const successCriteria = clamp(Math.round(src.successCriteria ?? def.successCriteria), 50, 100, def.successCriteria);
-  const failureCriteria = clamp(Math.round(src.failureCriteria ?? def.failureCriteria), 0, successCriteria, Math.min(def.failureCriteria, successCriteria));
-
-  const enabledModes = Array.isArray(src.enabledModes)
-    ? src.enabledModes.filter((m) => ALL_MODES.includes(m))
-    : def.enabledModes;
-
-  const hotkeys = { ...DEFAULT_HOTKEYS };
-  if (src.hotkeys && typeof src.hotkeys === 'object') {
-    for (const k of ['position', 'color', 'shape', 'audio']) {
-      if (typeof src.hotkeys[k] === 'string' && src.hotkeys[k].trim().length > 0) {
-        hotkeys[k] = src.hotkeys[k].trim()[0].toUpperCase();
-      }
+  const customModalities = {
+    'CUSTOM A': { ...def.customModalities['CUSTOM A'], ...(raw.customModalities?.['CUSTOM A'] || {}) },
+    'CUSTOM B': { ...def.customModalities['CUSTOM B'], ...(raw.customModalities?.['CUSTOM B'] || {}) }
+  };
+  for (const key of ['CUSTOM A', 'CUSTOM B']) {
+    if (!MODALITIES.some((m) => Boolean(customModalities[key][m]))) {
+      customModalities[key].position = true;
     }
   }
-
+  const keybindings = { ...DEFAULT_KEYBINDINGS };
+  if (raw.keybindings && typeof raw.keybindings === 'object') {
+    for (const m of MODALITIES) {
+      const k = String(raw.keybindings[m] || '').trim().toLowerCase();
+      if (k.length === 1) keybindings[m] = k;
+    }
+  }
   return {
-    version: 'v3',
-    mode: ALL_MODES.includes(src.mode) ? src.mode : def.mode,
-    theme: src.theme === 'light' ? 'light' : 'dark',
-    gameSettings,
-    feedback: ['show', 'hide', 'hide-counter'].includes(src.feedback) ? src.feedback : def.feedback,
-    rotationSpeed: clamp(Math.round(src.rotationSpeed ?? def.rotationSpeed), 0, 140, def.rotationSpeed),
-    morphEnabled: src.morphEnabled !== undefined ? Boolean(src.morphEnabled) : def.morphEnabled,
-    morphSpeed: clamp(Math.round(src.morphSpeed ?? def.morphSpeed), 0, 100, def.morphSpeed),
-    morphFx: ['full', 'subtle', 'wireframe'].includes(src.morphFx) ? src.morphFx : def.morphFx,
-    enableAutoProgression: src.enableAutoProgression !== undefined ? Boolean(src.enableAutoProgression) : def.enableAutoProgression,
-    successCriteria,
-    successComboRequired: clamp(Math.round(src.successComboRequired ?? def.successComboRequired), 1, 9, def.successComboRequired),
-    failureCriteria,
-    failureComboRequired: clamp(Math.round(src.failureComboRequired ?? def.failureComboRequired), 1, 9, def.failureComboRequired),
-    hotkeys,
-    enabledModes: enabledModes.length ? [...new Set(enabledModes)] : ['quad']
+    mode,
+    nBack,
+    variableN: Boolean(raw.variableN),
+    perModalityN,
+    trialTime: Math.round(clamp(raw.trialTime ?? def.trialTime, 1000, 5000) / 100) * 100,
+    numTrials: Math.round(clamp(raw.numTrials ?? def.numTrials, 10, 999)),
+    matchChance: Math.round(clamp(raw.matchChance ?? def.matchChance, 5, 75)),
+    interference: Math.round(clamp(raw.interference ?? def.interference, 0, 75)),
+    grid: raw.grid === '2D' ? '2D' : '3D',
+    audioSet: Object.hasOwn(AUDIO_SETS, raw.audioSet) ? raw.audioSet : def.audioSet,
+    colorStyle: Object.hasOwn(COLOR_PALETTES, raw.colorStyle) ? raw.colorStyle : def.colorStyle,
+    shapeStyle: Object.hasOwn(SHAPE_SETS, raw.shapeStyle) ? raw.shapeStyle : def.shapeStyle,
+    feedback: ['Show', 'Hide', 'Hide counter only'].includes(raw.feedback) ? raw.feedback : def.feedback,
+    rotationSpeed: Math.round(clamp(raw.rotationSpeed ?? def.rotationSpeed, 0, 140)),
+    autoProgression: raw.autoProgression === undefined ? def.autoProgression : Boolean(raw.autoProgression),
+    winThreshold: Math.round(clamp(raw.winThreshold ?? def.winThreshold, 0, 100)),
+    winAfter: Math.round(clamp(raw.winAfter ?? def.winAfter, 1, 9)),
+    loseThreshold: Math.round(clamp(raw.loseThreshold ?? def.loseThreshold, 0, 100)),
+    loseAfter: Math.round(clamp(raw.loseAfter ?? def.loseAfter, 1, 9)),
+    theme: raw.theme === 'light' ? 'light' : 'dark',
+    customModalities,
+    keybindings
   };
 }
 
-export function isTallyMode(mode) {
-  return mode === 'tally' || mode === 'vtally' || mode === 'atally';
+export function getActiveModalities(settings) {
+  if (settings.mode === 'QUAD') return ['position', 'color', 'shape', 'audio'];
+  if (settings.mode === 'TRI') return ['position', 'color', 'audio'];
+  if (settings.mode === 'DUAL') return ['position', 'audio'];
+  const map = settings.customModalities?.[settings.mode] || { position: true, audio: true };
+  const list = MODALITIES.filter((m) => Boolean(map[m]));
+  return list.length ? list : ['position'];
 }
 
-function pickRandom(arr, rng) {
-  return arr[Math.floor(rng() * arr.length)];
-}
-
-function shuffleInPlace(arr, rng) {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+export function getModalityN(settings, modality) {
+  if (settings.variableN && settings.perModalityN && Number.isFinite(settings.perModalityN[modality])) {
+    return Math.round(clamp(settings.perModalityN[modality], 1, 12));
   }
-  return arr;
+  return Math.round(clamp(settings.nBack, 1, 12));
 }
 
-function samplePool(arr, maxCount, rng) {
-  return shuffleInPlace(arr.slice(), rng).slice(0, Math.min(maxCount, arr.length));
-}
-
-function generateSeededIds(prefix, count, rng, extraSuffixFn = null) {
-  const range = 1e8;
-  const bucket = range / count;
-  const seeds = [];
-  for (let i = 0; i < count; i++) {
-    const base = i * bucket;
-    let seed = Math.floor(base + rng() * bucket);
-    while (seeds.includes(seed)) {
-      seed = Math.floor(base + rng() * bucket);
-    }
-    seeds.push(seed);
-  }
-  return seeds.map((s) => (extraSuffixFn ? `${prefix}_${s}_${extraSuffixFn(rng)}` : `${prefix}_${s}`));
-}
-
-export function generateGradientPool(rng = Math.random) {
-  return generateSeededIds('gradient', 16, rng);
-}
-
-export function generateVoronoiPool(rng = Math.random) {
-  const cellCounts = [3, 3, 3, 3, 4, 4, 4, 5, 5];
-  return generateSeededIds('voronoi', 16, rng, (r) => pickRandom(cellCounts, r));
-}
-
-export function generateGenerativePool(rng = Math.random) {
-  return generateSeededIds('generative', 16, rng);
-}
-
-export function getShapePool(shapeSource, rng = Math.random) {
-  let base = SHAPES_BASIC;
-  if (shapeSource === 'tetris') base = SHAPES_TETRIS;
-  else if (shapeSource === 'iconsA') base = SHAPES_ICONS_A;
-  else if (shapeSource === 'iconsB') base = SHAPES_ICONS_B;
-  else if (shapeSource === 'all') base = SHAPES_ALL;
-  return samplePool(base, 16, rng);
-}
-
-export function getColorPool(colorSource, rng = Math.random) {
-  if (colorSource === 'gradient') return samplePool(generateGradientPool(rng), 16, rng);
-  if (colorSource === 'generative') return samplePool(generateGenerativePool(rng), 16, rng);
-  if (colorSource === 'voronoi') return samplePool(generateVoronoiPool(rng), 16, rng);
-  return samplePool(BASIC_COLORS, 16, rng);
-}
-
-export function getImagePool(imageSource, rng = Math.random) {
-  return imageSource === 'generative' ? generateGenerativePool(rng) : generateVoronoiPool(rng);
-}
-
-export function getPositionPool(grid) {
-  return grid && grid.includes('2D') ? POSITIONS_2D.slice() : POSITIONS_3D.slice();
-}
-
-export class TrialGenerator {
-  constructor(gameSettings, rng = Math.random) {
-    this.stimuli = new Map();
-    this.tallyStimuli = new Map();
-    this.gameSettings = gameSettings;
-    this.nBack = gameSettings.nBack;
-    this.numTrials = gameSettings.numTrials;
-    this.matchChance = gameSettings.matchChance;
-    this.interference = gameSettings.interference;
-    this.rules = gameSettings.rules;
-    this.rng = rng;
-  }
-
-  addStimulus(tag, pool) {
-    this.stimuli.set(tag, pool);
-  }
-
-  addTallyStimuli(key, pools, tags, sequence) {
-    this.tallyStimuli.set(key, { pools, tags, sequence });
-  }
-
-  generateNSequence() {
-    if (this.rules === 'variable') {
-      return new Array(this.numTrials).fill(0).map(() => {
-        const exp = this.rng() < 0.5 ? 0.25 : 0.6;
-        return Math.floor(Math.pow(this.rng(), exp) * this.nBack) + 1;
-      });
-    }
-    return new Array(this.numTrials).fill(this.nBack);
-  }
-
-  generateMatches() {
-    if (this.nBack >= this.numTrials) {
-      return new Array(this.numTrials).fill(false);
-    }
-    const eligible = this.numTrials - this.nBack;
-    const halfChance = this.matchChance / 2;
-    const guaranteed = (eligible * halfChance) / 100;
-    const remaining = eligible - guaranteed;
-    const adjustedPct = remaining > 0 ? (100 * guaranteed) / remaining : 0;
-
-    let extra = 0;
-    for (let i = 0; i < remaining; i++) {
-      if (this.rng() * 100 < adjustedPct) extra++;
-    }
-
-    const totalMatches = Math.round(guaranteed + extra);
-    const flags = new Array(eligible).fill(false);
-    for (let i = 0; i < totalMatches && i < flags.length; i++) {
-      flags[i] = true;
-    }
-    shuffleInPlace(flags, this.rng);
-    return new Array(this.nBack).fill(false).concat(flags);
-  }
-
-  generateStimuli(trials, tag, pool, nSeq) {
-    const matchFlags = this.generateMatches();
-    for (let i = 0; i < trials.length; i++) {
-      if (i < this.nBack) {
-        trials[i][tag] = pickRandom(pool, this.rng);
-        continue;
+export function getGridPositions(grid = '3D') {
+  const positions = [];
+  if (grid === '2D') {
+    let index = 0;
+    for (let y = 1; y >= -1; y--) {
+      for (let x = -1; x <= 1; x++) {
+        positions.push({ index: index++, x, y, z: 0 });
       }
-      const n = nSeq[i];
-      if (matchFlags[i]) {
-        trials[i][tag] = trials[i - n][tag];
-        trials[i].matches.push(tag);
-      } else {
-        const nonMatching = pool.filter((val) => val !== trials[i - n][tag]);
-        let lures = [trials[i - n + 1][tag]];
-        if (i - n - 1 >= 0) lures.push(trials[i - n - 1][tag]);
-        lures = lures.filter((val) => nonMatching.includes(val));
-        shuffleInPlace(lures, this.rng);
-
-        if (this.rng() * 100 < this.interference && lures.length > 0) {
-          trials[i][tag] = lures[0];
-        } else {
-          trials[i][tag] = pickRandom(nonMatching, this.rng);
-        }
+    }
+    return positions;
+  }
+  let index = 0;
+  for (let z = -1; z <= 1; z++) {
+    for (let y = 1; y >= -1; y--) {
+      for (let x = -1; x <= 1; x++) {
+        positions.push({ index: index++, x, y, z });
       }
     }
   }
+  return positions;
+}
 
-  generateTallyStimuli(trials, tags, widthSeq, pools) {
-    const n = this.nBack;
-    const matchFlagsBySlot = tags.map(() => this.generateMatches());
+export function getPoolSize(settings, modality) {
+  if (modality === 'position') return settings.grid === '2D' ? 9 : 27;
+  if (modality === 'color') return (COLOR_PALETTES[settings.colorStyle] || COLOR_PALETTES.Basic).length;
+  if (modality === 'shape') return (SHAPE_SETS[settings.shapeStyle] || SHAPE_SETS.Basic).length;
+  if (modality === 'audio') return (AUDIO_SETS[settings.audioSet] || AUDIO_SETS['Letters M1']).items.length;
+  return 8;
+}
 
-    for (let i = 0; i < trials.length; i++) {
-      const width = widthSeq[i % widthSeq.length];
-      tags.forEach((slotTag, slotIdx) => {
-        if (slotIdx >= width) return;
-        const pool = pools[slotIdx % pools.length];
-        const slotMatches = matchFlagsBySlot[slotIdx];
-        const otherTags = tags.filter((t) => t !== slotTag);
-
-        let forbidden = otherTags.map((t) => trials[i][t]).filter(Boolean);
-        let available = pool.filter((val) => !forbidden.includes(val));
-
-        if (i < n) {
-          trials[i][slotTag] = pickRandom(available.length ? available : pool, this.rng);
-          return;
-        }
-
-        forbidden = forbidden.concat(otherTags.map((t) => trials[i - n][t]).filter(Boolean));
-        available = pool.filter((val) => !forbidden.includes(val));
-
-        if (slotMatches[i] && trials[i - n][slotTag] !== undefined) {
-          trials[i][slotTag] = trials[i - n][slotTag];
-          trials[i].matches.push(slotTag);
-        } else {
-          const nonMatching = (available.length ? available : pool).filter((val) => val !== trials[i - n][slotTag]);
-          let lures = [trials[i - n + 1]?.[slotTag]];
-          if (i - n - 1 >= 0) lures.push(trials[i - n - 1]?.[slotTag]);
-          lures = lures.filter((val) => val !== undefined && nonMatching.includes(val));
-          shuffleInPlace(lures, this.rng);
-
-          if (this.rng() * 100 < this.interference && lures.length > 0) {
-            trials[i][slotTag] = lures[0];
-          } else {
-            trials[i][slotTag] = pickRandom(nonMatching.length ? nonMatching : pool, this.rng);
-          }
-        }
-      });
-    }
+function pickRandomIndex(poolSize, excludeIndex, rng) {
+  if (poolSize <= 1) return 0;
+  if (excludeIndex === null || excludeIndex === undefined || excludeIndex < 0 || excludeIndex >= poolSize) {
+    return Math.floor(rng() * poolSize);
   }
+  const r = Math.floor(rng() * (poolSize - 1));
+  return r >= excludeIndex ? r + 1 : r;
+}
 
-  createDefaultTitle(tags) {
-    const has = (t) => tags.includes(t);
-    if (has('audio') && !has('shape') && !has('color') && !has('image')) return 'dual';
-    if (has('audio') && has('shape') && has('color')) return 'quad';
-    if (has('audio') && (has('shape') !== has('color') || has('image'))) return 'tri';
-    return 'custom';
-  }
+export function generateSequence(rawSettings, rng = Math.random) {
+  const settings = sanitizeSettings(rawSettings);
+  const active = getActiveModalities(settings);
+  const activeSet = new Set(active);
+  const total = settings.numTrials;
+  const trials = [];
 
-  createTitle(tags) {
-    const base = this.createDefaultTitle(tags);
-    if (this.tallyStimuli.size > 0) {
-      const prefix = this.rules === 'vtally' ? 'vtally' : this.rules === 'atally' ? 'atally' : 'tally';
-      return `${prefix} ${base}`;
-    }
-    return base;
-  }
-
-  generateGame() {
-    const trials = new Array(this.numTrials).fill(null).map(() => ({ matches: [] }));
-    const tags = [];
-    const nSeq = this.generateNSequence();
-
-    if (this.rules === 'variable') {
-      trials.forEach((trial, idx) => {
-        if (idx >= this.nBack) {
-          trial.variableNBack = nSeq[idx];
-        }
-      });
-    }
-
-    for (const [tag, pool] of this.stimuli) {
-      tags.push(tag);
-      this.generateStimuli(trials, tag, pool, nSeq);
-    }
-
-    for (const [, { tags: tTags, sequence: widthSeq, pools }] of this.tallyStimuli) {
-      tTags.forEach((t) => tags.push(t));
-      this.generateTallyStimuli(trials, tTags, widthSeq, pools);
-    }
-
-    const { nBack, numTrials, trialTime, matchChance, interference, rules } = this.gameSettings;
-    let meta = {
-      nBack,
-      numTrials,
-      trialTime,
-      matchChance,
-      interference,
-      rules,
-      title: this.createTitle(tags),
-      tags
+  for (let i = 0; i < total; i++) {
+    const trial = {
+      index: i,
+      position: 4,
+      color: 0,
+      shape: 0,
+      audio: 0,
+      targets: { position: false, color: false, shape: false, audio: false },
+      lures: { position: false, color: false, shape: false, audio: false }
     };
 
-    if (this.tallyStimuli.size > 0) {
-      meta = {
-        ...meta,
-        mode: 'tally',
-        positionWidth: this.gameSettings.positionWidth,
-        enablePositionWidthSequence: this.gameSettings.enablePositionWidthSequence,
-        positionWidthSequence: this.gameSettings.positionWidthSequence
-      };
+    // Default neutral position for non-position custom modes is center cell
+    trial.position = settings.grid === '2D' ? 4 : 13;
+
+    for (const m of active) {
+      const poolSize = getPoolSize(settings, m);
+      const n = getModalityN(settings, m);
+      if (i < n) {
+        trial[m] = pickRandomIndex(poolSize, null, rng);
+        trial.targets[m] = false;
+      } else {
+        const targetVal = trials[i - n][m];
+        const wantsMatch = rng() * 100 < settings.matchChance;
+        if (wantsMatch) {
+          trial[m] = targetVal;
+          trial.targets[m] = true;
+        } else {
+          // Non-match: optional interference lure (N-1 or N+1 back), never equal to targetVal
+          let chosen = null;
+          if (settings.interference > 0 && rng() * 100 < settings.interference) {
+            const candidates = [];
+            const offsets = [n - 1, n + 1];
+            for (const off of offsets) {
+              if (off >= 1 && i - off >= 0) {
+                const lureVal = trials[i - off][m];
+                if (lureVal !== targetVal && !candidates.includes(lureVal)) {
+                  candidates.push(lureVal);
+                }
+              }
+            }
+            if (candidates.length > 0) {
+              chosen = candidates[Math.floor(rng() * candidates.length)];
+              trial.lures[m] = true;
+            }
+          }
+          if (chosen === null) {
+            chosen = pickRandomIndex(poolSize, targetVal, rng);
+          }
+          trial[m] = chosen;
+          trial.targets[m] = false;
+        }
+      }
     }
 
-    return { trials, meta };
+    // Keep inactive modalities consistent and clean (fixed neutral index)
+    if (!activeSet.has('color')) trial.color = 0;
+    if (!activeSet.has('shape')) trial.shape = 0;
+    if (!activeSet.has('audio')) trial.audio = -1;
+
+    trials.push(trial);
   }
+
+  return trials;
 }
 
-function addStandardSecondaryStimuli(gen, gs, rng) {
-  if (gs.enableAudio) gen.addStimulus('audio', getAudioPool(gs.audioSource));
-  if (gs.enableShape) gen.addStimulus('shape', getShapePool(gs.shapeSource, rng));
-  if (gs.enableColor) gen.addStimulus('color', getColorPool(gs.colorSource, rng));
-  if (gs.enableImage) gen.addStimulus('image', getImagePool(gs.imageSource, rng));
+export function evaluateTrial(trial, responses, activeModalities) {
+  const result = {};
+  for (const m of activeModalities) {
+    const isTarget = Boolean(trial.targets[m]);
+    const pressed = Boolean(responses[m]);
+    if (isTarget && pressed) result[m] = 'hit';
+    else if (isTarget && !pressed) result[m] = 'miss';
+    else if (!isTarget && pressed) result[m] = 'falseAlarm';
+    else result[m] = 'correctRejection';
+  }
+  return result;
 }
 
-function addTallyWidthChannel(gen, gs, prefix, poolFactory) {
-  if (gs.enablePositionWidthSequence) {
-    const seq = gs.positionWidthSequence.slice(0, gs.nBack);
-    const maxW = seq.reduce((acc, v) => Math.max(acc, v), 1);
-    const tags = Array.from({ length: maxW }, (_, i) => `${prefix}${i}`);
-    gen.addTallyStimuli(prefix, tags.map(poolFactory), tags, seq);
-  } else {
-    const w = gs.positionWidth || 2;
-    const tags = Array.from({ length: w }, (_, i) => `${prefix}${i}`);
-    gen.addTallyStimuli(prefix, tags.map(poolFactory), tags, [w]);
-  }
+export function computeAccuracy(hits, misses, falseAlarms) {
+  const denom = hits + misses + falseAlarms;
+  if (denom === 0) return 100;
+  return Math.round((hits / denom) * 100);
 }
 
-export function generateGameForMode(gameSettings, mode, rng = Math.random) {
-  const gen = new TrialGenerator(gameSettings, rng);
+export function summarizeSession(sequence, responseLog, rawSettings, { cancelled = false, elapsedMs = 0, completedTrials = null } = {}) {
+  const settings = sanitizeSettings(rawSettings);
+  const active = getActiveModalities(settings);
+  const count = completedTrials === null ? sequence.length : Math.min(sequence.length, completedTrials);
+  const perModality = {};
 
-  if (mode === 'tally') {
-    addTallyWidthChannel(gen, gameSettings, 'position', () => getPositionPool(gameSettings.grid));
-    addStandardSecondaryStimuli(gen, gameSettings, rng);
-    return gen.generateGame();
-  }
-
-  if (mode === 'vtally') {
-    if (gameSettings.enableShape) {
-      addTallyWidthChannel(gen, gameSettings, 'shape', () => getShapePool(gameSettings.shapeSource, rng));
-    }
-    if (gameSettings.enableColor) {
-      addTallyWidthChannel(gen, gameSettings, 'color', () => getColorPool(gameSettings.colorSource, rng));
-    }
-    if (gameSettings.enableImage) {
-      addTallyWidthChannel(gen, gameSettings, 'image', () => getImagePool(gameSettings.imageSource, rng));
-    }
-    return gen.generateGame();
-  }
-
-  if (mode === 'atally') {
-    gen.addTallyStimuli('audio', [getAudioPool(gameSettings.audioSource)], ['audio'], [1]);
-    return gen.generateGame();
-  }
-
-  gen.addStimulus('position', getPositionPool(gameSettings.grid));
-  addStandardSecondaryStimuli(gen, gameSettings, rng);
-  return gen.generateGame();
-}
-
-export function computeRecordTotals(record) {
-  const scores = record.scores || {};
   let totalHits = 0;
-  let totalPossible = 0;
-  for (const key of Object.keys(scores)) {
-    const entry = scores[key];
-    const hits = Number(entry.hits) || 0;
-    const misses = Number(entry.misses) || 0;
-    const possible = entry.possible !== undefined ? Number(entry.possible) : hits + misses;
-    entry.possible = possible;
-    entry.percent = possible > 0 ? hits / possible : 1;
-    totalHits += hits;
-    totalPossible += possible;
-  }
-  const total = {
-    hits: totalHits,
-    possible: totalPossible,
-    percent: totalPossible > 0 ? totalHits / totalPossible : 1
-  };
-  if (record.mode === 'tally' && record.start && record.timestamp && record.completedTrials > 0) {
-    total.averageTrialTime = (record.timestamp - record.start) / record.completedTrials;
-  }
-  record.total = total;
-  return record;
-}
+  let totalMisses = 0;
+  let totalFalseAlarms = 0;
+  let totalCorrectRejections = 0;
 
-export function scoreStandardSession(meta, responses, status, { start, timestamp } = {}) {
-  const scores = {};
-  for (const tag of meta.tags) {
-    scores[tag] = { hits: 0, misses: 0 };
+  for (const m of MODALITIES) {
+    perModality[m] = {
+      active: active.includes(m),
+      n: getModalityN(settings, m),
+      hits: 0,
+      misses: 0,
+      falseAlarms: 0,
+      correctRejections: 0,
+      accuracy: null
+    };
   }
-  for (const resp of responses) {
-    for (const tag of meta.tags) {
-      if (tag in resp) {
-        if (resp[tag]) scores[tag].hits++;
-        else scores[tag].misses++;
+
+  for (let i = 0; i < count; i++) {
+    const trial = sequence[i];
+    const responses = responseLog[i] || {};
+    const evals = evaluateTrial(trial, responses, active);
+    for (const m of active) {
+      const n = getModalityN(settings, m);
+      // Only trials at or after index n can be targets; false alarms on early trials still count if pressed!
+      const outcome = evals[m];
+      if (outcome === 'hit') {
+        perModality[m].hits++;
+        totalHits++;
+      } else if (outcome === 'miss') {
+        perModality[m].misses++;
+        totalMisses++;
+      } else if (outcome === 'falseAlarm') {
+        perModality[m].falseAlarms++;
+        totalFalseAlarms++;
+      } else if (i >= n) {
+        perModality[m].correctRejections++;
+        totalCorrectRejections++;
       }
     }
   }
-  return computeRecordTotals({
-    ...meta,
-    scores,
-    completedTrials: responses.length,
-    status,
-    start: start ?? Date.now(),
-    timestamp: timestamp ?? Date.now()
-  });
-}
 
-export function scoreTallySession(meta, responses, status, { start, timestamp } = {}) {
-  const hits = responses.filter((r) => r.success && r.count > 0).length;
-  const possible = responses.filter((r) => r.count > 0 || ('success' in r && r.success === false)).length;
-  const misses = Math.max(0, possible - hits);
-  return computeRecordTotals({
-    ...meta,
-    scores: {
-      tally: { hits, misses, possible }
+  for (const m of active) {
+    const s = perModality[m];
+    s.accuracy = computeAccuracy(s.hits, s.misses, s.falseAlarms);
+  }
+
+  const totalAccuracy = computeAccuracy(totalHits, totalMisses, totalFalseAlarms);
+
+  return {
+    id: `qb-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+    timestamp: Date.now(),
+    mode: settings.mode,
+    grid: settings.grid,
+    nBack: settings.nBack,
+    variableN: settings.variableN,
+    gameLabel: formatGameLabel(settings),
+    totalTrials: sequence.length,
+    completedTrials: count,
+    cancelled: Boolean(cancelled),
+    elapsedMs: Math.max(0, Math.round(elapsedMs)),
+    total: {
+      hits: totalHits,
+      misses: totalMisses,
+      falseAlarms: totalFalseAlarms,
+      correctRejections: totalCorrectRejections,
+      accuracy: totalAccuracy
     },
-    completedTrials: responses.length,
-    status,
-    start: start ?? Date.now(),
-    timestamp: timestamp ?? Date.now()
-  });
+    perModality
+  };
 }
 
-/**
- * Exact Quad Box auto-progression with tombstone boundary reset.
- * `historyDesc` must be sorted newest-first.
- */
-export function evaluateAutoProgression(settings, completedMeta, historyDesc) {
-  if (!settings.enableAutoProgression) {
-    return { action: 'none', nextN: completedMeta.nBack };
+export function formatGameLabel(settings) {
+  if (settings.variableN) {
+    const active = getActiveModalities(settings);
+    const ns = active.map((m) => `${m[0].toUpperCase()}${getModalityN(settings, m)}`).join('/');
+    return `${settings.mode} (${ns})`;
   }
-  const relevant = historyDesc.filter(
-    (g) => (g.status === 'completed' || g.status === 'tombstone') && g.title === completedMeta.title && g.nBack === completedMeta.nBack
-  );
-  const tombIdx = relevant.findIndex((g) => g.status === 'tombstone');
-  const sinceTombstone = tombIdx === -1 ? relevant : relevant.slice(0, tombIdx);
+  return `N=${settings.nBack} ${settings.mode}`;
+}
 
-  const winSlice = sinceTombstone.slice(0, settings.successComboRequired);
-  const loseSlice = sinceTombstone.slice(0, settings.failureComboRequired);
+export function applyAutoProgression(rawSettings, progressState = { winStreak: 0, loseStreak: 0 }, accuracy, cancelled = false) {
+  const settings = sanitizeSettings(rawSettings);
+  const state = {
+    winStreak: Math.max(0, Math.round(progressState?.winStreak || 0)),
+    loseStreak: Math.max(0, Math.round(progressState?.loseStreak || 0))
+  };
 
-  if (
-    winSlice.length >= settings.successComboRequired &&
-    winSlice.every((g) => (g.total?.percent ?? 0) * 100 >= settings.successCriteria)
-  ) {
-    return { action: 'advance', nextN: Math.min(12, completedMeta.nBack + 1) };
+  if (!settings.autoProgression || cancelled || settings.variableN) {
+    return {
+      outcome: 'none',
+      previousN: settings.nBack,
+      nextN: settings.nBack,
+      progressState: state
+    };
   }
 
-  if (
-    loseSlice.length >= settings.failureComboRequired &&
-    loseSlice.every((g) => (g.total?.percent ?? 0) * 100 < settings.failureCriteria)
-  ) {
-    return { action: 'fallback', nextN: Math.max(1, completedMeta.nBack - 1) };
+  if (accuracy >= settings.winThreshold) {
+    const nextWin = state.winStreak + 1;
+    if (nextWin >= settings.winAfter) {
+      const nextN = Math.min(12, settings.nBack + 1);
+      return {
+        outcome: nextN > settings.nBack ? 'level-up' : 'max-level',
+        previousN: settings.nBack,
+        nextN,
+        progressState: { winStreak: 0, loseStreak: 0 }
+      };
+    }
+    return {
+      outcome: 'win-progress',
+      previousN: settings.nBack,
+      nextN: settings.nBack,
+      progressState: { winStreak: nextWin, loseStreak: 0 }
+    };
   }
 
-  return { action: 'none', nextN: completedMeta.nBack };
-}
-
-export function getActivityDayKey(ts) {
-  const d = new Date(ts);
-  if (d.getHours() < 4) d.setDate(d.getDate() - 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-export function formatPlayTime(totalSeconds) {
-  const sec = Math.max(0, Math.floor(totalSeconds));
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  const mm = String(m).padStart(2, '0');
-  const ss = String(s).padStart(2, '0');
-  return h > 0 ? `${h}h ${mm}m ${ss}s` : `${m}m ${ss}s`;
-}
-
-export function getMaxTallyWidth(gameSettings) {
-  if (gameSettings.enablePositionWidthSequence && Array.isArray(gameSettings.positionWidthSequence)) {
-    return Math.max(1, ...gameSettings.positionWidthSequence.slice(0, gameSettings.nBack));
+  if (accuracy < settings.loseThreshold) {
+    const nextLose = state.loseStreak + 1;
+    if (nextLose >= settings.loseAfter) {
+      const nextN = Math.max(1, settings.nBack - 1);
+      return {
+        outcome: nextN < settings.nBack ? 'level-down' : 'min-level',
+        previousN: settings.nBack,
+        nextN,
+        progressState: { winStreak: 0, loseStreak: 0 }
+      };
+    }
+    return {
+      outcome: 'lose-progress',
+      previousN: settings.nBack,
+      nextN: settings.nBack,
+      progressState: { winStreak: 0, loseStreak: nextLose }
+    };
   }
-  return gameSettings.positionWidth || 1;
+
+  return {
+    outcome: 'stay',
+    previousN: settings.nBack,
+    nextN: settings.nBack,
+    progressState: { winStreak: 0, loseStreak: 0 }
+  };
 }
 
-export function getHighlightDurationMs(trialTime) {
-  return Math.min(2000, Math.max(250, trialTime - 350));
+export function createSeededRng(seed = 123456789) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }

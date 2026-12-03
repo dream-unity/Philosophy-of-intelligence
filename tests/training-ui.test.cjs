@@ -226,6 +226,36 @@ test('each Wave stage has its pictured observation, a paired comparison and a wo
   assert.equal(advancedExamples.size, 14);
 });
 
+test('all 14 Wave stages keep live exhale cues chair-free and include stream transfer, near-miss traps and abstract checks', () => {
+  const { STAGES } = require('../src/shape-practice.js');
+  const meshNotes = new Set();
+  for (const stage of STAGES) {
+    const page = harness({ stageId: stage.id, initialExercise: 'wave' });
+    const exhaleCue = page.q('[data-next-step]').textContent.trim();
+    assert.ok(exhaleCue, stage.id + ' has a live exhale cue');
+    assert.doesNotMatch(exhaleCue, /^Did\b/i, stage.id + ' exhale cue should invite active noticing rather than a yes/no answer');
+    assert.doesNotMatch(exhaleCue, /\b(chair|crossing|strip|opening|rail|post|seat|tan|green)\b/i, stage.id + ' live exhale cue stays free of chair vocabulary');
+
+    const details = page.host.querySelectorAll('.wave-detail');
+    assert.equal(details.length, 2, stage.id + ' renders Explore and Abstract drawers');
+    const explore = details[0].textContent;
+    const abstract = details[1].textContent;
+    assert.match(explore, /In your stream:/, stage.id + ' includes a non-chair stream example');
+    assert.match(explore, /Not this:/, stage.id + ' includes a near-miss contrast');
+    assert.match(abstract, /Test it:/, stage.id + ' includes a domain-general transfer test');
+    assert.doesNotMatch(abstract, /\b(chair|tan|green|wooden)\b/i, stage.id + ' Abstract drawer stays domain-general');
+
+    if (stage.relationCount > 12) {
+      page.host.querySelectorAll('[data-signal-vector]')[0].click();
+      const note = page.q('[data-signal-example]').textContent.trim();
+      assert.ok(note.length > 20, stage.id + ' explains its geometric mesh register');
+      meshNotes.add(note);
+    }
+    page.app.destroy();
+  }
+  assert.equal(meshNotes.size, 4, 'all four high-order solids explain their own mesh connection');
+});
+
 test('each Psiduction category opens with its own poem and a collapsed practice guide', () => {
   const page = harness();
   const poems = new Set();

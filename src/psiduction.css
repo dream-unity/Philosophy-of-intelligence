@@ -231,7 +231,8 @@
 #training-root .wave-header .training-current-step {margin:0 0 8px !important;text-align:left;letter-spacing:.09em}
 #training-root .wave-header .wave-detail {margin-top:13px;padding-top:9px;border-top:1px solid #b9b29890;color:#423e32;font:15px/1.45 var(--serif)}
 #training-root .wave-detail summary {cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-#training-root .wave-detail p, #training-root .wave-detail ol {margin:8px 0}
+#training-root .wave-detail p, #training-root .wave-detail ol {margin:9px 0}
+#training-root .wave-detail p strong {color:#2b271f;font-weight:600}
 #training-root .wave-detail ol {padding-left:1.8em}
 #training-root .wave-selected-relationship {margin-top:12px}
 #training-root .wave-selected-relationship[hidden] {display:none!important}

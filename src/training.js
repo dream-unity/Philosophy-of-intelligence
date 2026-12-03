@@ -15,313 +15,311 @@
   const WAVE = {
     "circle": {
       "name": "Relation",
-      "why": "Notice two things and what one does in relation to the other.",
-      "example": "The upper tan strip crosses the wide green strip.",
-      "check": "Which two parts appeared together on this breath?",
-      "note": "“Crosses” gives the two strips a relationship. Either strip on its own is just one part of the chair.",
+      "why": "Notice two things and how one acts on or stands to the other.",
+      "example": "The upper tan strip passes in front of the wide green strip.",
+      "check": "Which two things appeared, and what did one do in relation to the other?",
+      "note": "Naming two items only gives a list. The relation is the specific link between them—here, crossing and covering.",
+      "stream": "A remembered voice softens a tight feeling in your chest, or a bright image pulls attention away from a thought. Notice the verb that connects the pair.",
+      "teacherNote": "Simply listing “tan and green” or “a face and a room.” Co-appearing is not yet a named relationship.",
       "relationships": [
-        "The upper tan strip crosses the wide green strip."
+        "The upper tan strip crosses in front of the wide green strip."
       ],
-      "teacherNote": "A single visible crossing is enough. Its position and its colour are optional details.",
-      "teacherExample": "“Tan crosses green” connects the strips. “Tan and green” only names them.",
-      "next": "At the upper left of Chair A the tan strip passes in front of the green. On Chair B the green passes in front.",
-      "bridge": "Crossing is shared by both chairs. Naming which strip is in front supplies a directional relation in each.",
+      "next": "At the upper left of Chair A, the tan strip passes in front of the green. On Chair B, the green passes in front.",
+      "bridge": "Both chairs have a crossing there, so “they cross” cannot tell them apart. Naming which strip covers which adds direction.",
       "abstract": {
-        "definition": "The circle frames one relationship. A crossing uses two participants. To say which covers which also assigns them distinct roles.",
-        "label": "One crossing",
-        "check": "At the pictured upper-left crossing, either strip crosses the other. Only the upper tan strip covers the wide green one."
+        "definition": "The circle frames a single directed relationship between two participants, giving each a distinct role.",
+        "label": "Test it",
+        "check": "Can you replace “A and B” with a verb that says how A relates to B, and check whether reversing A and B changes the truth?"
       }
     },
     "half-circle": {
       "name": "Distinction",
-      "why": "Notice a second way the same two things relate.",
-      "example": "The two green strips run parallel. The one on the left is wider.",
-      "check": "Did another relationship between the same two parts appear?",
-      "note": "Direction and width can vary independently. Both comparisons here are about the same pair of green strips.",
+      "why": "Notice a second, independent way the same two things relate.",
+      "example": "The two green strips run parallel—and the left one is wider than the right.",
+      "check": "What second, independent relationship holds between that same pair?",
+      "note": "Stay with the exact same pair from Circle and find a second dimension that could change while the first stays true.",
+      "stream": "Two sounds in memory occur one after the other (order) and the second is also quieter than the first (volume). Order and loudness can vary independently.",
+      "teacherNote": "Saying “the left strip is wider” and “the right strip is narrower.” Rewording the same comparison from the other side is still one claim, not two.",
       "relationships": [
-        "The two green strips run parallel.",
+        "The two green strips run parallel to each other.",
         "The left green strip is wider than the right one."
       ],
-      "teacherNote": "Independence matters. “The left strip is wider” and “the right strip is narrower” express one width comparison twice.",
-      "teacherExample": "In the simple chair, the green strips share a direction while their widths differ.",
-      "next": "The upper-left strips cross at a right angle on Chair A and Chair B. On A tan is in front, and on B green is in front.",
-      "bridge": "The angle stays the same across the two pictured crossings while depth changes. Each supplies information the other leaves open.",
+      "next": "At the upper left, the strips cross at a right angle on both chairs—yet tan is in front on Chair A, while green is in front on Chair B.",
+      "bridge": "Angle holds constant while depth flips. Each claim gives real information that the other leaves completely open.",
       "abstract": {
-        "definition": "The half-circle marks two distinguishable claims about the same pair. Each claim can vary while the other holds.",
-        "label": "Two properties",
-        "check": "Compare the direction and width of the two green strips on the simple chair, or angle and depth at the upper-left crossing of each comparison chair."
+        "definition": "The half-circle marks two independent claims about the same pair: either one can change without forcing the other to change.",
+        "label": "Test it",
+        "check": "Could your second claim flip to its opposite while your first claim stays true? If not, you only reworded the first."
       }
     },
     "triangle": {
       "name": "System",
-      "why": "Notice how a third part connects the other two.",
-      "example": "The same wooden post meets the top rail above and the seat farther down.",
-      "check": "Which part brought the other two into one relationship?",
-      "note": "The shared post matters. Naming a seat, a post and a rail separately misses the arrangement.",
-      "reach": "Between two corners, you can take one side or go the long way along two sides.",
+      "why": "Notice a third part that binds the other two into one connected unit.",
+      "example": "The left wooden post meets the top rail above and the seat below, binding them into one side of the frame.",
+      "check": "Which third part brought two others into one connected arrangement?",
+      "note": "Three items become a system when one shared participant actually connects the other two—not when three things merely appear near each other.",
+      "stream": "A tight jaw links a remembered remark and the urge to rush; all three sit inside one connected moment rather than three loose events.",
+      "teacherNote": "Spotting three unrelated things in the same breath without naming the shared piece that actually joins them.",
       "relationships": [
-        "The top rail meets the left post.",
-        "The left post meets the seat.",
-        "The top rail and seat are linked by that same post."
+        "The top rail joins the left wooden post above.",
+        "The left wooden post joins the seat below.",
+        "That same shared post binds the top rail and seat into one connected side."
       ],
-      "teacherNote": "A two-link path can represent one connected arrangement. The simple example shows the same visible post meeting the rail above and the seat farther down.",
-      "teacherExample": "The top rail touches the left post above, and the seat meets that very post below.",
-      "next": "On Chair A the top two tan strips both pass in front of the leftmost green strip. On Chair B the upper one goes behind that green and the next one comes in front.",
-      "bridge": "Both crossings must belong to the same green strip. Two unrelated top-left observations would leave the shared part unidentified.",
+      "next": "On Chair A, the top two tan strips both pass in front of the leftmost green strip. On Chair B, the first goes behind that same green strip and the second comes in front.",
+      "bridge": "Both crossings matter together only because they share that exact green upright. Two scattered observations elsewhere would miss the system.",
       "abstract": {
-        "definition": "Three positions form a system when the relationships share a participant in a specified role. On a triangle the direct side and the two-side route connect the same pair of corners.",
-        "label": "Shared part",
-        "check": "The rail-to-post link and the post-to-seat link name the same continuous wooden post. This supports the rail-to-seat connection through it."
+        "definition": "Three elements form a system when two relationships share a common participant—like a triangle’s shared corner linking two sides.",
+        "label": "Test it",
+        "check": "Remove the middle element mentally: does the direct connection between the other two break or lose its explanation?"
       }
     },
     "square": {
       "name": "Network",
-      "why": "Notice two distinct ways the same parts are joined.",
-      "example": "The left post joins the seat to the top rail, and the right post joins those same two pieces.",
-      "check": "Did a second connection between the same ends come into view?",
-      "note": "Both paths have the same endpoints. A second post ending somewhere else would give a different arrangement.",
-      "reach": "Across the square, both ways round take two steps.",
+      "why": "Notice two distinct paths joining the exact same two ends.",
+      "example": "Both the left post and the right post join the seat to the top rail along separate sides.",
+      "check": "What second, independent path reached the exact same endpoint?",
+      "note": "Where Triangle builds one connected link, Square adds an alternative route between the same start and finish—creating redundancy and comparison.",
+      "stream": "A feeling of steadiness arrives by two routes at once: a slower exhale in the body and a calm phrase in inner speech—two distinct paths reaching the same state.",
+      "teacherNote": "Counting four parts or following two paths that lead to different destinations. Both routes must share the same two endpoints.",
       "relationships": [
         "The top rail meets the left post.",
-        "The left post meets the seat.",
-        "The seat meets the right post.",
-        "The right post meets the top rail."
+        "The left post carries that route down to the seat.",
+        "The seat meets the right post on the opposite side.",
+        "The right post carries a second, independent route back to the same top rail."
       ],
-      "teacherNote": "The four wooden pieces supply two paths from seat to rail. Distinct intermediates make this stronger than simply counting four parts.",
-      "teacherExample": "Starting at the seat, either side post meets the same top rail.",
-      "next": "On Chair A both upper tan strips run across the two left green strips without a break in the tan. On Chair B a different green strip interrupts each one.",
-      "bridge": "The two tan routes span the same uprights on both chairs. Comparing both routes also distinguishes uninterrupted tan on A from two staggered interruptions on B.",
+      "next": "Across the two left green uprights, both upper tan strips run uninterrupted on Chair A. On Chair B, a different green upright interrupts each one.",
+      "bridge": "Both upper tan strips span the same two uprights on each chair. Comparing the two routes together separates two clear paths on A from two staggered breaks on B.",
       "abstract": {
-        "definition": "Opposite corners of a square share two two-edge paths through different corners. In the chair frame the seat and rail play the endpoint roles, and the side posts provide the two paths.",
-        "label": "Common endpoints",
-        "check": "Name the seat and top rail once. The left and right posts each connect that same pair."
+        "definition": "Opposite corners of a square are joined by two distinct two-step paths. A network exists when the same endpoints connect through more than one independent route.",
+        "label": "Test it",
+        "check": "If one route disappeared, would the second still connect the exact same two ends through a different intermediate?"
       }
     },
     "pentagon": {
       "name": "Perspective",
-      "why": "Notice how the same part relates to two different neighbours.",
-      "example": "The upper tan strip lies in front of the wide green strip and behind the narrow green strip.",
-      "check": "Did the relationship change with the neighbour?",
-      "note": "The tan strip keeps its identity across the back. Which green strip meets it changes what “in front” means here.",
-      "reach": "Between the furthest corners, one way takes two steps and the other takes three.",
+      "why": "Notice how one fixed part relates differently to two different neighbours.",
+      "example": "The same upper tan strip sits in front of the wide green strip on the left and behind the narrow green strip on the right.",
+      "check": "How did one part’s role change when you compared it against a second neighbour?",
+      "note": "Nothing has to move for a relationship to invert. Changing which neighbour you use as your anchor flips what the exact same element does.",
+      "stream": "A quiet hum feels loud beside total silence yet faint beside distant traffic—the sound itself never changed; only the anchor beside it did.",
+      "teacherNote": "Imagining a floating camera orbiting a scene. Perspective here is purely relational: one fixed item holding opposite roles relative to two different anchors.",
       "relationships": [
-        "The upper tan strip meets the wide green strip toward the left.",
-        "The upper tan strip lies in front at that crossing.",
-        "The upper tan strip meets the narrow green strip toward the right.",
-        "The upper tan strip lies behind at that crossing.",
-        "Both crossings belong to the same upper tan strip."
+        "The upper tan strip meets the wide green strip on the left.",
+        "Relative to the wide green strip, the upper tan strip lies in front.",
+        "That same upper tan strip meets the narrow green strip on the right.",
+        "Relative to the narrow green strip, the upper tan strip lies behind.",
+        "One unchanged strip holds opposite depth roles against two different anchors."
       ],
-      "teacherNote": "A change of reference can be wholly visible from one position. No imagined viewpoint, remembered scene or physical movement is necessary.",
-      "teacherExample": "The tan strip appears closer than the green at the left crossing and farther away than the green at the right crossing.",
-      "next": "On Chair A the only break in the upper tan strip is the third crossing from the left and the second from the right. On Chair B it is beside the left post.",
-      "bridge": "Use either wooden post as the origin. The break stays at one actual crossing, even though its position in the row reads differently from the two ends.",
+      "next": "On Chair A, the single break in the upper tan strip is third from the left post and second from the right post. On Chair B, it sits right beside the left post.",
+      "bridge": "Measuring from the left post versus the right post gives two different readings of one fixed crossing, showing that position depends on the chosen origin.",
       "abstract": {
-        "definition": "Perspective specifies a reference for a relational claim. The same object can have opposite local depth roles with respect to different neighbours. The pentagon provides a cue for changing reference.",
-        "label": "Reference matters",
-        "check": "Keep the upper tan strip fixed and use each green strip as its reference. The pictured overlap gives opposite answers."
+        "definition": "Perspective makes the reference explicit: the same element can hold opposite relational roles depending on which neighbour or origin it is measured against.",
+        "label": "Test it",
+        "check": "Keep one item completely fixed and compare it to two different neighbours—does its role reverse without the item itself changing?"
       }
     },
     "hexagon": {
       "name": "Mediation",
-      "why": "Notice the part through which two others are linked.",
-      "example": "The wide green strip links the two tan strips. It passes behind the upper one and in front of the lower one.",
-      "check": "If a link appeared, what sat between its two ends?",
-      "note": "The tan strips run apart. Their connection here passes through a particular green strip and has a visibly different depth relation at either end.",
-      "reach": "Between opposite corners, either way takes three steps.",
+      "why": "Notice an intermediate part linking two others, and its relation on each side.",
+      "example": "The two tan strips never touch. Through the wide green strip, upper tan covers green and green covers lower tan; through the narrow green strip, that order reverses.",
+      "check": "What sat between two separate parts, and how did it relate differently to each side?",
+      "note": "Triangle notices that three parts belong together; Hexagon tracks a directed two-step relay across a bridge—and notices that swapping the bridge can reverse the outcome.",
+      "stream": "A silent room never directly causes unease—an unspoken thought sits between them: silence triggers the thought, and the thought tightens the chest. Swap the thought, and the same silence brings ease.",
+      "teacherNote": "Assuming the two outer parts touch directly, or stopping at “all three go together” without naming the exact relation on each side of the middle part.",
       "relationships": [
-        "The upper tan crosses in front of the wide green.",
-        "The wide green crosses in front of the lower tan.",
-        "The wide green links the two tan bands at those two crossings.",
-        "The lower tan crosses in front of the narrow green.",
-        "The narrow green crosses in front of the upper tan.",
-        "The narrow green links the same tan bands with the opposite depth order."
+        "The upper tan strip passes in front of the wide green strip.",
+        "The wide green strip then passes in front of the lower tan strip.",
+        "So the wide green relays depth from upper tan down to lower tan.",
+        "The lower tan strip passes in front of the narrow green strip.",
+        "The narrow green strip then passes in front of the upper tan strip.",
+        "So the narrow green links the exact same tan pair in the opposite depth order."
       ],
-      "teacherNote": "The mediator is an actual shared strip, rather than a claim about a hidden force. The narrow green strip also links the tan pair, with the two depth roles reversed.",
-      "teacherExample": "Through the wide green strip, the upper tan covers the green and the green covers the lower tan. Through the narrow green, the lower tan covers the green and the green covers the upper tan.",
-      "next": "On Chair A the second tan strip lies over the inner of the two right green strips and under the outer one. On Chair B each tan strip lies in front of both or behind both.",
-      "bridge": "Ask which single tan strip connects the specified pair of greens with this order. Counts for each green alone leave the identity of that mediator open.",
+      "next": "On Chair A, the second tan strip passes over the inner-right green strip and under the outer-right one. On Chair B, every tan strip lies in front of both right greens or behind both.",
+      "bridge": "Each upright’s total count stays the same on both chairs, yet only Chair A has a tan strip mediating those two uprights in opposing depth order.",
       "abstract": {
-        "definition": "Mediation specifies an intermediate participant and the relation on each side of it. In the simple chair, two possible intermediate strips give opposite two-link depth paths between the same endpoints.",
-        "label": "Two-link connection",
-        "check": "Read each “covers” at its own crossing. The upper tan covers the wide green and the wide green covers the lower tan. This does not assign depths to the two tan strips at a common crossing."
+        "definition": "Mediation specifies a bridge between two non-adjacent parts together with the distinct relation on each side of it—without collapsing them into a direct link.",
+        "label": "Test it",
+        "check": "Name A’s relation to the middle part M, then M’s relation to B. Does changing M change how A and B connect?"
       }
     },
     "heptagon": {
       "name": "Context",
-      "why": "Notice what the surroundings add to one local relationship.",
-      "example": "The upper tan strip separates two openings. The one below it is rimmed by strips, and the one above it reaches the wooden rail.",
-      "check": "Did anything around the crossing or opening change how it looked?",
-      "note": "The focal strip is the same. The material around each opening tells you where that opening sits in the back.",
-      "reach": "Between the furthest corners, one way takes three steps and the other takes four.",
+      "why": "Notice how surroundings give an identical local detail a different role.",
+      "example": "The upper tan strip divides two openings: the one below is woven on all four sides (interior), while the one above meets the wooden top rail (edge).",
+      "check": "How did the surroundings change the role or meaning of one local detail?",
+      "note": "Keep the focal element identical and widen attention to its frame. What borders it decides whether it sits at the centre or the edge, at a start or an end.",
+      "stream": "The same brief silence inside a memory feels like relief right after good news, yet feels like dread right before a hard verdict—same pause, different frame.",
+      "teacherNote": "Changing the focal detail itself instead of noticing how an unchanged detail shifts meaning solely because of what surrounds it.",
       "relationships": [
-        "The upper tan strip forms the top of the centre opening.",
-        "It forms the bottom of the opening directly above.",
+        "The upper tan strip forms the top border of the centre opening.",
+        "That same strip forms the bottom border of the opening directly above.",
         "The wide green strip bounds both openings on the left.",
         "The narrow green strip bounds both openings on the right.",
-        "The lower tan strip bounds the centre opening below.",
-        "The wooden top rail bounds the upper opening above.",
-        "The two openings share the same tan divider but differ at their far boundaries."
+        "The lower tan strip closes the centre opening below with woven banding.",
+        "The wooden top rail closes the upper opening above with the outer frame.",
+        "The identical tan divider separates an interior woven space from a frame-edge space."
       ],
-      "teacherNote": "An opening has a boundary. A neighbouring opening across the same divider can have a different kind of boundary on its far side.",
-      "teacherExample": "The opening between both tan strips and both green strips has only woven sides. The opening immediately above it has the top rail as one side.",
-      "next": "At the second green strip from the left, upper tan shows on both chairs. On Chair A that patch ends a run of tan. On Chair B it starts one.",
-      "bridge": "The identical local crossing acquires different roles. Its immediate left and right neighbours reveal whether it begins or ends the visible run.",
+      "next": "At the second green strip from the left, the upper tan strip is visible on both chairs. On Chair A, that patch ends a tan run; on Chair B, it starts one.",
+      "bridge": "Locally, the crossing looks identical on both chairs. Only its immediate left and right neighbours reveal whether it closes a run or begins one.",
       "abstract": {
-        "definition": "Context changes the role of a local element while permitting that element itself to remain identical. A boundary piece can mark the centre of one arrangement and the edge of another.",
-        "label": "Same focal crossing",
-        "check": "Read the upper tan band left to right on both chairs. At the second green strip its face is visible in both. The neighbouring crossings reverse which side of it continues uninterrupted."
+        "definition": "Context alters the role or status of an element while the element itself stays unchanged—turning an identical local patch into a start, an end, an interior, or a border.",
+        "label": "Test it",
+        "check": "Hold one small detail steady and look just outside its border: what changes about its meaning when you include its immediate frame?"
       }
     },
     "octagon": {
       "name": "Parallelism",
-      "why": "Notice how two visible patterns change side by side.",
-      "example": "Across the upper band, tan gives way to green. Across the lower band, green gives way to tan.",
-      "check": "Did two neighbouring patterns change together or in opposite ways?",
-      "note": "Compare the two rows in the same left-to-right direction. The strip in front changes at the same place, with opposite colours coming forward.",
-      "reach": "Between opposite corners, either way takes four steps.",
+      "why": "Track two ordered patterns side by side to see if they shift together or opposite.",
+      "example": "Reading left to right, the upper row switches tan to green while the lower row switches green to tan at the exact same uprights.",
+      "check": "Reading two tracks in the same direction, where did they move together or in opposite ways?",
+      "note": "Parallelism compares two sequences using the same direction and the same landmarks—letting you see immediately whether they move in phase or out of phase.",
+      "stream": "As a scene replays from start to finish, your breathing speeds up at the exact moment your inner voice turns sharp—two separate tracks shifting at the same turning point.",
+      "teacherNote": "Reading one track alone, or scanning two tracks in opposite directions. Keep direction and reference points aligned so you can compare how both change.",
       "relationships": [
-        "The upper tan meets the wide green on the left.",
-        "Tan is in front there.",
-        "The upper tan meets the narrow green on the right.",
-        "Green is in front there.",
-        "The lower tan meets the wide green on the left.",
-        "Green is in front there.",
-        "The lower tan meets the narrow green on the right.",
-        "Tan is in front there."
+        "On the left upright, the upper tan strip crosses in front.",
+        "At that same upright, the lower tan strip crosses behind.",
+        "Moving right to the narrow upright, the upper tan strip switches behind.",
+        "At that same right upright, the lower tan strip switches in front.",
+        "Read left to right, the upper row goes front then back.",
+        "Read left to right, the lower row goes back then front.",
+        "Both rows switch at the exact same two landmarks.",
+        "Their shifts happen together in place but in opposite directions."
       ],
-      "teacherNote": "Two rows contribute independently. Knowing the pattern on the top row alone leaves the relationship between the rows open.",
-      "teacherExample": "At the left upright the upper tan is in front and the lower tan is behind. At the right upright those roles exchange.",
-      "next": "The two lower tan bands switch halfway across both chairs. On Chair A one comes forward as the other goes behind. On Chair B they go behind together.",
-      "bridge": "The switch happens at the same place. Its direction on each row decides whether the two changes agree.",
+      "next": "Halfway across both chairs, the two lower tan bands both switch depth. On Chair A, one comes forward as the other drops behind; on Chair B, both drop behind together.",
+      "bridge": "The switch occurs at the exact same midline on both chairs. Comparing both rows in the same direction separates opposing change on A from synchronized change on B.",
       "abstract": {
-        "definition": "Parallelism compares ordered patterns using the same direction and reference positions. The comparison can preserve the place of a change while reversing its direction.",
-        "label": "Matched positions",
-        "check": "Use the same two green uprights to locate the changes in both tan rows. The position and direction of the changes can be distinguished."
+        "definition": "Parallelism compares two ordered sequences along matched positions and a shared direction, distinguishing where a change happens from whether the two tracks agree or oppose.",
+        "label": "Test it",
+        "check": "Line up two unfolding tracks on the same timeline or landmarks: at the same turning point, do they move in phase or out of phase?"
       }
     },
     "prism": {
       "name": "Correspondence",
-      "why": "Notice when different visible parts play matching roles.",
-      "example": "The upper tan strip going right and the right green strip going down each pass over the first strip they meet and under the next.",
-      "check": "If two parts seemed to match, what relationship did they share?",
-      "note": "The match is in the order of the crossings. Colour and direction differ. Both examples are already present in the same chair.",
+      "why": "Notice when two unlike parts play the exact same ordered sequence of roles.",
+      "example": "The upper tan strip read left to right and the right green strip read top to bottom both go over the first strip they meet, then under the second.",
+      "check": "Which two unlike parts played matching ordered roles despite differing in look or kind?",
+      "note": "Octagon compares parallel tracks of the same kind; Prism makes the leap to analogy—matching ordered roles across parts that differ in colour, direction, or domain.",
+      "stream": "Hesitating before stepping into cold water and pausing before speaking an honest truth share the same sequence—brace, cross the threshold, settle—different worlds, matching roles.",
+      "teacherNote": "Matching two things because they share a colour, label, or raw count. Correspondence matches ordered roles: reverse one reading direction and the match breaks.",
       "relationships": [
-        "The upper tan reaches the left green first when read rightward.",
-        "It reaches the right green second.",
-        "The upper tan lies over the first and under the second.",
-        "The right green reaches the upper tan first when read downward.",
-        "It reaches the lower tan second.",
-        "The right green lies over the first and under the second.",
-        "The upper tan and right green are the focal strips in the two readings.",
-        "Their first crossing roles correspond because each focal strip is in front.",
-        "Their second crossing roles correspond because each focal strip is behind."
+        "Read the upper tan strip from left to right: it meets the left green first.",
+        "It meets the right green second.",
+        "Its ordered pattern is over the first, then under the second.",
+        "Now read the right green strip from top to bottom: it meets the upper tan first.",
+        "It meets the lower tan second.",
+        "Its ordered pattern is also over the first, then under the second.",
+        "Upper tan and right green play the focal role in their respective readings.",
+        "Their first crossings correspond because each focal strip lies in front.",
+        "Their second crossings correspond because each focal strip lies behind."
       ],
-      "teacherNote": "Correspondence maps a focal strip and its first and second crossing roles onto a second strip and its two roles. A second imagined object is unnecessary.",
-      "teacherExample": "Follow the upper tan with your eye from the left. Its own face shows, then disappears. The right green has the same sequence from the top.",
-      "next": "On Chair B the lowest tan strip going right and the rightmost green strip going up both pass over two strips, then under two.",
-      "bridge": "Match the focal strip, its direction of reading and the ordered depth roles. A shared colour or a matching count alone does not establish this correspondence.",
+      "next": "On Chair B, the lowest tan strip read left to right and the rightmost green strip read bottom to top both pass over two strips, then under two.",
+      "bridge": "Colour and orientation differ, yet pairing each focal strip with its reading direction reveals an exact one-to-one role match that counts alone could never prove.",
       "abstract": {
-        "definition": "A triangular prism joins the corresponding positions of two triangles. Here each side stands for a focal part and its pair of ordered crossing roles. One-to-one matching preserves their relationship.",
-        "label": "Role correspondence",
-        "check": "On the simple chair, upper tan left to right and right green top to bottom both read over, then under. Reversing just one reading would break the match."
+        "definition": "A triangular prism links corresponding vertices across two triangles. Correspondence maps one ordered set of roles onto another across different kinds or directions.",
+        "label": "Test it",
+        "check": "Strip away surface look (colour, medium, direction): do the parts still map one-to-one in the exact same relational order?"
       }
     },
     "cube": {
       "name": "Alignment",
-      "why": "Notice whether one correspondence fits the neighbouring parts as well.",
-      "example": "Tan shows at the upper left and lower right. Green shows at the other two corners. Opposite crossings match around the whole weave.",
-      "check": "Did a match extend to the parts beside it?",
-      "note": "Each crossing matches the one diagonally opposite in foreground colour. The same pairing also takes neighbouring crossings to neighbours.",
+      "why": "Test whether a correspondence still holds across neighbours—and notice what breaks.",
+      "example": "Pair diagonally opposite crossings (tan at upper-left and lower-right; green at upper-right and lower-left). Foreground colour and every neighbour link survive, while strip width does not.",
+      "check": "When you extended a match to neighbouring parts, what stayed consistent and what broke?",
+      "note": "Prism finds one matching role sequence; Cube checks systematicity—whether that mapping stays coherent across the wider neighbourhood and cleanly separates what survives from what does not.",
+      "stream": "Comparing an argument to a storm: silence fits the lull and a sharp word fits the thunder—then checking the aftermath reveals where the analogy keeps fitting and where it stops.",
+      "teacherNote": "Assuming that because one feature matches, every other feature must match too—or forcing a symmetry onto neighbours that breaks adjacency.",
       "relationships": [
-        "Upper left and upper right share the upper tan strip.",
-        "Upper right and lower right share the narrow green strip.",
-        "Lower right and lower left share the lower tan strip.",
-        "Lower left and upper left share the wide green strip.",
-        "In the paired reading, lower right and lower left share the lower tan strip.",
-        "Lower left and upper left share the wide green strip.",
-        "Upper left and upper right share the upper tan strip.",
-        "Upper right and lower right share the narrow green strip.",
-        "Upper left pairs with lower right, with tan in front at both.",
-        "Upper right pairs with lower left, with green in front at both.",
-        "Lower right pairs with upper left, with tan in front at both.",
-        "Lower left pairs with upper right, with green in front at both."
+        "Upper left and upper right are joined horizontally along the upper tan strip.",
+        "Upper right and lower right are joined vertically along the narrow green strip.",
+        "Lower right and lower left are joined horizontally along the lower tan strip.",
+        "Lower left and upper left are joined vertically along the wide green strip.",
+        "Pair upper left with lower right: both place tan in front.",
+        "Pair upper right with lower left: both place green in front.",
+        "Test horizontal adjacency: upper left → upper right maps cleanly to lower right → lower left.",
+        "Test vertical adjacency: upper right → lower right maps cleanly to lower left → upper left.",
+        "Foreground colour survives the diagonal pairing at all four crossings.",
+        "Horizontal and vertical neighbour links both survive around the whole weave.",
+        "Strip width does not survive: the wide left green pairs with the narrow right green.",
+        "Alignment holds when you specify both the structure that survives and the detail that breaks."
       ],
-      "teacherNote": "Specify the feature preserved by the alignment. Opposite crossings match in depth role. The unequal widths of the two green strips are still visible.",
-      "teacherExample": "Upper left pairs with lower right, and upper right with lower left. Under those pairings, both horizontal neighbours and vertical neighbours remain neighbours.",
-      "next": "On Chair B both lower tan strips have the same over–under pattern as both right green strips read upwards. The outer ones match beside the frame, and the inner ones match one strip in.",
-      "bridge": "Two possible pairings fit the crossing pattern alone. Their positions relative to the frame distinguish outer with outer and inner with inner.",
+      "next": "On Chair B, both lower tan strips read rightward match both right green strips read upward (over two, under two). Frame position locks the alignment: outer pairs with outer, inner with inner.",
+      "bridge": "Crossing pattern alone leaves two ways to pair those rows and columns. Extending the check to the wooden frame resolves which strip aligns with which.",
       "abstract": {
-        "definition": "A cube links four positions on one square with four on another. A consistent alignment preserves specified relationships across the entire set. The basic example compares two readings of the same four crossings.",
-        "label": "Alignment check",
-        "check": "Pair diagonal opposites in the basic chair. The horizontal and vertical neighbour relationships survive the pairing, as does the colour in front. Strip width does not."
+        "definition": "A cube connects four positions on one face with four on another. Alignment checks whether a mapping preserves relationships consistently across neighbours—and names what falls outside it.",
+        "label": "Test it",
+        "check": "Extend your correspondence one step outward to neighbouring parts: which links survive intact, and which surface details do not?"
       }
     },
     "dodecahedron": {
       "name": "Architecture",
-      "why": "Notice where two neighbouring spaces depend on the same piece.",
-      "example": "The wide green strip makes the right side of the opening on its left and the left side of the centre opening.",
-      "check": "Did the same piece belong to both neighbouring boundaries?",
-      "note": "These are opposite edges of one strip. The strip separates the openings and belongs to both descriptions of their boundaries.",
+      "why": "Notice one shared structural piece that couples two neighbouring regions together.",
+      "example": "The wide green strip is one physical divider: its left edge bounds the left opening and its right edge bounds the centre opening—moving it reshapes both spaces at once.",
+      "check": "Which single shared piece coupled two neighbouring regions so neither could change alone?",
+      "note": "Context (Heptagon) notices how surroundings change a detail’s meaning; Architecture notices structural coupling—a shared load-bearing wall, boundary, or constraint belonging to two regions at once.",
+      "stream": "One habit—like staying up late—acts as a shared wall between two regions of your life: it shapes both morning focus and evening patience at the same time.",
+      "teacherNote": "Noticing that two spaces look different because of their surroundings (Context) rather than locating the single shared member that physically or logically couples them.",
       "relationships": [],
-      "teacherNote": "A common divider couples two local descriptions. With broad strips the two empty spaces have distinct physical edges on the same piece of material.",
-      "teacherExample": "At mid-height, the green strip immediately left of centre is one physical member. From the centre opening it forms the left side. From the opening beside it, it forms the right side.",
-      "next": "On both chairs, the last green strip divides the two rightmost openings just above the lowest tan strip. Its upper end there tucks behind tan on Chair A and stays in front on Chair B.",
-      "bridge": "The identity of the shared divider is stable across the chairs. Only its local crossing detail changes, so that detail alone cannot identify which two regions it divides.",
+      "meshNote": "Each numbered edge in the dodecahedron borders two pentagonal faces—mirroring how one shared structural member couples two neighbouring regions.",
+      "next": "On both chairs, the rightmost green strip structurally divides the two rightmost openings just above the lowest tan strip—even though its upper end tucks behind tan on Chair A and stays in front on Chair B.",
+      "bridge": "The local crossing flips between the two chairs, yet the underlying architecture stays identical: that same upright still couples those exact two neighbouring openings.",
       "abstract": {
-        "definition": "Architecture describes how local regions share structural members. Each dodecahedron edge borders two pentagonal faces. A woven chair offers a material counterpart when one broad strip bounds two neighbouring openings.",
-        "label": "Shared member",
-        "check": "Point to a single divider and identify the opening on each side of it. Seeing the same colour elsewhere is insufficient to establish a shared boundary member."
+        "definition": "Architecture tracks shared load-bearing members—just as every edge of a dodecahedron is shared by two pentagonal faces, coupling two neighbouring regions into one build.",
+        "label": "Test it",
+        "check": "Imagine shifting or removing one boundary or constraint: do two distinct regions or outcomes change together because they share it?"
       }
     },
     "icosahedron": {
       "name": "Duality",
-      "why": "Notice the same arrangement through its crossings and its openings.",
-      "example": "Four openings sit around the upper-left crossing. The openings on opposite sides of a strip are neighbours. The ones diagonally across the crossing are a step farther apart.",
-      "check": "Did a crossing reveal how its surrounding spaces relate?",
-      "note": "Count two openings as neighbours when one strip segment separates their facing sides. The diagonal pair has two possible two-step connections through the other openings.",
+      "why": "Flip figure and ground: read the gaps as the positions and the dividers as the links.",
+      "example": "Four openings surround the upper-left crossing: side-by-side openings are one step apart across a strip, while diagonal openings are two steps apart through either shared neighbour.",
+      "check": "When you read the gaps as the anchors and the dividers as the links, what stayed true?",
+      "note": "Duality is a reversible perspective shift across a whole structure—exchanging things and the spaces between them while keeping every connection intact.",
+      "stream": "Hearing a melody through the pauses between notes, or noticing what is left unsaid in a conversation as the shape holding the spoken words apart.",
+      "teacherNote": "Treating empty spaces as mere background, or assuming diagonal openings become direct neighbours just because one strip crosses in front.",
       "relationships": [],
-      "teacherNote": "Duality in the shape model exchanges faces and vertices while preserving incidence. Locally, a chair opening can be treated as a position and a common divider as a link. Its broad strips keep the openings physically apart.",
-      "teacherExample": "Four openings encircle an interior crossing. Each opening in that ring neighbours two others across divider segments. It reaches the diagonal member of that ring through either neighbour.",
-      "next": "On Chair A and Chair B the centre opening and the one diagonally below and to its right have the same two neighbours in common. One is directly below the centre and one is directly to its right.",
-      "bridge": "Foreground order changes between the drawings, yet the openings retain the same side-neighbour relationships. A diagonal pair never becomes immediate neighbours just because one strip crosses in front.",
+      "meshNote": "Dual to the dodecahedron: its 12 vertices and 20 faces swap the dodecahedron’s 20 vertices and 12 faces while preserving every edge connection.",
+      "next": "On both Chair A and Chair B, the centre opening and the one diagonally below-right share the exact same two side-neighbours (directly below and directly right).",
+      "bridge": "Which strip sits in front changes between A and B, yet the dual map of neighbouring openings stays invariant—a diagonal step never collapses into a direct neighbour.",
       "abstract": {
-        "definition": "The icosahedron is dual to the dodecahedron. Each original face supplies a vertex and each shared edge supplies a link. On the chair this idea can be applied locally by treating each opening as a position.",
-        "label": "Neighbour rule",
-        "check": "Two openings count as neighbours across one divider segment. The diagonal openings surrounding an interior crossing require two links and share two intermediate neighbours."
+        "definition": "The icosahedron is the geometric dual of the dodecahedron: faces become vertices and shared edges become links, revealing a second complete reading of the exact same structure.",
+        "label": "Test it",
+        "check": "Invert what you treat as foreground and background (objects vs. gaps, words vs. silences): which neighbourhood connections stay completely invariant?"
       }
     },
     "geodesic": {
       "name": "Resolution",
-      "why": "Notice when a smaller visible detail settles a larger relationship.",
-      "example": "At the upper-right crossing the fine line on the green strip carries straight through. The tan strip’s line stops at one side and starts again at the other.",
-      "check": "Did a finer detail make a crossing clearer?",
-      "note": "This detail locates which strip is in front at one particular crossing. The uninterrupted line and the line ending at its sides provide visible evidence.",
+      "why": "Notice when a finer detail settles an ambiguity that a coarse view leaves open.",
+      "example": "At the upper-right crossing, a coarse glance shows two bands meeting; the finer pale centre line runs straight through on the green strip and breaks on the tan strip, settling which is in front.",
+      "check": "Which finer detail settled a relationship that stayed ambiguous at a coarser glance?",
+      "note": "More detail is only higher resolution when it actually discriminates between real alternatives—like splitting a coarse mesh face to settle what happens inside it.",
+      "stream": "At a coarse glance, a feeling reads simply as “stress”; zooming in one notch reveals a sharp edge of impatience versus a hollow drop of fatigue—a finer cue that changes the whole meaning.",
+      "teacherNote": "Adding decorative detail that changes nothing. Fine texture is only genuine resolution when it decides between two live possibilities.",
       "relationships": [],
-      "teacherNote": "Resolution adds information when a finer feature discriminates between two possible arrangements of the same larger parts. Adequate size and contrast matter.",
-      "teacherExample": "A coarse outline shows the two bands crossing. The upright centre line stays visible across their overlap and the sideways line ends on both sides.",
-      "next": "Only one green strip covers the upper tan band on each chair. Where that same green meets the lowest tan band, it stays in front on Chair A and slips behind on Chair B.",
-      "bridge": "On A the third green strip interrupts the top band. On B the first does. The upper row identifies the strip and the lowest row shows its depth there. Neither row alone settles both facts across matched examples.",
+      "meshNote": "Subdividing each icosahedron edge at its midpoint raises resolution to 42 vertices, 120 edges and 80 triangular faces—adding finer distinctions inside the original regions.",
+      "next": "A coarse look at the top row shows one green strip breaking the top tan on both chairs. Resolving which green it is (3rd on A, 1st on B) and checking its pale line at the bottom row settles them: unbroken in front on A, broken behind on B.",
+      "bridge": "Neither the coarse count nor the top row alone distinguishes the weave. Only resolving the specific strip and its finer crossing cue on the bottom row separates A from B.",
       "abstract": {
-        "definition": "The teaching mesh refines each icosahedron edge at a midpoint. Its 42 vertices, 120 edges and 80 triangular faces permit distinctions within the original regions. A chair image gains resolution only when added detail distinguishes actual alternatives.",
-        "label": "Fine detail",
-        "check": "Compare an overlap and its boundary. If the smaller feature settles which specific strip covers which, it adds relevant information. Finer texture by itself can be incidental."
+        "definition": "A geodesic sphere subdivides each icosahedron edge into finer triangles. Resolution adds genuine information only when a finer feature discriminates between real alternatives.",
+        "label": "Test it",
+        "check": "Does the finer detail you noticed actually rule out an alternative interpretation, or is it merely extra surface texture?"
       }
     },
     "sphere": {
       "name": "Wholeness",
-      "why": "Notice what all the local relationships do together.",
-      "example": "Each of the four strips passes over the next, all the way back to the first. Every strip is above one neighbour and below another.",
-      "check": "If a whole arrangement came into view, what held it together?",
-      "note": "A strip can be in front at one crossing and behind at the next. The visible loop belongs to the depth relationships among separate strips.",
+      "why": "Notice a single global organisation holding across every part at once.",
+      "example": "All four strips form one closed “passes in front of” loop: upper tan → wide green → lower tan → narrow green → back to upper tan.",
+      "check": "What single global pattern or closed cycle held every part together as one whole?",
+      "note": "Where Geodesic zooms in to resolve a local ambiguity, Sphere zooms all the way out—asking whether local links close into one global organisation across the entire weave.",
+      "stream": "Seeing an entire mood as one self-closing loop—fatigue fuels doubt, doubt tightens the chest, tension drains energy, and low energy feeds fatigue—so you hold the whole cycle at once.",
+      "teacherNote": "Mistaking a local cluster or shorter loop for the whole—or forcing a grand global pattern on a breath where only one clear link is present (a single clear link is always valid).",
       "relationships": [],
-      "teacherNote": "Arrow direction means “covers at this crossing.” A complete circuit visits each strip once before returning to the first. It can be entered at any point. A local crossing or shorter loop is still a valid observation on any breath.",
-      "teacherExample": "Upper tan covers wide green, wide green covers lower tan, lower tan covers narrow green, and narrow green covers upper tan. The same loop can be read from any of these strips.",
-      "next": "On Chair B each strip passes over the next in one loop, all eight taking a turn just once before it comes back around. On Chair A the two left green strips both come forward only over the same tan strip.",
-      "bridge": "Both chairs have eight strips, nine four-strip loops and eight six-strip loops. On A the two left greens would have to hand the same tan strip its turn twice. B permits a circuit visiting all eight once.",
+      "meshNote": "Sphere shares the finite 120-edge geodesic mesh; the shift here is from resolving a local detail to recognising a global organisation across the entire structure.",
+      "next": "On Chair B, all eight strips join into one closed “passes in front of” loop visiting every strip once. On Chair A, both left green strips only come forward over the same tan strip, blocking a full circuit.",
+      "bridge": "Both chairs have eight strips, nine four-strip loops, and eight six-strip loops—so local loops look identical. Only Chair B closes a full eight-strip loop, because Chair A’s shared bottleneck forces two uprights into the same turn.",
       "abstract": {
-        "definition": "Sphere uses the same refined mesh as Geodesic. Its cue changes from resolving a local detail to recognising an organisation that holds across the whole. On the comparison chairs the proposed global property is a complete directed over-the-next circuit.",
-        "label": "Whole-weave criterion",
-        "check": "A complete circuit returns to its first strip and visits every other strip exactly once. A ring of four crossings teaches the idea. The eight-strip pair distinguishes a full circuit from numerous shorter ones."
+        "definition": "Sphere shifts attention from local cues to a global property of the entire system—here, whether local directed relations close into one complete circuit touching every part once.",
+        "label": "Test it",
+        "check": "Can you trace how every part participates in one global organisation—or spot the exact bottleneck that keeps the parts split into smaller loops?"
       }
     }
   };
@@ -2626,7 +2624,7 @@
           <div data-live><div class="training-session-bar" data-session-bar><span data-timer aria-label="Time remaining" hidden>15:00</span><div><button type="button" class="text-button" data-start-toolbar>Start</button><button type="button" class="text-button" data-pause hidden>Pause</button><button type="button" class="text-button" data-end hidden>End practice</button></div></div>
             <div class="training-exercise-preview" data-exercise-preview>
 
-              <div class="training-cue"><p data-step-label class="eyebrow training-current-step"></p><h3 data-dimension class="training-dimension" hidden></h3><p data-prompt class="training-prompt" aria-live="polite" aria-atomic="true"></p><ul data-signal-questions class="signal-reflection-questions" aria-label="Questions for reflection" hidden></ul><p data-next-step class="training-fine"></p>${wave?`<details class="wave-detail"><summary>Explore ${esc(wave.name)}</summary><p>${esc(wave.note)}</p>${wave.teacherNote?`<p>${esc(wave.teacherNote)}</p>`:''}${wave.teacherExample?`<p>${esc(wave.teacherExample)}</p>`:''}</details><details class="wave-detail wave-abstract"><summary>Abstract</summary><p>${esc(wave.abstract.definition)}</p><p><strong>${esc(wave.abstract.label)}.</strong> ${esc(wave.abstract.check)}</p></details>`:''}</div><button type="button" class="text-button training-live-pace" data-live-pace hidden>Use my own rhythm</button>
+              <div class="training-cue"><p data-step-label class="eyebrow training-current-step"></p><h3 data-dimension class="training-dimension" hidden></h3><p data-prompt class="training-prompt" aria-live="polite" aria-atomic="true"></p><ul data-signal-questions class="signal-reflection-questions" aria-label="Questions for reflection" hidden></ul><p data-next-step class="training-fine"></p>${wave?`<details class="wave-detail"><summary>Explore ${esc(wave.name)}</summary><p>${esc(wave.note)}</p>${wave.stream?`<p><strong>In your stream:</strong> ${esc(wave.stream)}</p>`:''}${wave.teacherNote?`<p><strong>Not this:</strong> ${esc(wave.teacherNote)}</p>`:''}</details><details class="wave-detail wave-abstract"><summary>Abstract</summary><p>${esc(wave.abstract.definition)}</p><p><strong>${esc(wave.abstract.label)}:</strong> ${esc(wave.abstract.check)}</p></details>`:''}</div><button type="button" class="text-button training-live-pace" data-live-pace hidden>Use my own rhythm</button>
             </div>
             <div class="training-progress" role="progressbar" aria-label="Session time elapsed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span data-fill></span></div>
             <p data-finished class="training-finish" hidden>Practice complete.</p></div>
@@ -2877,7 +2875,7 @@
             q('[data-signal-pair]').textContent=item.group ? item.pair : '';
             const selectedText=item.group?'<ol start="'+(shapeFocus*10+1)+'">'+examples.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>':esc(examples[0]);
             if(q('[data-signal-pairing]').innerHTML!==selectedText)q('[data-signal-pairing]').innerHTML=selectedText;
-            q('[data-signal-example]').textContent=item.group?'The numbers refer to edges, vertices and faces in the geometric reference model.':'';
+            q('[data-signal-example]').textContent=item.group?(WAVE[stage.id]?.meshNote||'The numbers refer to edges, vertices and faces in the geometric reference model.'):'';
           }
           all('[data-signal-vector]').forEach(el=>{const focus=Number(el.dataset.signalVector)===shapeFocus;el.hidden=firstLociEntry && active && stage.id!=='circle';el.setAttribute('aria-pressed',String(focus));el.classList.toggle('is-current',focus);});
         }

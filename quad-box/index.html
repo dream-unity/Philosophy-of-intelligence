@@ -1,395 +1,331 @@
 <!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Quad Box — 3D Quad N-Back</title>
-  <meta name="description" content="3D Quad N-Back working memory trainer in a rotating 3x3x3 cube with position, color, shape, image, audio, and tally modes." />
-  <link rel="stylesheet" href="./style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#141414">
+  <meta name="description" content="Quad Box — 3D Quad N-Back working memory game. Track position, color, shape, and audio across a rotating 3x3x3 wireframe cube.">
+  <title>Quad Box · 3D N-Back · Games</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
 </head>
-<body class="dark" data-state="idle">
-  <div class="qb-shell">
-    <!-- Top Header Bar -->
-    <header class="qb-topbar">
-      <div class="qb-topbar-left">
-        <button id="sidebar-toggle" class="qb-icon-btn" type="button" aria-label="Toggle settings sidebar" aria-expanded="false">
-          <svg id="sidebar-icon-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2" />
-            <line x1="9" y1="3" x2="9" y2="21" />
-            <path d="m14 9 3 3-3 3" />
-          </svg>
-          <svg id="sidebar-icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-            <rect x="3" y="3" width="18" height="18" rx="2" />
-            <line x1="9" y1="3" x2="9" y2="21" />
-            <path d="m16 15-3-3 3-3" />
+<body data-state="idle">
+  <!-- Compact Top Header Bar -->
+  <header class="qb-topbar">
+    <div class="qb-topbar-left">
+      <button type="button" id="sidebar-toggle" class="qb-icon-btn" aria-label="Toggle settings" aria-expanded="false" aria-controls="settings-drawer" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+          <line x1="9" y1="4" x2="9" y2="20"></line>
+          <polyline points="13 9 16 12 13 15"></polyline>
+        </svg>
+      </button>
+      <a class="qb-games-link" href="/games/">Games</a>
+    </div>
+
+    <div class="qb-status-title" aria-live="polite">
+      <span id="header-n">N = 2</span>
+      <span id="header-mode">QUAD</span>
+    </div>
+
+    <div class="qb-topbar-right">
+      <button type="button" id="help-btn" class="qb-icon-btn" aria-label="How to play" title="How to play">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5"></circle>
+          <path d="M9.4 9.2a2.7 2.7 0 0 1 5.1 1c0 1.7-2.5 2.4-2.5 3.7"></path>
+          <circle cx="12" cy="17.2" r="0.7" fill="currentColor"></circle>
+        </svg>
+      </button>
+      <button type="button" id="stats-btn" class="qb-icon-btn" aria-label="Statistics" title="Statistics">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="20" x2="20" y2="20"></line>
+          <line x1="7" y1="20" x2="7" y2="11"></line>
+          <line x1="12" y1="20" x2="12" y2="6"></line>
+          <line x1="17" y1="20" x2="17" y2="14"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="qb-workspace">
+    <!-- Collapsible Left Settings Drawer -->
+    <aside id="settings-drawer" class="qb-sidebar" aria-label="Game settings" hidden>
+      <div class="qb-sidebar-scroll">
+        <div class="qb-sidebar-head">
+          <h2>Settings</h2>
+          <button type="button" id="theme-toggle" class="qb-icon-btn" aria-label="Toggle light or dark theme" title="Toggle theme">
+            <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7.2 7.2 0 0 0 9.8 9.8Z"></path>
+            </svg>
+            <svg id="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" hidden>
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Mode Selector -->
+        <div class="qb-mode-picker">
+          <button type="button" id="mode-prev" class="qb-arrow-btn" aria-label="Previous mode">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <polygon points="11,3 4,8 11,13"></polygon>
+            </svg>
+          </button>
+          <button type="button" id="mode-label" class="qb-mode-pill" aria-label="Cycle game mode">QUAD</button>
+          <button type="button" id="mode-next" class="qb-arrow-btn" aria-label="Next mode">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <polygon points="5,3 12,8 5,13"></polygon>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Custom Modality Checkboxes (shown in CUSTOM A / CUSTOM B) -->
+        <div id="custom-modalities-box" class="qb-custom-box" hidden>
+          <span class="qb-sub-label">Active modalities</span>
+          <div class="qb-check-grid">
+            <label><input type="checkbox" data-custom-mod="position" checked> Position</label>
+            <label><input type="checkbox" data-custom-mod="color" checked> Color</label>
+            <label><input type="checkbox" data-custom-mod="shape" checked> Shape</label>
+            <label><input type="checkbox" data-custom-mod="audio" checked> Audio</label>
+          </div>
+        </div>
+
+        <!-- N-back Slider + Variable-N Gear -->
+        <div class="qb-field">
+          <div class="qb-nback-row">
+            <div class="qb-nback-main">
+              <label for="set-nback">N-back: <output id="val-nback">2</output></label>
+              <input id="set-nback" type="range" min="1" max="12" step="1" value="2">
+            </div>
+            <button type="button" id="var-n-toggle" class="qb-icon-btn qb-gear-btn" aria-label="Configure per-modality N-back" aria-pressed="false" title="Per-modality N-back">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div id="variable-n-panel" class="qb-var-n-panel" hidden>
+            <div class="qb-var-n-head">
+              <span>Per-modality N-back</span>
+              <button type="button" id="var-n-sync" class="qb-mini-btn">Sync</button>
+            </div>
+            <label>Position N: <output id="val-n-position">2</output><input type="range" data-mod-n="position" min="1" max="12" step="1" value="2"></label>
+            <label>Color N: <output id="val-n-color">2</output><input type="range" data-mod-n="color" min="1" max="12" step="1" value="2"></label>
+            <label>Shape N: <output id="val-n-shape">2</output><input type="range" data-mod-n="shape" min="1" max="12" step="1" value="2"></label>
+            <label>Audio N: <output id="val-n-audio">2</output><input type="range" data-mod-n="audio" min="1" max="12" step="1" value="2"></label>
+          </div>
+        </div>
+
+        <div class="qb-field">
+          <label for="set-trial-time">Trial time: <output id="val-trial-time">2500ms</output></label>
+          <input id="set-trial-time" type="range" min="1000" max="5000" step="100" value="2500">
+        </div>
+
+        <div class="qb-field qb-inline-row">
+          <label for="set-num-trials">Num trials:</label>
+          <input id="set-num-trials" type="number" min="10" max="999" step="1" value="35">
+        </div>
+
+        <div class="qb-field">
+          <div class="qb-label-row">
+            <label for="set-match-chance">Match chance: <output id="val-match-chance">25%</output></label>
+            <span class="qb-info-tip" title="Probability that each active modality repeats the stimulus from N trials ago.">i</span>
+          </div>
+          <input id="set-match-chance" type="range" min="5" max="75" step="1" value="25">
+        </div>
+
+        <div class="qb-field">
+          <div class="qb-label-row">
+            <label for="set-interference">Interference: <output id="val-interference">20%</output></label>
+            <span class="qb-info-tip" title="Chance that a non-match repeats the item from N-1 or N+1 steps back (lure trials).">i</span>
+          </div>
+          <input id="set-interference" type="range" min="0" max="75" step="1" value="20">
+        </div>
+
+        <div class="qb-field qb-select-row">
+          <label for="set-grid">Grid:</label>
+          <select id="set-grid">
+            <option value="3D" selected>3D</option>
+            <option value="2D">2D</option>
+          </select>
+        </div>
+
+        <div class="qb-field qb-select-row">
+          <label for="set-audio">Audio:</label>
+          <select id="set-audio">
+            <option value="Letters M1" selected>Letters M1</option>
+            <option value="Letters M2">Letters M2</option>
+            <option value="Letters F1">Letters F1</option>
+            <option value="Letters F2">Letters F2</option>
+            <option value="Letters F3">Letters F3</option>
+            <option value="Numbers">Numbers</option>
+            <option value="NATO">NATO</option>
+            <option value="5 syllables">5 syllables</option>
+            <option value="10 syllables">10 syllables</option>
+          </select>
+        </div>
+
+        <div class="qb-field qb-select-row">
+          <label for="set-color">Color:</label>
+          <select id="set-color">
+            <option value="Basic" selected>Basic</option>
+            <option value="Gradient">Gradient</option>
+            <option value="Voronoi">Voronoi</option>
+            <option value="Generative Art">Generative Art</option>
+          </select>
+        </div>
+
+        <div class="qb-field qb-select-row">
+          <label for="set-shape">Shape:</label>
+          <select id="set-shape">
+            <option value="Basic" selected>Basic</option>
+            <option value="Tetris">Tetris</option>
+            <option value="Icons A">Icons A</option>
+            <option value="Icons B">Icons B</option>
+            <option value="All Shapes">All Shapes</option>
+          </select>
+        </div>
+
+        <hr class="qb-divider">
+
+        <div class="qb-field qb-select-row">
+          <label for="set-feedback">Feedback:</label>
+          <select id="set-feedback">
+            <option value="Show" selected>Show</option>
+            <option value="Hide">Hide</option>
+            <option value="Hide counter only">Hide counter only</option>
+          </select>
+        </div>
+
+        <div class="qb-field">
+          <div class="qb-inline-row">
+            <label for="set-rotation-num">Rotation speed:</label>
+            <input id="set-rotation-num" type="number" min="0" max="140" step="1" value="35">
+          </div>
+          <input id="set-rotation" type="range" min="0" max="140" step="1" value="35" aria-label="Rotation speed">
+        </div>
+
+        <hr class="qb-divider">
+
+        <div class="qb-field qb-switch-row">
+          <label for="set-autoprog">Auto progression:</label>
+          <input id="set-autoprog" class="qb-switch" type="checkbox" checked>
+        </div>
+
+        <div id="autoprog-group" class="qb-autoprog-group">
+          <div class="qb-field">
+            <label for="set-win-thresh">When &ge; <output id="val-win-thresh">80%</output></label>
+            <input id="set-win-thresh" type="range" min="0" max="100" step="1" value="80">
+          </div>
+          <div class="qb-field">
+            <label for="set-win-after">Win after: <output id="val-win-after">1 in a row</output></label>
+            <input id="set-win-after" type="range" min="1" max="9" step="1" value="1">
+          </div>
+          <div class="qb-field">
+            <label for="set-lose-thresh">When &lt; <output id="val-lose-thresh">50%</output></label>
+            <input id="set-lose-thresh" type="range" min="0" max="100" step="1" value="50">
+          </div>
+          <div class="qb-field">
+            <label for="set-lose-after">Lose after: <output id="val-lose-after">3 in a row</output></label>
+            <input id="set-lose-after" type="range" min="1" max="9" step="1" value="3">
+          </div>
+        </div>
+
+        <button type="button" id="keybindings-open" class="qb-sidebar-btn">
+          <span>Keybindings</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+            <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"></path>
           </svg>
         </button>
-        <a class="qb-games-link" href="/games/">Games</a>
+      </div>
+    </aside>
+
+    <!-- Full-bleed 3D Stage -->
+    <section class="qb-stage" aria-label="3D N-Back playfield">
+      <div id="canvas-mount" class="qb-canvas-mount"></div>
+
+      <!-- Top-right Play / Stop CTA -->
+      <button type="button" id="play-btn" class="qb-play-btn" data-start="true">Play</button>
+
+      <!-- Left Flank Controls: Color & Position -->
+      <div class="qb-flank qb-flank-left" role="group" aria-label="Visual match controls">
+        <button type="button" id="btn-color" class="qb-match-btn" data-modality="color">
+          <span class="qb-mod-label">Color</span>
+          <span class="qb-mod-key" id="key-color">F</span>
+        </button>
+        <button type="button" id="btn-position" class="qb-match-btn" data-modality="position">
+          <span class="qb-mod-label">Position</span>
+          <span class="qb-mod-key" id="key-position">A</span>
+        </button>
       </div>
 
-      <div id="header-center" class="qb-header-center" aria-live="polite">
-        <span id="header-n">N = 2</span>
-        <span id="header-w" hidden>W = 2</span>
-        <span id="header-title">QUAD</span>
-        <span id="header-mobile-last" class="qb-mobile-last" hidden></span>
+      <!-- Right Flank Controls: Shape & Audio -->
+      <div class="qb-flank qb-flank-right" role="group" aria-label="Shape and audio match controls">
+        <button type="button" id="btn-shape" class="qb-match-btn" data-modality="shape">
+          <span class="qb-mod-label">Shape</span>
+          <span class="qb-mod-key" id="key-shape">J</span>
+        </button>
+        <button type="button" id="btn-audio" class="qb-match-btn" data-modality="audio">
+          <span class="qb-mod-label">Audio</span>
+          <span class="qb-mod-key" id="key-audio">L</span>
+        </button>
       </div>
 
-      <div class="qb-topbar-right">
-        <span id="header-today" class="qb-top-stat" hidden></span>
-        <span id="header-last" class="qb-top-stat" hidden></span>
-        <div class="qb-topbar-icons">
-          <button id="help-btn" class="qb-icon-btn" type="button" aria-label="How to play" title="How to Play">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" />
-              <path d="M9.5 9.2a2.7 2.7 0 0 1 5.1 1c0 1.8-2.6 2.1-2.6 3.8" />
-              <circle cx="12" cy="17.2" r="0.6" fill="currentColor" stroke="none" />
-            </svg>
-          </button>
-          <button id="stats-btn" class="qb-icon-btn" type="button" aria-label="Game statistics" title="Statistics">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="3" y1="20" x2="21" y2="20" />
-              <line x1="7" y1="20" x2="7" y2="12" />
-              <line x1="12" y1="20" x2="12" y2="5" />
-              <line x1="17" y1="20" x2="17" y2="9" />
-            </svg>
-          </button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Split Workspace (Sidebar + Sliding Stage) -->
-    <div class="qb-body">
-      <nav id="settings-drawer" class="qb-sidebar" aria-label="Game settings" hidden>
-        <div class="qb-sidebar-scroll">
-          <div class="qb-sidebar-head">
-            <h2>Settings</h2>
-            <button id="theme-toggle" class="qb-icon-btn qb-theme-btn" type="button" aria-label="Toggle light and dark theme" title="Toggle theme">
-              <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-              </svg>
-              <svg id="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" hidden>
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-              </svg>
-            </button>
-          </div>
-          <div class="qb-head-rule"></div>
-
-          <!-- Mode Selector with Dropdown -->
-          <div class="qb-mode-picker">
-            <button id="mode-prev" class="qb-arrow-btn" type="button" aria-label="Previous mode">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 5 8 12l7.5 7V5Z" /></svg>
-            </button>
-            <div class="qb-mode-pill-wrap">
-              <button id="mode-pill" class="qb-mode-pill" type="button" aria-haspopup="true" aria-expanded="false">
-                <span id="mode-label">QUAD</span>
-              </button>
-              <button id="tally-info-inline" class="qb-tally-info-icon" type="button" aria-label="About Tally modes" hidden>?</button>
-              <div id="mode-dropdown" class="qb-mode-dropdown" hidden></div>
-            </div>
-            <button id="mode-next" class="qb-arrow-btn" type="button" aria-label="Next mode">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 5 16 12l-7.5 7V5Z" /></svg>
-            </button>
-          </div>
-
-          <!-- N-back + Variable N-Back Popup -->
-          <div class="qb-field">
-            <div class="qb-nback-row">
-              <label class="qb-nback-main" for="set-nback">
-                <span>N-back: <output id="val-nback">2</output></span>
-                <input id="set-nback" type="range" min="1" max="12" step="1" value="2" />
-              </label>
-              <div id="var-n-wrap" class="qb-var-n-wrap">
-                <button id="var-n-toggle" class="qb-icon-btn qb-gear-btn" type="button" aria-label="Variable N-Back settings" aria-expanded="false">
-                  <span id="var-n-dot" class="qb-amber-dot" hidden></span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-                  </svg>
-                </button>
-                <div id="var-n-popup" class="qb-var-n-popup" hidden>
-                  <div class="qb-switch-row">
-                    <label for="set-var-n">Variable N-Back:</label>
-                    <input id="set-var-n" class="qb-switch" type="checkbox" />
-                  </div>
-                  <p class="qb-var-n-desc">Makes N change randomly each trial</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Trial Time (hidden in tally modes) -->
-          <label id="row-trial-time" class="qb-field" for="set-trial-time">
-            <span>Trial time: <output id="val-trial-time">2500ms</output></span>
-            <input id="set-trial-time" type="range" min="1000" max="5000" step="100" value="2500" />
-          </label>
-
-          <!-- Num Trials -->
-          <div class="qb-field qb-inline-row">
-            <label for="set-num-trials">Num trials:</label>
-            <input id="set-num-trials" type="number" min="10" max="999" value="35" />
-          </div>
-
-          <!-- Match Chance -->
-          <label class="qb-field" for="set-match-chance">
-            <span class="qb-label-row">
-              <span>Match chance: <output id="val-match-chance">25%</output></span>
-              <span class="qb-info-tip" title="Chance of a stimulus from n trials ago repeating.">i</span>
-            </span>
-            <input id="set-match-chance" type="range" min="5" max="75" step="1" value="25" />
-          </label>
-
-          <!-- Interference -->
-          <label class="qb-field" for="set-interference">
-            <span class="qb-label-row">
-              <span>Interference: <output id="val-interference">20%</output></span>
-              <span class="qb-info-tip" title="Chance that a non-match repeats the n-1 or n+1 trial instead.">i</span>
-            </span>
-            <input id="set-interference" type="range" min="0" max="75" step="1" value="20" />
-          </label>
-
-          <!-- Grid (hidden in vtally/atally) -->
-          <div id="row-grid" class="qb-field qb-select-row">
-            <label for="set-grid">Grid:</label>
-            <select id="set-grid">
-              <option value="rotate3D">3D</option>
-              <option value="static2D">2D</option>
-            </select>
-          </div>
-
-          <!-- Tally Position Width controls -->
-          <div id="row-tally-width" class="qb-tally-width" hidden>
-            <div class="qb-field qb-switch-row">
-              <label for="set-width-seq-enable">Variable width:</label>
-              <input id="set-width-seq-enable" class="qb-switch" type="checkbox" />
-            </div>
-            <label id="row-pos-width" class="qb-field" for="set-pos-width">
-              <span>Width: <output id="val-pos-width">2</output></span>
-              <input id="set-pos-width" type="range" min="1" max="4" step="1" value="2" />
-            </label>
-            <div id="row-pos-width-seq" class="qb-width-seq-list" hidden></div>
-          </div>
-
-          <!-- Modality Rows (Audio, Color, Shape, Image) -->
-          <div id="row-audio" class="qb-field qb-mod-row">
-            <label for="set-audio">Audio:</label>
-            <input id="chk-audio" class="qb-switch qb-mod-toggle" type="checkbox" hidden />
-            <select id="set-audio"></select>
-          </div>
-
-          <div id="row-color" class="qb-field qb-mod-row">
-            <label for="set-color">Color:</label>
-            <input id="chk-color" class="qb-switch qb-mod-toggle" type="checkbox" hidden />
-            <select id="set-color"></select>
-          </div>
-
-          <div id="row-shape" class="qb-field qb-mod-row">
-            <label for="set-shape">Shape:</label>
-            <input id="chk-shape" class="qb-switch qb-mod-toggle" type="checkbox" hidden />
-            <select id="set-shape"></select>
-          </div>
-
-          <div id="row-image" class="qb-field qb-mod-row" hidden>
-            <label for="set-image">Image:</label>
-            <input id="chk-image" class="qb-switch qb-mod-toggle" type="checkbox" />
-            <select id="set-image"></select>
-          </div>
-
-          <hr class="qb-divider" />
-
-          <!-- Feedback -->
-          <div class="qb-field qb-select-row">
-            <label for="set-feedback">Feedback:</label>
-            <select id="set-feedback">
-              <option value="show">Show</option>
-              <option value="hide">Hide</option>
-              <option value="hide-counter">Hide counter only</option>
-            </select>
-          </div>
-
-          <!-- Rotation Speed -->
-          <div id="row-rotation" class="qb-field">
-            <div class="qb-inline-row">
-              <label for="set-rotation-num">Rotation speed:</label>
-              <input id="set-rotation-num" type="number" min="0" max="140" value="35" />
-            </div>
-            <input id="set-rotation" type="range" min="0" max="140" step="1" value="35" aria-label="Rotation speed slider" />
-          </div>
-
-          <!-- Morphing Grid & FX -->
-          <div id="row-morph-section" class="qb-morph-section">
-            <div class="qb-field qb-switch-row">
-              <label for="set-morph-enabled">Morphing grid:</label>
-              <input id="set-morph-enabled" class="qb-switch" type="checkbox" checked />
-            </div>
-            <div id="morph-group" class="qb-morph-group">
-              <label class="qb-field" for="set-morph-speed">
-                <span>Morph speed: <output id="val-morph-speed">45</output></span>
-                <input id="set-morph-speed" type="range" min="0" max="100" step="1" value="45" />
-              </label>
-              <div class="qb-field qb-select-row">
-                <label for="set-morph-fx">Morph FX:</label>
-                <select id="set-morph-fx">
-                  <option value="full">Full FX</option>
-                  <option value="subtle">Glass &amp; Glow</option>
-                  <option value="wireframe">Wireframe</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <hr class="qb-divider" />
-
-          <!-- Auto Progression (hidden in tally modes) -->
-          <div id="row-autoprog-section" class="qb-autoprog-section">
-            <div class="qb-field qb-switch-row">
-              <label for="set-autoprog">Auto progression:</label>
-              <input id="set-autoprog" class="qb-switch" type="checkbox" checked />
-            </div>
-
-            <div id="autoprog-group" class="qb-autoprog-group">
-              <label class="qb-field" for="set-win-thresh">
-                <span>When ≥ <output id="val-win-thresh">80%</output></span>
-                <input id="set-win-thresh" type="range" min="50" max="100" step="5" value="80" />
-              </label>
-
-              <label class="qb-field" for="set-win-after">
-                <span>Win after: <output id="val-win-after">1 in a row</output></span>
-                <input id="set-win-after" type="range" min="1" max="9" step="1" value="1" />
-              </label>
-
-              <label class="qb-field" for="set-lose-thresh">
-                <span>When &lt; <output id="val-lose-thresh">50%</output></span>
-                <input id="set-lose-thresh" type="range" min="0" max="100" step="5" value="50" />
-              </label>
-
-              <label class="qb-field" for="set-lose-after">
-                <span>Lose after: <output id="val-lose-after">3 in a row</output></span>
-                <input id="set-lose-after" type="range" min="1" max="9" step="1" value="3" />
-              </label>
-            </div>
-          </div>
-
-          <button id="keybindings-open" class="qb-sidebar-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="2" y="5" width="20" height="14" rx="2" />
-              <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8" />
-            </svg>
-            <span>Customize Keybindings</span>
-          </button>
-        </div>
-      </nav>
-
-      <!-- Sliding Main Game Stage -->
-      <main id="stage-panel" class="qb-stage-panel">
-        <!-- Pure CSS 3D / 2D / Visual Crank / Audio Tally Scene -->
-        <div id="scene-mount" class="qb-scene-mount"></div>
-
-        <!-- Standard N-Back Desktop / Mobile HUD Grid -->
-        <div id="standard-hud" class="qb-hud-standard">
-          <div class="qb-top-play-row">
-            <div id="mobile-counter" class="qb-mobile-counter" aria-live="off">35</div>
-            <button id="play-btn" class="qb-play-btn" type="button" data-start="true">Play</button>
-          </div>
-
-          <div class="qb-flank qb-flank-left">
-            <button id="btn-color" class="qb-match-btn stimulus-button" type="button" data-modality="color" tabindex="-1">
-              <span class="qb-mod-label">Color</span>
-              <span id="score-color" class="qb-mod-score"></span>
-              <span id="key-color" class="qb-mod-key">F</span>
-            </button>
-            <button id="btn-position" class="qb-match-btn stimulus-button" type="button" data-modality="position" tabindex="-1">
-              <span class="qb-mod-label">Position</span>
-              <span id="score-position" class="qb-mod-score"></span>
-              <span id="key-position" class="qb-mod-key">A</span>
-            </button>
-          </div>
-
-          <div class="qb-flank qb-flank-right">
-            <button id="btn-shape" class="qb-match-btn stimulus-button" type="button" data-modality="shape" tabindex="-1">
-              <span id="label-shape" class="qb-mod-label">Shape</span>
-              <span id="score-shape" class="qb-mod-score"></span>
-              <span id="key-shape" class="qb-mod-key">J</span>
-            </button>
-            <button id="btn-audio" class="qb-match-btn stimulus-button" type="button" data-modality="audio" tabindex="-1">
-              <span class="qb-mod-label">Audio</span>
-              <span id="score-audio" class="qb-mod-score"></span>
-              <span id="key-audio" class="qb-mod-key">L</span>
-            </button>
-          </div>
-
-          <div id="desktop-counter" class="qb-desktop-counter" aria-live="off">35</div>
-        </div>
-
-        <!-- Tally Mode HUD Grid -->
-        <div id="tally-hud" class="qb-hud-tally" hidden>
-          <div class="qb-tally-top">
-            <div id="tally-counter" class="qb-tally-counter" aria-live="off">60</div>
-            <button id="tally-play-btn" class="qb-play-btn" type="button">Play</button>
-          </div>
-          <div id="tally-keys" class="qb-tally-keys"></div>
-        </div>
-      </main>
-    </div>
-  </div>
+      <!-- Bottom-Right Trial Counter -->
+      <div id="trial-counter" class="qb-counter" aria-label="Trials remaining">35</div>
+    </section>
+  </main>
 
   <!-- Help & Reset Modal -->
   <dialog id="help-modal" class="qb-modal" aria-labelledby="help-modal-title">
     <div class="qb-modal-tabs" role="tablist">
-      <button id="tab-howto" class="qb-tab is-active" type="button" role="tab" aria-selected="true">How to Play</button>
-      <button id="tab-reset" class="qb-tab" type="button" role="tab" aria-selected="false">Reset</button>
+      <button type="button" role="tab" id="tab-howto" class="qb-tab is-active" aria-selected="true" aria-controls="panel-howto">How to Play</button>
+      <button type="button" role="tab" id="tab-reset" class="qb-tab" aria-selected="false" aria-controls="panel-reset">Reset App</button>
     </div>
-    <div id="panel-howto" class="qb-tab-panel">
-      <h3 id="help-modal-title" class="sr-only">How to Play Quad Box</h3>
-      <p>3D Quad N-Back is a working memory game. A cube will repeatedly flash in a 3D grid, and you must remember cues that appeared <strong>n steps ago</strong> across four different modalities:</p>
+
+    <div id="panel-howto" class="qb-tab-panel" role="tabpanel" aria-labelledby="tab-howto">
+      <h2 id="help-modal-title" class="sr-only">How to Play Quad Box</h2>
+      <p>3D Quad N-Back is a working memory game. A cube will repeatedly flash in a 3D grid, and you must remember cues that appeared <em>n</em> steps ago across four different modalities:</p>
       <ul>
-        <li><strong>Position</strong>: Where the cube appeared in the 3D grid.</li>
-        <li><strong>Color</strong>: The color of the shape inside the cube.</li>
-        <li><strong>Shape</strong>: The shape drawn inside the cube (or <strong>Image</strong> in image modes).</li>
-        <li><strong>Audio</strong>: The letter, number, or sound spoken.</li>
+        <li><strong>Position:</strong> where the cube appeared</li>
+        <li><strong>Color:</strong> the color of the cube</li>
+        <li><strong>Shape:</strong> the shape inside the cube</li>
+        <li><strong>Audio:</strong> what was spoken</li>
       </ul>
-      <p>If a cue matches the one from <strong>n steps ago</strong>, press its button or hotkey:</p>
+      <p>For each new item, press the corresponding key if it matches the item shown <em>n</em> steps back in the sequence:</p>
       <ul class="qb-key-list">
-        <li><kbd id="help-key-position">A</kbd> for Position</li>
-        <li><kbd id="help-key-color">F</kbd> for Color</li>
-        <li><kbd id="help-key-shape">J</kbd> for Shape / Image</li>
-        <li><kbd id="help-key-audio">L</kbd> for Audio</li>
+        <li><kbd id="help-key-position">A</kbd> &ndash; position match</li>
+        <li><kbd id="help-key-color">F</kbd> &ndash; color match</li>
+        <li><kbd id="help-key-shape">J</kbd> &ndash; shape match</li>
+        <li><kbd id="help-key-audio">L</kbd> &ndash; audio match</li>
       </ul>
-      <p>Click <strong>Play</strong> (or press <kbd>Space</kbd>) to begin, and press <kbd>Esc</kbd> to stop. Use the Settings panel to adjust N, grid mode, audio voice, color/shape sets, interference, or switch to Dual, Custom, or Tally modes.</p>
+      <p>You can press multiple keys if more than one aspect matches. The game continues with a new cube every few seconds. After a set amount of trials, you'll be scored on your accuracy. If you do well enough, your n-back level will be advanced by 1. Stay focused and try to get as high a score as possible!</p>
     </div>
-    <div id="panel-reset" class="qb-tab-panel" hidden>
-      <p>Reset all settings, custom keybindings, and recorded game history back to defaults.</p>
-      <button id="reset-app-btn" class="qb-danger-btn" type="button">Reset Settings &amp; Clear History</button>
+
+    <div id="panel-reset" class="qb-tab-panel" role="tabpanel" aria-labelledby="tab-reset" hidden>
+      <p>Reset all saved settings, custom keybindings, progression streaks, and recorded game history stored in this browser.</p>
+      <button type="button" id="reset-app-btn" class="qb-danger-btn">Reset settings &amp; history</button>
       <p id="reset-status" class="qb-note" aria-live="polite"></p>
     </div>
+
     <div class="qb-modal-foot">
       <a class="qb-foot-link" href="/games/">Back to Games</a>
-      <button class="qb-close-btn" type="button" data-close-modal="help-modal">Close</button>
+      <button type="button" class="qb-close-btn" data-close-modal="help-modal">Close</button>
     </div>
   </dialog>
 
-  <!-- Tally Mode Explanation Modal -->
-  <dialog id="tally-info-modal" class="qb-modal qb-modal-narrow" aria-labelledby="tally-info-title">
-    <h3 id="tally-info-title" class="qb-modal-heading">Tally Modes</h3>
-    <div class="qb-tab-panel">
-      <p>Tally mode changes how matches are handled. Instead of pressing a hotkey for every stimulus that matches during a trial, you enter the <em>count</em> of how many stimuli matched.</p>
-      <p>Because only one input is needed per trial, there is no fixed trial timer. The game advances as soon as you enter a number, moving as fast as you can keep up.</p>
-      <p id="atally-info-extra" hidden>Audio tally plays one sound per trial, so the count is always 0 or 1: press 1 if it matches the sound from N trials back, or 0 if it doesn't.</p>
-    </div>
-    <div class="qb-modal-foot qb-modal-foot-end">
-      <button class="qb-primary-btn" type="button" data-close-modal="tally-info-modal">Close</button>
-    </div>
-  </dialog>
-
-  <!-- Stats Modal -->
+  <!-- Statistics Modal -->
   <dialog id="stats-modal" class="qb-modal qb-modal-wide" aria-labelledby="stats-modal-title">
-    <h3 id="stats-modal-title" class="sr-only">Game Statistics</h3>
+    <h2 id="stats-modal-title" class="sr-only">Quad Box Statistics</h2>
     <div class="qb-modal-tabs" role="tablist">
-      <button id="tab-recent" class="qb-tab is-active" type="button" role="tab" aria-selected="true">Recent Games</button>
-      <button id="tab-chart" class="qb-tab" type="button" role="tab" aria-selected="false">Progress Chart</button>
+      <button type="button" role="tab" id="tab-recent" class="qb-tab is-active" aria-selected="true" aria-controls="panel-recent">Recent Games</button>
+      <button type="button" role="tab" id="tab-chart" class="qb-tab" aria-selected="false" aria-controls="panel-chart">Progress Chart</button>
     </div>
 
-    <div id="panel-recent" class="qb-stats-panel">
+    <div id="panel-recent" class="qb-tab-panel qb-stats-panel" role="tabpanel" aria-labelledby="tab-recent">
       <div class="qb-table-wrap">
         <table class="qb-stats-table">
           <thead>
@@ -397,11 +333,10 @@
               <th>Date</th>
               <th>Game</th>
               <th>Total</th>
-              <th>Pos</th>
+              <th>Position</th>
               <th>Audio</th>
               <th>Color</th>
               <th>Shape</th>
-              <th>Image</th>
               <th>Time</th>
             </tr>
           </thead>
@@ -410,54 +345,78 @@
       </div>
     </div>
 
-    <div id="panel-chart" class="qb-stats-panel" hidden>
+    <div id="panel-chart" class="qb-tab-panel qb-stats-panel" role="tabpanel" aria-labelledby="tab-chart" hidden>
       <div id="progress-chart-wrap" class="qb-chart-wrap"></div>
-      <div id="activity-graph-wrap" class="qb-activity-wrap"></div>
     </div>
 
     <div class="qb-modal-foot">
       <label class="qb-switch-inline">
-        <span>Show Cancelled</span>
-        <input id="show-cancelled" class="qb-switch" type="checkbox" />
+        <span>Show cancelled</span>
+        <input id="show-cancelled" class="qb-switch" type="checkbox">
       </label>
-      <button class="qb-close-btn" type="button" data-close-modal="stats-modal">Close</button>
+      <button type="button" class="qb-close-btn" data-close-modal="stats-modal">Close</button>
     </div>
   </dialog>
 
   <!-- Customize Keybindings Modal -->
   <dialog id="keybindings-modal" class="qb-modal qb-modal-narrow" aria-labelledby="kb-modal-title">
-    <h3 id="kb-modal-title" class="qb-modal-heading">Keybindings</h3>
+    <h2 id="kb-modal-title" class="qb-modal-heading">Customize Keybindings</h2>
     <div class="qb-kb-list">
       <div class="qb-kb-row">
         <span>Position</span>
-        <button id="rebind-position" class="qb-kb-btn" type="button" data-rebind="position">A</button>
+        <button type="button" class="qb-kb-btn" data-rebind="position" id="rebind-position">A</button>
       </div>
       <div class="qb-kb-row">
         <span>Color</span>
-        <button id="rebind-color" class="qb-kb-btn" type="button" data-rebind="color">F</button>
+        <button type="button" class="qb-kb-btn" data-rebind="color" id="rebind-color">F</button>
       </div>
       <div class="qb-kb-row">
-        <span>Shape / Image</span>
-        <button id="rebind-shape" class="qb-kb-btn" type="button" data-rebind="shape">J</button>
+        <span>Shape</span>
+        <button type="button" class="qb-kb-btn" data-rebind="shape" id="rebind-shape">J</button>
       </div>
       <div class="qb-kb-row">
         <span>Audio</span>
-        <button id="rebind-audio" class="qb-kb-btn" type="button" data-rebind="audio">L</button>
+        <button type="button" class="qb-kb-btn" data-rebind="audio" id="rebind-audio">L</button>
       </div>
     </div>
-    <button id="reset-keybindings" class="qb-full-btn" type="button">Reset</button>
+    <button type="button" id="reset-keybindings" class="qb-full-btn">Reset to Default</button>
     <div class="qb-shortcuts-grid">
-      <span>Start game</span><span>Space</span>
-      <span>Stop game</span><span>Escape</span>
-      <span>Next mode</span><span>Page Down</span>
-      <span>Previous mode</span><span>Page Up</span>
-      <span>Tally count</span><span>0 – 9</span>
+      <span>Space: Start / Stop</span>
+      <span>Esc: End Game</span>
+      <span>PgDown: Next Mode</span>
+      <span>PgUp: Previous Mode</span>
     </div>
     <div class="qb-modal-foot qb-modal-foot-end">
-      <button class="qb-close-btn" type="button" data-close-modal="keybindings-modal">Close</button>
+      <button type="button" class="qb-close-btn" data-close-modal="keybindings-modal">Close</button>
     </div>
   </dialog>
 
-  <script type="module" src="./app.mjs"></script>
+  <!-- End-of-Session Summary Modal -->
+  <dialog id="results-modal" class="qb-modal qb-modal-narrow" aria-labelledby="results-title">
+    <h2 id="results-title" class="qb-modal-heading">Session Complete</h2>
+    <div class="qb-results-hero">
+      <div class="qb-results-pct" id="results-accuracy">0%</div>
+      <div class="qb-results-meta" id="results-meta">N = 2 QUAD</div>
+    </div>
+    <p id="results-progression" class="qb-progression-note"></p>
+    <table class="qb-results-table">
+      <thead>
+        <tr>
+          <th>Modality</th>
+          <th>Hits</th>
+          <th>Miss</th>
+          <th>False</th>
+          <th>Score</th>
+        </tr>
+      </thead>
+      <tbody id="results-tbody"></tbody>
+    </table>
+    <div class="qb-modal-foot">
+      <button type="button" class="qb-close-btn" data-close-modal="results-modal">Close</button>
+      <button type="button" id="results-play-again" class="qb-primary-btn" data-start="true">Play Again</button>
+    </div>
+  </dialog>
+
+  <noscript>Enable JavaScript to play Quad Box 3D N-Back.</noscript>
 </body>
 </html>
