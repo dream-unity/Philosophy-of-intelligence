@@ -237,17 +237,21 @@ function setScreen(next) {
   dom.summaryModal.hidden = next !== 'gameover';
 
   if (next === 'title') {
+    dom.wardWrap.hidden = false;
     scene.setMode('title');
+    requestAnimationFrame(() => scene.resize());
   } else if (next === 'paused') {
     scene.setMode('paused');
   } else if (next === 'gameover') {
-    scene.setMode('debrief');
+    scene.setMode(state.setupMode === 'nback' ? 'paused' : 'debrief');
   } else if (next === 'playing') {
     if (state.setupMode === 'nback') {
       state.ladderLastTickTs = performance.now();
-      scene.setMode('ladder');
+      scene.setMode('paused');
     } else {
+      dom.wardWrap.hidden = false;
       scene.setMode(state.debrief ? 'debrief' : 'playing');
+      requestAnimationFrame(() => scene.resize());
     }
   }
 }
@@ -489,8 +493,8 @@ function startShift({ pinnedReasoningType = null, forceCoupled = false } = {}) {
 
   const isNback = state.setupMode === 'nback';
   dom.body.dataset.mode = isNback ? 'nback' : 'standard';
-  dom.wardWrap.hidden = false;
-  if (dom.paceControl) dom.paceControl.hidden = false;
+  dom.wardWrap.hidden = isNback;
+  if (dom.paceControl) dom.paceControl.hidden = isNback;
 
   if (isNback) {
     state.ladderDeck = makeLadderNBackDeck(state.nbackLevel, state.premisesPerTrial, Math.random, {
@@ -746,8 +750,7 @@ function advanceLadderTrial() {
   }
   state.ladderDecisions = nb.isEncoding ? [] : new Array(ladderCallCountForPremises(nb.premiseCount)).fill(null);
 
-  scene.loadLadderTrial(state.ladderTrial);
-  scene.setMode('ladder');
+  scene.setMode('paused');
   startLadderClock();
   updateHud();
   renderCurrentLadder();
@@ -913,7 +916,7 @@ function endShiftSummary() {
         <li><span>${k === 1 ? 'Semantic matches caught' : `Full ${k}/${k} matches caught`}</span><span class="tm-tabular">${stats.fullMatchHits}/${stats.fullMatchTotal}</span></li>
         <li><span>Irreducible clashes caught</span><span class="tm-tabular">${stats.clashHits}/${stats.clashTotal}</span></li>
         <li><span>Combined multi-type cases</span><span class="tm-tabular">${stats.combinedTrials}/${stats.scoredTotal}</span></li>
-        <li><span>Bays crashed (timeout)</span><span class="tm-tabular">${stats.timedOut}</span></li>
+        ${stats.timedOut > 0 ? `<li><span>Timed out</span><span class="tm-tabular">${stats.timedOut}</span></li>` : ''}
         <li><span>Fastest scored case</span><span class="tm-tabular">${fastestSec !== null ? `${fastestSec.toFixed(1)}s` : '—'}</span></li>
       </ul>
     `;
