@@ -155,7 +155,7 @@ function applyCellStyle(cell, {
 export class NtropyScene {
   constructor(mountEl) {
     this.mountEl = mountEl;
-    this.theme = 'dark';
+    this.theme = 'light';
     this.mode = 'four';
     this.grid = 'rotate3D';
     this.rotationSpeed = 35;
@@ -232,7 +232,7 @@ export class NtropyScene {
     for (const tf of FRAME_TRANSFORMS) {
       const img = document.createElement('img');
       img.className = 'nt-frame-img';
-      img.src = './frame-dark.svg';
+      img.src = './frame-light.svg';
       img.alt = '';
       img.draggable = false;
       img.style.transform = tf;
@@ -260,7 +260,7 @@ export class NtropyScene {
 
     this.frame2D = document.createElement('img');
     this.frame2D.className = 'nt-frame-img';
-    this.frame2D.src = './frame-dark.svg';
+    this.frame2D.src = './frame-light.svg';
     this.frame2D.alt = '';
     this.frame2D.draggable = false;
     this.board2D.appendChild(this.frame2D);
@@ -359,7 +359,7 @@ export class NtropyScene {
   }
 
   configure({ theme, mode, grid, rotationSpeed, morphEnabled, morphSpeed, morphFx, cubeVisuals, isMobile }) {
-    this.theme = theme === 'light' ? 'light' : 'dark';
+    this.theme = theme === 'dark' ? 'dark' : 'light';
     this.mode = mode || 'four';
     this.grid = grid === 'static2D' ? 'static2D' : 'rotate3D';
     this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));

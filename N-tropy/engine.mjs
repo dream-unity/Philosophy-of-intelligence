@@ -152,7 +152,7 @@ export function createDefaultSettings() {
     winAfter: 1,
     loseThreshold: 50,
     loseAfter: 3,
-    theme: 'dark',
+    theme: 'light',
     customModalities: {
       custom1: { position: true, color: true, shape: true, audio: true },
       custom2: { position: true, color: false, shape: true, audio: true }
@@ -218,7 +218,7 @@ export function sanitizeSettings(raw = {}) {
     winAfter: Math.round(clamp(raw.winAfter ?? def.winAfter, 1, 9)),
     loseThreshold: Math.round(clamp(raw.loseThreshold ?? def.loseThreshold, 0, 100)),
     loseAfter: Math.round(clamp(raw.loseAfter ?? def.loseAfter, 1, 9)),
-    theme: raw.theme === 'light' ? 'light' : 'dark',
+    theme: raw.theme === 'dark' ? 'dark' : 'light',
     customModalities,
     keybindings
   };

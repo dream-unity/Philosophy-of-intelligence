@@ -17,6 +17,7 @@ test('N-tropy branding, canonical /N-tropy/ route, case-insensitive aliases, and
   const notFoundHtml = fs.readFileSync(path.join(root, '404.html'), 'utf8');
 
   assert.match(gameHtml, /<title>N-tropy<\/title>/);
+  assert.match(gameHtml, /data-theme="light"/);
   assert.match(gameHtml, /class="nt-wordmark">N-tropy</);
   assert.match(gameHtml, /4-Channel/);
   assert.doesNotMatch(gameHtml, /quad/i);
@@ -43,6 +44,7 @@ test('N-tropy branding, canonical /N-tropy/ route, case-insensitive aliases, and
     'N-tropy/scene.mjs',
     'N-tropy/morph.mjs',
     'N-tropy/morph-stage.mjs',
+    'N-tropy/video-scenes.mjs',
     'N-tropy/shapes.mjs',
     'N-tropy/audio.mjs',
     'N-tropy/LICENSE'
@@ -57,6 +59,7 @@ test('active modalities match each N-tropy mode', async () => {
   const { createDefaultSettings, getActiveModalities, MODES } = await enginePromise;
   const base = createDefaultSettings();
   assert.equal(base.mode, 'four');
+  assert.equal(base.theme, 'light');
   for (const mode of MODES) {
     assert.doesNotMatch(mode.label, /quad/i);
   }
@@ -231,20 +234,31 @@ test('parametric morph shapes preserve 27 distinct playable cell centers', async
   }
 });
 
-test('video scene engine resolves all 9 basic scenes, 9 tetris scenes, 8 color frames, and generative/dual worlds', async () => {
-  const { BASIC_SHAPES, TETRIS_SHAPES, BASIC_COLORS } = await enginePromise;
-  const { BASIC_VIDEO_SCENES, resolveVideoSceneDescriptor } = await videoPromise;
+test('video scene engine resolves 9 original cinema worlds, 16 kinetic cabinet worlds, 9 tetris worlds, and 8 color frames', async () => {
+  const { BASIC_SHAPES, TETRIS_SHAPES, ICONS_A_SHAPES, ICONS_B_SHAPES, BASIC_COLORS } = await enginePromise;
+  const { BASIC_VIDEO_SCENES, KINETIC_CABINET_SCENES, resolveVideoSceneDescriptor } = await videoPromise;
 
+  const expectedOriginalIds = ['flock', 'jellyfish', 'pendulum', 'waterfall', 'whale', 'windmill', 'koi', 'phoenix', 'train'];
   const basicIds = new Set();
   for (const shape of BASIC_SHAPES) {
-    const d = resolveVideoSceneDescriptor({ shape, color: 'cyan', theme: 'dark' });
+    const d = resolveVideoSceneDescriptor({ shape, color: 'cyan', theme: 'light' });
     assert.equal(d.sceneType, BASIC_VIDEO_SCENES[shape].id);
+    assert.ok(expectedOriginalIds.includes(d.sceneType), `expected original world id, got ${d.sceneType}`);
     basicIds.add(d.sceneId);
   }
   assert.equal(basicIds.size, 9);
 
+  assert.equal(KINETIC_CABINET_SCENES.length, 16);
+  const cabinetSeen = new Set();
+  for (const icon of [...ICONS_A_SHAPES.slice(0, 20), ...ICONS_B_SHAPES]) {
+    const d = resolveVideoSceneDescriptor({ shape: icon, color: 'blue', theme: 'light' });
+    assert.equal(d.sceneType, 'kinetic-cabinet');
+    cabinetSeen.add(d.cabinetId);
+  }
+  assert.ok(cabinetSeen.size >= 8, `expected rich kinetic cabinet variety, got ${cabinetSeen.size}`);
+
   for (const shape of TETRIS_SHAPES) {
-    const d = resolveVideoSceneDescriptor({ shape, color: 'orange', theme: 'dark' });
+    const d = resolveVideoSceneDescriptor({ shape, color: 'orange', theme: 'light' });
     assert.equal(d.sceneType, 'arcade-tetris');
   }
 

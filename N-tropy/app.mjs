@@ -15,7 +15,7 @@ import { NtropyScene } from './scene.mjs';
 import { shapeLibrary } from './shapes.mjs';
 import { NtropyAudioEngine } from './audio.mjs';
 
-const STORAGE_SETTINGS = 'poi-ntropy-settings-v1';
+const STORAGE_SETTINGS = 'poi-ntropy-settings-v2';
 const STORAGE_HISTORY = 'poi-ntropy-history-v1';
 const STORAGE_PROGRESS = 'poi-ntropy-progress-v1';
 
@@ -118,10 +118,10 @@ function initApp() {
     document.documentElement.dataset.theme = settings.theme;
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
-      themeMeta.setAttribute('content', settings.theme === 'light' ? '#f4f6fa' : '#07090f');
+      themeMeta.setAttribute('content', settings.theme === 'dark' ? '#0d1018' : '#f8f5ee');
     }
-    $('theme-icon-moon').hidden = settings.theme === 'light';
-    $('theme-icon-sun').hidden = settings.theme !== 'light';
+    $('theme-icon-moon').toggleAttribute('hidden', settings.theme === 'dark');
+    $('theme-icon-sun').toggleAttribute('hidden', settings.theme !== 'dark');
 
     stage.configure({
       theme: settings.theme,

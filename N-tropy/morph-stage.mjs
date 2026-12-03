@@ -42,6 +42,8 @@ const _colorA = new THREE.Color();
 const _colorB = new THREE.Color();
 const _baseGridColor = new THREE.Color();
 const _outerGridColor = new THREE.Color();
+const _warmGold = new THREE.Color(0xba8f42);
+const _opalBlue = new THREE.Color(0x5686b8);
 
 function detectSoftwareGl(gl) {
   try {
@@ -361,7 +363,7 @@ export class MorphingLatticeStage {
     this.containerEl = containerEl;
     this.onShapeChange = onShapeChange;
 
-    this.theme = 'dark';
+    this.theme = 'light';
     this.rotationSpeed = 35;
     this.morphSpeed = 45;
     this.morphFx = 'full';
@@ -369,8 +371,8 @@ export class MorphingLatticeStage {
     this.active = false;
     this.disposed = false;
 
-    // Continuous time accumulators
-    this.morphTime = 2.4; // Start entering Glass Sphere smoothly soon after load
+    // Continuous time accumulators — open gracefully sculpted inside a curved crystal morph
+    this.morphTime = 5.4;
     this.morphTimeOverride = null;
     this.fxTime = 0;
     this.pulseEnergy = 0;
@@ -444,19 +446,19 @@ export class MorphingLatticeStage {
   }
 
   _buildLights() {
-    this.hemiLight = new THREE.HemisphereLight(0xf0f6ff, 0x1e2438, 0.9);
+    this.hemiLight = new THREE.HemisphereLight(0xfffdf7, 0xd8cfc0, 1.25);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    this.keyLight.position.set(4.2, 5.5, 6.2);
+    this.keyLight = new THREE.DirectionalLight(0xfffaf0, 1.45);
+    this.keyLight.position.set(4.6, 6.2, 5.8);
     this.scene.add(this.keyLight);
 
-    this.rimLightA = new THREE.PointLight(0x38bdf8, 2.2, 16, 1.4);
-    this.rimLightA.position.set(-3.8, 2.6, 2.8);
+    this.rimLightA = new THREE.PointLight(0xd9a84e, 1.8, 16, 1.4);
+    this.rimLightA.position.set(-4.0, 2.8, 2.8);
     this.scene.add(this.rimLightA);
 
-    this.rimLightB = new THREE.PointLight(0xc084fc, 1.8, 16, 1.4);
-    this.rimLightB.position.set(3.8, -2.5, 2.4);
+    this.rimLightB = new THREE.PointLight(0x6b9bd2, 1.6, 16, 1.4);
+    this.rimLightB.position.set(4.0, -2.2, 2.4);
     this.scene.add(this.rimLightB);
   }
 
@@ -544,10 +546,10 @@ export class MorphingLatticeStage {
         uTime: { value: 0 },
         uMorphVel: { value: 0 },
         uPulse: { value: 0 },
-        uIsDark: { value: 1.0 },
+        uIsDark: { value: 0.0 },
         uIntensity: { value: 1.0 },
-        uColorA: { value: new THREE.Color(0x38bdf8) },
-        uColorB: { value: new THREE.Color(0xc084fc) },
+        uColorA: { value: new THREE.Color(0xc59a45) },
+        uColorB: { value: new THREE.Color(0x6c9bd2) },
       },
       vertexShader: `
         attribute vec3 aCanonical;
@@ -581,31 +583,39 @@ export class MorphingLatticeStage {
           if (!gl_FrontFacing) N = -N;
           vec3 V = normalize(vViewDir);
           float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndv, 2.15);
+          float fresnel = pow(1.0 - ndv, 1.95);
 
-          // Thin-film iridescent color shift across surface angle & morph phase
-          float irid = 0.5 + 0.5 * sin(ndv * 5.0 + (vCanon.x + vCanon.y - vCanon.z) * 1.9 + uTime * 0.75);
+          // Thin-film mother-of-pearl & optical quartz dispersion
+          float irid = 0.5 + 0.5 * sin(ndv * 5.6 + (vCanon.x + vCanon.y - vCanon.z) * 2.1 + uTime * 0.85);
           vec3 glassTint = mix(uColorA, uColorB, irid);
 
-          // Crisp specular glass highlight from studio key direction
-          vec3 L = normalize(vec3(0.55, 0.75, 0.85));
+          // Crisp sunlit cathedral clerestory specular highlight
+          vec3 L = normalize(vec3(0.55, 0.82, 0.78));
           vec3 H = normalize(L + V);
-          float spec = pow(max(dot(N, H), 0.0), 42.0);
+          float spec = pow(max(dot(N, H), 0.0), 38.0);
+          vec3 L2 = normalize(vec3(-0.65, -0.35, 0.7));
+          float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 22.0);
 
-          // Morph energy wave sweeping across the translucent shell + trial onset ripple
-          float morphBand = smoothstep(0.55, 0.98, sin(vLocalPos.y * 5.5 - uTime * 3.8 + vLocalPos.x * 2.2));
-          float morphGlow = morphBand * (0.16 + 0.42 * uMorphVel);
-          float ripple = smoothstep(0.65, 1.0, sin(length(vLocalPos) * 7.5 - uTime * 7.0)) * uPulse * 0.48;
+          // Morph caustic wave sweeping across the translucent crystal + trial onset ripple
+          float morphBand = smoothstep(0.52, 0.98, sin(vLocalPos.y * 5.2 - uTime * 3.6 + vLocalPos.x * 2.4));
+          float morphGlow = morphBand * (0.16 + 0.44 * uMorphVel);
+          float ripple = smoothstep(0.62, 1.0, sin(length(vLocalPos) * 7.2 - uTime * 7.2)) * uPulse * 0.5;
 
-          // Subtle internal glass sheen + luminous Fresnel rim (crystal clear center for stimulus readability)
-          vec3 darkCol = glassTint * (0.62 + 0.85 * fresnel + morphGlow + ripple) + vec3(1.0) * (spec * 0.78 + fresnel * 0.28);
-          vec3 lightCol = mix(glassTint * 0.76, vec3(0.12, 0.22, 0.46), 0.24) + vec3(1.0) * spec * 0.55;
+          // Night Nave dark glass vs Cathedral White sculpted optical quartz
+          vec3 darkCol = glassTint * (0.64 + 0.88 * fresnel + morphGlow + ripple) + vec3(1.0) * (spec * 0.82 + fresnel * 0.3);
+
+          vec3 pearlRim = mix(vec3(0.82, 0.69, 0.44), glassTint, 0.56);
+          vec3 crystalBody = mix(vec3(0.97, 0.95, 0.90), pearlRim, fresnel * 0.92 + morphGlow * 0.42);
+          vec3 lightCol = mix(crystalBody, vec3(0.26, 0.29, 0.38), fresnel * 0.22)
+            + vec3(1.0, 0.99, 0.96) * (spec * 0.96 + spec2 * 0.36)
+            + glassTint * (ripple * 0.58);
+
           vec3 col = mix(lightCol, darkCol, uIsDark);
 
-          float baseAlpha = mix(0.025, 0.035, uIsDark);
-          float rimAlpha = fresnel * mix(0.44, 0.58, uIsDark);
-          float fxAlpha = (morphGlow * 0.24 + ripple * 0.30 + spec * 0.30);
-          float alpha = clamp((baseAlpha + rimAlpha + fxAlpha) * uIntensity, 0.0, 0.76);
+          float baseAlpha = mix(0.065, 0.035, uIsDark);
+          float rimAlpha = fresnel * mix(0.62, 0.60, uIsDark);
+          float fxAlpha = (morphGlow * 0.26 + ripple * 0.32 + spec * 0.42);
+          float alpha = clamp((baseAlpha + rimAlpha + fxAlpha) * uIntensity, 0.0, 0.80);
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -742,6 +752,54 @@ export class MorphingLatticeStage {
     this.haloPoints.renderOrder = 0;
     this.rootGroup.add(this.haloPoints);
 
+    // 4b. Levitating Cathedral Floor Caustic & Ambient Shadow Disc
+    this.causticGeo = new THREE.PlaneGeometry(3.8, 3.8);
+    this.causticMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uIsDark: { value: 0.0 },
+        uColorA: { value: new THREE.Color(0xc59a45) },
+        uColorB: { value: new THREE.Color(0x6c9bd2) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uIsDark;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+          float soft = exp(-r * r * 3.6);
+          float ring = exp(-pow((r - 0.52) * 5.2, 2.0)) * (0.55 + 0.45 * sin(atan(p.y, p.x) * 3.0 + uTime * 0.9));
+          // Cathedral White: warm travertine grounding shadow + delicate sunlit gold-prism caustic
+          vec3 shadowCol = vec3(0.46, 0.41, 0.34);
+          vec3 causticTint = mix(uColorA, uColorB, 0.5 + 0.5 * sin(uTime * 0.5 + p.x * 2.0));
+          vec3 lightFinal = mix(shadowCol, causticTint, ring * 0.55);
+          float lightAlpha = soft * 0.14 + ring * 0.075;
+          // Night Nave: faint celestial floor glow
+          vec3 darkFinal = causticTint;
+          float darkAlpha = (soft * 0.07 + ring * 0.06);
+          gl_FragColor = vec4(mix(lightFinal, darkFinal, uIsDark), mix(lightAlpha, darkAlpha, uIsDark));
+        }
+      `,
+    });
+    this.causticMesh = new THREE.Mesh(this.causticGeo, this.causticMat);
+    this.causticMesh.rotation.x = -Math.PI * 0.5;
+    this.causticMesh.position.set(0, -1.92, 0);
+    this.causticMesh.renderOrder = -1;
+    this.rootGroup.add(this.causticMesh);
+
     // 5. Pool of 4 Deformable Instant-Appear / Instant-Vanish Stimulus Cells
     this.cubeVisuals = 'video';
     this.lastVideoDrawMs = 0;
@@ -832,18 +890,14 @@ export class MorphingLatticeStage {
 
   _redrawVisibleVideoSlots(nowMs, force = false) {
     if (this.cubeVisuals !== 'video') return;
-    const minInterval = this.isSoftwareGl ? 42 : 16; // ~24fps cinema on software GL, 60fps on GPU
+    const minInterval = this.isSoftwareGl ? 28 : 16; // ~35fps cinema on software GL, 60fps on GPU
     if (!force && nowMs - this.lastVideoDrawMs < minInterval) return;
     let drewAny = false;
     for (const slot of this.stimulusSlots) {
       if (!slot.group.visible || !slot.videoDesc) continue;
-      const elapsed = Math.max(0, this.fxTime - slot.videoStartTime) + 0.25;
-      const svgImg = slot.videoDesc.sceneType === 'living-emblem'
-        ? this._getEmblemImage(slot.videoDesc.svgId)
-        : null;
+      const elapsed = Math.max(0, this.fxTime - slot.videoStartTime) + 0.35;
       drawVideoSceneFrame(slot.videoCtx, 256, slot.videoDesc, elapsed, {
         transparent: slot.transparent,
-        svgImg,
       });
       slot.videoTexture.needsUpdate = true;
       drewAny = true;
@@ -885,9 +939,9 @@ export class MorphingLatticeStage {
     this.camera.aspect = aspect;
     // Guarantee full sculpture envelope (~1.78 radius) fits cleanly on narrow portrait screens
     const hTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * aspect;
-    const minZForWidth = 1.88 / Math.max(0.18, hTan);
-    this.camera.position.z = Math.max(6.2, minZForWidth);
-    this.camera.position.y = this.isMobile ? -0.34 : -0.18;
+    const minZForWidth = 1.92 / Math.max(0.18, hTan);
+    this.camera.position.z = Math.max(6.85, minZForWidth);
+    this.camera.position.y = this.isMobile ? -0.34 : -0.30;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
@@ -900,55 +954,66 @@ export class MorphingLatticeStage {
     const isDark = this.theme === 'dark';
     const fx = this.morphFx;
 
-    // Grid contrast per theme
+    // Grid & lighting choreography per theme
     if (isDark) {
       _baseGridColor.setHex(0x8a95a8);
       _outerGridColor.setHex(0xf1f5f9);
       this.gridMat.uniforms.uOpacity.value = 0.9;
+      this.hemiLight.color.setHex(0xe8f0ff);
+      this.hemiLight.groundColor.setHex(0x1e2438);
       this.hemiLight.intensity = 0.92;
       this.keyLight.intensity = 1.32;
     } else {
-      _baseGridColor.setHex(0x525d70);
-      _outerGridColor.setHex(0x0f172a);
-      this.gridMat.uniforms.uOpacity.value = 0.88;
-      this.hemiLight.intensity = 1.15;
-      this.keyLight.intensity = 1.2;
+      // Cathedral White: brushed warm bronze-obsidian outer skeleton + stone-pewter inner lattice
+      _baseGridColor.setHex(0x8e8474);
+      _outerGridColor.setHex(0x2d2923);
+      this.gridMat.uniforms.uOpacity.value = 0.92;
+      this.hemiLight.color.setHex(0xfffdf8);
+      this.hemiLight.groundColor.setHex(0xd6ccbc);
+      this.hemiLight.intensity = 1.32;
+      this.keyLight.intensity = 1.48;
     }
     this.gridMat.uniforms.uBaseColor.value.copy(_baseGridColor);
     this.gridMat.uniforms.uOuterColor.value.copy(_outerGridColor);
     this.shellMat.uniforms.uIsDark.value = isDark ? 1.0 : 0.0;
+    if (this.causticMat) {
+      this.causticMat.uniforms.uIsDark.value = isDark ? 1.0 : 0.0;
+    }
 
     // FX mode layers
     if (fx === 'wireframe') {
       this.shellMesh.visible = false;
       this.nodePoints.visible = false;
       this.haloPoints.visible = false;
+      if (this.causticMesh) this.causticMesh.visible = false;
       this.gridMat.uniforms.uFxMix.value = 0.15;
     } else if (fx === 'subtle') {
       this.shellMesh.visible = true;
-      this.shellMat.uniforms.uIntensity.value = 0.58;
+      this.shellMat.uniforms.uIntensity.value = 0.62;
       this.nodePoints.visible = true;
-      this.nodeMat.uniforms.uOpacity.value = isDark ? 0.55 : 0.45;
+      this.nodeMat.uniforms.uOpacity.value = isDark ? 0.55 : 0.58;
       this.haloPoints.visible = false;
+      if (this.causticMesh) this.causticMesh.visible = true;
       this.gridMat.uniforms.uFxMix.value = 0.55;
     } else {
       // 'full'
       this.shellMesh.visible = true;
       this.shellMat.uniforms.uIntensity.value = 1.0;
       this.nodePoints.visible = true;
-      this.nodeMat.uniforms.uOpacity.value = isDark ? 0.92 : 0.72;
+      this.nodeMat.uniforms.uOpacity.value = isDark ? 0.92 : 0.84;
       this.haloPoints.visible = true;
-      this.haloMat.uniforms.uOpacity.value = isDark ? 0.46 : 0.22;
+      this.haloMat.uniforms.uOpacity.value = isDark ? 0.46 : 0.34;
+      if (this.causticMesh) this.causticMesh.visible = true;
       this.gridMat.uniforms.uFxMix.value = 1.0;
     }
 
     for (const slot of this.stimulusSlots) {
-      slot.cageMat.color.setHex(isDark ? 0xffffff : 0x111827);
+      slot.cageMat.color.setHex(isDark ? 0xffffff : 0x2a241d);
     }
   }
 
   configure({ theme, rotationSpeed, morphSpeed, morphFx, cubeVisuals, isMobile, active }) {
-    this.theme = theme === 'light' ? 'light' : 'dark';
+    this.theme = theme === 'dark' ? 'dark' : 'light';
     this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));
     this.morphSpeed = Math.max(0, Math.min(100, Number(morphSpeed ?? 45)));
     this.morphFx = ['full', 'subtle', 'wireframe'].includes(morphFx) ? morphFx : 'full';
@@ -1010,11 +1075,9 @@ export class MorphingLatticeStage {
         if (isNewScene) {
           slot.videoStartTime = this.fxTime;
         }
-        const svgImg = desc.sceneType === 'living-emblem' ? this._getEmblemImage(desc.svgId) : null;
         // Draw frame 0 synchronously so there is ZERO blank flash on appear!
-        drawVideoSceneFrame(slot.videoCtx, 256, desc, Math.max(0, this.fxTime - slot.videoStartTime) + 0.25, {
+        drawVideoSceneFrame(slot.videoCtx, 256, desc, Math.max(0, this.fxTime - slot.videoStartTime) + 0.35, {
           transparent: slot.transparent,
-          svgImg,
         });
         slot.videoTexture.needsUpdate = true;
 
@@ -1023,7 +1086,7 @@ export class MorphingLatticeStage {
           slot.mat.emissiveMap = slot.videoTexture;
           slot.mat.needsUpdate = true;
         }
-        slot.mat.emissiveIntensity = flash ? 0.92 : 0.76;
+        slot.mat.emissiveIntensity = flash ? 0.96 : 0.84;
         slot.cageMat.color.set(desc.palette.frame);
       } else {
         slot.videoDesc = null;
@@ -1163,11 +1226,16 @@ export class MorphingLatticeStage {
       }
     }
 
-    // Update spectral palette colors for Fresnel shell, grid pulses, nodes, and rim lights
-    const sat = this.theme === 'dark' ? 0.86 : 0.78;
-    const light = this.theme === 'dark' ? 0.62 : 0.44;
-    _colorA.setHSL(hueA / 360, sat, light);
-    _colorB.setHSL(hueB / 360, sat, light);
+    // Update spectral palette colors: gilded champagne & celestial prism in Cathedral White,
+    // luminous sapphire & violet in Night Nave dark mode
+    if (this.theme === 'dark') {
+      _colorA.setHSL(hueA / 360, 0.86, 0.64);
+      _colorB.setHSL(hueB / 360, 0.86, 0.64);
+    } else {
+      // Blend morph hue subtly toward champagne-gold & cerulean-opal cathedral glass
+      _colorA.setHSL(hueA / 360, 0.58, 0.48).lerp(_warmGold, 0.48);
+      _colorB.setHSL(hueB / 360, 0.55, 0.52).lerp(_opalBlue, 0.45);
+    }
 
     this.shellMat.uniforms.uColorA.value.copy(_colorA);
     this.shellMat.uniforms.uColorB.value.copy(_colorB);
@@ -1189,6 +1257,12 @@ export class MorphingLatticeStage {
     this.haloMat.uniforms.uColorA.value.copy(_colorA);
     this.haloMat.uniforms.uColorB.value.copy(_colorB);
     this.haloMat.uniforms.uTime.value = this.fxTime;
+
+    if (this.causticMat) {
+      this.causticMat.uniforms.uColorA.value.copy(_colorA);
+      this.causticMat.uniforms.uColorB.value.copy(_colorB);
+      this.causticMat.uniforms.uTime.value = this.fxTime;
+    }
 
     this.rimLightA.color.copy(_colorA);
     this.rimLightB.color.copy(_colorB);
@@ -1349,6 +1423,8 @@ export class MorphingLatticeStage {
     this.nodeMat.dispose();
     this.haloGeo.dispose();
     this.haloMat.dispose();
+    this.causticGeo?.dispose();
+    this.causticMat?.dispose();
     for (const slot of this.stimulusSlots) {
       slot.geo.dispose();
       slot.mat.dispose();

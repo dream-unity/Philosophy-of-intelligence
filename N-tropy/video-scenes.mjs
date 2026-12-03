@@ -1,55 +1,89 @@
 /**
- * Procedural Real-Time Video Scene Engine for N-tropy Cube Faces.
+ * Procedural Real-Time Cinema Engine for N-tropy Cube Faces.
  *
- * Replaces static icons/pictures inside every stimulus cube with miniature
- * living 60fps animated cinema worlds. Each shape/image maps deterministically
- * to an unforgettable motion diorama while the trial's Color drives an
- * unmistakable chromatic film-grade palette + cinema frame so both Color (F)
- * and Scene/Shape (J) remain 100% independently readable in 4-Channel N-Back.
+ * Replaces static shapes and legacy sprites with completely original,
+ * vigorously animated 60fps miniature video worlds:
+ * - 9 Signature Living Cinema Worlds (Swallow Murmuration, Abyssal Medusae,
+ *   Cathedral Pendulum, Plunging Cascade, Breaching Leviathan, Kinetic Windmill,
+ *   Solar Koi Pond, Rising Firebird, Storm Viaduct Express).
+ * - 16 Original Kinetic Cabinet Worlds for Emblems A / B (Butterfly, Ringed World,
+ *   Hot-Air Balloon, Clockwork Gears, Breaking Wave, Erupting Volcano, Leaping
+ *   Dolphin, Rocket Ascent, Tall Ship, Origami Crane, Ember Vortex, Bounding Stag,
+ *   Ocean Maelstrom, Compass Rose, Raindrop Ripples, Sky Airship).
+ * - Supercharged Living Stained-Glass Voronoi, Kinetic Silk Generative Film,
+ *   Cascading Prism Blocks, and Chromatic Fluid Aurora.
  *
- * Pure descriptor resolution & palette math are zero-DOM for fast Node testing.
+ * Every cube pairs its unmistakable motion world with a vivid chromatic
+ * film-grade palette + crisp luminous frame so Color (F) and Scene (J) remain
+ * 100% independently readable on both Cathedral White and Night Nave themes.
  */
 
-import { COLORS_DARK, COLORS_LIGHT, createLehmerRng } from './engine.mjs';
+import { createLehmerRng } from './engine.mjs';
 
 /**
- * Curated cinema-grade palettes for every N-tropy color so each video scene
- * has a rich dark backdrop, luminous midtone, glowing accent, and crisp frame
- * that keeps all 8 colors immediately distinguishable at a glance.
+ * High-contrast jewel cinema palettes tuned to pop like illuminated stained glass
+ * inside a Cathedral White sanctuary while staying crisp in Night Nave dark mode.
  */
 const SCENE_PALETTES = {
-  red:    { bg0: '#1a0208', bg1: '#520618', main: '#ff2846', hi: '#ff9aad', glow: '#ff1e3c', frame: '#ff2947' },
-  green:  { bg0: '#021a0b', bg1: '#074d22', main: '#16e865', hi: '#a3ffc4', glow: '#0fe35c', frame: '#19e666' },
-  blue:   { bg0: '#030824', bg1: '#0c2378', main: '#3366ff', hi: '#a3c2ff', glow: '#295bff', frame: '#3b71ff' },
-  yellow: { bg0: '#1c1402', bg1: '#593f04', main: '#ffe133', hi: '#fff6a6', glow: '#ffd60a', frame: '#ffe338' },
-  purple: { bg0: '#150526', bg1: '#421275', main: '#b84dff', hi: '#e6b8ff', glow: '#a633ff', frame: '#bd59ff' },
-  cyan:   { bg0: '#02191f', bg1: '#074f61', main: '#1cf2ff', hi: '#b5fbff', glow: '#00e5ff', frame: '#29f3ff' },
-  orange: { bg0: '#1f0b02', bg1: '#632605', main: '#ff851b', hi: '#ffd09e', glow: '#ff7300', frame: '#ff8c24' },
-  pink:   { bg0: '#210414', bg1: '#690f42', main: '#ff5cb8', hi: '#ffc2e5', glow: '#ff42ab', frame: '#ff66bd' },
-  inner:  { bg0: '#0b0e18', bg1: '#1e2940', main: '#e2e8f0', hi: '#ffffff', glow: '#93c5fd', frame: '#f8fafc' },
+  red:    { bg0: '#24050c', bg1: '#6e0d22', main: '#ff2b4a', hi: '#ffb3bf', glow: '#ff1f40', frame: '#e11d3f' },
+  green:  { bg0: '#042111', bg1: '#0a5e2f', main: '#14e065', hi: '#b5ffd1', glow: '#10d960', frame: '#059649' },
+  blue:   { bg0: '#050e2e', bg1: '#102f8c', main: '#3870ff', hi: '#b8d1ff', glow: '#2b64ff', frame: '#2558f5' },
+  yellow: { bg0: '#291c02', bg1: '#704d06', main: '#ffd426', hi: '#fff7b8', glow: '#ffca0a', frame: '#eab308' },
+  purple: { bg0: '#1b0730', bg1: '#53188c', main: '#ba54ff', hi: '#ecd1ff', glow: '#a938ff', frame: '#9333ea' },
+  cyan:   { bg0: '#042129', bg1: '#0a647a', main: '#1ae8f7', hi: '#c2fcff', glow: '#06d6e6', frame: '#0891b2' },
+  orange: { bg0: '#2b0f03', bg1: '#7d3008', main: '#ff8119', hi: '#ffd7ad', glow: '#ff7000', frame: '#ea580c' },
+  pink:   { bg0: '#2b061a', bg1: '#7d124e', main: '#ff52b3', hi: '#ffc9e8', glow: '#ff38a8', frame: '#db2777' },
+  inner:  { bg0: '#161b26', bg1: '#2d3748', main: '#e2e8f0', hi: '#ffffff', glow: '#cbd5e1', frame: '#64748b' },
 };
 
-const LIGHT_FRAME_OVERRIDE = {
-  inner: { bg0: '#121826', bg1: '#27344d', main: '#f1f5f9', hi: '#ffffff', glow: '#60a5fa', frame: '#1e293b' },
+const LIGHT_INNER_PALETTE = {
+  bg0: '#1c2028',
+  bg1: '#353b48',
+  main: '#f5efe6',
+  hi: '#ffffff',
+  glow: '#d4af63',
+  frame: '#2c3240',
 };
 
 /**
- * 9 Signature Living Cinema Scenes mapped 1:1 to N-tropy's 9 Basic Shapes.
+ * 9 Completely Original Signature Cinema Worlds mapped 1:1 to N-tropy's 9 Basic Tokens.
  */
 export const BASIC_VIDEO_SCENES = {
-  star:       { id: 'supernova',  title: 'Supernova Orbit',     kind: 'cinema' },
-  heart:      { id: 'heartbeat',  title: 'Bioluminescent Pulse', kind: 'cinema' },
-  crescent:   { id: 'moon-ocean', title: 'Moonlit Ocean Tide',  kind: 'cinema' },
-  triangle:   { id: 'aurora-peak', title: 'Alpine Aurora',      kind: 'cinema' },
-  diamond:    { id: 'prism-vault', title: 'Prism Laser Vault',  kind: 'cinema' },
-  cross:      { id: 'lighthouse', title: 'Storm Lighthouse',    kind: 'cinema' },
-  octagon:    { id: 'warp-tunnel', title: 'Hyperspace Tunnel',  kind: 'cinema' },
-  hemicircle: { id: 'sunrise-sea', title: 'Horizon Sunrise',    kind: 'cinema' },
-  square:     { id: 'neon-city',  title: 'Rainy Neon Metro',    kind: 'cinema' },
+  star:       { id: 'flock',     title: 'Swallow Murmuration',  kind: 'cinema' },
+  heart:      { id: 'jellyfish', title: 'Abyssal Medusae',      kind: 'cinema' },
+  crescent:   { id: 'pendulum',  title: 'Cathedral Pendulum',   kind: 'cinema' },
+  triangle:   { id: 'waterfall', title: 'Plunging Cascade',     kind: 'cinema' },
+  diamond:    { id: 'whale',     title: 'Breaching Leviathan',  kind: 'cinema' },
+  cross:      { id: 'windmill',  title: 'Kinetic Windmill',     kind: 'cinema' },
+  octagon:    { id: 'koi',       title: 'Solar Koi Pond',       kind: 'cinema' },
+  hemicircle: { id: 'phoenix',   title: 'Rising Firebird',      kind: 'cinema' },
+  square:     { id: 'train',     title: 'Storm Viaduct Express', kind: 'cinema' },
 };
 
 /**
- * 9 Tetris Arcade Motion Scenes (animated falling blocks & kinetic grids).
+ * 16 Completely Original Kinetic Cabinet Worlds for Emblems A / B.
+ */
+export const KINETIC_CABINET_SCENES = [
+  { id: 'butterfly', title: 'Monarch Flight' },
+  { id: 'planet',    title: 'Ringed World' },
+  { id: 'balloon',   title: 'Solar Balloon' },
+  { id: 'clockwork', title: 'Gilded Clockwork' },
+  { id: 'wave',      title: 'Breaking Surge' },
+  { id: 'volcano',   title: 'Caldera Plume' },
+  { id: 'dolphin',   title: 'Leaping Dolphin' },
+  { id: 'rocket',    title: 'Orbital Ascent' },
+  { id: 'galleon',   title: 'Storm Galleon' },
+  { id: 'crane',     title: 'Origami Crane' },
+  { id: 'flame',     title: 'Sacred Hearth' },
+  { id: 'stag',      title: 'Bounding Stag' },
+  { id: 'maelstrom', title: 'Vortex Tide' },
+  { id: 'compass',   title: 'Astrolabe Needle' },
+  { id: 'rainpond',  title: 'Monsoon Ripples' },
+  { id: 'airship',   title: 'Cloud Airship' },
+];
+
+/**
+ * 9 Arcade Prism Block Patterns.
  */
 export const TETRIS_SHAPES_GRID = {
   tetris_i:      [[0, 1], [1, 1], [2, 1], [3, 1]],
@@ -91,28 +125,26 @@ function hslToHex(h, s, l) {
 }
 
 /**
- * Returns a cinema color palette for any N-tropy color key (basic color name,
- * gradient_*, voronoi_*, generative_*, or empty/inner).
+ * Returns a jewel-grade cinema palette for any N-tropy color token.
  */
-export function getSceneColorPalette(color, theme = 'dark') {
+export function getSceneColorPalette(color, theme = 'light') {
   if (!color || color === 'inner') {
-    return theme === 'light' ? LIGHT_FRAME_OVERRIDE.inner : SCENE_PALETTES.inner;
+    return theme === 'light' ? LIGHT_INNER_PALETTE : SCENE_PALETTES.inner;
   }
   if (SCENE_PALETTES[color]) {
     return SCENE_PALETTES[color];
   }
-  // Seeded procedural palette for gradient_*, voronoi_*, generative_* color modes
   const seed = parseInt(String(color).replace(/^\D+/, ''), 10) || hashString(String(color));
   const rng = createLehmerRng(seed);
   const h0 = Math.floor((seed % 360) || rng() * 360);
-  const h1 = (h0 + 95 + Math.floor(rng() * 110)) % 360;
+  const h1 = (h0 + 105 + Math.floor(rng() * 100)) % 360;
   return {
-    bg0: hslToHex(h0, 68, 8),
-    bg1: hslToHex(h1, 62, 22),
-    main: hslToHex(h0, 92, 58),
-    hi: hslToHex(h1, 95, 80),
-    glow: hslToHex(h1, 95, 56),
-    frame: hslToHex(h0, 92, 62),
+    bg0: hslToHex(h0, 68, 9),
+    bg1: hslToHex(h1, 64, 24),
+    main: hslToHex(h0, 92, 56),
+    hi: hslToHex(h1, 95, 82),
+    glow: hslToHex(h1, 94, 56),
+    frame: hslToHex(h0, 88, 52),
     isProceduralColor: true,
     colorSeed: seed,
     hue0: h0,
@@ -122,22 +154,22 @@ export function getSceneColorPalette(color, theme = 'dark') {
 
 /**
  * Pure deterministic resolver mapping any N-tropy stimulus `{ shape, color, image, theme }`
- * to a living video-scene descriptor.
+ * to a living cinema descriptor.
  */
-export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark', svgId = '' } = {}) {
+export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'light', svgId = '' } = {}) {
   const palette = getSceneColorPalette(color || (image ? image : 'inner'), theme);
 
-  // 1. Standalone Image mode (Voronoi or Generative kinetic cinema)
+  // 1. Standalone Film mode (Voronoi or Generative kinetic cinema)
   if (image) {
     const isVoronoi = image.startsWith('voronoi');
     const parts = image.split('_');
     const seed = parseInt(parts[1], 10) || hashString(image);
-    const cellCount = isVoronoi ? Math.max(4, parseInt(parts[2], 10) || 6) : 6;
+    const cellCount = isVoronoi ? Math.max(5, parseInt(parts[2], 10) || 7) : 7;
     return {
       key: `img|${image}|${theme}`,
       sceneType: isVoronoi ? 'living-voronoi' : 'living-generative',
       sceneId: image,
-      title: isVoronoi ? 'Living Stained Glass' : 'Generative Motion Film',
+      title: isVoronoi ? 'Rose Window Glass' : 'Kinetic Silk Film',
       seed,
       cellCount,
       palette,
@@ -146,7 +178,7 @@ export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark
     };
   }
 
-  // 2. Basic 9 shapes -> 9 signature miniature cinema worlds
+  // 2. Signature 9 -> 9 completely original miniature animated cinema worlds
   if (shape && BASIC_VIDEO_SCENES[shape]) {
     const entry = BASIC_VIDEO_SCENES[shape];
     return {
@@ -162,13 +194,13 @@ export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark
     };
   }
 
-  // 3. Tetris shapes -> 9 kinetic arcade fall video scenes
+  // 3. Arcade Blocks -> 9 cascading prism-block cinema scenes
   if (shape && TETRIS_SHAPES_GRID[shape]) {
     return {
       key: `tetris|${shape}|${color || 'inner'}|${theme}`,
       sceneType: 'arcade-tetris',
       sceneId: shape,
-      title: `Arcade ${shape.replace('tetris_', '').toUpperCase()}`,
+      title: `Prism ${shape.replace('tetris_', '').toUpperCase()}`,
       blocks: TETRIS_SHAPES_GRID[shape],
       seed: hashString(shape),
       palette,
@@ -178,14 +210,17 @@ export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark
     };
   }
 
-  // 4. Icons A / Icons B -> Living kinetic diorama framing the animated icon emblem
+  // 4. Emblems A / B -> 16 Completely Original Kinetic Cabinet animated worlds (no static sprites!)
   if (shape) {
+    const seed = hashString(shape);
+    const cab = KINETIC_CABINET_SCENES[seed % KINETIC_CABINET_SCENES.length];
     return {
-      key: `icon|${shape}|${color || 'inner'}|${theme}`,
-      sceneType: 'living-emblem',
-      sceneId: shape,
-      title: shape.replace(/^(full_|big_)/, '').replace(/_/g, ' '),
-      seed: hashString(shape),
+      key: `cabinet|${shape}|${color || 'inner'}|${theme}`,
+      sceneType: 'kinetic-cabinet',
+      cabinetId: cab.id,
+      sceneId: `${cab.id}-${seed % 97}`,
+      title: cab.title,
+      seed,
       palette,
       colorMode: color || 'inner',
       theme,
@@ -193,16 +228,16 @@ export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark
     };
   }
 
-  // 5. Color-only or Dual-mode (position + audio only) -> Living chromatic aurora / plasma reel
+  // 5. Color-only / Dual-mode -> Living stained glass or chromatic fluid aurora
   if (color && color.startsWith('voronoi')) {
     const parts = color.split('_');
     return {
       key: `col-vor|${color}|${theme}`,
       sceneType: 'living-voronoi',
       sceneId: color,
-      title: 'Living Stained Glass',
+      title: 'Rose Window Glass',
       seed: parseInt(parts[1], 10) || hashString(color),
-      cellCount: Math.max(4, parseInt(parts[2], 10) || 6),
+      cellCount: Math.max(5, parseInt(parts[2], 10) || 7),
       palette,
       theme,
       svgId,
@@ -214,7 +249,7 @@ export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark
       key: `col-gen|${color}|${theme}`,
       sceneType: 'living-generative',
       sceneId: color,
-      title: 'Generative Motion Film',
+      title: 'Kinetic Silk Film',
       seed: parseInt(parts[1], 10) || hashString(color),
       palette,
       theme,
@@ -226,7 +261,7 @@ export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark
     key: `aurora|${color || 'inner'}|${theme}`,
     sceneType: 'chromatic-nebula',
     sceneId: `nebula-${color || 'inner'}`,
-    title: 'Chromatic Nebula',
+    title: 'Chromatic Fluid',
     seed: hashString(color || 'inner'),
     palette,
     colorMode: color || 'inner',
@@ -237,684 +272,1357 @@ export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark
 
 // ============================================================================
 // REAL-TIME CANVAS2D CINEMA RENDERERS (256x256 @ up to 60fps)
+// Every scene moves dramatically across the entire frame within 1.2s–1.8s!
 // ============================================================================
 
 function drawBackdrop(ctx, s, pal, t, variant = 0) {
   const grad = ctx.createLinearGradient(0, 0, variant ? s : 0, s);
   grad.addColorStop(0, pal.bg0);
-  grad.addColorStop(0.55, pal.bg1);
+  grad.addColorStop(0.52, pal.bg1);
   grad.addColorStop(1, pal.bg0);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, s, s);
 
-  // Subtle living atmospheric radial bloom
-  const bx = s * (0.5 + 0.12 * Math.sin(t * 0.9));
-  const by = s * (0.45 + 0.08 * Math.cos(t * 0.7));
-  const rad = ctx.createRadialGradient(bx, by, s * 0.04, bx, by, s * 0.56);
-  rad.addColorStop(0, `${pal.glow}55`);
+  // Moving volumetric atmospheric light bloom
+  const bx = s * (0.5 + 0.22 * Math.sin(t * 2.1));
+  const by = s * (0.42 + 0.16 * Math.cos(t * 1.7));
+  const rad = ctx.createRadialGradient(bx, by, s * 0.03, bx, by, s * 0.62);
+  rad.addColorStop(0, `${pal.glow}66`);
+  rad.addColorStop(0.55, `${pal.main}22`);
   rad.addColorStop(1, `${pal.bg0}00`);
   ctx.fillStyle = rad;
   ctx.fillRect(0, 0, s, s);
 }
 
 function drawCinemaFrame(ctx, s, pal, t, transparent = false) {
-  // Subtle film-gate scanline shimmer
   ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.035)';
-  const scanY = ((t * 68) % (s + 40)) - 20;
-  ctx.fillRect(0, scanY, s, 6);
+  // Diagonal glass specular sweep across the cube face
+  const sweep = ((t * 190) % (s * 2.4)) - s * 0.7;
+  const specGrad = ctx.createLinearGradient(sweep - 26, 0, sweep + 26, s);
+  specGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  specGrad.addColorStop(0.5, 'rgba(255,255,255,0.09)');
+  specGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = specGrad;
+  ctx.fillRect(0, 0, s, s);
 
-  // Bold vivid color-keyed cinema border so Color (F) is unmistakable at a glance!
-  const bw = transparent ? 5 : 10;
+  // Vivid chromatic border so Color (F) is unmistakable on Cathedral White & Dark
+  const bw = transparent ? 6 : 12;
   ctx.strokeStyle = pal.frame;
   ctx.lineWidth = bw;
   ctx.strokeRect(bw * 0.5, bw * 0.5, s - bw, s - bw);
 
-  // Crisp inner hairline & corner viewfinder brackets (subtle cinema lens feel)
-  ctx.strokeStyle = `${pal.hi}88`;
-  ctx.lineWidth = 1.5;
-  const m = bw + 6;
-  const len = 14;
-  ctx.beginPath();
-  // Top-left
-  ctx.moveTo(m, m + len); ctx.lineTo(m, m); ctx.lineTo(m + len, m);
-  // Top-right
-  ctx.moveTo(s - m - len, m); ctx.lineTo(s - m, m); ctx.lineTo(s - m, m + len);
-  // Bottom-left
-  ctx.moveTo(m, s - m - len); ctx.lineTo(m, s - m); ctx.lineTo(m + len, s - m);
-  // Bottom-right
-  ctx.moveTo(s - m - len, s - m); ctx.lineTo(s - m, s - m); ctx.lineTo(s - m, s - m - len);
-  ctx.stroke();
-  ctx.restore();
-}
+  // Hairline luminous inner bezel + architectural corner ticks
+  const m = bw + 4;
+  ctx.strokeStyle = `${pal.hi}aa`;
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(m, m, s - m * 2, s - m * 2);
 
-// 1. SUPERNOVA ORBIT (star)
-function renderSupernova(ctx, s, pal, t) {
-  drawBackdrop(ctx, s, pal, t);
-  const cx = s * 0.5;
-  const cy = s * 0.5;
-
-  // Parallax twinkling starfield
-  for (let i = 0; i < 24; i += 1) {
-    const a = i * 2.39996;
-    const dist = ((i * 19 + t * 28) % (s * 0.44)) + s * 0.06;
-    const x = cx + Math.cos(a + t * 0.25) * dist;
-    const y = cy + Math.sin(a + t * 0.25) * dist;
-    const tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 3.5 + i));
-    ctx.fillStyle = i % 3 === 0 ? pal.hi : '#ffffff';
-    ctx.globalAlpha = tw * 0.85;
-    ctx.beginPath();
-    ctx.arc(x, y, 1.5 + (i % 3) * 0.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-
-  // Twin streaking comets orbiting the supernova
-  for (let c = 0; c < 2; c += 1) {
-    const ang = t * (c === 0 ? 1.9 : -1.45) + c * Math.PI;
-    const rx = s * (c === 0 ? 0.36 : 0.29);
-    const ry = s * (c === 0 ? 0.16 : 0.33);
-    const px = cx + Math.cos(ang) * rx;
-    const py = cy + Math.sin(ang) * ry;
-    const tx = cx + Math.cos(ang - 0.55) * rx;
-    const ty = cy + Math.sin(ang - 0.55) * ry;
-    const cg = ctx.createLinearGradient(px, py, tx, ty);
-    cg.addColorStop(0, '#ffffff');
-    cg.addColorStop(0.4, pal.hi);
-    cg.addColorStop(1, `${pal.main}00`);
-    ctx.strokeStyle = cg;
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.lineTo(px, py);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(px, py, 3.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Pulsing radiant 5-pointed Supernova Star
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(t * 0.55);
-  const pulse = 1 + 0.1 * Math.sin(t * 4.4);
-  const rOut = s * 0.27 * pulse;
-  const rIn = rOut * 0.44;
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 18;
-  ctx.beginPath();
-  for (let i = 0; i < 10; i += 1) {
-    const r = i % 2 === 0 ? rOut : rIn;
-    const a = (i * Math.PI) / 5 - Math.PI / 2;
-    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  ctx.closePath();
-  const sg = ctx.createRadialGradient(0, 0, rIn * 0.15, 0, 0, rOut);
-  sg.addColorStop(0, '#ffffff');
-  sg.addColorStop(0.45, pal.hi);
-  sg.addColorStop(1, pal.main);
-  ctx.fillStyle = sg;
-  ctx.fill();
-  ctx.lineWidth = 2.5;
+  // Crisp bright corner filigree accents
+  const cLen = 13;
   ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(m, m + cLen); ctx.lineTo(m, m); ctx.lineTo(m + cLen, m);
+  ctx.moveTo(s - m - cLen, m); ctx.lineTo(s - m, m); ctx.lineTo(s - m, m + cLen);
+  ctx.moveTo(m, s - m - cLen); ctx.lineTo(m, s - m); ctx.lineTo(m + cLen, s - m);
+  ctx.moveTo(s - m - cLen, s - m); ctx.lineTo(s - m, s - m); ctx.lineTo(s - m, s - m - cLen);
   ctx.stroke();
   ctx.restore();
 }
 
-// 2. BIOLUMINESCENT PULSE / BEATING HEART (heart)
-function renderHeartbeat(ctx, s, pal, t) {
+// ----------------------------------------------------------------------------
+// 1. SWALLOW MURMURATION (flock) — Sweeping flock banking through sunlit clouds
+// ----------------------------------------------------------------------------
+function renderFlock(ctx, s, pal, t) {
   drawBackdrop(ctx, s, pal, t);
-  const cx = s * 0.5;
-  const cy = s * 0.48;
 
-  // Cardiac double-thump beat waveform
-  const beatPhase = (t * 1.45) % 1;
-  const lub = Math.exp(-Math.pow((beatPhase - 0.14) * 14, 2));
-  const dub = 0.65 * Math.exp(-Math.pow((beatPhase - 0.30) * 16, 2));
-  const beat = lub + dub;
+  // Diagonal sunlit god-rays drifting across sky
+  ctx.save();
+  for (let i = 0; i < 4; i += 1) {
+    const rx = ((i * 74 + t * 38) % (s + 80)) - 40;
+    const rg = ctx.createLinearGradient(rx, 0, rx - 60, s);
+    rg.addColorStop(0, `${pal.hi}44`);
+    rg.addColorStop(1, `${pal.hi}00`);
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(rx, 0);
+    ctx.lineTo(rx + 28, 0);
+    ctx.lineTo(rx - 44, s);
+    ctx.lineTo(rx - 72, s);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 
-  // Expanding sonar pulse rings synchronized with heartbeat
+  // Fast sweeping wind ribbons
+  ctx.strokeStyle = `${pal.hi}55`;
+  ctx.lineWidth = 2;
   for (let r = 0; r < 3; r += 1) {
-    const p = (t * 0.85 + r / 3) % 1;
-    const rad = s * (0.12 + p * 0.42);
-    ctx.strokeStyle = pal.hi;
-    ctx.globalAlpha = (1 - p) * 0.65;
-    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    const y0 = s * (0.28 + r * 0.22);
+    for (let x = 14; x <= s - 14; x += 10) {
+      const y = y0 + Math.sin(x * 0.04 - t * 6.5 + r * 2.1) * 14;
+      if (x === 14) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // 7 banking swallows flying in a dynamic murmuration wave
+  const birds = [
+    { ox: 0.0, oy: -0.10, sc: 1.25, ph: 0.0 },
+    { ox: -0.22, oy: 0.04, sc: 1.05, ph: 0.7 },
+    { ox: 0.22, oy: -0.18, sc: 0.95, ph: 1.4 },
+    { ox: -0.14, oy: 0.20, sc: 0.9, ph: 2.1 },
+    { ox: 0.16, oy: 0.12, sc: 1.0, ph: 2.8 },
+    { ox: -0.32, oy: -0.14, sc: 0.75, ph: 3.5 },
+    { ox: 0.30, oy: 0.02, sc: 0.78, ph: 4.2 },
+  ];
+
+  for (const b of birds) {
+    const u = ((t * 0.85 + b.ph * 0.15) % 1.4) - 0.2;
+    const bx = s * (0.5 + b.ox * 0.8 + Math.sin(t * 2.8 + b.ph) * 0.26);
+    const by = s * (0.5 + b.oy * 0.8 + Math.cos(t * 3.4 + b.ph) * 0.18 - Math.sin(u * Math.PI) * 0.06);
+    const bank = Math.cos(t * 2.8 + b.ph) * 0.38;
+    const flap = Math.sin(t * 16.5 + b.ph * 3.1);
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(bank);
+    ctx.scale(b.sc, b.sc);
+    ctx.shadowColor = pal.glow;
+    ctx.shadowBlur = 10;
+
+    // Swept swallow wings + forked tail
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-11, -18 * flap - 4, -24, -10 * flap);
+    ctx.quadraticCurveTo(-12, 2, -4, 5);
+    ctx.lineTo(-8, 15);
+    ctx.lineTo(0, 9);
+    ctx.lineTo(8, 15);
+    ctx.lineTo(4, 5);
+    ctx.quadraticCurveTo(12, 2, 24, -10 * flap);
+    ctx.quadraticCurveTo(11, -18 * flap - 4, 0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 2. ABYSSAL MEDUSAE (jellyfish) — Pulsing bioluminescent jellyfish & tentacles
+// ----------------------------------------------------------------------------
+function renderJellyfish(ctx, s, pal, t) {
+  drawBackdrop(ctx, s, pal, t);
+  const cx = s * 0.5;
+
+  // Fast rising abyssal bubble streams
+  for (let i = 0; i < 18; i += 1) {
+    const p = (t * 0.85 + i * 0.059) % 1;
+    const bx = s * (0.14 + ((i * 37) % 72) / 100) + Math.sin(t * 5 + i) * 7;
+    const by = s * (1.05 - p * 1.1);
+    ctx.strokeStyle = pal.hi;
+    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.78;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(bx, by, 2 + (i % 4) * 1.3, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
 
-  // Scrolling live ECG trace across lower third
-  ctx.strokeStyle = pal.hi;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  const baseY = s * 0.82;
-  for (let x = 14; x < s - 14; x += 3) {
-    const u = ((x / s) * 2.2 - t * 1.1) % 1;
-    const w = u < 0 ? u + 1 : u;
-    let dy = 0;
-    if (w > 0.35 && w < 0.42) dy = -18 * Math.sin(((w - 0.35) / 0.07) * Math.PI);
-    else if (w >= 0.42 && w < 0.47) dy = 11 * Math.sin(((w - 0.42) / 0.05) * Math.PI);
-    else if (w > 0.52 && w < 0.62) dy = -6 * Math.sin(((w - 0.52) / 0.10) * Math.PI);
-    if (x === 14) ctx.moveTo(x, baseY + dy);
-    else ctx.lineTo(x, baseY + dy);
-  }
-  ctx.stroke();
+  // Rhythmic jet-propulsion cycle
+  const pulse = Math.sin(t * 5.6);
+  const swimY = s * (0.42 - pulse * 0.075);
+  const swayX = cx + Math.sin(t * 2.4) * 18;
+  const bellW = s * (0.24 - pulse * 0.045);
+  const bellH = s * (0.17 + pulse * 0.032);
 
-  // Rising glowing ember sparks
-  for (let i = 0; i < 14; i += 1) {
-    const prog = (t * 0.42 + i * 0.071) % 1;
-    const x = cx + Math.sin(i * 2.4 + t * 2) * s * 0.3;
-    const y = s * (0.85 - prog * 0.72);
-    ctx.fillStyle = pal.hi;
-    ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.8;
+  // 7 long sinuous trailing tentacles whipping rapidly
+  ctx.save();
+  for (let k = -3; k <= 3; k += 1) {
+    const tx0 = swayX + k * (bellW * 0.25);
+    const ty0 = swimY + bellH * 0.22;
+    const len = s * (0.42 - Math.abs(k) * 0.04);
     ctx.beginPath();
-    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(tx0, ty0);
+    for (let step = 1; step <= 14; step += 1) {
+      const f = step / 14;
+      const wave = Math.sin(f * 7.5 - t * 9.5 + k * 0.9) * (6 + f * 18);
+      ctx.lineTo(tx0 + wave, ty0 + f * len);
+    }
+    ctx.strokeStyle = k % 2 === 0 ? '#ffffff' : pal.hi;
+    ctx.lineWidth = k === 0 ? 3.2 : 2.1;
+    ctx.globalAlpha = 0.88 - Math.abs(k) * 0.1;
+    ctx.stroke();
   }
+  ctx.restore();
   ctx.globalAlpha = 1;
 
-  // Living Beating Heart Silhouette
+  // Translucent pulsing bell dome
   ctx.save();
-  ctx.translate(cx, cy);
-  const sc = (s / 256) * (0.94 + beat * 0.2);
-  ctx.scale(sc, sc);
+  ctx.translate(swayX, swimY);
   ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 16 + beat * 14;
+  ctx.shadowBlur = 22;
+  const bg = ctx.createRadialGradient(0, -bellH * 0.3, 4, 0, 0, bellW * 1.1);
+  bg.addColorStop(0, '#ffffff');
+  bg.addColorStop(0.42, pal.hi);
+  bg.addColorStop(1, pal.main);
+  ctx.fillStyle = bg;
   ctx.beginPath();
-  ctx.moveTo(0, 48);
-  ctx.bezierCurveTo(-76, 4, -76, -54, -36, -56);
-  ctx.bezierCurveTo(-12, -58, 0, -34, 0, -24);
-  ctx.bezierCurveTo(0, -34, 12, -58, 36, -56);
-  ctx.bezierCurveTo(76, -54, 76, 4, 0, 48);
+  ctx.moveTo(-bellW, bellH * 0.25);
+  ctx.bezierCurveTo(-bellW * 1.05, -bellH * 1.15, bellW * 1.05, -bellH * 1.15, bellW, bellH * 0.25);
+  // Scalloped translucent skirt rim
+  for (let j = 4; j >= -4; j -= 1) {
+    const rx = (j / 4) * bellW;
+    const ry = bellH * 0.25 + (j % 2 === 0 ? 6 : -3);
+    ctx.lineTo(rx, ry);
+  }
   ctx.closePath();
-  const hg = ctx.createRadialGradient(-14, -18, 6, 0, 0, 72);
-  hg.addColorStop(0, '#ffffff');
-  hg.addColorStop(0.35, pal.hi);
-  hg.addColorStop(1, pal.main);
-  ctx.fillStyle = hg;
   ctx.fill();
-  ctx.lineWidth = 3;
   ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.6;
   ctx.stroke();
   ctx.restore();
 }
 
-// 3. MOONLIT OCEAN TIDE (crescent)
-function renderMoonOcean(ctx, s, pal, t) {
+// ----------------------------------------------------------------------------
+// 3. CATHEDRAL PENDULUM (pendulum) — Grand swinging Foucault pendulum & arc
+// ----------------------------------------------------------------------------
+function renderPendulum(ctx, s, pal, t) {
   drawBackdrop(ctx, s, pal, t);
+  const pivotX = s * 0.5;
+  const pivotY = s * 0.13;
+  const armLen = s * 0.62;
 
-  // Twinkling sky stars
-  for (let i = 0; i < 16; i += 1) {
-    const sx = ((i * 53 + 21) % (s - 32)) + 16;
-    const sy = ((i * 31 + 18) % (s * 0.48)) + 14;
-    ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.8 + i * 1.3));
-    ctx.fillRect(sx, sy, 2.2, 2.2);
+  // Gothic vaulted arch lines in background
+  ctx.save();
+  ctx.strokeStyle = `${pal.hi}35`;
+  ctx.lineWidth = 2;
+  for (let r = 0; r < 3; r += 1) {
+    const rad = s * (0.28 + r * 0.12);
+    ctx.beginPath();
+    ctx.arc(pivotX, s * 0.62, rad, Math.PI, 0);
+    ctx.stroke();
+  }
+  // Degree calibration arc at bottom
+  ctx.strokeStyle = `${pal.hi}77`;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(pivotX, pivotY, armLen + 14, Math.PI * 0.22, Math.PI * 0.78);
+  ctx.stroke();
+  ctx.restore();
+
+  // Wide sweeping pendulum swing (full dramatic motion inside 1.4s!)
+  const maxAng = 0.88;
+  const angle = Math.sin(t * 4.2) * maxAng;
+
+  // Glowing afterimage trail of the heavy bob
+  for (let k = 8; k >= 1; k -= 1) {
+    const pastAng = Math.sin((t - k * 0.032) * 4.2) * maxAng;
+    const bx = pivotX + Math.sin(pastAng) * armLen;
+    const by = pivotY + Math.cos(pastAng) * armLen;
+    ctx.fillStyle = pal.hi;
+    ctx.globalAlpha = (1 - k / 9) * 0.42;
+    ctx.beginPath();
+    ctx.arc(bx, by, 18 - k * 1.4, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.globalAlpha = 1;
 
-  // Drifting translucent cloud wisps
-  ctx.fillStyle = `${pal.hi}30`;
-  for (let c = 0; c < 3; c += 1) {
-    const cx = ((t * (18 + c * 9) + c * 95) % (s + 90)) - 45;
-    const cy = s * (0.22 + c * 0.14);
+  const bobX = pivotX + Math.sin(angle) * armLen;
+  const bobY = pivotY + Math.cos(angle) * armLen;
+
+  // Pivot rosette
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(pivotX, pivotY, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pendulum rod
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3.6;
+  ctx.beginPath();
+  ctx.moveTo(pivotX, pivotY);
+  ctx.lineTo(bobX, bobY);
+  ctx.stroke();
+
+  // Gleaming weighted pendulum bob with radiating concentric ring
+  ctx.save();
+  ctx.translate(bobX, bobY);
+  ctx.shadowColor = pal.glow;
+  ctx.shadowBlur = 22;
+  const bg = ctx.createRadialGradient(-6, -6, 3, 0, 0, 24);
+  bg.addColorStop(0, '#ffffff');
+  bg.addColorStop(0.45, pal.hi);
+  bg.addColorStop(1, pal.main);
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(0, 0, 23, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  // Equatorial meridian band on bob
+  ctx.strokeStyle = pal.bg0;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 17, 6, -angle, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ----------------------------------------------------------------------------
+// 4. PLUNGING CASCADE (waterfall) — Roaring stepped cliff waterfall & spray
+// ----------------------------------------------------------------------------
+function renderWaterfall(ctx, s, pal, t) {
+  drawBackdrop(ctx, s, pal, t);
+
+  // Dark carved canyon cliffs flanking both sides
+  ctx.fillStyle = pal.bg0;
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(s * 0.34, 0);
+  ctx.lineTo(s * 0.28, s * 0.38); ctx.lineTo(s * 0.33, s * 0.72);
+  ctx.lineTo(s * 0.22, s); ctx.lineTo(0, s);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(s, 0); ctx.lineTo(s * 0.66, 0);
+  ctx.lineTo(s * 0.72, s * 0.42); ctx.lineTo(s * 0.67, s * 0.76);
+  ctx.lineTo(s * 0.78, s); ctx.lineTo(s, s);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cliff edge highlights
+  ctx.strokeStyle = pal.main;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.34, 0); ctx.lineTo(s * 0.28, s * 0.38); ctx.lineTo(s * 0.33, s * 0.72);
+  ctx.moveTo(s * 0.66, 0); ctx.lineTo(s * 0.72, s * 0.42); ctx.lineTo(s * 0.67, s * 0.76);
+  ctx.stroke();
+
+  // Main plunging torrent column
+  const wg = ctx.createLinearGradient(s * 0.3, 0, s * 0.7, 0);
+  wg.addColorStop(0, pal.main);
+  wg.addColorStop(0.5, pal.hi);
+  wg.addColorStop(1, pal.main);
+  ctx.fillStyle = wg;
+  ctx.fillRect(s * 0.32, 0, s * 0.36, s * 0.84);
+
+  // Rapid rushing vertical foam ribbons pouring downward!
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 14; i += 1) {
+    const fx = s * (0.35 + (i / 13) * 0.3);
+    const speed = 260 + (i % 4) * 55;
+    const fy = ((t * speed + i * 39) % (s * 0.92)) - 26;
+    const len = 26 + (i % 3) * 16;
+    ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : pal.hi;
+    ctx.lineWidth = i % 3 === 0 ? 4.5 : 2.6;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 34, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(fx + Math.sin(t * 9 + i) * 2.5, fy);
+    ctx.lineTo(fx, fy + len);
+    ctx.stroke();
   }
 
-  // Luminous Crescent Moon gently swaying
+  // Churning boiling mist & leaping spray plumes at plunge pool
+  for (let m = 0; m < 10; m += 1) {
+    const phase = (t * 2.4 + m * 0.1) % 1;
+    const dir = (m % 2 === 0 ? 1 : -1) * (0.15 + (m % 5) * 0.06);
+    const mx = s * 0.5 + dir * s * phase * 1.4;
+    const my = s * 0.83 - Math.sin(phase * Math.PI) * 34;
+    const rad = 12 + phase * 18;
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.85;
+    ctx.beginPath();
+    ctx.arc(mx, my, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Turbulent plunge pool ripples
+  for (let r = 0; r < 3; r += 1) {
+    const p = (t * 1.6 + r / 3) % 1;
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = (1 - p) * 0.85;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(s * 0.5, s * 0.88, 28 + p * 74, 7 + p * 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ----------------------------------------------------------------------------
+// 5. BREACHING LEVIATHAN (whale) — Whale leaping out of stormy rolling ocean
+// ----------------------------------------------------------------------------
+function renderWhale(ctx, s, pal, t) {
+  drawBackdrop(ctx, s, pal, t);
+  const seaY = s * 0.68;
+
+  // Parabolic breach cycle (leaps dramatically out of ocean every 1.5s!)
+  const cycle = (t * 0.82) % 1;
+  const arcX = s * (0.18 + cycle * 0.64);
+  const arcY = seaY - Math.sin(cycle * Math.PI) * s * 0.44 + 14;
+  const pitch = (cycle - 0.5) * 2.15; // Nose up on ascent, diving down on descent
+
+  // Back wave swell
+  ctx.beginPath();
+  ctx.moveTo(0, s);
+  for (let x = 0; x <= s; x += 8) {
+    ctx.lineTo(x, seaY - 6 + Math.sin(x * 0.045 - t * 5.5) * 9);
+  }
+  ctx.lineTo(s, s);
+  ctx.closePath();
+  ctx.fillStyle = pal.bg1;
+  ctx.fill();
+
+  // Breaching Whale Silhouette with luminous belly & articulated tail fluke
   ctx.save();
-  const mx = s * 0.5 + Math.sin(t * 0.9) * 6;
-  const my = s * 0.34 + Math.cos(t * 0.8) * 4;
-  const mr = s * 0.2;
+  ctx.translate(arcX, arcY);
+  ctx.rotate(pitch);
   ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 18;
+  ctx.shadowBlur = 16;
+
+  // Whale body
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = pal.main;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(46, -2); // Snout
+  ctx.bezierCurveTo(32, -26, -12, -26, -34, -6); // Arched back
+  ctx.lineTo(-54, -18 + Math.sin(t * 14) * 5); // Upper fluke
+  ctx.lineTo(-44, 0);
+  ctx.lineTo(-56, 15 + Math.sin(t * 14) * 5); // Lower fluke
+  ctx.lineTo(-32, 8);
+  ctx.bezierCurveTo(-8, 22, 28, 18, 46, -2); // Belly
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Swept pectoral fin
   ctx.fillStyle = pal.hi;
   ctx.beginPath();
-  ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.moveTo(10, 6);
+  ctx.quadraticCurveTo(2, 28, -14, 30);
+  ctx.quadraticCurveTo(-2, 16, -2, 6);
+  ctx.closePath();
   ctx.fill();
-  // Cut out inner shadow disc to form crisp crescent
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = pal.bg1;
+
+  // Eye dot
+  ctx.fillStyle = pal.bg0;
   ctx.beginPath();
-  ctx.arc(mx + mr * 0.42, my - mr * 0.16, mr * 0.86, 0, Math.PI * 2);
+  ctx.arc(28, -4, 2.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Rolling animated ocean waves + shimmering moonlight reflection path
-  const horizon = s * 0.62;
-  for (let layer = 0; layer < 4; layer += 1) {
-    const yBase = horizon + layer * 22;
+  // Explosive water spray droplets bursting from breach
+  for (let d = 0; d < 14; d += 1) {
+    const dp = (t * 1.9 + d * 0.07) % 1;
+    const ang = -Math.PI * (0.15 + (d / 14) * 0.7);
+    const sx = s * 0.5 + Math.cos(ang) * dp * 88;
+    const sy = seaY + Math.sin(ang) * dp * 78 + dp * dp * 52;
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = (1 - dp) * 0.9;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.5 + (d % 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Foreground rolling ocean waves
+  for (let layer = 0; layer < 2; layer += 1) {
     ctx.beginPath();
     ctx.moveTo(0, s);
     for (let x = 0; x <= s; x += 8) {
-      const y = yBase + Math.sin(x * 0.045 + t * (2.2 + layer * 0.65) + layer * 1.4) * (5 + layer * 1.8);
+      const y = seaY + layer * 22 + Math.sin(x * 0.05 + t * (6.2 + layer * 1.6) + layer) * 10;
       ctx.lineTo(x, y);
     }
     ctx.lineTo(s, s);
     ctx.closePath();
-    ctx.fillStyle = layer % 2 === 0 ? `${pal.main}bb` : `${pal.bg0}dd`;
-    ctx.fill();
-    ctx.strokeStyle = pal.hi;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-  }
-
-  // Shimmering vertical moonlight ripples on the water
-  for (let i = 0; i < 7; i += 1) {
-    const ry = horizon + 10 + i * 11;
-    const rw = (28 - i * 2.2) + Math.sin(t * 5 + i * 1.7) * 8;
-    ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.72 - i * 0.08;
-    ctx.fillRect(mx - rw * 0.5, ry, rw, 2.6);
-  }
-  ctx.globalAlpha = 1;
-}
-
-// 4. ALPINE AURORA & FALLING SNOW (triangle)
-function renderAuroraPeak(ctx, s, pal, t) {
-  drawBackdrop(ctx, s, pal, t);
-
-  // Flowing northern-lights aurora ribbons in upper sky
-  for (let r = 0; r < 3; r += 1) {
-    ctx.beginPath();
-    for (let x = 0; x <= s; x += 6) {
-      const y = s * (0.2 + r * 0.08) + Math.sin(x * 0.032 + t * (1.8 + r * 0.4) + r) * 16;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = r === 0 ? '#ffffff' : (r === 1 ? pal.hi : pal.main);
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 10 - r * 2;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-
-  // Dramatic Hero Alpine Triangle Mountain Peak + Twin Side Peaks
-  const drawPeak = (px, py, bw, bh, fillCol, snow) => {
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.lineTo(px - bw * 0.5, py + bh);
-    ctx.lineTo(px + bw * 0.5, py + bh);
-    ctx.closePath();
-    ctx.fillStyle = fillCol;
+    ctx.fillStyle = layer === 0 ? `${pal.main}dd` : pal.bg0;
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.2;
     ctx.stroke();
-
-    if (snow) {
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px - bw * 0.18, py + bh * 0.34);
-      ctx.lineTo(px - bw * 0.05, py + bh * 0.27);
-      ctx.lineTo(px + bw * 0.06, py + bh * 0.36);
-      ctx.lineTo(px + bw * 0.18, py + bh * 0.32);
-      ctx.closePath();
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-    }
-  };
-
-  drawPeak(s * 0.24, s * 0.46, s * 0.46, s * 0.48, pal.bg1, false);
-  drawPeak(s * 0.78, s * 0.50, s * 0.44, s * 0.44, pal.bg1, false);
-  drawPeak(s * 0.5, s * 0.22, s * 0.68, s * 0.70, pal.main, true);
-
-  // Drifting animated snowflakes across foreground
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 22; i += 1) {
-    const sx = ((i * 37 + Math.sin(t * 1.4 + i) * 18 + t * 14) % s + s) % s;
-    const sy = ((i * 29 + t * (44 + (i % 4) * 12)) % s);
-    ctx.globalAlpha = 0.55 + 0.4 * (i % 2);
-    ctx.beginPath();
-    ctx.arc(sx, sy, 1.8 + (i % 3) * 0.8, 0, Math.PI * 2);
-    ctx.fill();
   }
-  ctx.globalAlpha = 1;
 }
 
-// 5. PRISM LASER VAULT (diamond)
-function renderPrismVault(ctx, s, pal, t) {
+// ----------------------------------------------------------------------------
+// 6. KINETIC WINDMILL (windmill) — Rapidly spinning sails against racing clouds
+// ----------------------------------------------------------------------------
+function renderWindmill(ctx, s, pal, t) {
   drawBackdrop(ctx, s, pal, t);
-  const cx = s * 0.5;
-  const cy = s * 0.5;
 
-  // Sweeping refracted laser beams radiating from spinning crystal diamond
-  ctx.save();
-  ctx.translate(cx, cy);
-  for (let i = 0; i < 8; i += 1) {
-    const a = t * 1.15 + (i * Math.PI) / 4;
-    const grad = ctx.createLinearGradient(0, 0, Math.cos(a) * s * 0.55, Math.sin(a) * s * 0.55);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.35, i % 2 === 0 ? pal.hi : pal.main);
-    grad.addColorStop(1, `${pal.main}00`);
-    ctx.fillStyle = grad;
+  // Fast racing sunlit clouds
+  ctx.fillStyle = `${pal.hi}44`;
+  for (let c = 0; c < 4; c += 1) {
+    const cx = ((t * (78 + c * 22) + c * 85) % (s + 96)) - 48;
+    const cy = s * (0.18 + c * 0.12);
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a - 0.08) * s * 0.58, Math.sin(a - 0.08) * s * 0.58);
-    ctx.lineTo(Math.cos(a + 0.08) * s * 0.58, Math.sin(a + 0.08) * s * 0.58);
-    ctx.closePath();
+    ctx.ellipse(cx, cy, 34, 10, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Spinning faceted 3D-illusion crystal diamond
-  const tilt = Math.sin(t * 2.2) * 0.22;
-  const w = s * (0.28 + 0.05 * Math.cos(t * 2.6));
-  const h = s * 0.34;
-  ctx.rotate(tilt);
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 18;
+  // Rolling hillside silhouette
+  ctx.fillStyle = pal.bg0;
   ctx.beginPath();
-  ctx.moveTo(0, -h);
-  ctx.lineTo(w, 0);
-  ctx.lineTo(0, h);
-  ctx.lineTo(-w, 0);
+  ctx.moveTo(0, s * 0.8);
+  ctx.quadraticCurveTo(s * 0.5, s * 0.64, s, s * 0.82);
+  ctx.lineTo(s, s); ctx.lineTo(0, s);
   ctx.closePath();
-  const dg = ctx.createLinearGradient(-w, -h, w, h);
-  dg.addColorStop(0, '#ffffff');
-  dg.addColorStop(0.45, pal.hi);
-  dg.addColorStop(1, pal.main);
-  ctx.fillStyle = dg;
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = pal.main;
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  // Animated internal crystal facet split line moving across the diamond
-  const facetX = Math.sin(t * 2.4) * w * 0.55;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -h); ctx.lineTo(facetX, 0); ctx.lineTo(0, h);
-  ctx.moveTo(-w, 0); ctx.lineTo(w, 0);
-  ctx.stroke();
-  ctx.restore();
-}
-
-// 6. STORM LIGHTHOUSE / SPINNING CROSS BEACON (cross)
-function renderLighthouse(ctx, s, pal, t) {
-  drawBackdrop(ctx, s, pal, t);
-  const cx = s * 0.5;
-  const cy = s * 0.44;
-
-  // Slanted animated rain streaks
-  ctx.strokeStyle = `${pal.hi}55`;
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 20; i += 1) {
-    const rx = ((i * 29 - t * 65) % s + s) % s;
-    const ry = ((i * 41 + t * 150) % s);
-    ctx.beginPath();
-    ctx.moveTo(rx, ry);
-    ctx.lineTo(rx - 6, ry + 16);
-    ctx.stroke();
-  }
-
-  // Sweeping 4-way rotating lighthouse cross searchlight beams!
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(t * 1.1);
-  for (let b = 0; b < 4; b += 1) {
-    ctx.rotate(Math.PI / 2);
-    const bg = ctx.createLinearGradient(0, 0, s * 0.46, 0);
-    bg.addColorStop(0, '#ffffff');
-    bg.addColorStop(0.4, pal.main);
-    bg.addColorStop(1, `${pal.main}00`);
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(s * 0.46, -24);
-    ctx.lineTo(s * 0.46, 24);
-    ctx.lineTo(0, 8);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Crisp glowing Cross core emblem at beacon center
-  const arm = s * 0.24;
-  const thick = s * 0.085;
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = pal.main;
+  // Tall windmill tower
+  const hubX = s * 0.5;
+  const hubY = s * 0.43;
+  ctx.fillStyle = pal.bg1;
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.rect(-thick, -arm, thick * 2, arm * 2);
-  ctx.rect(-arm, -thick, arm * 2, thick * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Bright lantern core
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(0, 0, 10 + 3 * Math.sin(t * 6), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Lighthouse tower silhouette & waves at bottom
-  ctx.fillStyle = pal.bg0;
-  ctx.beginPath();
-  ctx.moveTo(cx - 12, cy + 28);
-  ctx.lineTo(cx + 12, cy + 28);
-  ctx.lineTo(cx + 24, s);
-  ctx.lineTo(cx - 24, s);
+  ctx.moveTo(hubX - 16, hubY);
+  ctx.lineTo(hubX + 16, hubY);
+  ctx.lineTo(hubX + 30, s * 0.86);
+  ctx.lineTo(hubX - 30, s * 0.86);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = pal.hi;
-  ctx.lineWidth = 1.8;
   ctx.stroke();
+
+  // Glowing arched mill window
+  ctx.fillStyle = pal.hi;
+  ctx.beginPath();
+  ctx.arc(hubX, s * 0.68, 7, Math.PI, 0);
+  ctx.lineTo(hubX + 7, s * 0.77);
+  ctx.lineTo(hubX - 7, s * 0.77);
+  ctx.closePath();
+  ctx.fill();
+
+  // Rapidly spinning 4-blade lattice turbine sails!
+  ctx.save();
+  ctx.translate(hubX, hubY);
+  ctx.rotate(t * 3.8);
+  ctx.shadowColor = pal.glow;
+  ctx.shadowBlur = 16;
+  const bladeLen = s * 0.34;
+  for (let b = 0; b < 4; b += 1) {
+    ctx.rotate(Math.PI / 2);
+    // Main spar
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(bladeLen, 0);
+    ctx.stroke();
+    // Lattice sail frame
+    ctx.fillStyle = `${pal.hi}cc`;
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(14, 3, bladeLen - 16, 17);
+    ctx.fill();
+    ctx.stroke();
+    // Cross ribs
+    ctx.strokeStyle = pal.bg0;
+    ctx.lineWidth = 1.4;
+    for (let x = 28; x < bladeLen - 6; x += 15) {
+      ctx.beginPath();
+      ctx.moveTo(x, 3);
+      ctx.lineTo(x, 20);
+      ctx.stroke();
+    }
+  }
+  // Hub medallion
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(0, 0, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = pal.main;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.restore();
 }
 
-// 7. HYPERSPACE OCTAGON WARP TUNNEL (octagon)
-function renderWarpTunnel(ctx, s, pal, t) {
+// ----------------------------------------------------------------------------
+// 7. SOLAR KOI POND (koi) — Twin articulated koi swimming in circling ripples
+// ----------------------------------------------------------------------------
+function renderKoi(ctx, s, pal, t) {
   drawBackdrop(ctx, s, pal, t);
   const cx = s * 0.5;
   const cy = s * 0.5;
 
-  // Radial warp speed lines
-  ctx.strokeStyle = `${pal.hi}80`;
-  ctx.lineWidth = 1.8;
-  for (let i = 0; i < 16; i += 1) {
-    const a = (i * Math.PI * 2) / 16 + t * 0.25;
-    const p = (t * 1.4 + i * 0.13) % 1;
-    const r0 = s * (0.08 + p * 0.36);
-    const r1 = r0 + s * 0.12;
+  // Expanding concentric pond ripples
+  for (let r = 0; r < 4; r += 1) {
+    const p = (t * 0.95 + r * 0.25) % 1;
+    ctx.strokeStyle = pal.hi;
+    ctx.globalAlpha = (1 - p) * 0.65;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.arc(cx, cy, s * (0.08 + p * 0.42), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Draw twin swimming koi chasing each other in a brisk yin-yang orbit
+  const orbitR = s * 0.25;
+  for (let k = 0; k < 2; k += 1) {
+    const baseAng = t * 2.55 + k * Math.PI;
+    const isWhite = k === 0;
+
+    // Articulated spine segments (head -> tail) for real fluid swimming!
+    const segs = 9;
+    const pts = [];
+    for (let i = 0; i < segs; i += 1) {
+      const a = baseAng - i * 0.145;
+      const wiggle = Math.sin(t * 14 - i * 0.9 + k * Math.PI) * (i * 1.45);
+      const rad = orbitR + wiggle;
+      pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]);
+    }
+
+    ctx.save();
+    ctx.shadowColor = pal.glow;
+    ctx.shadowBlur = 12;
+
+    // Draw flowing tail fin
+    const tTail = pts[segs - 1];
+    const tPrev = pts[segs - 2];
+    const tailAng = Math.atan2(tTail[1] - tPrev[1], tTail[0] - tPrev[0]);
+    ctx.fillStyle = isWhite ? '#ffffff' : pal.hi;
+    ctx.beginPath();
+    ctx.moveTo(tPrev[0], tPrev[1]);
+    ctx.lineTo(tTail[0] + Math.cos(tailAng + 0.55) * 18, tTail[1] + Math.sin(tailAng + 0.55) * 18);
+    ctx.lineTo(tTail[0] + Math.cos(tailAng) * 8, tTail[1] + Math.sin(tailAng) * 8);
+    ctx.lineTo(tTail[0] + Math.cos(tailAng - 0.55) * 18, tTail[1] + Math.sin(tailAng - 0.55) * 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Draw tapering body circles along spine
+    for (let i = segs - 1; i >= 0; i -= 1) {
+      const r = i === 0 ? 11.5 : (i === 1 ? 13 : Math.max(3, 13.5 - i * 1.35));
+      ctx.fillStyle = isWhite ? (i % 3 === 1 ? pal.main : '#ffffff') : (i % 3 === 1 ? '#ffffff' : pal.main);
+      ctx.beginPath();
+      ctx.arc(pts[i][0], pts[i][1], r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Pectoral fins at segment 1
+    const headAng = Math.atan2(pts[0][1] - pts[2][1], pts[0][0] - pts[2][0]);
+    const finSpread = 0.85 + Math.sin(t * 11 + k) * 0.2;
+    ctx.fillStyle = isWhite ? `${pal.hi}dd` : '#ffffffcc';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(
+        pts[1][0] + Math.cos(headAng + side * 1.45) * 13,
+        pts[1][1] + Math.sin(headAng + side * 1.45) * 13,
+        11, 5, headAng + side * finSpread, 0, Math.PI * 2
+      );
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 8. RISING FIREBIRD (phoenix) — Sweeping flapping wings & soaring ember storm
+// ----------------------------------------------------------------------------
+function renderPhoenix(ctx, s, pal, t) {
+  drawBackdrop(ctx, s, pal, t);
+  const cx = s * 0.5;
+  const cy = s * 0.46 + Math.sin(t * 6.5) * 10;
+
+  // Intense rising ember vortex behind bird
+  for (let i = 0; i < 26; i += 1) {
+    const p = (t * 1.25 + i * 0.039) % 1;
+    const ex = cx + Math.sin(t * 4.5 + i * 1.7) * (18 + p * 78);
+    const ey = s * (0.96 - p * 0.96);
+    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : pal.hi;
+    ctx.globalAlpha = Math.sin(p * Math.PI);
+    ctx.beginPath();
+    ctx.arc(ex, ey, 1.8 + (i % 3) * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Whipping twin streaming tail-plumes
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 16);
+    for (let j = 1; j <= 10; j += 1) {
+      const f = j / 10;
+      const px = cx + side * (12 + f * 30) + Math.sin(f * 6.5 - t * 11 + side) * 14;
+      const py = cy + 16 + f * s * 0.38;
+      ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = side === 1 ? '#ffffff' : pal.hi;
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
     ctx.stroke();
   }
 
-  // Concentric rushing octagon portals expanding toward viewer
-  for (let k = 0; k < 6; k += 1) {
-    const depth = (t * 1.05 + k / 6) % 1;
-    const rad = s * (0.04 + Math.pow(depth, 1.7) * 0.44);
-    const rot = Math.PI / 8 + depth * 0.45;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rot);
+  // Dramatic flapping phoenix wings
+  const flap = Math.sin(t * 10.5);
+  const wingTipY = -36 * flap - 10;
+  const midY = -28 * flap - 22;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.shadowColor = pal.glow;
+  ctx.shadowBlur = 22;
+
+  for (const side of [-1, 1]) {
+    const wg = ctx.createLinearGradient(0, 0, side * 90, wingTipY);
+    wg.addColorStop(0, '#ffffff');
+    wg.addColorStop(0.5, pal.hi);
+    wg.addColorStop(1, pal.main);
+    ctx.fillStyle = wg;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.4;
+
     ctx.beginPath();
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i * Math.PI * 2) / 8;
-      const vx = Math.cos(a) * rad;
-      const vy = Math.sin(a) * rad;
-      if (i === 0) ctx.moveTo(vx, vy);
-      else ctx.lineTo(vx, vy);
-    }
+    ctx.moveTo(0, -6);
+    ctx.quadraticCurveTo(side * 44, midY, side * 92, wingTipY);
+    ctx.lineTo(side * 68, wingTipY + 26);
+    ctx.lineTo(side * 78, wingTipY + 38);
+    ctx.lineTo(side * 46, 16 - flap * 10);
+    ctx.lineTo(side * 24, 24 - flap * 6);
+    ctx.lineTo(0, 14);
     ctx.closePath();
-    ctx.strokeStyle = k % 2 === 0 ? pal.main : pal.hi;
-    ctx.globalAlpha = Math.sin(depth * Math.PI);
-    ctx.lineWidth = 2 + depth * 5;
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Swept crest & head
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(0, -34);
+  ctx.lineTo(10, -14);
+  ctx.lineTo(0, 22);
+  ctx.lineTo(-10, -14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// ----------------------------------------------------------------------------
+// 9. STORM VIADUCT EXPRESS (train) — Streaking train + forked lightning + rain
+// ----------------------------------------------------------------------------
+function renderTrain(ctx, s, pal, t) {
+  drawBackdrop(ctx, s, pal, t);
+
+  // Periodic bright forked lightning flash across upper storm sky!
+  const flashCycle = (t * 1.35) % 1;
+  if (flashCycle < 0.24) {
+    const lx = s * (0.28 + (Math.floor(t * 1.35) % 3) * 0.22);
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.shadowColor = pal.hi;
+    ctx.shadowBlur = 18;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(lx, 12);
+    ctx.lineTo(lx - 14, 48);
+    ctx.lineTo(lx + 10, 62);
+    ctx.lineTo(lx - 18, 108);
+    ctx.stroke();
+    // Fork branch
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(lx + 10, 62);
+    ctx.lineTo(lx + 28, 92);
     ctx.stroke();
     ctx.restore();
   }
-  ctx.globalAlpha = 1;
 
-  // Crisp glowing central octagon focal ring
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(Math.PI / 8);
-  const fr = s * 0.25;
-  ctx.beginPath();
-  for (let i = 0; i < 8; i += 1) {
-    const a = (i * Math.PI * 2) / 8;
-    if (i === 0) ctx.moveTo(Math.cos(a) * fr, Math.sin(a) * fr);
-    else ctx.lineTo(Math.cos(a) * fr, Math.sin(a) * fr);
-  }
-  ctx.closePath();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3.2;
-  ctx.stroke();
-  ctx.restore();
-}
-
-// 8. HORIZON SUNRISE & GLIDING BIRDS (hemicircle)
-function renderSunriseSea(ctx, s, pal, t) {
-  drawBackdrop(ctx, s, pal, t);
-  const cx = s * 0.5;
-  const horizon = s * 0.62;
-
-  // Rotating golden sunbeams behind the rising half-sun
-  ctx.save();
-  ctx.translate(cx, horizon);
-  for (let i = 0; i < 9; i += 1) {
-    const a = -Math.PI + ((i + 0.5) / 9) * Math.PI + Math.sin(t * 0.8) * 0.08;
-    ctx.strokeStyle = `${pal.hi}66`;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * s * 0.2, Math.sin(a) * s * 0.2);
-    ctx.lineTo(Math.cos(a) * s * 0.5, Math.sin(a) * s * 0.5);
-    ctx.stroke();
-  }
-
-  // Rising glowing Hemicircle Sun!
-  const rise = Math.sin(t * 1.4) * 7;
-  const sr = s * 0.27;
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 20;
-  ctx.beginPath();
-  ctx.arc(0, rise, sr, Math.PI, 0, false);
-  ctx.closePath();
-  const sg = ctx.createLinearGradient(0, -sr, 0, 0);
-  sg.addColorStop(0, '#ffffff');
-  sg.addColorStop(0.45, pal.hi);
-  sg.addColorStop(1, pal.main);
-  ctx.fillStyle = sg;
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  ctx.restore();
-
-  // Animated gliding silhouettes of birds flying across the sun
-  ctx.strokeStyle = pal.bg0;
-  ctx.lineWidth = 2.6;
-  for (let b = 0; b < 3; b += 1) {
-    const bx = ((t * (38 + b * 11) + b * 82) % (s + 40)) - 20;
-    const by = s * (0.28 + b * 0.09) + Math.sin(t * 4 + b) * 4;
-    const flap = Math.sin(t * 9 + b * 2) * 5;
-    ctx.beginPath();
-    ctx.moveTo(bx - 10, by - flap);
-    ctx.quadraticCurveTo(bx - 4, by - 5, bx, by);
-    ctx.quadraticCurveTo(bx + 4, by - 5, bx + 10, by - flap);
-    ctx.stroke();
-  }
-
-  // Horizon sunlit water bands
+  // Grand stone arched viaduct spanning frame
+  const deckY = s * 0.64;
   ctx.fillStyle = pal.bg0;
-  ctx.fillRect(0, horizon, s, s - horizon);
-  for (let i = 0; i < 6; i += 1) {
-    const y = horizon + 7 + i * 13;
-    const w = s * (0.56 - i * 0.06) + Math.sin(t * 3.5 + i) * 12;
-    ctx.fillStyle = i % 2 === 0 ? pal.main : pal.hi;
-    ctx.globalAlpha = 0.85 - i * 0.1;
-    ctx.fillRect(cx - w * 0.5, y, w, 4);
-  }
-  ctx.globalAlpha = 1;
-}
-
-// 9. RAINY NEON METRO SKYLINE (square)
-function renderNeonCity(ctx, s, pal, t) {
-  drawBackdrop(ctx, s, pal, t);
-
-  // Skyline buildings with twinkling animated square windows
-  const towers = [
-    { x: 18, w: 42, h: 124 },
-    { x: 64, w: 50, h: 168 },
-    { x: 118, w: 56, h: 146 },
-    { x: 178, w: 48, h: 176 },
-  ];
-
-  for (let idx = 0; idx < towers.length; idx += 1) {
-    const b = towers[idx];
-    const top = s - b.h;
-    ctx.fillStyle = pal.bg0;
-    ctx.fillRect(b.x, top, b.w, b.h);
-    ctx.strokeStyle = pal.main;
-    ctx.lineWidth = 2.4;
-    ctx.strokeRect(b.x, top, b.w, b.h);
-
-    // Animated twinkling square windows
-    for (let wy = top + 12; wy < s - 56; wy += 16) {
-      for (let wx = b.x + 8; wx < b.x + b.w - 10; wx += 14) {
-        const blink = Math.sin(t * 2.4 + wx * 0.3 + wy * 0.2 + idx) > -0.15;
-        ctx.fillStyle = blink ? pal.hi : `${pal.main}44`;
-        ctx.fillRect(wx, wy, 7, 7);
-      }
-    }
-  }
-
-  // Elevated viaduct + streaking illuminated high-speed metro train!
-  const railY = s * 0.77;
+  ctx.fillRect(0, deckY, s, s - deckY);
+  // Carve out luminous viaduct arches
   ctx.fillStyle = pal.bg1;
-  ctx.fillRect(0, railY, s, 14);
+  for (let a = 0; a < 4; a += 1) {
+    const ax = 32 + a * 64;
+    ctx.beginPath();
+    ctx.arc(ax, deckY + 34, 21, Math.PI, 0);
+    ctx.lineTo(ax + 21, s);
+    ctx.lineTo(ax - 21, s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Illuminated deck rail
   ctx.strokeStyle = pal.hi;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, railY); ctx.lineTo(s, railY);
+  ctx.moveTo(0, deckY); ctx.lineTo(s, deckY);
   ctx.stroke();
 
-  const trainX = ((t * 155) % (s + 140)) - 120;
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 12;
-  ctx.fillStyle = pal.main;
-  ctx.fillRect(trainX, railY - 18, 96, 17);
-  ctx.fillStyle = '#ffffff';
-  for (let w = 0; w < 5; w += 1) {
-    ctx.fillRect(trainX + 8 + w * 17, railY - 13, 11, 7);
-  }
-  ctx.shadowBlur = 0;
+  // High-speed streaking express train with glowing headlight beam!
+  const trainX = ((t * 280) % (s + 210)) - 170;
+  const trainY = deckY - 27;
 
-  // Falling neon rain drops
-  ctx.strokeStyle = `${pal.hi}66`;
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 16; i += 1) {
-    const rx = (i * 19 + 11) % s;
-    const ry = (i * 37 + t * 140) % s;
+  // Volumetric headlight beam ahead of locomotive
+  const beam = ctx.createLinearGradient(trainX + 132, trainY + 12, trainX + 225, trainY + 12);
+  beam.addColorStop(0, '#ffffffcc');
+  beam.addColorStop(0.5, `${pal.hi}55`);
+  beam.addColorStop(1, `${pal.hi}00`);
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(trainX + 130, trainY + 6);
+  ctx.lineTo(trainX + 230, trainY - 16);
+  ctx.lineTo(trainX + 230, trainY + 34);
+  ctx.lineTo(trainX + 130, trainY + 20);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sleek train cars
+  ctx.save();
+  ctx.shadowColor = pal.glow;
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = pal.main;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(trainX, trainY + 26);
+  ctx.lineTo(trainX, trainY + 2);
+  ctx.lineTo(trainX + 114, trainY + 2);
+  ctx.quadraticCurveTo(trainX + 138, trainY + 4, trainX + 142, trainY + 26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Lit passenger windows
+  ctx.fillStyle = '#ffffff';
+  for (let w = 0; w < 6; w += 1) {
+    ctx.fillRect(trainX + 10 + w * 18, trainY + 8, 12, 8);
+  }
+  ctx.restore();
+
+  // Fast diagonal torrential rain streaks
+  ctx.strokeStyle = `${pal.hi}99`;
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 24; i += 1) {
+    const rx = ((i * 23 - t * 140) % s + s) % s;
+    const ry = ((i * 37 + t * 290) % s);
     ctx.beginPath();
     ctx.moveTo(rx, ry);
-    ctx.lineTo(rx, ry + 12);
+    ctx.lineTo(rx - 8, ry + 18);
     ctx.stroke();
   }
 }
 
-// 10. ARCADE TETRIS MOTION SCENE (tetris_*)
+// ----------------------------------------------------------------------------
+// 10. KINETIC CABINET (16 Original Animated Worlds for Emblems A & B!)
+// ----------------------------------------------------------------------------
+function renderKineticCabinet(ctx, s, desc, t) {
+  const pal = desc.palette;
+  const cx = s * 0.5;
+  const cy = s * 0.5;
+  drawBackdrop(ctx, s, pal, t, desc.seed % 2);
+
+  switch (desc.cabinetId) {
+    case 'butterfly': {
+      const bx = cx + Math.sin(t * 3.4) * 34;
+      const by = cy + Math.cos(t * 4.8) * 26;
+      const wing = 0.25 + 0.75 * Math.abs(Math.sin(t * 14));
+      // Pollen trail
+      for (let i = 0; i < 12; i += 1) {
+        const pt = t - i * 0.05;
+        ctx.fillStyle = pal.hi;
+        ctx.globalAlpha = (1 - i / 12) * 0.75;
+        ctx.beginPath();
+        ctx.arc(cx + Math.sin(pt * 3.4) * 34, cy + Math.cos(pt * 4.8) * 26, 3.2 - i * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(Math.cos(t * 3.4) * 0.35);
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = pal.main;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(side * 24 * wing, -14, 28 * wing, 20, side * 0.4, 0, Math.PI * 2);
+        ctx.ellipse(side * 18 * wing, 16, 20 * wing, 15, -side * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-3, -24, 6, 48);
+      ctx.restore();
+      break;
+    }
+
+    case 'planet': {
+      // Fast orbiting moons & tilted Saturnian rings
+      const tilt = -0.35 + Math.sin(t * 1.8) * 0.1;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+      // Back ring arc
+      ctx.strokeStyle = pal.hi;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 82, 24, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      // Planet sphere
+      const pg = ctx.createRadialGradient(-14, -14, 4, 0, 0, 46);
+      pg.addColorStop(0, '#ffffff');
+      pg.addColorStop(0.45, pal.hi);
+      pg.addColorStop(1, pal.main);
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 44, 0, Math.PI * 2);
+      ctx.fill();
+      // Front ring arc
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 82, 24, 0, 0, Math.PI);
+      ctx.stroke();
+      // Orbiting bright moon
+      const ma = t * 4.2;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(Math.cos(ma) * 86, Math.sin(ma) * 28, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'balloon': {
+      // Racing clouds passing downward to create strong upward ascent
+      ctx.fillStyle = `${pal.hi}44`;
+      for (let i = 0; i < 5; i += 1) {
+        const y = ((t * 95 + i * 58) % (s + 40)) - 20;
+        const x = 36 + ((i * 53) % (s - 72));
+        ctx.beginPath();
+        ctx.ellipse(x, y, 28, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const bx = cx + Math.sin(t * 2.6) * 16;
+      const by = cy - 10 + Math.cos(t * 3.6) * 12;
+      ctx.save();
+      ctx.translate(bx, by);
+      // Basket & ropes
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-14, 34); ctx.lineTo(-10, 58);
+      ctx.moveTo(14, 34); ctx.lineTo(10, 58);
+      ctx.stroke();
+      ctx.fillStyle = pal.hi;
+      ctx.fillRect(-13, 56, 26, 16);
+      // Pulsing burner flame
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 44, 5 + Math.abs(Math.sin(t * 15)) * 5, 0, Math.PI * 2);
+      ctx.fill();
+      // Balloon envelope
+      ctx.fillStyle = pal.main;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -10, 46, Math.PI * 0.85, Math.PI * 0.15, false);
+      ctx.lineTo(16, 36); ctx.lineTo(-16, 36); ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Vertical decorative gores
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 18, 45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'clockwork': {
+      const drawGear = (gx, gy, r, teeth, rot, col) => {
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(rot);
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i < teeth * 2; i += 1) {
+          const a = (i * Math.PI) / teeth;
+          const rad = i % 2 === 0 ? r : r - 11;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pal.bg0;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+      drawGear(cx - 26, cy - 18, 50, 10, t * 2.6, pal.main);
+      drawGear(cx + 38, cy + 28, 38, 8, -t * 3.25 + 0.4, pal.hi);
+      drawGear(cx + 42, cy - 46, 26, 6, -t * 4.3, '#ffffff');
+      break;
+    }
+
+    case 'wave': {
+      // Curling barrel ocean wave & flying spray crest
+      const shift = Math.sin(t * 4.5) * 14;
+      ctx.fillStyle = pal.main;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(0, s);
+      ctx.lineTo(0, s * 0.62);
+      ctx.bezierCurveTo(s * 0.22, s * 0.14 + shift, s * 0.72, s * 0.1 + shift, s * 0.76, s * 0.44);
+      ctx.bezierCurveTo(s * 0.64, s * 0.32, s * 0.44, s * 0.44, s * 0.56, s * 0.68);
+      ctx.lineTo(s, s * 0.64);
+      ctx.lineTo(s, s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      for (let i = 0; i < 16; i += 1) {
+        const p = (t * 2.1 + i * 0.062) % 1;
+        const sx = s * 0.68 + p * 60 + Math.cos(i) * 12;
+        const sy = s * 0.38 - Math.sin(p * Math.PI) * 34 + p * 44;
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 1 - p;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case 'volcano': {
+      // Erupting glowing volcanic bombs & billowing ash
+      for (let i = 0; i < 16; i += 1) {
+        const p = (t * 1.65 + i * 0.063) % 1;
+        const vx = ((i % 2 === 0 ? 1 : -1) * (16 + (i % 5) * 16));
+        const px = cx + vx * p;
+        const py = s * 0.44 - Math.sin(p * Math.PI) * 84 + p * 48;
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : pal.hi;
+        ctx.globalAlpha = 1 - p * 0.85;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5 * (1 - p * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Mountain cone
+      ctx.fillStyle = pal.bg0;
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(22, s); ctx.lineTo(cx - 24, s * 0.44);
+      ctx.lineTo(cx + 24, s * 0.44); ctx.lineTo(s - 22, s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Glowing molten lava streams
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, s * 0.44);
+      ctx.quadraticCurveTo(cx - 16 + Math.sin(t * 7) * 4, s * 0.68, cx - 28, s * 0.94);
+      ctx.moveTo(cx + 10, s * 0.44);
+      ctx.quadraticCurveTo(cx + 20, s * 0.72, cx + 32, s * 0.94);
+      ctx.stroke();
+      break;
+    }
+
+    case 'dolphin': {
+      // Agile leaping dolphin vaulting in a glowing circle
+      const a = t * 4.0;
+      const dx = cx + Math.cos(a) * 56;
+      const dy = cy + Math.sin(a) * 48;
+      // Glowing splash ring
+      ctx.strokeStyle = `${pal.hi}88`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.rotate(a + Math.PI / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(30, 0);
+      ctx.quadraticCurveTo(8, -16, -24, -4);
+      ctx.lineTo(-34, -14); ctx.lineTo(-28, 0); ctx.lineTo(-34, 14);
+      ctx.lineTo(-22, 6);
+      ctx.quadraticCurveTo(8, 12, 30, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'rocket': {
+      // Speeding star streaks downward
+      ctx.strokeStyle = `${pal.hi}99`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 18; i += 1) {
+        const sx = 24 + ((i * 37) % (s - 48));
+        const sy = ((t * 320 + i * 29) % s);
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + 20); ctx.stroke();
+      }
+      const rx = cx + Math.sin(t * 14) * 3;
+      const ry = cy + Math.sin(t * 4) * 14;
+      ctx.save();
+      ctx.translate(rx, ry);
+      // Roaring exhaust plume
+      const flameH = 44 + Math.sin(t * 28) * 18;
+      ctx.fillStyle = pal.hi;
+      ctx.beginPath();
+      ctx.moveTo(-14, 34); ctx.lineTo(0, 34 + flameH); ctx.lineTo(14, 34); ctx.closePath();
+      ctx.fill();
+      // Rocket body & fins
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -56);
+      ctx.quadraticCurveTo(22, -24, 18, 34);
+      ctx.lineTo(-18, 34);
+      ctx.quadraticCurveTo(-22, -24, 0, -56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = pal.main;
+      ctx.beginPath();
+      ctx.moveTo(-18, 12); ctx.lineTo(-36, 40); ctx.lineTo(-16, 34); ctx.closePath();
+      ctx.moveTo(18, 12); ctx.lineTo(36, 40); ctx.lineTo(16, 34); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = pal.bg1;
+      ctx.beginPath(); ctx.arc(0, -10, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'galleon': {
+      const rock = Math.sin(t * 4.4) * 0.22;
+      const bob = Math.cos(t * 4.4) * 10;
+      ctx.save();
+      ctx.translate(cx, cy + 12 + bob);
+      ctx.rotate(rock);
+      // Tall masts & billowing sails
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-4, -68); ctx.quadraticCurveTo(38, -42, 4, -14); ctx.closePath();
+      ctx.moveTo(-30, -50); ctx.quadraticCurveTo(2, -30, -24, -14); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Hull
+      ctx.fillStyle = pal.main;
+      ctx.beginPath();
+      ctx.moveTo(-54, -8); ctx.lineTo(58, -8); ctx.lineTo(38, 22); ctx.lineTo(-42, 22); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+      // Steep animated waves
+      ctx.beginPath();
+      ctx.moveTo(0, s);
+      for (let x = 0; x <= s; x += 8) {
+        ctx.lineTo(x, s * 0.72 + Math.sin(x * 0.055 - t * 6.5) * 12);
+      }
+      ctx.lineTo(s, s); ctx.closePath();
+      ctx.fillStyle = pal.bg0; ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+      break;
+    }
+
+    case 'crane': {
+      // Gliding origami crane with crisp flapping faceted wings
+      const flap = Math.sin(t * 11) * 34;
+      ctx.save();
+      ctx.translate(cx + Math.sin(t * 2.5) * 18, cy + Math.cos(t * 3.2) * 14);
+      ctx.rotate(Math.sin(t * 2.5) * 0.16);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 2.6;
+      // Back wing
+      ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(14, -18 - flap); ctx.lineTo(28, 4); ctx.closePath();
+      ctx.fillStyle = pal.hi; ctx.fill(); ctx.stroke();
+      // Body & neck/head + tail
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-48, -24); ctx.lineTo(-34, -30); ctx.lineTo(-18, 6);
+      ctx.lineTo(20, 12); ctx.lineTo(54, -22); ctx.lineTo(28, 22); ctx.lineTo(-26, 20);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Front wing
+      ctx.beginPath(); ctx.moveTo(-10, 6); ctx.lineTo(-6, -24 + flap); ctx.lineTo(24, 10); ctx.closePath();
+      ctx.fillStyle = pal.main; ctx.fill(); ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'flame': {
+      // Dancing triple sacred flame tongues
+      for (let i = 0; i < 3; i += 1) {
+        const fx = cx + (i - 1) * 34;
+        const h = (i === 1 ? 116 : 82) + Math.sin(t * 14 + i * 2) * 18;
+        const sway = Math.sin(t * 9 + i * 1.7) * 18;
+        ctx.fillStyle = i === 1 ? '#ffffff' : pal.main;
+        ctx.strokeStyle = pal.hi;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(fx - 26, s * 0.82);
+        ctx.quadraticCurveTo(fx - 32, s * 0.82 - h * 0.5, fx + sway, s * 0.82 - h);
+        ctx.quadraticCurveTo(fx + 32, s * 0.82 - h * 0.5, fx + 26, s * 0.82);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      break;
+    }
+
+    case 'stag': {
+      // Bounding celestial stag leaping across ridge
+      const stride = Math.sin(t * 9.5);
+      const jumpY = cy + 6 - Math.abs(stride) * 24;
+      ctx.save();
+      ctx.translate(cx, jumpY);
+      ctx.rotate(-stride * 0.16);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 2.6;
+      // Torso & neck & head
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 36, 15, -0.1, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(22, -6); ctx.lineTo(44, -36); ctx.lineTo(62, -32); ctx.lineTo(48, -20); ctx.lineTo(34, 4);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Branching antlers
+      ctx.strokeStyle = pal.hi; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(46, -36); ctx.lineTo(42, -66); ctx.moveTo(44, -50); ctx.lineTo(58, -60);
+      ctx.moveTo(43, -56); ctx.lineTo(30, -64);
+      ctx.stroke();
+      // Galloping legs
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(24, 10); ctx.lineTo(36 + stride * 18, 42);
+      ctx.moveTo(-24, 10); ctx.lineTo(-42 - stride * 18, 42);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'maelstrom': {
+      // Rapidly spinning spiral ocean vortex
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 4.5);
+      for (let arm = 0; arm < 5; arm += 1) {
+        ctx.rotate((Math.PI * 2) / 5);
+        ctx.beginPath();
+        for (let k = 0; k < 28; k += 1) {
+          const f = k / 27;
+          const a = f * 3.6;
+          const r = 8 + f * 94;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.strokeStyle = arm % 2 === 0 ? '#ffffff' : pal.hi;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+
+    case 'compass': {
+      // Briskly oscillating astrolabe compass needle inside rotating degree rings
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = pal.hi; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI * 2); ctx.stroke();
+      ctx.save();
+      ctx.rotate(-t * 1.4);
+      for (let i = 0; i < 12; i += 1) {
+        const a = (i * Math.PI) / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 62, Math.sin(a) * 62);
+        ctx.lineTo(Math.cos(a) * 74, Math.sin(a) * 74);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.rotate(Math.sin(t * 5.2) * 1.15 + t * 0.9);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(0, -64); ctx.lineTo(14, 0); ctx.lineTo(-14, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = pal.main;
+      ctx.beginPath(); ctx.moveTo(0, 64); ctx.lineTo(14, 0); ctx.lineTo(-14, 0); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'rainpond': {
+      // Rapid cascading monsoon drop ripples across water surface
+      for (let i = 0; i < 6; i += 1) {
+        const p = (t * 1.35 + i * 0.17) % 1;
+        const rx = 46 + ((i * 61) % (s - 92));
+        const ry = 54 + ((i * 47) % (s - 108));
+        ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : pal.hi;
+        ctx.globalAlpha = (1 - p) * 0.95;
+        ctx.lineWidth = 3 * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, 8 + p * 54, 4 + p * 26, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    default: {
+      // Cloud Airship cruising across sunlit sky with spinning rear propeller
+      const ax = ((t * 120) % (s + 140)) - 70;
+      const ay = cy - 6 + Math.sin(t * 3.8) * 12;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.ellipse(0, 0, 56, 26, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Gondola
+      ctx.fillStyle = pal.hi;
+      ctx.fillRect(-16, 26, 32, 12);
+      // Spinning tail propeller
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.5;
+      const prop = Math.sin(t * 28) * 18;
+      ctx.beginPath(); ctx.moveTo(-60, -prop); ctx.lineTo(-60, prop); ctx.stroke();
+      ctx.restore();
+      break;
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 11. CASCADING PRISM ARCADE BLOCKS (tetris_*)
+// ----------------------------------------------------------------------------
 function renderArcadeTetris(ctx, s, desc, t) {
   const pal = desc.palette;
   drawBackdrop(ctx, s, pal, t, 1);
 
-  // Subtle scrolling neon arcade grid floor
-  ctx.strokeStyle = `${pal.main}33`;
-  ctx.lineWidth = 1;
+  // Fast scrolling luminous grid
+  ctx.strokeStyle = `${pal.hi}33`;
+  ctx.lineWidth = 1.2;
   const step = 24;
-  const shift = (t * 28) % step;
+  const shift = (t * 64) % step;
   for (let x = 0; x <= s; x += step) {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, s); ctx.stroke();
   }
@@ -922,61 +1630,60 @@ function renderArcadeTetris(ctx, s, desc, t) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
   }
 
-  // Hero animated falling & pulsing tetromino piece
   const blocks = desc.blocks || TETRIS_SHAPES_GRID.tetris_t;
   let maxX = 0; let maxY = 0;
   for (const [bx, by] of blocks) {
     if (bx > maxX) maxX = bx;
     if (by > maxY) maxY = by;
   }
-  const cell = s * 0.16;
+  const cell = s * 0.165;
   const totalW = (maxX + 1) * cell;
   const totalH = (maxY + 1) * cell;
-  const dropOffset = Math.sin(t * 3.1) * 14;
+  const dropOffset = Math.sin(t * 5.2) * 18;
   const ox = (s - totalW) * 0.5;
   const oy = (s - totalH) * 0.5 + dropOffset;
 
   ctx.save();
   ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = 16;
   for (const [bx, by] of blocks) {
     const x = ox + bx * cell;
     const y = oy + by * cell;
     ctx.fillStyle = pal.main;
     ctx.fillRect(x + 2, y + 2, cell - 4, cell - 4);
-    // Bevel highlight
     ctx.fillStyle = pal.hi;
-    ctx.fillRect(x + 4, y + 4, cell - 8, 6);
+    ctx.fillRect(x + 4, y + 4, cell - 8, 7);
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.6;
     ctx.strokeRect(x + 2, y + 2, cell - 4, cell - 4);
   }
   ctx.restore();
 }
 
-// 11. LIVING VORONOI STAINED-GLASS FLUID FILM
+// ----------------------------------------------------------------------------
+// 12. ROSE WINDOW STAINED-GLASS VORONOI (hyper-animated shifting facets!)
+// ----------------------------------------------------------------------------
 function renderLivingVoronoi(ctx, s, desc, t) {
   const rng = createLehmerRng(desc.seed || 42);
-  const count = Math.min(8, Math.max(4, desc.cellCount || 6));
+  const count = Math.min(8, Math.max(5, desc.cellCount || 7));
   const sites = [];
   for (let i = 0; i < count; i += 1) {
-    const bx = 0.18 + rng() * 0.64;
-    const by = 0.18 + rng() * 0.64;
-    const fx = 0.6 + rng() * 1.1;
-    const fy = 0.6 + rng() * 1.1;
+    const bx = 0.2 + rng() * 0.6;
+    const by = 0.2 + rng() * 0.6;
+    const fx = 1.6 + rng() * 2.2;
+    const fy = 1.6 + rng() * 2.2;
     const ph = rng() * Math.PI * 2;
     const hue = Math.floor(rng() * 360);
-    const sat = 72 + Math.floor(rng() * 24);
-    const lit = 42 + Math.floor(rng() * 26);
+    const sat = 78 + Math.floor(rng() * 20);
+    const lit = 44 + Math.floor(rng() * 24);
     sites.push({
-      x: (bx + 0.11 * Math.sin(t * fx + ph)) * s,
-      y: (by + 0.11 * Math.cos(t * fy + ph * 1.3)) * s,
-      col: hslToHex(hue, sat, lit),
-      hi: hslToHex(hue, sat, Math.min(88, lit + 26)),
+      x: (bx + 0.17 * Math.sin(t * fx + ph)) * s,
+      y: (by + 0.17 * Math.cos(t * fy + ph * 1.3)) * s,
+      col: hslToHex((hue + t * 28) % 360, sat, lit),
+      hi: hslToHex((hue + t * 28) % 360, sat, Math.min(92, lit + 28)),
     });
   }
 
-  // Exact polygon bisector clipping for smooth 60fps animated stained-glass cells
   const clipPoly = (poly, px, py, qx, qy) => {
     const mx = (px + qx) * 0.5;
     const my = (py + qy) * 0.5;
@@ -1014,7 +1721,7 @@ function renderLivingVoronoi(ctx, s, desc, t) {
       if (poly.length === 0) break;
     }
     if (poly.length >= 3) {
-      const grad = ctx.createRadialGradient(sites[i].x, sites[i].y, 4, sites[i].x, sites[i].y, s * 0.45);
+      const grad = ctx.createRadialGradient(sites[i].x, sites[i].y, 3, sites[i].x, sites[i].y, s * 0.45);
       grad.addColorStop(0, sites[i].hi);
       grad.addColorStop(1, sites[i].col);
       ctx.fillStyle = grad;
@@ -1023,167 +1730,102 @@ function renderLivingVoronoi(ctx, s, desc, t) {
       for (let k = 1; k < poly.length; k += 1) ctx.lineTo(poly[k][0], poly[k][1]);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(10,12,18,0.75)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(20, 18, 16, 0.72)';
+      ctx.lineWidth = 3.2;
       ctx.stroke();
     }
   }
 }
 
-// 12. LIVING GENERATIVE MOTION ART FILM
+// ----------------------------------------------------------------------------
+// 13. KINETIC SILK GENERATIVE FILM (fast harmonic waves & orbiting spirograph)
+// ----------------------------------------------------------------------------
 function renderLivingGenerative(ctx, s, desc, t) {
   const rng = createLehmerRng(desc.seed || 101);
   const h0 = Math.floor(rng() * 360);
   const h1 = (h0 + 115 + Math.floor(rng() * 90)) % 360;
   const h2 = (h1 + 95 + Math.floor(rng() * 80)) % 360;
-  const c0 = hslToHex(h0, 82, 16);
-  const c1 = hslToHex(h1, 88, 56);
-  const c2 = hslToHex(h2, 92, 64);
+  const c0 = hslToHex(h0, 80, 14);
+  const c1 = hslToHex(h1, 90, 56);
+  const c2 = hslToHex(h2, 94, 68);
 
   const bg = ctx.createLinearGradient(0, 0, s, s);
   bg.addColorStop(0, c0);
-  bg.addColorStop(1, hslToHex(h1, 60, 12));
+  bg.addColorStop(1, hslToHex(h1, 60, 11));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, s, s);
 
-  // Flowing sine ribbon waves
-  const waveCount = 3 + Math.floor(rng() * 2);
-  for (let w = 0; w < waveCount; w += 1) {
-    const wy = s * (0.25 + w * 0.22);
+  // Fast sweeping silk waves
+  for (let w = 0; w < 4; w += 1) {
+    const wy = s * (0.2 + w * 0.2);
     ctx.beginPath();
     for (let x = 0; x <= s; x += 8) {
-      const y = wy + Math.sin(x * 0.035 + t * (1.8 + w * 0.5) + w * 2) * 20;
+      const y = wy + Math.sin(x * 0.042 - t * (4.4 + w * 0.8) + w * 1.9) * 24;
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.strokeStyle = w % 2 === 0 ? c1 : c2;
-    ctx.lineWidth = 10;
-    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 9;
+    ctx.globalAlpha = 0.72;
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
 
-  // Orbiting geometric centerpiece
-  const sides = 3 + Math.floor(rng() * 5);
+  // Spinning luminous harmonic rose curve centerpiece
+  const petals = 3 + Math.floor(rng() * 4);
   const cx = s * 0.5;
   const cy = s * 0.5;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(t * (0.7 + rng() * 0.6));
-  const r = s * (0.24 + 0.05 * Math.sin(t * 2.8));
+  ctx.rotate(t * 2.4);
+  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = `${c2}aa`;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  for (let i = 0; i < sides; i += 1) {
-    const a = (i * Math.PI * 2) / sides;
-    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  for (let i = 0; i <= 72; i += 1) {
+    const a = (i / 72) * Math.PI * 2;
+    const rad = s * (0.2 + 0.14 * Math.cos(petals * a + t * 4.5));
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
   }
   ctx.closePath();
-  ctx.fillStyle = c2;
   ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
   ctx.stroke();
   ctx.restore();
 }
 
-// 13. LIVING EMBLEM DIORAMA (Icons A & Icons B brought alive in animated cinema backdrops)
-function renderLivingEmblem(ctx, s, desc, t, svgImg) {
-  const pal = desc.palette;
-  drawBackdrop(ctx, s, pal, t, desc.seed % 2);
-
-  // Animated concentric radar / orbital backdrop unique to seed
-  const cx = s * 0.5;
-  const cy = s * 0.5;
-  const mode = desc.seed % 3;
-  ctx.save();
-  if (mode === 0) {
-    // Rotating light rays
-    ctx.translate(cx, cy);
-    ctx.rotate(t * 0.8);
-    for (let i = 0; i < 6; i += 1) {
-      ctx.rotate(Math.PI / 3);
-      ctx.fillStyle = `${pal.main}2c`;
-      ctx.beginPath();
-      ctx.moveTo(0, 0); ctx.lineTo(s * 0.5, -18); ctx.lineTo(s * 0.5, 18); ctx.closePath();
-      ctx.fill();
-    }
-  } else if (mode === 1) {
-    // Expanding harmonic rings
-    for (let i = 0; i < 3; i += 1) {
-      const p = (t * 0.75 + i / 3) % 1;
-      ctx.strokeStyle = pal.hi;
-      ctx.globalAlpha = (1 - p) * 0.55;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(cx, cy, s * (0.14 + p * 0.36), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  } else {
-    // Drifting starlight particles
-    for (let i = 0; i < 18; i += 1) {
-      const px = ((i * 41 + t * 32) % s);
-      const py = ((i * 29 + Math.sin(t * 2 + i) * 14) % s + s) % s;
-      ctx.fillStyle = pal.hi;
-      ctx.globalAlpha = 0.6;
-      ctx.beginPath();
-      ctx.arc(px, py, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.restore();
-
-  // Animated floating & breathing hero emblem on crisp circular medallion
-  const bob = Math.sin(t * 3.0) * 6;
-  const sc = 1 + 0.05 * Math.cos(t * 2.4);
-  ctx.save();
-  ctx.translate(cx, cy + bob);
-  ctx.scale(sc, sc);
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 16;
-  ctx.beginPath();
-  ctx.arc(0, 0, s * 0.34, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  if (svgImg && svgImg.complete && svgImg.naturalWidth > 0) {
-    const dim = s * 0.54;
-    ctx.drawImage(svgImg, -dim * 0.5, -dim * 0.5, dim, dim);
-  }
-  ctx.restore();
-}
-
-// 14. CHROMATIC NEBULA / LIVING LIQUID AURORA (Dual mode / color-only cubes)
+// ----------------------------------------------------------------------------
+// 14. CHROMATIC FLUID AURORA (color-only / dual-channel cubes)
+// ----------------------------------------------------------------------------
 function renderChromaticNebula(ctx, s, desc, t) {
   const pal = desc.palette;
   drawBackdrop(ctx, s, pal, t);
   const cx = s * 0.5;
   const cy = s * 0.5;
 
-  // Flowing plasma ribbons & liquid caustics
   for (let i = 0; i < 4; i += 1) {
-    const ang = t * (0.85 + i * 0.25) + i * 1.57;
-    const ox = cx + Math.cos(ang) * s * 0.16;
-    const oy = cy + Math.sin(ang * 1.3) * s * 0.16;
-    const rad = ctx.createRadialGradient(ox, oy, 4, ox, oy, s * 0.36);
+    const ang = t * (2.2 + i * 0.5) + i * 1.57;
+    const ox = cx + Math.cos(ang) * s * 0.22;
+    const oy = cy + Math.sin(ang * 1.4) * s * 0.22;
+    const rad = ctx.createRadialGradient(ox, oy, 4, ox, oy, s * 0.38);
     rad.addColorStop(0, i % 2 === 0 ? '#ffffff' : pal.hi);
     rad.addColorStop(0.45, pal.main);
     rad.addColorStop(1, `${pal.bg0}00`);
     ctx.fillStyle = rad;
-    ctx.globalAlpha = 0.65;
+    ctx.globalAlpha = 0.72;
     ctx.beginPath();
-    ctx.arc(ox, oy, s * 0.36, 0, Math.PI * 2);
+    ctx.arc(ox, oy, s * 0.38, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
 
-  // Orbiting glowing particles
-  for (let i = 0; i < 16; i += 1) {
-    const a = t * 1.2 + (i * Math.PI * 2) / 16;
-    const r = s * (0.18 + 0.18 * Math.sin(t * 1.6 + i));
+  for (let i = 0; i < 18; i += 1) {
+    const a = t * 2.8 + (i * Math.PI * 2) / 18;
+    const r = s * (0.16 + 0.2 * Math.sin(t * 3.4 + i));
     ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.75;
+    ctx.globalAlpha = 0.85;
     ctx.beginPath();
-    ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.5, 0, Math.PI * 2);
+    ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.8, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -1192,7 +1834,7 @@ function renderChromaticNebula(ctx, s, desc, t) {
 /**
  * Renders one live animated cinema frame onto a square Canvas2D context at `timeSec`.
  */
-export function drawVideoSceneFrame(ctx, size, descriptor, timeSec, { transparent = false, svgImg = null } = {}) {
+export function drawVideoSceneFrame(ctx, size, descriptor, timeSec, { transparent = false } = {}) {
   if (!ctx || !descriptor) return;
   const s = size;
   const pal = descriptor.palette || SCENE_PALETTES.inner;
@@ -1200,32 +1842,35 @@ export function drawVideoSceneFrame(ctx, size, descriptor, timeSec, { transparen
 
   ctx.save();
   switch (descriptor.sceneType) {
-    case 'supernova':
-      renderSupernova(ctx, s, pal, t);
+    case 'flock':
+      renderFlock(ctx, s, pal, t);
       break;
-    case 'heartbeat':
-      renderHeartbeat(ctx, s, pal, t);
+    case 'jellyfish':
+      renderJellyfish(ctx, s, pal, t);
       break;
-    case 'moon-ocean':
-      renderMoonOcean(ctx, s, pal, t);
+    case 'pendulum':
+      renderPendulum(ctx, s, pal, t);
       break;
-    case 'aurora-peak':
-      renderAuroraPeak(ctx, s, pal, t);
+    case 'waterfall':
+      renderWaterfall(ctx, s, pal, t);
       break;
-    case 'prism-vault':
-      renderPrismVault(ctx, s, pal, t);
+    case 'whale':
+      renderWhale(ctx, s, pal, t);
       break;
-    case 'lighthouse':
-      renderLighthouse(ctx, s, pal, t);
+    case 'windmill':
+      renderWindmill(ctx, s, pal, t);
       break;
-    case 'warp-tunnel':
-      renderWarpTunnel(ctx, s, pal, t);
+    case 'koi':
+      renderKoi(ctx, s, pal, t);
       break;
-    case 'sunrise-sea':
-      renderSunriseSea(ctx, s, pal, t);
+    case 'phoenix':
+      renderPhoenix(ctx, s, pal, t);
       break;
-    case 'neon-city':
-      renderNeonCity(ctx, s, pal, t);
+    case 'train':
+      renderTrain(ctx, s, pal, t);
+      break;
+    case 'kinetic-cabinet':
+      renderKineticCabinet(ctx, s, descriptor, t);
       break;
     case 'arcade-tetris':
       renderArcadeTetris(ctx, s, descriptor, t);
@@ -1235,9 +1880,6 @@ export function drawVideoSceneFrame(ctx, size, descriptor, timeSec, { transparen
       break;
     case 'living-generative':
       renderLivingGenerative(ctx, s, descriptor, t);
-      break;
-    case 'living-emblem':
-      renderLivingEmblem(ctx, s, descriptor, t, svgImg);
       break;
     default:
       renderChromaticNebula(ctx, s, descriptor, t);
