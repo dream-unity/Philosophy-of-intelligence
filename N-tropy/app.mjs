@@ -15,7 +15,7 @@ import { NtropyScene } from './scene.mjs';
 import { shapeLibrary } from './shapes.mjs';
 import { NtropyAudioEngine } from './audio.mjs';
 
-const STORAGE_SETTINGS = 'poi-ntropy-settings-v2';
+const STORAGE_SETTINGS = 'poi-ntropy-settings-v3';
 const STORAGE_HISTORY = 'poi-ntropy-history-v1';
 const STORAGE_PROGRESS = 'poi-ntropy-progress-v1';
 
@@ -128,6 +128,7 @@ function initApp() {
       mode: settings.mode,
       grid: settings.grid,
       rotationSpeed: settings.rotationSpeed,
+      rotationChaos: settings.rotationChaos,
       morphEnabled: settings.morphEnabled,
       morphSpeed: settings.morphSpeed,
       morphFx: settings.morphFx,
@@ -196,6 +197,8 @@ function initApp() {
     $('set-feedback').value = settings.feedback;
     $('set-rotation').value = String(settings.rotationSpeed);
     $('set-rotation-num').value = String(settings.rotationSpeed);
+    $('set-rotation-chaos').value = String(settings.rotationChaos);
+    $('val-rotation-chaos').textContent = `${settings.rotationChaos}%`;
 
     $('set-autoprog').checked = settings.autoProgression;
     $('autoprog-group').classList.toggle('is-disabled', !settings.autoProgression);
@@ -673,6 +676,12 @@ function initApp() {
     syncUI();
   });
 
+  $('set-rotation-chaos').addEventListener('input', (e) => {
+    settings.rotationChaos = Number(e.target.value);
+    persistSettings();
+    syncUI();
+  });
+
   $('set-autoprog').addEventListener('change', (e) => {
     settings.autoProgression = e.target.checked;
     persistSettings();
@@ -888,6 +897,12 @@ function initApp() {
     setSidebarOpen,
     getMorphSnapshot: () => stage.getMorphSnapshot(),
     setMorphTime: (sec) => stage.setMorphTimeOverride(sec),
+    setRotation: (speed, chaos) => {
+      if (speed !== undefined) settings.rotationSpeed = Number(speed);
+      if (chaos !== undefined) settings.rotationChaos = Number(chaos);
+      persistSettings();
+      syncUI();
+    },
     previewStimulus: ({ position = '1-1-1', color = 'cyan', shape = 'crescent', image = null } = {}) => {
       stage.renderTrial({
         trial: { position, color, shape, image },

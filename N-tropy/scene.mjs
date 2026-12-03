@@ -158,7 +158,8 @@ export class NtropyScene {
     this.theme = 'light';
     this.mode = 'four';
     this.grid = 'rotate3D';
-    this.rotationSpeed = 35;
+    this.rotationSpeed = 48;
+    this.rotationChaos = 75;
     this.morphEnabled = true;
     this.morphSpeed = 45;
     this.morphFx = 'full';
@@ -358,11 +359,12 @@ export class NtropyScene {
     return show3D && this.morphEnabled && Boolean(this.morphStage);
   }
 
-  configure({ theme, mode, grid, rotationSpeed, morphEnabled, morphSpeed, morphFx, cubeVisuals, isMobile }) {
+  configure({ theme, mode, grid, rotationSpeed, rotationChaos, morphEnabled, morphSpeed, morphFx, cubeVisuals, isMobile }) {
     this.theme = theme === 'dark' ? 'dark' : 'light';
     this.mode = mode || 'four';
     this.grid = grid === 'static2D' ? 'static2D' : 'rotate3D';
-    this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));
+    this.rotationSpeed = Math.max(0, Math.min(200, Number(rotationSpeed) || 0));
+    this.rotationChaos = Math.max(0, Math.min(100, Number(rotationChaos ?? 75)));
     this.morphEnabled = morphEnabled !== undefined ? Boolean(morphEnabled) : true;
     this.morphSpeed = Math.max(0, Math.min(100, Number(morphSpeed ?? 45)));
     this.morphFx = ['full', 'subtle', 'wireframe'].includes(morphFx) ? morphFx : 'full';
@@ -406,6 +408,7 @@ export class NtropyScene {
       this.morphStage.configure({
         theme: this.theme,
         rotationSpeed: this.rotationSpeed,
+        rotationChaos: this.rotationChaos,
         morphSpeed: this.morphSpeed,
         morphFx: this.morphFx,
         cubeVisuals: this.cubeVisuals,

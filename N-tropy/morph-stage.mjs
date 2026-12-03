@@ -1,12 +1,14 @@
 /**
- * Three.js WebGL Morphing 3D Stage with Translucent Iridescent Glass Hull,
- * Luminous Parametric 3x3x3 Lattice, Node Sparks, and Instant-Appear/Vanish
- * Deformable Stimulus Cells.
+ * Three.js WebGL Morphing 3D Stage with Enlarged Translucent Optical-Quartz Hull,
+ * Luminous Parametric 3x3x3 Lattice, Node Sparks, Unpredictable Quaternion Tumble,
+ * and Frameless Floating Cinema Medallions (zero cube casing around animations).
  *
  * Strictly preserves N-tropy playability & instant stimulus transitions:
  * - Zero shrink/fade-out on stimulus vanish (`group.visible = false` immediately).
  * - All 27 cells, 48 curved grid lines, 64 lattice nodes, and the translucent
  *   outer glass shell deform in lockstep via `evaluateMorphPoint()`.
+ * - Animated cinema worlds float freely inside their morphed lattice cells as
+ *   camera-facing, alpha-feathered projections (never boxed inside cubes).
  * - Software-WebGL safe (`isSoftwareGl` detection + `gl.fenceSync` pacing).
  */
 
@@ -16,6 +18,7 @@ import {
   GRID_TICKS,
   evaluateMorphPoint,
   getMorphCycleState,
+  createChaoticRotationController,
 } from './morph.mjs';
 import {
   computeSvgId,
@@ -31,19 +34,23 @@ import {
 
 const LINE_SEGMENTS = 14;
 const SHELL_SEGMENTS = 12;
-const CELL_SEGMENTS = 4;
-const CAGE_SEGMENTS = 6;
-const HALO_COUNT = 120;
+const HALO_COUNT = 128;
 
 // Reusable scratch buffers (zero per-frame GC inside _tick)
 const _ptA = [0, 0, 0];
 const _ptB = [0, 0, 0];
+const _ptC = [0, 0, 0];
 const _colorA = new THREE.Color();
 const _colorB = new THREE.Color();
 const _baseGridColor = new THREE.Color();
 const _outerGridColor = new THREE.Color();
 const _warmGold = new THREE.Color(0xba8f42);
 const _opalBlue = new THREE.Color(0x5686b8);
+const _rotAxis = new THREE.Vector3();
+const _deltaQuat = new THREE.Quaternion();
+const _dragQuat = new THREE.Quaternion();
+const _dragEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+const _invLatticeQuat = new THREE.Quaternion();
 
 function detectSoftwareGl(gl) {
   try {
@@ -60,14 +67,16 @@ function detectSoftwareGl(gl) {
   return false;
 }
 
-function createInitialAngles() {
+function createInitialOrientation() {
   const bucket = Math.floor(Date.now() / 72e5) * 72e5;
   const rng = createLehmerRng(bucket);
-  return {
-    x: 0.36 + rng() * 0.45,
-    y: 0.55 + rng() * 0.9,
-    z: 0.12 + rng() * 0.25,
-  };
+  const euler = new THREE.Euler(
+    0.34 + rng() * 0.45,
+    0.55 + rng() * 0.9,
+    0.14 + rng() * 0.28,
+    'YXZ'
+  );
+  return new THREE.Quaternion().setFromEuler(euler);
 }
 
 /**
@@ -92,8 +101,8 @@ function parsePositionBounds(posStr) {
 }
 
 /**
- * Builds canonical geometry for a subdivided 6-face box in [-1, 1]^3 with clean [0..1] UVs per face.
- * Returns { geometry, canonical (Float32Array of u,v,w per vertex) }.
+ * Builds canonical geometry for a subdivided 6-face shell in [-1, 1]^3 with clean [0..1] UVs per face.
+ * Used exclusively for the outer translucent morphing optical-quartz manifold hull.
  */
 function buildSubdividedBoxGeometry(segs) {
   const vertsPerFace = (segs + 1) * (segs + 1);
@@ -103,20 +112,12 @@ function buildSubdividedBoxGeometry(segs) {
   const uvs = new Float32Array(totalVerts * 2);
   const indices = [];
 
-  // 6 faces: [fixedAxis, fixedVal, uAxis, uDir, vAxis, vDir]
-  // Winding guarantees outward-facing normals for right-handed coordinates.
   const faces = [
-    // +Z front
     { fn: (a, b) => [a, b, 1] },
-    // -Z back
     { fn: (a, b) => [-a, b, -1] },
-    // +X right
     { fn: (a, b) => [1, b, -a] },
-    // -X left
     { fn: (a, b) => [-1, b, a] },
-    // +Y top
     { fn: (a, b) => [a, 1, -b] },
-    // -Y bottom
     { fn: (a, b) => [a, -1, b] },
   ];
 
@@ -125,10 +126,10 @@ function buildSubdividedBoxGeometry(segs) {
     const faceBase = vIdx;
     const { fn } = faces[f];
     for (let j = 0; j <= segs; j += 1) {
-      const tv = j / segs; // 0..1 bottom to top
+      const tv = j / segs;
       const b = tv * 2 - 1;
       for (let i = 0; i <= segs; i += 1) {
-        const tu = i / segs; // 0..1 left to right
+        const tu = i / segs;
         const a = tu * 2 - 1;
         const [cu, cv, cw] = fn(a, b);
         canonical[vIdx * 3] = cu;
@@ -224,45 +225,25 @@ function buildLatticeLineData() {
 }
 
 /**
- * Builds the 12 subdivided edges of a single cell locator wireframe cage in local [-1, 1]^3.
+ * Builds a delicate 3D circular orbital meridian ring (zero square box walls!)
+ * used as a subtle spatial depth cue anchoring each floating cinema world in 3D.
  */
-function buildCellCageData() {
-  const edges = [
-    [-1, -1, -1, 1, -1, -1], [-1, 1, -1, 1, 1, -1],
-    [-1, -1, 1, 1, -1, 1], [-1, 1, 1, 1, 1, 1],
-    [-1, -1, -1, -1, 1, -1], [1, -1, -1, 1, 1, -1],
-    [-1, -1, 1, -1, 1, 1], [1, -1, 1, 1, 1, 1],
-    [-1, -1, -1, -1, -1, 1], [1, -1, -1, 1, -1, 1],
-    [-1, 1, -1, -1, 1, 1], [1, 1, -1, 1, 1, 1],
-  ];
-  const totalVerts = edges.length * CAGE_SEGMENTS * 2;
-  const localPts = new Float32Array(totalVerts * 3);
-  const positions = new Float32Array(totalVerts * 3);
-
-  let ptr = 0;
-  for (const [x0, y0, z0, x1, y1, z1] of edges) {
-    for (let s = 0; s < CAGE_SEGMENTS; s += 1) {
-      const f0 = s / CAGE_SEGMENTS;
-      const f1 = (s + 1) / CAGE_SEGMENTS;
-      localPts[ptr * 3] = x0 + (x1 - x0) * f0;
-      localPts[ptr * 3 + 1] = y0 + (y1 - y0) * f0;
-      localPts[ptr * 3 + 2] = z0 + (z1 - z0) * f0;
-      ptr += 1;
-      localPts[ptr * 3] = x0 + (x1 - x0) * f1;
-      localPts[ptr * 3 + 1] = y0 + (y1 - y0) * f1;
-      localPts[ptr * 3 + 2] = z0 + (z1 - z0) * f1;
-      ptr += 1;
-    }
+function buildOrbitRingGeometry(segments = 48, radius = 0.44) {
+  const pts = new Float32Array(segments * 3);
+  for (let i = 0; i < segments; i += 1) {
+    const a = (i / segments) * Math.PI * 2;
+    pts[i * 3] = Math.cos(a) * radius;
+    pts[i * 3 + 1] = 0;
+    pts[i * 3 + 2] = Math.sin(a) * radius;
   }
-
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  return { geometry, localPts, totalVerts };
+  geometry.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+  return geometry;
 }
 
 /**
- * Cached 256x256 CanvasTexture rasterizer for N-tropy SVG shapes, solid colors,
- * gradients, Voronoi, and generative art so every stimulus face is razor sharp.
+ * Cached 256x256 circular frameless CanvasTexture rasterizer for Static Icons mode
+ * so static symbols also float organically without any square cube casing.
  */
 class StimulusTextureCache {
   constructor(maxAnisotropy = 4) {
@@ -292,22 +273,41 @@ class StimulusTextureCache {
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
+    const half = size * 0.5;
+    const rad = size * 0.44;
 
     const drawBase = () => {
       ctx.clearRect(0, 0, size, size);
       const fill = boxColor || shapeOuterColor || (theme === 'dark' ? '#FDFDFD' : '#313131');
+      // Soft outer chromatic aura
+      const aura = ctx.createRadialGradient(half, half, rad * 0.72, half, half, half);
+      aura.addColorStop(0, `${fill}77`);
+      aura.addColorStop(1, `${fill}00`);
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(half, half, half, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Circular un-boxed medallion disc
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(half, half, rad, 0, Math.PI * 2);
+      ctx.closePath();
       ctx.fillStyle = fill;
-      ctx.fillRect(0, 0, size, size);
+      ctx.fill();
+      ctx.restore();
     };
 
-    const drawBorder = () => {
-      ctx.strokeStyle = theme === 'dark' ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.28)';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, size - 4, size - 4);
+    const drawRim = () => {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(half, half, rad - 1.5, 0, Math.PI * 2);
+      ctx.stroke();
     };
 
     drawBase();
-    drawBorder();
+    drawRim();
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -323,17 +323,22 @@ class StimulusTextureCache {
         img.decoding = 'async';
         img.onload = () => {
           drawBase();
-          let frac = 0.82;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(half, half, rad, 0, Math.PI * 2);
+          ctx.clip();
+          let frac = 0.68;
           if (svgId.includes('-bg-') || svgId.includes('-full_') || svgId.startsWith('voronoi_') || svgId.startsWith('generative_')) {
-            frac = 1.0;
+            frac = 0.92;
           } else if (svgId.includes('-big_')) {
-            frac = 0.95;
+            frac = 0.78;
           }
-          if (transparent) frac = Math.min(frac, 0.72);
+          if (transparent) frac = Math.min(frac, 0.64);
           const drawSize = size * frac;
           const offset = (size - drawSize) * 0.5;
           ctx.drawImage(img, offset, offset, drawSize, drawSize);
-          drawBorder();
+          ctx.restore();
+          drawRim();
           texture.needsUpdate = true;
         };
         img.src = url;
@@ -364,7 +369,8 @@ export class MorphingLatticeStage {
     this.onShapeChange = onShapeChange;
 
     this.theme = 'light';
-    this.rotationSpeed = 35;
+    this.rotationSpeed = 48;
+    this.rotationChaos = 75;
     this.morphSpeed = 45;
     this.morphFx = 'full';
     this.isMobile = false;
@@ -379,8 +385,9 @@ export class MorphingLatticeStage {
     this.lastLabel = '';
     this.lastFrameMs = performance.now();
 
-    // Rotation state (continuous N-tropy tumble + optional user drag orbit)
-    this.angles = createInitialAngles();
+    // Unpredictable 3D quaternion rotation kinematics + user drag orbit
+    this.orientation = createInitialOrientation();
+    this.rotController = createChaoticRotationController(Date.now() ^ Math.floor(Math.random() * 1e9));
     this.dragOffsetX = 0;
     this.dragOffsetY = 0;
     this.isDragging = false;
@@ -425,8 +432,10 @@ export class MorphingLatticeStage {
     this.scene.environment = this.envTarget.texture;
     roomEnv.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
-    this.camera.position.set(0, 0, 6.2);
+    // Closer monumental camera framing makes the morphing crystal cube/sphere ~25-30% larger
+    // while keeping clean clearance above the bottom console even at diagonal Hyper-Cube corners
+    this.camera = new THREE.PerspectiveCamera(39, 1, 0.1, 60);
+    this.camera.position.set(0, -0.22, 5.55);
 
     this.texCache = new StimulusTextureCache(
       Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4)
@@ -441,6 +450,7 @@ export class MorphingLatticeStage {
     this._resize();
 
     // Initial morph frame so first paint is never empty
+    this.latticeGroup.quaternion.copy(this.orientation);
     this._updateMorphGeometry(this._getEffectiveMorphTime());
     this._applyThemeAndFx();
   }
@@ -517,12 +527,11 @@ export class MorphingLatticeStage {
         varying vec3 vPos;
         void main() {
           vec3 col = mix(uBaseColor, uOuterColor, smoothstep(0.25, 1.0, vOuter));
-          // Traveling energy wave along the curved 3x3x3 grid lines
           float wave = 0.5 + 0.5 * sin(vParam * 6.28318 * 1.5 - uTime * 2.4 + (vPos.x + vPos.y) * 1.4);
           float accentStrength = uFxMix * (0.28 + 0.45 * uMorphVel + 0.35 * uPulse) * pow(wave, 3.0);
           vec3 spectral = mix(uColorA, uColorB, 0.5 + 0.5 * sin(vPos.y * 1.4 + uTime * 0.6));
           col = mix(col, spectral, clamp(accentStrength + 0.16 * uFxMix * vOuter, 0.0, 0.85));
-          float alpha = uOpacity * mix(0.42, 0.95, vOuter) + accentStrength * 0.22;
+          float alpha = uOpacity * mix(0.38, 0.92, vOuter) + accentStrength * 0.22;
           gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
         }
       `,
@@ -583,46 +592,42 @@ export class MorphingLatticeStage {
           if (!gl_FrontFacing) N = -N;
           vec3 V = normalize(vViewDir);
           float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndv, 1.95);
+          float fresnel = pow(1.0 - ndv, 2.05);
 
-          // Thin-film mother-of-pearl & optical quartz dispersion
           float irid = 0.5 + 0.5 * sin(ndv * 5.6 + (vCanon.x + vCanon.y - vCanon.z) * 2.1 + uTime * 0.85);
           vec3 glassTint = mix(uColorA, uColorB, irid);
 
-          // Crisp sunlit cathedral clerestory specular highlight
           vec3 L = normalize(vec3(0.55, 0.82, 0.78));
           vec3 H = normalize(L + V);
           float spec = pow(max(dot(N, H), 0.0), 38.0);
           vec3 L2 = normalize(vec3(-0.65, -0.35, 0.7));
           float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 22.0);
 
-          // Morph caustic wave sweeping across the translucent crystal + trial onset ripple
           float morphBand = smoothstep(0.52, 0.98, sin(vLocalPos.y * 5.2 - uTime * 3.6 + vLocalPos.x * 2.4));
           float morphGlow = morphBand * (0.16 + 0.44 * uMorphVel);
-          float ripple = smoothstep(0.62, 1.0, sin(length(vLocalPos) * 7.2 - uTime * 7.2)) * uPulse * 0.5;
+          float ripple = smoothstep(0.62, 1.0, sin(length(vLocalPos) * 7.2 - uTime * 7.2)) * uPulse * 0.48;
 
-          // Night Nave dark glass vs Cathedral White sculpted optical quartz
           vec3 darkCol = glassTint * (0.64 + 0.88 * fresnel + morphGlow + ripple) + vec3(1.0) * (spec * 0.82 + fresnel * 0.3);
 
           vec3 pearlRim = mix(vec3(0.82, 0.69, 0.44), glassTint, 0.56);
           vec3 crystalBody = mix(vec3(0.97, 0.95, 0.90), pearlRim, fresnel * 0.92 + morphGlow * 0.42);
-          vec3 lightCol = mix(crystalBody, vec3(0.26, 0.29, 0.38), fresnel * 0.22)
-            + vec3(1.0, 0.99, 0.96) * (spec * 0.96 + spec2 * 0.36)
-            + glassTint * (ripple * 0.58);
+          vec3 lightCol = mix(crystalBody, vec3(0.26, 0.29, 0.38), fresnel * 0.20)
+            + vec3(1.0, 0.99, 0.96) * (spec * 0.94 + spec2 * 0.34)
+            + glassTint * (ripple * 0.54);
 
           vec3 col = mix(lightCol, darkCol, uIsDark);
 
-          float baseAlpha = mix(0.065, 0.035, uIsDark);
-          float rimAlpha = fresnel * mix(0.62, 0.60, uIsDark);
-          float fxAlpha = (morphGlow * 0.26 + ripple * 0.32 + spec * 0.42);
-          float alpha = clamp((baseAlpha + rimAlpha + fxAlpha) * uIntensity, 0.0, 0.80);
+          float baseAlpha = mix(0.055, 0.032, uIsDark);
+          float rimAlpha = fresnel * mix(0.58, 0.58, uIsDark);
+          float fxAlpha = (morphGlow * 0.24 + ripple * 0.30 + spec * 0.38);
+          float alpha = clamp((baseAlpha + rimAlpha + fxAlpha) * uIntensity, 0.0, 0.76);
           gl_FragColor = vec4(col, alpha);
         }
       `,
     });
 
     this.shellMesh = new THREE.Mesh(this.shellGeo, this.shellMat);
-    this.shellMesh.renderOrder = 4;
+    this.shellMesh.renderOrder = 6;
     this.latticeGroup.add(this.shellMesh);
 
     // 3. Luminous Lattice Intersection Nodes (64 vertices)
@@ -668,7 +673,7 @@ export class MorphingLatticeStage {
           vWeight = aWeight;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           float baseSize = mix(4.0, 9.5, aWeight) * (1.0 + 0.35 * uMorphVel + 0.35 * uPulse) * uScale;
-          gl_PointSize = clamp(baseSize * (5.8 / max(1.0, -mv.z)), 2.0, 18.0);
+          gl_PointSize = clamp(baseSize * (5.2 / max(1.0, -mv.z)), 2.0, 18.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -700,7 +705,7 @@ export class MorphingLatticeStage {
     for (let i = 0; i < HALO_COUNT; i += 1) {
       const theta = rng() * Math.PI * 2;
       const phi = Math.acos(2 * rng() - 1);
-      const rad = 2.18 + rng() * 1.55;
+      const rad = 2.05 + rng() * 1.45;
       haloPos[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
       haloPos[i * 3 + 1] = rad * Math.cos(phi);
       haloPos[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
@@ -728,7 +733,7 @@ export class MorphingLatticeStage {
           vPhase = aPhase;
           vTwinkle = 0.55 + 0.45 * sin(uTime * 1.4 + aPhase * 3.0);
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp((3.2 + 2.6 * vTwinkle) * (5.8 / max(1.0, -mv.z)), 1.5, 8.0);
+          gl_PointSize = clamp((3.2 + 2.6 * vTwinkle) * (5.2 / max(1.0, -mv.z)), 1.5, 8.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -753,7 +758,7 @@ export class MorphingLatticeStage {
     this.rootGroup.add(this.haloPoints);
 
     // 4b. Levitating Cathedral Floor Caustic & Ambient Shadow Disc
-    this.causticGeo = new THREE.PlaneGeometry(3.8, 3.8);
+    this.causticGeo = new THREE.PlaneGeometry(4.4, 4.4);
     this.causticMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -782,12 +787,10 @@ export class MorphingLatticeStage {
           if (r > 1.0) discard;
           float soft = exp(-r * r * 3.6);
           float ring = exp(-pow((r - 0.52) * 5.2, 2.0)) * (0.55 + 0.45 * sin(atan(p.y, p.x) * 3.0 + uTime * 0.9));
-          // Cathedral White: warm travertine grounding shadow + delicate sunlit gold-prism caustic
           vec3 shadowCol = vec3(0.46, 0.41, 0.34);
           vec3 causticTint = mix(uColorA, uColorB, 0.5 + 0.5 * sin(uTime * 0.5 + p.x * 2.0));
           vec3 lightFinal = mix(shadowCol, causticTint, ring * 0.55);
           float lightAlpha = soft * 0.14 + ring * 0.075;
-          // Night Nave: faint celestial floor glow
           vec3 darkFinal = causticTint;
           float darkAlpha = (soft * 0.07 + ring * 0.06);
           gl_FragColor = vec4(mix(lightFinal, darkFinal, uIsDark), mix(lightAlpha, darkAlpha, uIsDark));
@@ -796,47 +799,52 @@ export class MorphingLatticeStage {
     });
     this.causticMesh = new THREE.Mesh(this.causticGeo, this.causticMat);
     this.causticMesh.rotation.x = -Math.PI * 0.5;
-    this.causticMesh.position.set(0, -1.92, 0);
+    this.causticMesh.position.set(0, -1.78, 0);
     this.causticMesh.renderOrder = -1;
     this.rootGroup.add(this.causticMesh);
 
-    // 5. Pool of 4 Deformable Instant-Appear / Instant-Vanish Stimulus Cells
+    // 5. Pool of 4 FRAMELESS Floating Cinema Medallions (ZERO cube casing!)
+    // Each stimulus is a camera-facing, alpha-feathered live cinema plane suspended
+    // freely at its cell's morphed 3D center, accompanied only by a whisper-thin
+    // 3D circular orbital meridian ring for instant spatial depth legibility.
     this.cubeVisuals = 'video';
     this.lastVideoDrawMs = 0;
-    this.emblemImgCache = new Map();
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
+
+    this.sharedPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    this.sharedOrbitGeo = buildOrbitRingGeometry(52, 0.48);
 
     this.stimulusSlots = [];
     for (let i = 0; i < 4; i += 1) {
-      const boxData = buildSubdividedBoxGeometry(CELL_SEGMENTS);
-      // toneMapped: false preserves vibrant OLED-like cinema colors & crisp SVG shapes
-      const mat = new THREE.MeshLambertMaterial({
-        color: 0xc8c8c8,
-        emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.62,
-        toneMapped: false,
-        transparent: false,
-        opacity: 1.0,
-      });
-      const mesh = new THREE.Mesh(boxData.geometry, mat);
-      mesh.renderOrder = 1;
-
-      const cageData = buildCellCageData();
-      const cageMat = new THREE.LineBasicMaterial({
+      const mat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.92,
+        opacity: 1.0,
+        alphaTest: 0.012,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
       });
-      const cageLines = new THREE.LineSegments(cageData.geometry, cageMat);
-      cageLines.renderOrder = 3;
+      const mesh = new THREE.Mesh(this.sharedPlaneGeo, mat);
+      mesh.renderOrder = 5;
+
+      // Delicate non-cubic 3D circular meridian halo that anchors depth in the lattice
+      const orbitMat = new THREE.LineBasicMaterial({
+        color: 0xc59a45,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      });
+      const orbitRing = new THREE.LineLoop(this.sharedOrbitGeo, orbitMat);
+      orbitRing.renderOrder = 4;
 
       const group = new THREE.Group();
       group.visible = false; // Strictly binary instant appear/vanish!
+      group.add(orbitRing);
       group.add(mesh);
-      group.add(cageLines);
       this.latticeGroup.add(group);
 
-      // Dedicated live 256x256 CanvasTexture for real-time animated video scene streaming
+      // Dedicated live 256x256 alpha-transparent CanvasTexture for real-time cinema
       const videoCanvas = document.createElement('canvas');
       videoCanvas.width = 256;
       videoCanvas.height = 256;
@@ -851,16 +859,9 @@ export class MorphingLatticeStage {
         group,
         mesh,
         mat,
-        geo: boxData.geometry,
-        canonical: boxData.canonical,
-        vertCount: boxData.canonical.length / 3,
-        cageLines,
-        cageGeo: cageData.geometry,
-        cageMat,
-        cageLocalPts: cageData.localPts,
-        cageVertCount: cageData.totalVerts,
+        orbitRing,
+        orbitMat,
         bounds: [-1 / 3, 1 / 3, -1 / 3, 1 / 3, -1 / 3, 1 / 3],
-        inset: 0.87,
         flash: false,
         transparent: false,
         videoCanvas,
@@ -872,25 +873,9 @@ export class MorphingLatticeStage {
     }
   }
 
-  _getEmblemImage(svgId) {
-    if (!svgId) return null;
-    if (this.emblemImgCache.has(svgId)) return this.emblemImgCache.get(svgId);
-    const url = getSvgUrl(svgId);
-    if (!url) return null;
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = url;
-    if (this.emblemImgCache.size > 64) {
-      const oldest = this.emblemImgCache.keys().next().value;
-      this.emblemImgCache.delete(oldest);
-    }
-    this.emblemImgCache.set(svgId, img);
-    return img;
-  }
-
   _redrawVisibleVideoSlots(nowMs, force = false) {
     if (this.cubeVisuals !== 'video') return;
-    const minInterval = this.isSoftwareGl ? 28 : 16; // ~35fps cinema on software GL, 60fps on GPU
+    const minInterval = this.isSoftwareGl ? 24 : 16; // Smooth 40-60fps living cinema
     if (!force && nowMs - this.lastVideoDrawMs < minInterval) return;
     let drewAny = false;
     for (const slot of this.stimulusSlots) {
@@ -937,11 +922,11 @@ export class MorphingLatticeStage {
     const h = Math.max(1, Math.round(rect.height));
     const aspect = w / h;
     this.camera.aspect = aspect;
-    // Guarantee full sculpture envelope (~1.78 radius) fits cleanly on narrow portrait screens
+    // Larger monumental presence while guaranteeing full morphing envelope clears top & bottom bars
     const hTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * aspect;
-    const minZForWidth = 1.92 / Math.max(0.18, hTan);
-    this.camera.position.z = Math.max(6.85, minZForWidth);
-    this.camera.position.y = this.isMobile ? -0.34 : -0.30;
+    const minZForWidth = 1.72 / Math.max(0.22, hTan);
+    this.camera.position.z = Math.max(5.55, minZForWidth);
+    this.camera.position.y = this.isMobile ? -0.28 : -0.22;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
@@ -954,11 +939,10 @@ export class MorphingLatticeStage {
     const isDark = this.theme === 'dark';
     const fx = this.morphFx;
 
-    // Grid & lighting choreography per theme
     if (isDark) {
       _baseGridColor.setHex(0x8a95a8);
       _outerGridColor.setHex(0xf1f5f9);
-      this.gridMat.uniforms.uOpacity.value = 0.9;
+      this.gridMat.uniforms.uOpacity.value = 0.88;
       this.hemiLight.color.setHex(0xe8f0ff);
       this.hemiLight.groundColor.setHex(0x1e2438);
       this.hemiLight.intensity = 0.92;
@@ -967,7 +951,7 @@ export class MorphingLatticeStage {
       // Cathedral White: brushed warm bronze-obsidian outer skeleton + stone-pewter inner lattice
       _baseGridColor.setHex(0x8e8474);
       _outerGridColor.setHex(0x2d2923);
-      this.gridMat.uniforms.uOpacity.value = 0.92;
+      this.gridMat.uniforms.uOpacity.value = 0.88;
       this.hemiLight.color.setHex(0xfffdf8);
       this.hemiLight.groundColor.setHex(0xd6ccbc);
       this.hemiLight.intensity = 1.32;
@@ -980,7 +964,6 @@ export class MorphingLatticeStage {
       this.causticMat.uniforms.uIsDark.value = isDark ? 1.0 : 0.0;
     }
 
-    // FX mode layers
     if (fx === 'wireframe') {
       this.shellMesh.visible = false;
       this.nodePoints.visible = false;
@@ -996,7 +979,6 @@ export class MorphingLatticeStage {
       if (this.causticMesh) this.causticMesh.visible = true;
       this.gridMat.uniforms.uFxMix.value = 0.55;
     } else {
-      // 'full'
       this.shellMesh.visible = true;
       this.shellMat.uniforms.uIntensity.value = 1.0;
       this.nodePoints.visible = true;
@@ -1006,15 +988,12 @@ export class MorphingLatticeStage {
       if (this.causticMesh) this.causticMesh.visible = true;
       this.gridMat.uniforms.uFxMix.value = 1.0;
     }
-
-    for (const slot of this.stimulusSlots) {
-      slot.cageMat.color.setHex(isDark ? 0xffffff : 0x2a241d);
-    }
   }
 
-  configure({ theme, rotationSpeed, morphSpeed, morphFx, cubeVisuals, isMobile, active }) {
+  configure({ theme, rotationSpeed, rotationChaos, morphSpeed, morphFx, cubeVisuals, isMobile, active }) {
     this.theme = theme === 'dark' ? 'dark' : 'light';
-    this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));
+    this.rotationSpeed = Math.max(0, Math.min(200, Number(rotationSpeed) || 0));
+    this.rotationChaos = Math.max(0, Math.min(100, Number(rotationChaos ?? 75)));
     this.morphSpeed = Math.max(0, Math.min(100, Number(morphSpeed ?? 45)));
     this.morphFx = ['full', 'subtle', 'wireframe'].includes(morphFx) ? morphFx : 'full';
     this.cubeVisuals = cubeVisuals === 'static' ? 'static' : 'video';
@@ -1037,7 +1016,7 @@ export class MorphingLatticeStage {
   }
 
   /**
-   * Renders active 3D stimulus cell(s) with INSTANT appear & INSTANT vanish.
+   * Renders active 3D stimulus floating medallions with INSTANT appear & INSTANT vanish.
    */
   renderStimuli({ items = [], nextTrial = null, flash = false }) {
     if (nextTrial && this.cubeVisuals === 'static') {
@@ -1058,7 +1037,6 @@ export class MorphingLatticeStage {
 
       anyShown = true;
       slot.bounds = parsePositionBounds(item.position);
-      slot.inset = item.transparent ? 0.74 : 0.89;
       slot.flash = Boolean(flash);
       slot.transparent = Boolean(item.transparent);
 
@@ -1083,11 +1061,9 @@ export class MorphingLatticeStage {
 
         if (slot.mat.map !== slot.videoTexture) {
           slot.mat.map = slot.videoTexture;
-          slot.mat.emissiveMap = slot.videoTexture;
           slot.mat.needsUpdate = true;
         }
-        slot.mat.emissiveIntensity = flash ? 0.96 : 0.84;
-        slot.cageMat.color.set(desc.palette.frame);
+        slot.orbitMat.color.set(desc.palette.frame);
       } else {
         slot.videoDesc = null;
         const tex = this.texCache.getTexture({
@@ -1100,31 +1076,24 @@ export class MorphingLatticeStage {
 
         if (slot.mat.map !== tex) {
           slot.mat.map = tex;
-          slot.mat.emissiveMap = tex;
           slot.mat.needsUpdate = true;
         }
-        slot.mat.emissiveIntensity = flash ? 0.85 : (this.theme === 'dark' ? 0.56 : 0.48);
-        slot.cageMat.color.setHex(this.theme === 'dark' ? 0xffffff : 0x111827);
+        slot.orbitMat.color.set(item.boxColor || item.shapeOuterColor || (this.theme === 'dark' ? '#e2e8f0' : '#4a4035'));
       }
 
-      const wantTransparent = Boolean(item.transparent);
-      if (slot.mat.transparent !== wantTransparent) {
-        slot.mat.transparent = wantTransparent;
-        slot.mat.opacity = wantTransparent ? 0.66 : 1.0;
-        slot.mat.depthWrite = !wantTransparent;
-        slot.mat.needsUpdate = true;
-      }
-
-      slot.cageMat.opacity = flash ? 1.0 : 0.92;
-      // INSTANT appear — immediately visible at full deformed cell geometry!
+      slot.mat.opacity = slot.transparent ? 0.72 : 1.0;
+      slot.orbitMat.opacity = slot.transparent ? 0.25 : 0.44;
+      // INSTANT appear — immediately visible floating inside its morphed cell!
       slot.group.visible = true;
     }
 
     if (anyShown) {
       this.lastVideoDrawMs = nowMs;
-      // Trigger a subtle outer shell ripple FX without altering the crisp cube itself
       this.pulseEnergy = 1.0;
       this._updateVisibleStimulusGeometry(this._currentMorphState, this._getEffectiveMorphTime());
+    }
+    if (this.active && !this.disposed) {
+      this.renderer.render(this.scene, this.camera);
     }
   }
 
@@ -1132,6 +1101,9 @@ export class MorphingLatticeStage {
     for (const slot of this.stimulusSlots) {
       slot.group.visible = false;
       slot.videoDesc = null;
+    }
+    if (this.active && !this.disposed) {
+      this.renderer.render(this.scene, this.camera);
     }
   }
 
@@ -1152,6 +1124,7 @@ export class MorphingLatticeStage {
   getMorphSnapshot() {
     const st = this._currentMorphState || getMorphCycleState(this._getEffectiveMorphTime(), this.morphSpeed);
     const visibleSlots = this.stimulusSlots.filter((s) => s.group.visible);
+    const rotState = this.rotController.getState();
     return {
       label: st.label,
       shapeA: st.shapeA.id,
@@ -1161,7 +1134,26 @@ export class MorphingLatticeStage {
       cubeVisuals: this.cubeVisuals,
       visibleStimuli: visibleSlots.length,
       activeVideoScene: visibleSlots[0]?.videoDesc?.title || null,
+      activeStyleMood: visibleSlots[0]?.videoDesc?.aesthetic || null,
+      unboxedBillboards: true,
+      cameraZ: Number(this.camera.position.z.toFixed(2)),
+      rotationSpeed: this.rotationSpeed,
+      rotationChaos: this.rotationChaos,
+      rotationShifts: rotState.shiftCount,
+      rotationReversals: rotState.reversalCount,
     };
+  }
+
+  _updateBillboardOrientations() {
+    _invLatticeQuat.copy(this.latticeGroup.quaternion).invert().multiply(this.camera.quaternion);
+    for (const slot of this.stimulusSlots) {
+      if (!slot.group.visible) continue;
+      // Camera-facing frameless cinema projection — always crisp head-on!
+      slot.mesh.quaternion.copy(_invLatticeQuat);
+      // Gentle tilting 3D orbital meridian ring for rich spatial depth
+      slot.orbitRing.rotation.x = Math.PI * 0.34 + Math.sin(this.fxTime * 1.6) * 0.25;
+      slot.orbitRing.rotation.y = this.fxTime * 1.1;
+    }
   }
 
   _updateVisibleStimulusGeometry(state, t) {
@@ -1174,44 +1166,31 @@ export class MorphingLatticeStage {
       const cu = (u0 + u1) * 0.5;
       const cv = (v0 + v1) * 0.5;
       const cw = (w0 + w1) * 0.5;
-      const hu = (u1 - u0) * 0.5 * slot.inset;
-      const hv = (v1 - v0) * 0.5 * slot.inset;
-      const hw = (w1 - w0) * 0.5 * slot.inset;
+      const hu = (u1 - u0) * 0.5;
+      const hv = (v1 - v0) * 0.5;
+      const hw = (w1 - w0) * 0.5;
 
-      // Deform stimulus cube vertices inside its warped cell
-      const posArr = slot.geo.attributes.position.array;
-      const can = slot.canonical;
-      for (let i = 0; i < slot.vertCount; i += 1) {
-        const i3 = i * 3;
-        const u = cu + can[i3] * hu;
-        const v = cv + can[i3 + 1] * hv;
-        const w = cw + can[i3 + 2] * hw;
-        evaluateMorphPoint(u, v, w, shapeA, shapeB, blend, t, _ptA);
-        posArr[i3] = _ptA[0];
-        posArr[i3 + 1] = _ptA[1];
-        posArr[i3 + 2] = _ptA[2];
-      }
-      slot.geo.attributes.position.needsUpdate = true;
-      slot.geo.computeVertexNormals();
+      // Exact morphed 3D cell center
+      evaluateMorphPoint(cu, cv, cw, shapeA, shapeB, blend, t, _ptA);
+      slot.group.position.set(_ptA[0], _ptA[1], _ptA[2]);
 
-      // Deform cell locator wireframe cage along the exact cell walls
-      const cagePos = slot.cageGeo.attributes.position.array;
-      const cageLoc = slot.cageLocalPts;
-      const chu = (u1 - u0) * 0.5 * 0.96;
-      const chv = (v1 - v0) * 0.5 * 0.96;
-      const chw = (w1 - w0) * 0.5 * 0.96;
-      for (let i = 0; i < slot.cageVertCount; i += 1) {
-        const i3 = i * 3;
-        const u = cu + cageLoc[i3] * chu;
-        const v = cv + cageLoc[i3 + 1] * chv;
-        const w = cw + cageLoc[i3 + 2] * chw;
-        evaluateMorphPoint(u, v, w, shapeA, shapeB, blend, t, _ptB);
-        cagePos[i3] = _ptB[0];
-        cagePos[i3 + 1] = _ptB[1];
-        cagePos[i3 + 2] = _ptB[2];
-      }
-      slot.cageGeo.attributes.position.needsUpdate = true;
+      // Measure local morphed cell diameter along U and V so the floating artwork
+      // scales organically inside the cell without colliding into neighboring cells
+      evaluateMorphPoint(cu + hu, cv, cw, shapeA, shapeB, blend, t, _ptB);
+      evaluateMorphPoint(cu, cv + hv, cw, shapeA, shapeB, blend, t, _ptC);
+      const du = Math.hypot(_ptB[0] - _ptA[0], _ptB[1] - _ptA[1], _ptB[2] - _ptA[2]);
+      const dv = Math.hypot(_ptC[0] - _ptA[0], _ptC[1] - _ptA[1], _ptC[2] - _ptA[2]);
+      const localRadius = Math.max(0.24, Math.min(0.46, (du + dv) * 0.5));
+
+      const scaleFactor = slot.transparent ? 1.88 : 2.22;
+      const planeSize = localRadius * scaleFactor;
+      slot.mesh.scale.set(planeSize, planeSize, 1);
+
+      const ringScale = localRadius * 1.9;
+      slot.orbitRing.scale.set(ringScale, ringScale, ringScale);
     }
+
+    this._updateBillboardOrientations();
   }
 
   _updateMorphGeometry(t) {
@@ -1226,13 +1205,10 @@ export class MorphingLatticeStage {
       }
     }
 
-    // Update spectral palette colors: gilded champagne & celestial prism in Cathedral White,
-    // luminous sapphire & violet in Night Nave dark mode
     if (this.theme === 'dark') {
       _colorA.setHSL(hueA / 360, 0.86, 0.64);
       _colorB.setHSL(hueB / 360, 0.86, 0.64);
     } else {
-      // Blend morph hue subtly toward champagne-gold & cerulean-opal cathedral glass
       _colorA.setHSL(hueA / 360, 0.58, 0.48).lerp(_warmGold, 0.48);
       _colorB.setHSL(hueB / 360, 0.55, 0.52).lerp(_opalBlue, 0.45);
     }
@@ -1308,7 +1284,7 @@ export class MorphingLatticeStage {
       this.nodeGeo.attributes.position.needsUpdate = true;
     }
 
-    // 4. Deform any currently visible stimulus cell(s)
+    // 4. Update floating un-boxed stimulus medallion(s)
     this._updateVisibleStimulusGeometry(state, t);
   }
 
@@ -1329,12 +1305,14 @@ export class MorphingLatticeStage {
       this.pulseEnergy = 0;
     }
 
-    // Smooth N-tropy continuous 3D tumble
+    // Unpredictable gimbal-lock-free 3D quaternion tumbling with customizable speed & chaos
     if (this.rotationSpeed > 0 && !this.isDragging) {
-      const omega = (2 * Math.PI) / Math.max(4, 3400 / this.rotationSpeed);
-      this.angles.x += omega * dt * 0.78;
-      this.angles.y += omega * dt * 1.0;
-      this.angles.z += omega * dt * 0.42;
+      const step = this.rotController.step(dt, this.rotationSpeed, this.rotationChaos);
+      if (step.angle > 0) {
+        _rotAxis.set(step.axis[0], step.axis[1], step.axis[2]);
+        _deltaQuat.setFromAxisAngle(_rotAxis, step.angle);
+        this.orientation.premultiply(_deltaQuat).normalize();
+      }
     }
 
     // Gentle ease-back on drag offset when released
@@ -1343,11 +1321,9 @@ export class MorphingLatticeStage {
       this.dragOffsetY *= Math.pow(0.94, dt * 60);
     }
 
-    this.latticeGroup.rotation.set(
-      this.angles.x + this.dragOffsetX,
-      this.angles.y + this.dragOffsetY,
-      this.angles.z
-    );
+    _dragEuler.set(this.dragOffsetX, this.dragOffsetY, 0, 'YXZ');
+    _dragQuat.setFromEuler(_dragEuler);
+    this.latticeGroup.quaternion.copy(_dragQuat).multiply(this.orientation);
 
     if (this.haloPoints.visible) {
       this.haloPoints.rotation.y = this.fxTime * 0.06;
@@ -1425,11 +1401,11 @@ export class MorphingLatticeStage {
     this.haloMat.dispose();
     this.causticGeo?.dispose();
     this.causticMat?.dispose();
+    this.sharedPlaneGeo?.dispose();
+    this.sharedOrbitGeo?.dispose();
     for (const slot of this.stimulusSlots) {
-      slot.geo.dispose();
       slot.mat.dispose();
-      slot.cageGeo.dispose();
-      slot.cageMat.dispose();
+      slot.orbitMat.dispose();
       slot.videoTexture?.dispose();
     }
     this.envTarget?.dispose();

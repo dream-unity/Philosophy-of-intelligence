@@ -1419,8 +1419,8 @@ html[data-theme="dark"] .nt-modal::backdrop {
 
 .nt-scene {
   position: relative;
-  width: 56svmin;
-  height: 56svmin;
+  width: 66svmin;
+  height: 66svmin;
   transform-style: preserve-3d;
   animation: nt-spin-3d 97s linear infinite;
 }

@@ -529,3 +529,143 @@ export function computeGridPlayabilityMetrics(shapeA, shapeB, blend = 0, time = 
     allFinite: pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2])),
   };
 }
+
+/**
+ * Pure stochastic 3D rotational kinematics controller for gimbal-lock-free
+ * quaternion tumbling with unpredictable, fluidly damped direction reversals.
+ *
+ * Returns `{ step(dt, rotationSpeed, chaos), getState() }`.
+ * - `rotationSpeed`: 0..200 (0 = paused, 48 = lively default, 200 = high-velocity swirl)
+ * - `chaos`: 0..100 (0 = steady smooth orbit, 75 = richly unpredictable reversals, 100 = wild eddies)
+ */
+export function createChaoticRotationController(seed = Date.now()) {
+  const rand = mulberry32((Math.floor(Math.abs(Number(seed) || 1)) >>> 0) ^ 0x9e3779b9);
+
+  function randomUnitVec() {
+    const u = rand() * 2 - 1;
+    const theta = rand() * Math.PI * 2;
+    const s = Math.sqrt(Math.max(0, 1 - u * u));
+    return [s * Math.cos(theta), u, s * Math.sin(theta)];
+  }
+
+  const initDir = randomUnitVec();
+  const angVel = [initDir[0], initDir[1], initDir[2]];
+  const targetVel = [initDir[0], initDir[1], initDir[2]];
+  let elapsed = 0;
+  let timeToShift = 0.75 + rand() * 0.85;
+  let shiftCount = 0;
+  let reversalCount = 0;
+  const p0 = rand() * Math.PI * 2;
+  const p1 = rand() * Math.PI * 2;
+  const p2 = rand() * Math.PI * 2;
+
+  function pickNextTarget(chaosNorm) {
+    const curMag = Math.hypot(angVel[0], angVel[1], angVel[2]) || 1;
+    const curX = angVel[0] / curMag;
+    const curY = angVel[1] / curMag;
+    const curZ = angVel[2] / curMag;
+
+    // Frequently force a sharp cross-axis whip or full reversal so spin never feels predictable
+    const wantReversal = rand() < (0.48 + 0.40 * chaosNorm);
+    let best = randomUnitVec();
+    if (wantReversal) {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const cand = randomUnitVec();
+        const dot = cand[0] * curX + cand[1] * curY + cand[2] * curZ;
+        if (dot < -0.22) {
+          best = cand;
+          reversalCount += 1;
+          break;
+        }
+      }
+      // Guarantee an opposite-hemisphere target if random draws stayed aligned
+      const finalDot = best[0] * curX + best[1] * curY + best[2] * curZ;
+      if (finalDot >= -0.22) {
+        best = [-best[0], -best[1], -best[2]];
+        reversalCount += 1;
+      }
+    }
+
+    const surge = 0.78 + rand() * (0.32 + 0.38 * chaosNorm);
+    targetVel[0] = best[0] * surge;
+    targetVel[1] = best[1] * surge;
+    targetVel[2] = best[2] * surge;
+    shiftCount += 1;
+
+    // Unpredictable dwell duration before next direction shift
+    const baseInterval = 3.6 - chaosNorm * 2.55; // ~1.05s at chaos=100, ~1.7s at chaos=75
+    timeToShift = Math.max(0.55, baseInterval * (0.55 + rand() * 0.90));
+  }
+
+  return {
+    step(dt, rotationSpeed = 48, chaos = 75) {
+      const safeDt = Math.min(0.08, Math.max(0, Number(dt) || 0));
+      const speed = Math.max(0, Math.min(200, Number(rotationSpeed) || 0));
+      const chaosNorm = Math.max(0, Math.min(100, Number(chaos ?? 75))) / 100;
+
+      if (speed <= 0 || safeDt <= 0) {
+        return {
+          axis: [0, 1, 0],
+          angle: 0,
+          angVel: [angVel[0], angVel[1], angVel[2]],
+          shiftCount,
+          reversalCount,
+        };
+      }
+
+      const speedScale = speed / 48;
+      elapsed += safeDt;
+
+      // Advance stochastic shift clock (faster speeds shift direction briskly too)
+      if (chaosNorm > 0.01) {
+        timeToShift -= safeDt * (0.72 + 0.38 * Math.min(2.2, speedScale));
+        if (timeToShift <= 0) {
+          pickNextTarget(chaosNorm);
+        }
+      }
+
+      // Frame-rate independent exponential damping toward the new chaotic spin axis
+      const steerRate = 1.45 + chaosNorm * 2.65;
+      const alpha = 1 - Math.exp(-steerRate * safeDt);
+      angVel[0] += (targetVel[0] - angVel[0]) * alpha;
+      angVel[1] += (targetVel[1] - angVel[1]) * alpha;
+      angVel[2] += (targetVel[2] - angVel[2]) * alpha;
+
+      // Irrational-frequency continuous cross-torque prevents repeating loops even between shifts
+      const wobble = chaosNorm * 0.42;
+      const wx = angVel[0] + wobble * Math.sin(elapsed * 1.13 + p0) * Math.cos(elapsed * 0.47 + p1);
+      const wy = angVel[1] + wobble * Math.cos(elapsed * 1.67 + p1) * Math.sin(elapsed * 0.61 + p2);
+      const wz = angVel[2] + wobble * Math.sin(elapsed * 2.29 + p2);
+
+      const mag = Math.hypot(wx, wy, wz);
+      const baseOmega = speedScale * 0.62; // ~35.5 deg/s at default speed 48; up to ~148 deg/s at 200
+      if (mag < 1e-4) {
+        return {
+          axis: [0, 1, 0],
+          angle: 0,
+          angVel: [wx, wy, wz],
+          shiftCount,
+          reversalCount,
+        };
+      }
+
+      return {
+        axis: [wx / mag, wy / mag, wz / mag],
+        angle: mag * baseOmega * safeDt,
+        angVel: [wx, wy, wz],
+        shiftCount,
+        reversalCount,
+      };
+    },
+
+    getState() {
+      return {
+        angVel: [angVel[0], angVel[1], angVel[2]],
+        targetVel: [targetVel[0], targetVel[1], targetVel[2]],
+        shiftCount,
+        reversalCount,
+      };
+    },
+  };
+}
+

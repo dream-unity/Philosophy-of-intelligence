@@ -265,7 +265,54 @@ test('video scene engine resolves 9 original cinema worlds, 16 kinetic cabinet w
   const frames = new Set(BASIC_COLORS.map((color) => resolveVideoSceneDescriptor({ shape: 'star', color }).palette.frame));
   assert.equal(frames.size, 8);
 
+  // Verify aesthetic mood variety across the 9 signature worlds (predominantly bright/varied, NOT dark-only!)
+  const aesthetics = BASIC_SHAPES.map((shape) => resolveVideoSceneDescriptor({ shape, color: 'blue' }).aesthetic);
+  const uniqueAesthetics = new Set(aesthetics);
+  assert.ok(uniqueAesthetics.size >= 7, `expected at least 7 distinct visual aesthetics, got ${uniqueAesthetics.size}`);
+  const darkCount = aesthetics.filter((a) => a === 'twilight-electric').length;
+  assert.ok(darkCount <= 2, `expected predominantly bright varied aesthetics, got ${darkCount} dark moods`);
+
   assert.equal(resolveVideoSceneDescriptor({ image: 'voronoi_12345_6' }).sceneType, 'living-voronoi');
   assert.equal(resolveVideoSceneDescriptor({ image: 'generative_98765' }).sceneType, 'living-generative');
   assert.equal(resolveVideoSceneDescriptor({ color: 'purple' }).sceneType, 'chromatic-nebula');
 });
+
+test('chaotic quaternion rotation controller scales with custom speed and produces unpredictable direction reversals', async () => {
+  const { createChaoticRotationController } = await morphPromise;
+  const ctrl = createChaoticRotationController(424242);
+
+  // Zero speed pauses completely
+  const paused = ctrl.step(0.03, 0, 80);
+  assert.equal(paused.angle, 0);
+
+  // Higher custom speed yields proportionally larger angular step
+  const slowCtrl = createChaoticRotationController(1337);
+  const fastCtrl = createChaoticRotationController(1337);
+  const slowStep = slowCtrl.step(0.02, 25, 0);
+  const fastStep = fastCtrl.step(0.02, 150, 0);
+  assert.ok(fastStep.angle > slowStep.angle * 5, `expected faster speed to rotate faster: ${fastStep.angle} vs ${slowStep.angle}`);
+
+  // Simulate 16 seconds of tumbling at high chaos and confirm unpredictable shifts & reversals
+  let lastState = null;
+  const axes = [];
+  for (let i = 0; i < 400; i += 1) {
+    lastState = ctrl.step(0.04, 60, 85);
+    const len = Math.hypot(lastState.axis[0], lastState.axis[1], lastState.axis[2]);
+    assert.ok(Math.abs(len - 1) < 1e-4, `rotation axis must be unit length, got ${len}`);
+    assert.ok(Number.isFinite(lastState.angle) && lastState.angle > 0);
+    if (i % 40 === 0) axes.push(lastState.axis);
+  }
+  assert.ok(lastState.shiftCount >= 4, `expected multiple unpredictable direction shifts, got ${lastState.shiftCount}`);
+  assert.ok(lastState.reversalCount >= 1, `expected at least 1 direction reversal, got ${lastState.reversalCount}`);
+
+  // Confirm spin axis truly spans multiple 3D directions (not locked to a fixed vector)
+  let minDot = 1;
+  for (let i = 0; i < axes.length; i += 1) {
+    for (let j = i + 1; j < axes.length; j += 1) {
+      const d = axes[i][0] * axes[j][0] + axes[i][1] * axes[j][1] + axes[i][2] * axes[j][2];
+      if (d < minDot) minDot = d;
+    }
+  }
+  assert.ok(minDot < 0.1, `expected wide unpredictable 3D axis reversals (dot < 0.1), got minDot=${minDot}`);
+});
+

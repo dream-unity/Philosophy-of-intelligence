@@ -206,11 +206,27 @@
         </div>
 
         <div class="nt-field nt-select-row">
-          <label for="set-cube-visuals">Cube visuals</label>
+          <label for="set-cube-visuals">Scene visuals</label>
           <select id="set-cube-visuals">
             <option value="video" selected>Cinema Worlds</option>
             <option value="static">Static Icons</option>
           </select>
+        </div>
+
+        <div class="nt-field">
+          <div class="nt-inline-row">
+            <label for="set-rotation-num">Rotation speed</label>
+            <input id="set-rotation-num" type="number" min="0" max="200" step="1" value="48">
+          </div>
+          <input id="set-rotation" type="range" min="0" max="200" step="1" value="48" aria-label="Rotation speed">
+        </div>
+
+        <div class="nt-field">
+          <div class="nt-label-val">
+            <label for="set-rotation-chaos">Direction chaos</label>
+            <output id="val-rotation-chaos">75%</output>
+          </div>
+          <input id="set-rotation-chaos" type="range" min="0" max="100" step="1" value="75" aria-label="Direction chaos">
         </div>
 
         <hr class="nt-divider">
@@ -269,14 +285,6 @@
             <option value="hide">Hide</option>
             <option value="hideCounter">Hide counter only</option>
           </select>
-        </div>
-
-        <div class="nt-field">
-          <div class="nt-inline-row">
-            <label for="set-rotation-num">Drift speed</label>
-            <input id="set-rotation-num" type="number" min="0" max="140" step="1" value="35">
-          </div>
-          <input id="set-rotation" type="range" min="0" max="140" step="1" value="35" aria-label="Drift speed">
         </div>
 
         <hr class="nt-divider">
@@ -394,11 +402,11 @@
 
     <div id="panel-howto" class="nt-tab-panel" role="tabpanel" aria-labelledby="tab-howto">
       <h2 id="help-modal-title" class="sr-only">How to Play N-tropy</h2>
-      <p><strong>N-tropy</strong> is a 3D multi-channel N-back exercise set inside a continuously morphing 3&times;3&times;3 crystal lattice. On each beat, a cube carrying a living animated cinema world flashes inside the shifting form. Track what appeared <em>n</em> steps back across four independent channels:</p>
+      <p><strong>N-tropy</strong> is a 3D multi-channel N-back exercise set inside an enlarged, continuously morphing 3&times;3&times;3 crystal lattice that tumbles unpredictably in 3D space. On each beat, a frameless floating cinema world flashes freely inside the shifting form. Track what appeared <em>n</em> steps back across four independent channels:</p>
       <ul>
         <li><strong>Position</strong> &mdash; the cell coordinates inside the 3&times;3&times;3 lattice</li>
-        <li><strong>Color</strong> &mdash; the chromatic film grade and frame of the cube</li>
-        <li><strong>Scene</strong> &mdash; the miniature animated cinema world inside the cube</li>
+        <li><strong>Color</strong> &mdash; the chromatic aura and pigment harmony of the floating world</li>
+        <li><strong>Scene</strong> &mdash; the miniature animated cinema world</li>
         <li><strong>Audio</strong> &mdash; the spoken token</li>
       </ul>
       <p>Press the corresponding key whenever a channel matches the stimulus shown <em>n</em> trials earlier:</p>
