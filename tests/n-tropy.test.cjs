@@ -6,31 +6,67 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const enginePromise = import('../quad-box/engine.mjs');
-const morphPromise = import('../quad-box/morph.mjs');
-const videoPromise = import('../quad-box/video-scenes.mjs');
+const enginePromise = import('../N-tropy/engine.mjs');
+const morphPromise = import('../N-tropy/morph.mjs');
+const videoPromise = import('../N-tropy/video-scenes.mjs');
 
-test('game branding and browser tab title are set to N-tropy', () => {
-  const gameHtml = fs.readFileSync(path.join(root, 'quad-box/index.html'), 'utf8');
+test('N-tropy branding, canonical /N-tropy/ route, case-insensitive aliases, and complete removal of old route', () => {
+  const gameHtml = fs.readFileSync(path.join(root, 'N-tropy/index.html'), 'utf8');
   const hubHtml = fs.readFileSync(path.join(root, 'games/index.html'), 'utf8');
+  const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  const notFoundHtml = fs.readFileSync(path.join(root, '404.html'), 'utf8');
+
   assert.match(gameHtml, /<title>N-tropy<\/title>/);
-  assert.match(gameHtml, /class="qb-brand-name">N-tropy</);
-  assert.doesNotMatch(gameHtml, /Quad Box/i);
+  assert.match(gameHtml, /class="nt-wordmark">N-tropy</);
+  assert.match(gameHtml, /4-Channel/);
+  assert.doesNotMatch(gameHtml, /quad/i);
+
+  assert.match(hubHtml, /href="\/N-tropy\/"/);
   assert.match(hubHtml, /<h2>N-tropy<\/h2>/);
-  assert.match(hubHtml, /aria-label="Play N-tropy 3D N-Back"/);
-  assert.doesNotMatch(hubHtml, /Quad Box/i);
+  assert.doesNotMatch(hubHtml, /quad/i);
+
+  assert.doesNotMatch(serverJs, /quad/i);
+  assert.equal(fs.existsSync(path.join(root, 'quad-box')), false);
+
+  for (const variant of ['n-tropy', 'N-TROPY', 'N-Tropy', 'ntropy']) {
+    const aliasHtml = fs.readFileSync(path.join(root, variant, 'index.html'), 'utf8');
+    assert.match(aliasHtml, /url=\/N-tropy\//);
+  }
+  assert.match(notFoundHtml, /\/N-tropy/);
+
+  // Zero traces of old branding across all N-tropy first-party source files
+  const firstPartyFiles = [
+    'N-tropy/index.html',
+    'N-tropy/style.css',
+    'N-tropy/app.mjs',
+    'N-tropy/engine.mjs',
+    'N-tropy/scene.mjs',
+    'N-tropy/morph.mjs',
+    'N-tropy/morph-stage.mjs',
+    'N-tropy/shapes.mjs',
+    'N-tropy/audio.mjs',
+    'N-tropy/LICENSE'
+  ];
+  for (const rel of firstPartyFiles) {
+    const content = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.doesNotMatch(content, /quad-box|quadbox|QuadBox|MorphingQuad|\bquad\b/i, `unexpected old term in ${rel}`);
+  }
 });
 
-test('active modalities match each N-tropy mode and custom configurations', async () => {
-  const { createDefaultSettings, getActiveModalities } = await enginePromise;
+test('active modalities match each N-tropy mode', async () => {
+  const { createDefaultSettings, getActiveModalities, MODES } = await enginePromise;
   const base = createDefaultSettings();
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'quad' }), ['position', 'color', 'shape', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'tri' }), ['position', 'color', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'dual' }), ['position', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'customB' }), ['position', 'shape', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'vtally' }), ['color', 'shape']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'atally' }), ['audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'ptally' }), ['position']);
+  assert.equal(base.mode, 'four');
+  for (const mode of MODES) {
+    assert.doesNotMatch(mode.label, /quad/i);
+  }
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'four' }), ['position', 'color', 'shape', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'three' }), ['position', 'color', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'two' }), ['position', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'custom2' }), ['position', 'shape', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'visualPulse' }), ['color', 'shape']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'audioPulse' }), ['audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'spatialPulse' }), ['position']);
 });
 
 test('3D grid provides 27 distinct coordinates and 2D grid provides 9 coordinates', async () => {
@@ -47,7 +83,7 @@ test('sequence generator respects N-back match flags and never creates accidenta
   const { createDefaultSettings, generateSequence, createLehmerRng } = await enginePromise;
   const settings = {
     ...createDefaultSettings(),
-    mode: 'quad',
+    mode: 'four',
     nBack: 2,
     numTrials: 80,
     matchChance: 30,
@@ -73,7 +109,7 @@ test('variable N-back uses independent N depths per modality', async () => {
   const { createDefaultSettings, generateSequence, createLehmerRng } = await enginePromise;
   const settings = {
     ...createDefaultSettings(),
-    mode: 'quad',
+    mode: 'four',
     variableN: true,
     perModalityN: { position: 1, color: 2, shape: 3, audio: 4 },
     numTrials: 40,
@@ -98,7 +134,7 @@ test('interference generates N-1 / N+1 lure trials when enabled', async () => {
   const { createDefaultSettings, generateSequence, createLehmerRng } = await enginePromise;
   const settings = {
     ...createDefaultSettings(),
-    mode: 'quad',
+    mode: 'four',
     nBack: 2,
     numTrials: 120,
     matchChance: 20,
@@ -121,7 +157,7 @@ test('interference generates N-1 / N+1 lure trials when enabled', async () => {
 
 test('session summary computes exact hits, misses, false alarms, and accuracy', async () => {
   const { createDefaultSettings, generateSequence, summarizeSession, createLehmerRng } = await enginePromise;
-  const settings = { ...createDefaultSettings(), mode: 'dual', nBack: 2, numTrials: 20, matchChance: 35 };
+  const settings = { ...createDefaultSettings(), mode: 'two', nBack: 2, numTrials: 20, matchChance: 35 };
   const seq = generateSequence(settings, createLehmerRng(1234));
 
   const perfectLog = seq.map((t) => ({ position: t.targets.position, audio: t.targets.audio }));

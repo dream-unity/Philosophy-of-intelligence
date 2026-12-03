@@ -11,13 +11,13 @@ import {
   summarizeSession,
   applyAutoProgression
 } from './engine.mjs';
-import { QuadBoxScene } from './scene.mjs';
+import { NtropyScene } from './scene.mjs';
 import { shapeLibrary } from './shapes.mjs';
 import { NtropyAudioEngine } from './audio.mjs';
 
-const STORAGE_SETTINGS = 'poi-quadbox-settings-v2';
-const STORAGE_HISTORY = 'poi-quadbox-history-v1';
-const STORAGE_PROGRESS = 'poi-quadbox-progress-v1';
+const STORAGE_SETTINGS = 'poi-ntropy-settings-v1';
+const STORAGE_HISTORY = 'poi-ntropy-history-v1';
+const STORAGE_PROGRESS = 'poi-ntropy-progress-v1';
 
 const $ = (id) => document.getElementById(id);
 
@@ -56,17 +56,16 @@ function formatDate(ts) {
 
 function initApp() {
   let settings = sanitizeSettings(loadJson(STORAGE_SETTINGS, createDefaultSettings()));
-  let history = Array.isArray(loadJson(STORAGE_HISTORY, [])) ? loadJson(STORAGE_HISTORY, []) : [];
+  const rawHistory = loadJson(STORAGE_HISTORY, []);
+  let history = Array.isArray(rawHistory) ? rawHistory : [];
   let progressState = loadJson(STORAGE_PROGRESS, { winStreak: 0, loseStreak: 0 });
 
-  const stage = new QuadBoxScene($('canvas-mount'));
+  const stage = new NtropyScene($('canvas-mount'));
   const audio = new NtropyAudioEngine();
 
-  // Preload SVG shape sprites & initial audio voice pack
   shapeLibrary.load().catch(() => {});
   audio.preloadPack(settings.audioSet);
 
-  // Active session runtime state
   let playing = false;
   let sequence = [];
   let responseLog = [];
@@ -77,11 +76,11 @@ function initApp() {
   let flashTimerId = 0;
   let listeningKeyMod = null;
 
-  // DOM references
   const sidebar = $('settings-drawer');
   const sidebarToggle = $('sidebar-toggle');
   const playBtn = $('play-btn');
   const counterEl = $('trial-counter');
+  const counterWrap = $('trial-counter-wrap');
   const headerN = $('header-n');
   const headerMode = $('header-mode');
 
@@ -93,7 +92,7 @@ function initApp() {
   };
 
   function isMobileViewport() {
-    return window.innerWidth <= 760;
+    return window.innerWidth <= 820;
   }
 
   function persistSettings() {
@@ -117,6 +116,10 @@ function initApp() {
 
   function syncUI() {
     document.documentElement.dataset.theme = settings.theme;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', settings.theme === 'light' ? '#f4f6fa' : '#07090f');
+    }
     $('theme-icon-moon').hidden = settings.theme === 'light';
     $('theme-icon-sun').hidden = settings.theme !== 'light';
 
@@ -133,14 +136,13 @@ function initApp() {
     });
 
     const modeDesc = getModeDescriptor(settings.mode);
-    headerN.textContent = settings.mode === 'varN'
-      ? `VAR ${settings.nBack}`
-      : (settings.variableN ? 'N = VAR' : `N = ${settings.nBack}`);
+    headerN.textContent = settings.mode === 'driftN'
+      ? `N \u2264 ${settings.nBack}`
+      : (settings.variableN ? 'N = Var' : `N = ${settings.nBack}`);
     headerMode.textContent = modeDesc.label;
     $('mode-label').textContent = modeDesc.label;
 
-    // Custom modalities box
-    const isCustom = settings.mode === 'customA' || settings.mode === 'customB';
+    const isCustom = settings.mode === 'custom1' || settings.mode === 'custom2';
     $('custom-modalities-box').hidden = !isCustom;
     if (isCustom) {
       const cfg = settings.customModalities[settings.mode];
@@ -150,7 +152,6 @@ function initApp() {
       }
     }
 
-    // Active flank buttons & dynamic Scene/Shape/Film/Image label
     $('label-shape').textContent = getShapeButtonLabel();
     const active = new Set(getActiveModalities(settings));
     for (const m of MODALITIES) {
@@ -162,11 +163,10 @@ function initApp() {
       $(`rebind-${m}`).classList.toggle('is-listening', listeningKeyMod === m);
     }
 
-    // Sliders & inputs
     $('set-nback').value = String(settings.nBack);
     $('val-nback').textContent = String(settings.nBack);
     $('var-n-toggle').setAttribute('aria-pressed', String(settings.variableN));
-    $('variable-n-panel').hidden = !settings.variableN || settings.mode === 'varN';
+    $('variable-n-panel').hidden = !settings.variableN || settings.mode === 'driftN';
     for (const m of MODALITIES) {
       const slider = sidebar.querySelector(`input[data-mod-n="${m}"]`);
       if (slider) slider.value = String(settings.perModalityN[m]);
@@ -208,14 +208,12 @@ function initApp() {
     $('set-lose-after').value = String(settings.loseAfter);
     $('val-lose-after').textContent = `${settings.loseAfter} in a row`;
 
-    // Trial counter visibility & value
     const hideCounter = settings.feedback === 'hide' || settings.feedback === 'hideCounter';
-    counterEl.hidden = hideCounter;
+    counterWrap.hidden = hideCounter;
     if (!playing) {
       counterEl.textContent = String(settings.numTrials);
     }
 
-    // Update filled track percentage on all settings range sliders
     sidebar.querySelectorAll('input[type="range"]').forEach((slider) => {
       const min = Number(slider.min || 0);
       const max = Number(slider.max || 100);
@@ -361,7 +359,6 @@ function initApp() {
     const remaining = sequence.length - trialIndex;
     counterEl.textContent = String(remaining);
 
-    // Render visual cube stimulus with instant appear
     stage.renderTrial({
       trial,
       nextTrial,
@@ -370,12 +367,10 @@ function initApp() {
       trialIndex
     });
 
-    // Speak audio token if active
     if (activeSet.has('audio') && trial.audio) {
       audio.speakToken(settings.audioSet, trial.audio);
     }
 
-    // Instant vanish (zero shrink/fade) after stimulus display window
     const showDuration = Math.min(1300, Math.max(500, Math.round(settings.trialTime * 0.48)));
     hideTimerId = window.setTimeout(() => {
       if (!playing) return;
@@ -448,7 +443,7 @@ function initApp() {
     tbody.innerHTML = '';
 
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="qb-stats-empty">No completed games recorded yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="nt-stats-empty">No completed sessions recorded yet.</td></tr>';
     } else {
       for (const item of rows.slice(0, 60)) {
         const fmt = (m) => (item.perModality?.[m]?.active ? `${item.perModality[m].accuracy}%` : '—');
@@ -475,12 +470,12 @@ function initApp() {
     const wrap = $('progress-chart-wrap');
     const ordered = [...rows].reverse().slice(-30);
     if (ordered.length === 0) {
-      wrap.innerHTML = '<p class="qb-note">Complete a game to plot your accuracy and N-back progression.</p>';
+      wrap.innerHTML = '<p class="nt-note">Complete a session to plot your accuracy curve.</p>';
       return;
     }
 
-    const w = 780;
-    const h = 260;
+    const w = 760;
+    const h = 250;
     const padL = 44;
     const padR = 24;
     const padT = 20;
@@ -492,23 +487,31 @@ function initApp() {
     const yAt = (pct) => padT + plotH - (Math.max(0, Math.min(100, pct)) / 100) * plotH;
 
     const points = ordered.map((r, i) => `${xAt(i).toFixed(1)},${yAt(r.total.accuracy).toFixed(1)}`).join(' ');
+    const areaPoints = `${xAt(0).toFixed(1)},${(padT + plotH).toFixed(1)} ${points} ${xAt(ordered.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)}`;
     const dots = ordered
-      .map((r, i) => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(r.total.accuracy).toFixed(1)}" r="4.5" fill="var(--accent-hover)"><title>${r.gameLabel}: ${r.total.accuracy}%</title></circle>`)
+      .map((r, i) => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(r.total.accuracy).toFixed(1)}" r="4" fill="var(--accent)"><title>${r.gameLabel}: ${r.total.accuracy}%</title></circle>`)
       .join('');
 
     const gridLines = [0, 25, 50, 75, 100]
       .map((pct) => {
         const y = yAt(pct).toFixed(1);
-        return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--hairline)" stroke-dasharray="3 3" /><text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" fill="var(--muted)" font-size="11">${pct}%</text>`;
+        return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--hairline)" stroke-dasharray="2 4" /><text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" fill="var(--muted)" font-size="11">${pct}%</text>`;
       })
       .join('');
 
     wrap.innerHTML = `
-      <svg class="qb-chart-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Session accuracy history chart">
+      <svg class="nt-chart-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Session accuracy history chart">
+        <defs>
+          <linearGradient id="nt-area-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24" />
+            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0" />
+          </linearGradient>
+        </defs>
         ${gridLines}
-        <polyline fill="none" stroke="var(--text)" stroke-width="2.2" points="${points}" />
+        <polygon fill="url(#nt-area-grad)" points="${areaPoints}" />
+        <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${points}" />
         ${dots}
-        <text x="${w / 2}" y="${h - 8}" text-anchor="middle" fill="var(--muted)" font-size="11">Last ${ordered.length} session${ordered.length === 1 ? '' : 's'} (Total Accuracy %)</text>
+        <text x="${w / 2}" y="${h - 8}" text-anchor="middle" fill="var(--muted)" font-size="11">Last ${ordered.length} session${ordered.length === 1 ? '' : 's'} (Total Accuracy)</text>
       </svg>
     `;
   }
@@ -532,7 +535,7 @@ function initApp() {
     cb.addEventListener('change', () => {
       const m = cb.dataset.customMod;
       const modeKey = settings.mode;
-      if (modeKey !== 'customA' && modeKey !== 'customB') return;
+      if (modeKey !== 'custom1' && modeKey !== 'custom2') return;
       const next = { ...settings.customModalities[modeKey], [m]: cb.checked };
       if (!MODALITIES.some((k) => next[k])) {
         cb.checked = true;
@@ -716,7 +719,6 @@ function initApp() {
     });
   }
 
-  // Modals & Tabs
   $('help-btn').addEventListener('click', () => {
     $('reset-status').textContent = '';
     $('help-modal').showModal();
@@ -770,10 +772,9 @@ function initApp() {
     saveJson(STORAGE_HISTORY, history);
     saveJson(STORAGE_PROGRESS, progressState);
     syncUI();
-    $('reset-status').textContent = 'All settings and game history have been reset.';
+    $('reset-status').textContent = 'All settings and session history have been cleared.';
   });
 
-  // Keybinding customization
   document.querySelectorAll('[data-rebind]').forEach((btn) => {
     btn.addEventListener('click', () => {
       listeningKeyMod = btn.dataset.rebind;
@@ -788,7 +789,6 @@ function initApp() {
     syncUI();
   });
 
-  // Global keyboard controls
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
@@ -878,9 +878,14 @@ function initApp() {
     if (stage.morphStage) stage.morphStage.dispose();
   });
 
-  // Verification / preview debug hooks
-  const debugApi = {
+  window.__ntropyDebug = {
     getSettings: () => ({ ...settings }),
+    setTheme: (theme) => {
+      settings.theme = theme === 'light' ? 'light' : 'dark';
+      persistSettings();
+      syncUI();
+    },
+    setSidebarOpen,
     getMorphSnapshot: () => stage.getMorphSnapshot(),
     setMorphTime: (sec) => stage.setMorphTimeOverride(sec),
     previewStimulus: ({ position = '1-1-1', color = 'cyan', shape = 'crescent', image = null } = {}) => {
@@ -893,8 +898,6 @@ function initApp() {
     },
     clearStimulus: () => stage.clearStimulus()
   };
-  window.__ntropyDebug = debugApi;
-  window.__quadBoxDebug = debugApi;
 
   syncUI();
   const params = new URLSearchParams(window.location.search);

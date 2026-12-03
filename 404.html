@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0e1618">
+  <title>Philosophy of Intelligence</title>
+  <script>
+    (function () {
+      var match = window.location.pathname.match(/^\/n-?tropy(\/.*)?$/i);
+      if (match) {
+        var rest = match[1] || '/';
+        window.location.replace('/N-tropy' + rest + window.location.search + window.location.hash);
+      }
+    })();
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #0e1618;
+      color: #eff2e9;
+      font: 16px/1.55 system-ui, -apple-system, sans-serif;
+    }
+    main { max-width: 440px; text-align: center; }
+    h1 { margin: 0 0 10px; font-size: 32px; letter-spacing: -0.04em; }
+    p { margin: 0 0 22px; color: #bbcac5; }
+    .links { display: inline-flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    a {
+      color: #eff2e9;
+      text-decoration: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 1px solid #43524d;
+      background: #192325;
+      font-weight: 600;
+    }
+    a.primary { background: #c7f476; color: #172313; border-color: transparent; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Page not found</h1>
+    <p>That path could not be located on Philosophy of Intelligence.</p>
+    <div class="links">
+      <a class="primary" href="/games/">Games</a>
+      <a href="/N-tropy/">N-tropy</a>
+      <a href="/">Home</a>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // Core N-tropy 3D N-Back Engine — Pure, Zero-DOM Logic
-// Supports all modes (QUAD, TRI, DUAL, CUSTOM A/B, VTALLY, ATALLY, PTALLY, VAR N),
+// Supports all modes (4-Channel, 3-Channel, 2-Channel, Custom I/II, Visual/Audio/Spatial Pulse, Drift N),
 // variable per-modality N, morphing 3D grid settings, and live video-scene cube visuals.
 
 export const COLORS_DARK = Object.freeze({
@@ -67,16 +67,27 @@ export const ICONS_B_SHAPES = Object.freeze([
 export const MODALITIES = Object.freeze(['position', 'color', 'shape', 'audio']);
 
 export const MODES = Object.freeze([
-  { id: 'quad', label: 'QUAD', modalities: ['position', 'color', 'shape', 'audio'] },
-  { id: 'tri', label: 'TRI', modalities: ['position', 'color', 'audio'] },
-  { id: 'dual', label: 'DUAL', modalities: ['position', 'audio'] },
-  { id: 'customA', label: 'CUSTOM A', modalities: ['position', 'color', 'shape', 'audio'] },
-  { id: 'customB', label: 'CUSTOM B', modalities: ['position', 'shape', 'audio'] },
-  { id: 'vtally', label: 'VTALLY', modalities: ['color', 'shape'] },
-  { id: 'atally', label: 'ATALLY', modalities: ['audio'] },
-  { id: 'ptally', label: 'PTALLY', modalities: ['position'] },
-  { id: 'varN', label: 'VAR N', modalities: ['position', 'color', 'shape', 'audio'] }
+  { id: 'four', label: '4-Channel', modalities: ['position', 'color', 'shape', 'audio'] },
+  { id: 'three', label: '3-Channel', modalities: ['position', 'color', 'audio'] },
+  { id: 'two', label: '2-Channel', modalities: ['position', 'audio'] },
+  { id: 'custom1', label: 'Custom I', modalities: ['position', 'color', 'shape', 'audio'] },
+  { id: 'custom2', label: 'Custom II', modalities: ['position', 'shape', 'audio'] },
+  { id: 'visualPulse', label: 'Visual Pulse', modalities: ['color', 'shape'] },
+  { id: 'audioPulse', label: 'Audio Pulse', modalities: ['audio'] },
+  { id: 'spatialPulse', label: 'Spatial Pulse', modalities: ['position'] },
+  { id: 'driftN', label: 'Drift N', modalities: ['position', 'color', 'shape', 'audio'] }
 ]);
+
+const LEGACY_MODE_MAP = Object.freeze({
+  tri: 'three',
+  dual: 'two',
+  customA: 'custom1',
+  customB: 'custom2',
+  vtally: 'visualPulse',
+  atally: 'audioPulse',
+  ptally: 'spatialPulse',
+  varN: 'driftN'
+});
 
 export const AUDIO_PACKS = Object.freeze({
   LettersM1: { label: 'Letters M1', dir: 'LettersM1', tokens: ['a', 'b', 'd', 'e', 'g', 'i', 'j', 'k', 'm', 'o', 's', 'z'] },
@@ -117,7 +128,7 @@ export function clamp(val, min, max) {
 
 export function createDefaultSettings() {
   return {
-    mode: 'quad',
+    mode: 'four',
     nBack: 2,
     variableN: false,
     perModalityN: { position: 2, color: 2, shape: 2, audio: 2 },
@@ -143,8 +154,8 @@ export function createDefaultSettings() {
     loseAfter: 3,
     theme: 'dark',
     customModalities: {
-      customA: { position: true, color: true, shape: true, audio: true },
-      customB: { position: true, color: false, shape: true, audio: true }
+      custom1: { position: true, color: true, shape: true, audio: true },
+      custom2: { position: true, color: false, shape: true, audio: true }
     },
     keybindings: { ...DEFAULT_KEYBINDINGS }
   };
@@ -154,7 +165,8 @@ const VALID_MODE_IDS = MODES.map((m) => m.id);
 
 export function sanitizeSettings(raw = {}) {
   const def = createDefaultSettings();
-  const mode = VALID_MODE_IDS.includes(raw.mode) ? raw.mode : def.mode;
+  const mappedMode = LEGACY_MODE_MAP[raw.mode] || raw.mode;
+  const mode = VALID_MODE_IDS.includes(mappedMode) ? mappedMode : def.mode;
   const nBack = Math.round(clamp(raw.nBack ?? def.nBack, 1, 12));
   const perModalityN = {};
   for (const m of MODALITIES) {
@@ -162,10 +174,10 @@ export function sanitizeSettings(raw = {}) {
   }
 
   const customModalities = {
-    customA: { ...def.customModalities.customA, ...(raw.customModalities?.customA || {}) },
-    customB: { ...def.customModalities.customB, ...(raw.customModalities?.customB || {}) }
+    custom1: { ...def.customModalities.custom1, ...(raw.customModalities?.custom1 || raw.customModalities?.customA || {}) },
+    custom2: { ...def.customModalities.custom2, ...(raw.customModalities?.custom2 || raw.customModalities?.customB || {}) }
   };
-  for (const key of ['customA', 'customB']) {
+  for (const key of ['custom1', 'custom2']) {
     if (!MODALITIES.some((m) => Boolean(customModalities[key][m]))) {
       customModalities[key].position = true;
     }
@@ -184,7 +196,7 @@ export function sanitizeSettings(raw = {}) {
   return {
     mode,
     nBack,
-    variableN: Boolean(raw.variableN || mode === 'varN'),
+    variableN: Boolean(raw.variableN || mode === 'driftN'),
     perModalityN,
     trialTime: Math.round(clamp(raw.trialTime ?? def.trialTime, 1000, 5000) / 100) * 100,
     numTrials: Math.round(clamp(raw.numTrials ?? def.numTrials, 10, 999)),
@@ -218,13 +230,12 @@ export function getModeDescriptor(modeId) {
 
 export function getActiveModalities(rawSettings) {
   const s = sanitizeSettings(rawSettings);
-  if (s.mode === 'customA' || s.mode === 'customB') {
+  if (s.mode === 'custom1' || s.mode === 'custom2') {
     const cfg = s.customModalities[s.mode];
     const list = MODALITIES.filter((m) => Boolean(cfg[m]));
     return list.length ? list : ['position'];
   }
-  if (s.imageMode !== 'off' && s.mode !== 'atally' && s.mode !== 'ptally') {
-    // In Image mode, color+shape merge into Image (using the 'shape' button slot)
+  if (s.imageMode !== 'off' && s.mode !== 'audioPulse' && s.mode !== 'spatialPulse') {
     const base = getModeDescriptor(s.mode).modalities.filter((m) => m !== 'color');
     if (!base.includes('shape')) base.push('shape');
     return base;
@@ -233,7 +244,7 @@ export function getActiveModalities(rawSettings) {
 }
 
 export function getModalityN(settings, modality) {
-  if (settings.variableN && settings.mode !== 'varN') {
+  if (settings.variableN && settings.mode !== 'driftN') {
     return settings.perModalityN?.[modality] ?? settings.nBack;
   }
   return settings.nBack;
@@ -335,7 +346,7 @@ export function generateSequence(rawSettings, rng = Math.random) {
   const s = sanitizeSettings(rawSettings);
   const active = getActiveModalities(s);
   const activeSet = new Set(active);
-  const useImage = s.imageMode !== 'off' && s.mode !== 'atally' && s.mode !== 'ptally';
+  const useImage = s.imageMode !== 'off' && s.mode !== 'audioPulse' && s.mode !== 'spatialPulse';
 
   const pools = {
     position: getGridPositions(s.grid),
@@ -349,7 +360,7 @@ export function generateSequence(rawSettings, rng = Math.random) {
   const trials = [];
 
   for (let i = 0; i < s.numTrials; i++) {
-    const varN = s.mode === 'varN'
+    const varN = s.mode === 'driftN'
       ? Math.max(1, Math.min(s.nBack, Math.floor(rng() * s.nBack) + 1))
       : null;
 
@@ -378,7 +389,6 @@ export function generateSequence(rawSettings, rng = Math.random) {
         const forbidden = new Set();
         if (i >= n) forbidden.add(trials[i - n][field]);
 
-        // Optional interference lure (N-1 or N+1)
         let pickedLure = false;
         if (i >= n && lureP > 0 && rng() < lureP) {
           const lureCandidates = [];
@@ -401,8 +411,7 @@ export function generateSequence(rawSettings, rng = Math.random) {
       }
     }
 
-    // Visual tally (vtally): show a single item in slot 0 or pair in 2x2 grid
-    if (s.mode === 'vtally') {
+    if (s.mode === 'visualPulse') {
       trial.color0 = trial.color;
       trial.shape0 = trial.shape;
       trial.image0 = trial.image;
@@ -436,9 +445,9 @@ export function computeAccuracy(hits, misses, falseAlarms) {
 export function formatGameLabel(rawSettings) {
   const s = sanitizeSettings(rawSettings);
   const label = getModeDescriptor(s.mode).label;
-  if (s.mode === 'varN') return `VAR ${s.nBack} ${label}`;
-  if (s.variableN) return `VAR ${label}`;
-  return `N=${s.nBack} ${label}`;
+  if (s.mode === 'driftN') return `Drift ${s.nBack} · ${label}`;
+  if (s.variableN) return `Variable · ${label}`;
+  return `N=${s.nBack} · ${label}`;
 }
 
 export function summarizeSession(sequence, responseLog, rawSettings, { cancelled = false, elapsedMs = 0, completedTrials = null } = {}) {

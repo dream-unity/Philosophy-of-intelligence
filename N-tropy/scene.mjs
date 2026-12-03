@@ -1,9 +1,9 @@
-// Unified Quad Box Stage renderer:
-// - Morphing 3D WebGL stage (MorphingQuadStage) with translucent glass shell,
+// Unified N-tropy Stage renderer:
+// - Morphing 3D WebGL stage (MorphingLatticeStage) with translucent glass shell,
 //   luminous curved 3x3x3 lattice, glowing nodes, and instant appear/vanish
 //   live animated video-scene stimulus cells.
-// - Classic Pure CSS 3D 12-plane cube, 2D static grid (81.3svmin), Visual Crank
-//   (vtally 2x2), and Audio Tally speaker — all supporting live animated video
+// - Classic Pure CSS 3D 12-plane cube, 2D static grid, Visual Pulse
+//   (2x2), and Audio Pulse speaker — all supporting live animated video
 //   scenes on every cube/tile face (or optional Classic Static icons).
 
 import { createLehmerRng } from './engine.mjs';
@@ -14,7 +14,7 @@ import {
   getSvgUrl,
   preloadStimulus
 } from './shapes.mjs';
-import { MorphingQuadStage } from './morph-stage.mjs';
+import { MorphingLatticeStage } from './morph-stage.mjs';
 import {
   resolveVideoSceneDescriptor,
   drawVideoSceneFrame
@@ -56,30 +56,30 @@ function createInitialRotation() {
 
 function buildCellElement(is3D) {
   const cell = document.createElement('div');
-  cell.className = is3D ? 'qb-cell hidden' : 'qb-cell2d hidden';
+  cell.className = is3D ? 'nt-cell hidden' : 'nt-cell2d hidden';
   if (is3D) {
     for (const tf of CUBE_FACE_TRANSFORMS) {
       const face = document.createElement('div');
-      face.className = 'qb-face';
+      face.className = 'nt-face';
       face.style.transform = tf;
       cell.appendChild(face);
     }
   } else {
     const face = document.createElement('div');
-    face.className = 'qb-face';
+    face.className = 'nt-face';
     cell.appendChild(face);
   }
   return cell;
 }
 
 function ensureFaceCanvases(cell) {
-  const faces = cell.querySelectorAll('.qb-face');
+  const faces = cell.querySelectorAll('.nt-face');
   const canvases = [];
   for (const face of faces) {
-    let cv = face.querySelector('.qb-video-canvas');
+    let cv = face.querySelector('.nt-video-canvas');
     if (!cv) {
       cv = document.createElement('canvas');
-      cv.className = 'qb-video-canvas';
+      cv.className = 'nt-video-canvas';
       cv.width = 224;
       cv.height = 224;
       face.appendChild(cv);
@@ -90,14 +90,14 @@ function ensureFaceCanvases(cell) {
 }
 
 function clearFaceCanvases(cell) {
-  cell.querySelectorAll('.qb-video-canvas').forEach((cv) => cv.remove());
+  cell.querySelectorAll('.nt-video-canvas').forEach((cv) => cv.remove());
 }
 
 function applyCellStyle(cell, {
   is3D, isVisualCrank, show, flash, transparent, position,
   boxColor, svgId, shapeOuterColor, videoDesc
 }) {
-  const baseClass = isVisualCrank ? 'qb-visual-cell' : (is3D ? 'qb-cell' : 'qb-cell2d');
+  const baseClass = isVisualCrank ? 'nt-visual-cell' : (is3D ? 'nt-cell' : 'nt-cell2d');
   if (!show) {
     cell.className = `${baseClass} hidden`;
     return null;
@@ -152,11 +152,11 @@ function applyCellStyle(cell, {
   return null;
 }
 
-export class QuadBoxScene {
+export class NtropyScene {
   constructor(mountEl) {
     this.mountEl = mountEl;
     this.theme = 'dark';
-    this.mode = 'quad';
+    this.mode = 'four';
     this.grid = 'rotate3D';
     this.rotationSpeed = 35;
     this.morphEnabled = true;
@@ -167,7 +167,7 @@ export class QuadBoxScene {
     this.rotStart = createInitialRotation();
     this.morphStage = null;
 
-    // Shared lightweight RAF ticker for live DOM video-scene canvases (Classic 3D, 2D, VTally)
+    // Shared lightweight RAF ticker for live DOM video-scene canvases (Classic 3D, 2D, Visual Pulse)
     this._domVideoTargets = [];
     this._domVideoRaf = 0;
     this._domVideoStartMs = 0;
@@ -179,28 +179,28 @@ export class QuadBoxScene {
   _buildDOM() {
     this.mountEl.innerHTML = '';
 
-    // Variable N-Back giant digit overlay
+    // Drift N giant digit overlay
     this.varNOverlay = document.createElement('div');
-    this.varNOverlay.className = 'qb-var-n-overlay hidden';
+    this.varNOverlay.className = 'nt-var-n-overlay hidden';
     this.mountEl.appendChild(this.varNOverlay);
 
     // 0. Morphing 3D WebGL Stage container
     this.wrapMorph = document.createElement('div');
-    this.wrapMorph.className = 'qb-stage-morph hidden';
-    this.wrapMorph.dataset.testid = 'quad-box-morph-stage';
+    this.wrapMorph.className = 'nt-stage-morph hidden';
+    this.wrapMorph.dataset.testid = 'ntropy-morph-stage';
     this.mountEl.appendChild(this.wrapMorph);
 
-    // Subtle static morph topology caption (bottom-left, non-intrusive)
+    // Quiet unboxed morph topology caption (bottom-left)
     this.morphBadge = document.createElement('div');
-    this.morphBadge.className = 'qb-morph-badge hidden';
+    this.morphBadge.className = 'nt-morph-caption hidden';
     this.morphBadge.setAttribute('aria-live', 'off');
     this.morphBadge.dataset.testid = 'morph-shape-label';
     this.mountEl.appendChild(this.morphBadge);
 
     try {
-      this.morphStage = new MorphingQuadStage(this.wrapMorph, {
+      this.morphStage = new MorphingLatticeStage(this.wrapMorph, {
         onShapeChange: (state) => {
-          this.morphBadge.textContent = state.label;
+          this.morphBadge.innerHTML = `<span class="nt-caption-kicker">Form</span><span class="nt-caption-sep" aria-hidden="true">&middot;</span><span class="nt-caption-value">${state.label}</span>`;
         }
       });
     } catch {
@@ -209,14 +209,14 @@ export class QuadBoxScene {
 
     // 1. Classic CSS 3D Rotating Cube container
     this.wrap3D = document.createElement('div');
-    this.wrap3D.className = 'qb-stage-3d';
-    this.wrap3D.dataset.testid = 'quad-box-stage';
+    this.wrap3D.className = 'nt-stage-3d';
+    this.wrap3D.dataset.testid = 'ntropy-stage';
 
     this.offset3D = document.createElement('div');
-    this.offset3D.className = 'qb-scene-offset';
+    this.offset3D.className = 'nt-scene-offset';
 
     this.scene3D = document.createElement('div');
-    this.scene3D.className = 'qb-scene';
+    this.scene3D.className = 'nt-scene';
     this.scene3D.style.setProperty('--rotation-start-x', `${this.rotStart.x}deg`);
     this.scene3D.style.setProperty('--rotation-start-y', `${this.rotStart.y}deg`);
     this.scene3D.style.setProperty('--rotation-start-z', `${this.rotStart.z}deg`);
@@ -231,7 +231,7 @@ export class QuadBoxScene {
     this.frames3D = [];
     for (const tf of FRAME_TRANSFORMS) {
       const img = document.createElement('img');
-      img.className = 'qb-frame-img';
+      img.className = 'nt-frame-img';
       img.src = './frame-dark.svg';
       img.alt = '';
       img.draggable = false;
@@ -246,10 +246,10 @@ export class QuadBoxScene {
 
     // 2. 2D Static Grid container
     this.wrap2D = document.createElement('div');
-    this.wrap2D.className = 'qb-stage-2d hidden';
+    this.wrap2D.className = 'nt-stage-2d hidden';
 
     this.board2D = document.createElement('div');
-    this.board2D.className = 'qb-board-2d';
+    this.board2D.className = 'nt-board-2d';
 
     this.cells2D = [];
     for (let i = 0; i < 4; i++) {
@@ -259,7 +259,7 @@ export class QuadBoxScene {
     }
 
     this.frame2D = document.createElement('img');
-    this.frame2D.className = 'qb-frame-img';
+    this.frame2D.className = 'nt-frame-img';
     this.frame2D.src = './frame-dark.svg';
     this.frame2D.alt = '';
     this.frame2D.draggable = false;
@@ -267,25 +267,25 @@ export class QuadBoxScene {
     this.wrap2D.appendChild(this.board2D);
     this.mountEl.appendChild(this.wrap2D);
 
-    // 3. Visual Crank (vtally) 2x2 grid
+    // 3. Visual Pulse 2x2 grid
     this.wrapCrank = document.createElement('div');
-    this.wrapCrank.className = 'qb-visual-crank hidden';
+    this.wrapCrank.className = 'nt-visual-crank hidden';
     this.crankGrid = document.createElement('div');
-    this.crankGrid.className = 'qb-visual-grid';
+    this.crankGrid.className = 'nt-visual-grid';
     this.wrapCrank.appendChild(this.crankGrid);
     this.mountEl.appendChild(this.wrapCrank);
 
-    // 4. Audio Tally (atally) pulsing speaker indicator
+    // 4. Audio Pulse pulsing speaker indicator
     this.wrapAudioTally = document.createElement('div');
-    this.wrapAudioTally.className = 'qb-audio-tally hidden';
+    this.wrapAudioTally.className = 'nt-audio-tally hidden';
     this.wrapAudioTally.innerHTML = `
-      <svg class="qb-audio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg class="nt-audio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
         <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
         <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
       </svg>
     `;
-    this.audioIcon = this.wrapAudioTally.querySelector('.qb-audio-icon');
+    this.audioIcon = this.wrapAudioTally.querySelector('.nt-audio-icon');
     this.mountEl.appendChild(this.wrapAudioTally);
   }
 
@@ -351,8 +351,8 @@ export class QuadBoxScene {
   }
 
   _useMorphStage() {
-    const showCrank = this.mode === 'vtally';
-    const showAudioOnly = this.mode === 'atally';
+    const showCrank = this.mode === 'visualPulse' || this.mode === 'vtally';
+    const showAudioOnly = this.mode === 'audioPulse' || this.mode === 'atally';
     const show2D = !showCrank && !showAudioOnly && this.grid === 'static2D';
     const show3D = !showCrank && !showAudioOnly && !show2D;
     return show3D && this.morphEnabled && Boolean(this.morphStage);
@@ -360,7 +360,7 @@ export class QuadBoxScene {
 
   configure({ theme, mode, grid, rotationSpeed, morphEnabled, morphSpeed, morphFx, cubeVisuals, isMobile }) {
     this.theme = theme === 'light' ? 'light' : 'dark';
-    this.mode = mode || 'quad';
+    this.mode = mode || 'four';
     this.grid = grid === 'static2D' ? 'static2D' : 'rotate3D';
     this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));
     this.morphEnabled = morphEnabled !== undefined ? Boolean(morphEnabled) : true;
@@ -387,8 +387,8 @@ export class QuadBoxScene {
 
     this.offset3D.classList.toggle('is-mobile', this.isMobile);
 
-    const showCrank = this.mode === 'vtally';
-    const showAudioOnly = this.mode === 'atally';
+    const showCrank = this.mode === 'visualPulse' || this.mode === 'vtally';
+    const showAudioOnly = this.mode === 'audioPulse' || this.mode === 'atally';
     const show2D = !showCrank && !showAudioOnly && this.grid === 'static2D';
     const show3D = !showCrank && !showAudioOnly && !show2D;
     const useMorph = show3D && this.morphEnabled && Boolean(this.morphStage);
@@ -416,8 +416,11 @@ export class QuadBoxScene {
   }
 
   renderTrial({ trial = {}, nextTrial = null, highlight = false, flash = false, trialIndex = 0 }) {
+    const isVisualPulse = this.mode === 'visualPulse' || this.mode === 'vtally';
+    const isAudioPulse = this.mode === 'audioPulse' || this.mode === 'atally';
+
     if (nextTrial && this.cubeVisuals === 'static') {
-      if (this.mode === 'vtally') {
+      if (isVisualPulse) {
         for (let i = 0; i < 4; i++) {
           if (`shape${i}` in nextTrial || `color${i}` in nextTrial || `image${i}` in nextTrial) {
             preloadStimulus(
@@ -431,7 +434,7 @@ export class QuadBoxScene {
       }
     }
 
-    // Variable N-Back giant digit overlay
+    // Drift N giant digit overlay
     if (trial && trial.variableNBack) {
       this.varNOverlay.textContent = String(trial.variableNBack);
       this.varNOverlay.classList.remove('hidden');
@@ -439,8 +442,8 @@ export class QuadBoxScene {
       this.varNOverlay.classList.add('hidden');
     }
 
-    // Audio tally pulse
-    if (this.mode === 'atally') {
+    // Audio pulse
+    if (isAudioPulse) {
       this._stopDomVideoLoop();
       this.audioIcon.classList.toggle('pulse', Boolean(flash));
       return;
@@ -448,8 +451,8 @@ export class QuadBoxScene {
 
     const useVideo = this.cubeVisuals === 'video';
 
-    // Visual tally (vtally) 2x2 crank grid
-    if (this.mode === 'vtally') {
+    // Visual pulse 2x2 crank grid
+    if (isVisualPulse) {
       const items = [];
       for (let i = 0; i < 4; i++) {
         if (`shape${i}` in trial || `color${i}` in trial || `image${i}` in trial) {
@@ -473,7 +476,7 @@ export class QuadBoxScene {
       const domTargets = [];
       for (const item of items) {
         const wrapper = document.createElement('div');
-        wrapper.className = 'qb-cell-wrapper';
+        wrapper.className = 'nt-cell-wrapper';
         const cell = buildCellElement(false);
         const svgId = computeSvgId(item.shape, item.color, item.image, this.theme);
         const boxColor = computeBoxColor(item.shape, item.color, item.image, this.theme);

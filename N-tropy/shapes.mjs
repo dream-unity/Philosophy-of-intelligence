@@ -1,4 +1,4 @@
-// Exact SVG Shape, Gradient, Voronoi, and Generative Art renderer for Quad Box.
+// Exact SVG Shape, Gradient, Voronoi, and Generative Art renderer for N-tropy.
 // Loads the local sprites/shapes.html SVG library and caches rendered SVG Blob URLs.
 
 import { COLORS_DARK, COLORS_LIGHT, createLehmerRng } from './engine.mjs';

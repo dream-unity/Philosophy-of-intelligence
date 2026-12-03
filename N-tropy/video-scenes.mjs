@@ -1,11 +1,11 @@
 /**
- * Procedural Real-Time Video Scene Engine for Quad Box Cube Faces.
+ * Procedural Real-Time Video Scene Engine for N-tropy Cube Faces.
  *
  * Replaces static icons/pictures inside every stimulus cube with miniature
  * living 60fps animated cinema worlds. Each shape/image maps deterministically
  * to an unforgettable motion diorama while the trial's Color drives an
  * unmistakable chromatic film-grade palette + cinema frame so both Color (F)
- * and Scene/Shape (J) remain 100% independently readable in Quad N-Back.
+ * and Scene/Shape (J) remain 100% independently readable in 4-Channel N-Back.
  *
  * Pure descriptor resolution & palette math are zero-DOM for fast Node testing.
  */
@@ -13,7 +13,7 @@
 import { COLORS_DARK, COLORS_LIGHT, createLehmerRng } from './engine.mjs';
 
 /**
- * Curated cinema-grade palettes for every Quad Box color so each video scene
+ * Curated cinema-grade palettes for every N-tropy color so each video scene
  * has a rich dark backdrop, luminous midtone, glowing accent, and crisp frame
  * that keeps all 8 colors immediately distinguishable at a glance.
  */
@@ -34,7 +34,7 @@ const LIGHT_FRAME_OVERRIDE = {
 };
 
 /**
- * 9 Signature Living Cinema Scenes mapped 1:1 to Quad Box's 9 Basic Shapes.
+ * 9 Signature Living Cinema Scenes mapped 1:1 to N-tropy's 9 Basic Shapes.
  */
 export const BASIC_VIDEO_SCENES = {
   star:       { id: 'supernova',  title: 'Supernova Orbit',     kind: 'cinema' },
@@ -91,7 +91,7 @@ function hslToHex(h, s, l) {
 }
 
 /**
- * Returns a cinema color palette for any Quad Box color key (basic color name,
+ * Returns a cinema color palette for any N-tropy color key (basic color name,
  * gradient_*, voronoi_*, generative_*, or empty/inner).
  */
 export function getSceneColorPalette(color, theme = 'dark') {
@@ -121,7 +121,7 @@ export function getSceneColorPalette(color, theme = 'dark') {
 }
 
 /**
- * Pure deterministic resolver mapping any Quad Box stimulus `{ shape, color, image, theme }`
+ * Pure deterministic resolver mapping any N-tropy stimulus `{ shape, color, image, theme }`
  * to a living video-scene descriptor.
  */
 export function resolveVideoSceneDescriptor({ shape, color, image, theme = 'dark', svgId = '' } = {}) {

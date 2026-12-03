@@ -3,7 +3,7 @@
  * Luminous Parametric 3x3x3 Lattice, Node Sparks, and Instant-Appear/Vanish
  * Deformable Stimulus Cells.
  *
- * Strictly preserves Quad Box playability & instant stimulus transitions:
+ * Strictly preserves N-tropy playability & instant stimulus transitions:
  * - Zero shrink/fade-out on stimulus vanish (`group.visible = false` immediately).
  * - All 27 cells, 48 curved grid lines, 64 lattice nodes, and the translucent
  *   outer glass shell deform in lockstep via `evaluateMorphPoint()`.
@@ -69,7 +69,7 @@ function createInitialAngles() {
 }
 
 /**
- * Parses Quad Box 3D position string 'x-y-z' (0..2) into canonical bounds [u0,u1,v0,v1,w0,w1].
+ * Parses N-tropy 3D position string 'x-y-z' (0..2) into canonical bounds [u0,u1,v0,v1,w0,w1].
  * Note: CSS Y goes downward (0=top, 2=bottom), while Three.js Y goes upward (+1=top, -1=bottom).
  */
 function parsePositionBounds(posStr) {
@@ -259,7 +259,7 @@ function buildCellCageData() {
 }
 
 /**
- * Cached 256x256 CanvasTexture rasterizer for Quad Box SVG shapes, solid colors,
+ * Cached 256x256 CanvasTexture rasterizer for N-tropy SVG shapes, solid colors,
  * gradients, Voronoi, and generative art so every stimulus face is razor sharp.
  */
 class StimulusTextureCache {
@@ -356,7 +356,7 @@ class StimulusTextureCache {
   }
 }
 
-export class MorphingQuadStage {
+export class MorphingLatticeStage {
   constructor(containerEl, { onShapeChange = null } = {}) {
     this.containerEl = containerEl;
     this.onShapeChange = onShapeChange;
@@ -377,7 +377,7 @@ export class MorphingQuadStage {
     this.lastLabel = '';
     this.lastFrameMs = performance.now();
 
-    // Rotation state (continuous Quad Box tumble + optional user drag orbit)
+    // Rotation state (continuous N-tropy tumble + optional user drag orbit)
     this.angles = createInitialAngles();
     this.dragOffsetX = 0;
     this.dragOffsetY = 0;
@@ -387,9 +387,16 @@ export class MorphingQuadStage {
 
     // Build renderer + scene
     this.canvas = document.createElement('canvas');
-    this.canvas.className = 'qb-morph-canvas';
-    this.canvas.dataset.testid = 'quad-box-morph-canvas';
+    this.canvas.className = 'nt-morph-canvas';
+    this.canvas.dataset.testid = 'ntropy-morph-canvas';
     this.containerEl.appendChild(this.canvas);
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this._cancelPendingFrame();
+    });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      if (this.active && !this.disposed) this._scheduleNextFrame();
+    });
 
     const probeCanvas = document.createElement('canvas');
     const probeGl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
@@ -878,9 +885,9 @@ export class MorphingQuadStage {
     this.camera.aspect = aspect;
     // Guarantee full sculpture envelope (~1.78 radius) fits cleanly on narrow portrait screens
     const hTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * aspect;
-    const minZForWidth = 1.82 / Math.max(0.18, hTan);
-    this.camera.position.z = Math.max(5.95, minZForWidth);
-    this.camera.position.y = this.isMobile ? -0.16 : 0.0;
+    const minZForWidth = 1.88 / Math.max(0.18, hTan);
+    this.camera.position.z = Math.max(6.2, minZForWidth);
+    this.camera.position.y = this.isMobile ? -0.34 : -0.18;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
@@ -1248,7 +1255,7 @@ export class MorphingQuadStage {
       this.pulseEnergy = 0;
     }
 
-    // Smooth Quad Box continuous 3D tumble
+    // Smooth N-tropy continuous 3D tumble
     if (this.rotationSpeed > 0 && !this.isDragging) {
       const omega = (2 * Math.PI) / Math.max(4, 3400 / this.rotationSpeed);
       this.angles.x += omega * dt * 0.78;

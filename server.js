@@ -17,6 +17,17 @@ app.use((req, res, next) => {
   next();
 });
 
+// Canonicalize any uppercase/lowercase variation of /N-tropy or /ntropy to /N-tropy/
+app.use((req, res, next) => {
+  const match = req.path.match(/^\/(n-?tropy)(\/.*)?$/i);
+  if (match && (match[1] !== 'N-tropy' || !match[2])) {
+    const rest = match[2] || '/';
+    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    return res.redirect(301, `/N-tropy${rest}${qs}`);
+  }
+  next();
+});
+
 app.use(
   express.static(ROOT_DIR, {
     index: 'index.html',

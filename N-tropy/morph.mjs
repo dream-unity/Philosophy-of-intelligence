@@ -1,5 +1,5 @@
 /**
- * Parametric 3D bijective morphing topologies for the 3x3x3 Quad Box lattice.
+ * Parametric 3D bijective morphing topologies for the 3x3x3 N-tropy lattice.
  *
  * Canonical domain: (u, v, w) in [-1, 1]^3
  * - 4x4x4 lattice intersections at {-1, -1/3, +1/3, +1}
