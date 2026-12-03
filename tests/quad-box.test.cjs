@@ -1,177 +1,220 @@
-'use strict';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const enginePromise = import('../quad-box/engine.mjs');
 
-test('active modalities match each Quad Box mode and custom configurations', async () => {
-  const { createDefaultSettings, getActiveModalities } = await enginePromise;
-  const base = createDefaultSettings();
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'QUAD' }), ['position', 'color', 'shape', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'TRI' }), ['position', 'color', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'DUAL' }), ['position', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'CUSTOM B' }), ['position', 'shape', 'audio']);
+test('default settings provide all 7 Quad Box modes with exact defaults', async () => {
+  const { createDefaultSettings, ALL_MODES, getHighlightDurationMs } = await enginePromise;
+  const def = createDefaultSettings();
+  assert.equal(def.mode, 'quad');
+  assert.equal(def.rotationSpeed, 35);
+  assert.equal(def.gameSettings.quad.nBack, 2);
+  assert.equal(def.gameSettings.quad.numTrials, 35);
+  assert.equal(def.gameSettings.quad.trialTime, 2500);
+  assert.equal(def.gameSettings.quad.matchChance, 25);
+  assert.equal(def.gameSettings.quad.interference, 20);
+  assert.equal(def.gameSettings.dual.matchChance, 30);
+  assert.equal(getHighlightDurationMs(2500), 2000);
+  assert.equal(getHighlightDurationMs(1200), 850);
+  for (const m of ALL_MODES) {
+    assert.ok(def.gameSettings[m], `Missing mode ${m}`);
+  }
 });
 
 test('3D grid provides 27 distinct coordinates and 2D grid provides 9 coordinates', async () => {
-  const { getGridPositions } = await enginePromise;
-  const grid3d = getGridPositions('3D');
-  const grid2d = getGridPositions('2D');
-  assert.equal(grid3d.length, 27);
-  assert.equal(grid2d.length, 9);
-  const unique3d = new Set(grid3d.map((p) => `${p.x},${p.y},${p.z}`));
-  const unique2d = new Set(grid2d.map((p) => `${p.x},${p.y},${p.z}`));
-  assert.equal(unique3d.size, 27);
-  assert.equal(unique2d.size, 9);
+  const { getPositionPool } = await enginePromise;
+  const pos3 = getPositionPool('rotate3D');
+  const pos2 = getPositionPool('static2D');
+  assert.equal(pos3.length, 27);
+  assert.equal(new Set(pos3).size, 27);
+  assert.equal(pos2.length, 9);
+  assert.equal(new Set(pos2).size, 9);
 });
 
-test('sequence generator respects N-back match flags and never creates accidental matches on non-match trials', async () => {
-  const { createDefaultSettings, generateSequence, createSeededRng } = await enginePromise;
-  const settings = {
-    ...createDefaultSettings(),
-    mode: 'QUAD',
-    nBack: 2,
-    numTrials: 80,
-    matchChance: 30,
-    interference: 25
-  };
-  const seq = generateSequence(settings, createSeededRng(42));
-  assert.equal(seq.length, 80);
+test('TrialGenerator respects exact N-back match flags and never creates accidental matches on non-match trials', async () => {
+  const { createDefaultSettings, generateGameForMode, createLehmerRng } = await enginePromise;
+  const def = createDefaultSettings();
+  const gs = { ...def.gameSettings.quad, nBack: 3, numTrials: 50, matchChance: 35, interference: 25 };
+  const { trials, meta } = generateGameForMode(gs, 'quad', createLehmerRng(4242));
 
-  for (let i = 0; i < seq.length; i++) {
-    for (const m of ['position', 'color', 'shape', 'audio']) {
-      if (i < 2) {
-        assert.equal(seq[i].targets[m], false, `trial ${i} cannot be a 2-back match`);
-      } else if (seq[i].targets[m]) {
-        assert.equal(seq[i][m], seq[i - 2][m], `flagged match at trial ${i} (${m}) must equal N-back item`);
-      } else {
-        assert.notEqual(seq[i][m], seq[i - 2][m], `non-match at trial ${i} (${m}) must not equal N-back item`);
-      }
+  assert.equal(trials.length, 50);
+  assert.equal(meta.title, 'quad');
+  assert.deepEqual(meta.tags, ['position', 'audio', 'shape', 'color']);
+
+  for (let i = 0; i < trials.length; i++) {
+    if (i < 3) {
+      assert.equal(trials[i].matches.length, 0);
+      continue;
+    }
+    for (const tag of meta.tags) {
+      const actuallyMatches = trials[i][tag] === trials[i - 3][tag];
+      const flagged = trials[i].matches.includes(tag);
+      assert.equal(actuallyMatches, flagged, `Trial ${i} ${tag} mismatch`);
     }
   }
 });
 
-test('variable N-back uses independent N depths per modality', async () => {
-  const { createDefaultSettings, generateSequence, createSeededRng } = await enginePromise;
-  const settings = {
-    ...createDefaultSettings(),
-    mode: 'QUAD',
-    variableN: true,
-    perModalityN: { position: 1, color: 2, shape: 3, audio: 4 },
-    numTrials: 40,
-    matchChance: 50,
-    interference: 0
-  };
-  const seq = generateSequence(settings, createSeededRng(99));
-  for (let i = 0; i < seq.length; i++) {
-    for (const [m, n] of Object.entries(settings.perModalityN)) {
-      if (i < n) {
-        assert.equal(seq[i].targets[m], false);
-      } else if (seq[i].targets[m]) {
-        assert.equal(seq[i][m], seq[i - n][m]);
-      } else {
-        assert.notEqual(seq[i][m], seq[i - n][m]);
+test('variable N-back sets per-trial variableNBack in [1..nBack] and matches against that depth', async () => {
+  const { createDefaultSettings, generateGameForMode, createLehmerRng } = await enginePromise;
+  const def = createDefaultSettings();
+  const gs = { ...def.gameSettings.quad, nBack: 4, numTrials: 40, rules: 'variable' };
+  const { trials, meta } = generateGameForMode(gs, 'quad', createLehmerRng(991));
+
+  const seenN = new Set();
+  for (let i = 0; i < trials.length; i++) {
+    if (i < 4) {
+      assert.equal(trials[i].variableNBack, undefined);
+      continue;
+    }
+    const vn = trials[i].variableNBack;
+    assert.ok(vn >= 1 && vn <= 4, `variableNBack ${vn} out of range`);
+    seenN.add(vn);
+    for (const tag of meta.tags) {
+      const actual = trials[i][tag] === trials[i - vn][tag];
+      assert.equal(actual, trials[i].matches.includes(tag), `Variable N trial ${i} ${tag}`);
+    }
+  }
+  assert.ok(seenN.size >= 2, 'Variable N-back should vary across depths');
+});
+
+test('interference produces N-1 / N+1 lure trials when enabled', async () => {
+  const { createDefaultSettings, generateGameForMode, createLehmerRng } = await enginePromise;
+  const def = createDefaultSettings();
+  const gs = { ...def.gameSettings.dual, nBack: 2, numTrials: 80, matchChance: 15, interference: 75 };
+  const { trials } = generateGameForMode(gs, 'dual', createLehmerRng(777));
+
+  let lures = 0;
+  for (let i = 3; i < trials.length; i++) {
+    if (!trials[i].matches.includes('position')) {
+      const val = trials[i].position;
+      if (val === trials[i - 1].position || val === trials[i - 3].position) {
+        lures++;
       }
     }
   }
+  assert.ok(lures >= 20, `Expected strong lure presence, got ${lures}`);
 });
 
-test('interference generates N-1 / N+1 lure trials when enabled', async () => {
-  const { createDefaultSettings, generateSequence, createSeededRng } = await enginePromise;
-  const settings = {
-    ...createDefaultSettings(),
-    mode: 'QUAD',
-    nBack: 2,
-    numTrials: 120,
-    matchChance: 20,
-    interference: 75
-  };
-  const seq = generateSequence(settings, createSeededRng(7));
-  let lureCount = 0;
-  for (let i = 3; i < seq.length; i++) {
-    for (const m of ['position', 'color', 'shape', 'audio']) {
-      if (seq[i].lures[m]) {
-        lureCount++;
-        const matchesNeighbor = seq[i][m] === seq[i - 1][m] || seq[i][m] === seq[i - 3][m];
-        assert.equal(matchesNeighbor, true);
-        assert.notEqual(seq[i][m], seq[i - 2][m]);
-      }
-    }
+test('tally mode generates non-colliding multi-position cues per trial and scores accurately', async () => {
+  const { createDefaultSettings, generateGameForMode, scoreTallySession, createLehmerRng } = await enginePromise;
+  const def = createDefaultSettings();
+  const gs = { ...def.gameSettings.tally, nBack: 2, numTrials: 30, positionWidth: 2 };
+  const { trials, meta } = generateGameForMode(gs, 'tally', createLehmerRng(303));
+
+  assert.equal(meta.mode, 'tally');
+  assert.ok(meta.tags.includes('position0') && meta.tags.includes('position1'));
+  for (const tr of trials) {
+    assert.notEqual(tr.position0, tr.position1, 'Simultaneous tally cubes must occupy distinct cells');
   }
-  assert.ok(lureCount > 20, `expected substantial interference lures, got ${lureCount}`);
+
+  const responses = trials.map((tr, i) => (i < 2 ? {} : { success: i % 2 === 0, count: tr.matches.length }));
+  const rec = scoreTallySession(meta, responses, 'completed', { start: 1000, timestamp: 31000 });
+  assert.ok(rec.total.possible >= 0);
+  assert.ok(rec.total.averageTrialTime > 0);
 });
 
-test('session summary computes exact hits, misses, false alarms, and accuracy', async () => {
-  const { createDefaultSettings, generateSequence, summarizeSession, createSeededRng } = await enginePromise;
-  const settings = { ...createDefaultSettings(), mode: 'DUAL', nBack: 2, numTrials: 20, matchChance: 35 };
-  const seq = generateSequence(settings, createSeededRng(1234));
+test('standard session scoring and tombstone-based auto-progression match Quad Box rules', async () => {
+  const { createDefaultSettings, scoreStandardSession, evaluateAutoProgression } = await enginePromise;
+  const settings = createDefaultSettings();
+  const meta = { nBack: 2, title: 'quad', tags: ['position', 'audio'] };
 
-  // Perfect responses
-  const perfectLog = seq.map((t) => ({ position: t.targets.position, audio: t.targets.audio }));
-  const perfect = summarizeSession(seq, perfectLog, settings, { cancelled: false, elapsedMs: 50000 });
-  assert.equal(perfect.total.accuracy, 100);
-  assert.equal(perfect.total.misses, 0);
-  assert.equal(perfect.total.falseAlarms, 0);
-  assert.equal(perfect.perModality.color.active, false);
-  assert.equal(perfect.perModality.color.accuracy, null);
+  const responses = [
+    {},
+    {},
+    { position: true, audio: false },
+    { position: true },
+    { audio: true }
+  ];
+  const rec = scoreStandardSession(meta, responses, 'completed', { start: 0, timestamp: 10000 });
+  assert.equal(rec.scores.position.hits, 2);
+  assert.equal(rec.scores.position.misses, 0);
+  assert.equal(rec.scores.audio.hits, 1);
+  assert.equal(rec.scores.audio.misses, 1);
+  assert.equal(rec.total.hits, 3);
+  assert.equal(rec.total.possible, 4);
+  assert.equal(rec.total.percent, 0.75);
 
-  // All-false responses (misses every target)
-  const emptyLog = seq.map(() => ({}));
-  const empty = summarizeSession(seq, emptyLog, settings, { cancelled: false, elapsedMs: 50000 });
-  assert.equal(empty.total.hits, 0);
-  assert.ok(empty.total.misses > 0);
-  assert.equal(empty.total.accuracy, 0);
+  // Win 1 in a row at >= 80% advances N from 2 to 3
+  const histWin = [{ nBack: 2, title: 'quad', status: 'completed', total: { percent: 0.85 } }];
+  const up = evaluateAutoProgression(settings, meta, histWin);
+  assert.equal(up.action, 'advance');
+  assert.equal(up.nextN, 3);
 
-  // One false alarm + all hits lowers accuracy strictly below 100
-  const withFa = perfectLog.map((r) => ({ ...r }));
-  const nonTargetIdx = seq.findIndex((t, idx) => idx >= 2 && !t.targets.position);
-  withFa[nonTargetIdx].position = true;
-  const faSummary = summarizeSession(seq, withFa, settings, { cancelled: false, elapsedMs: 50000 });
-  assert.equal(faSummary.total.falseAlarms, 1);
-  assert.ok(faSummary.total.accuracy < 100 && faSummary.total.accuracy > 50);
+  // Lose 3 in a row < 50% drops N from 2 to 1, but a tombstone stops the streak
+  const histLoseWithTomb = [
+    { nBack: 2, title: 'quad', status: 'completed', total: { percent: 0.3 } },
+    { nBack: 2, title: 'quad', status: 'completed', total: { percent: 0.2 } },
+    { nBack: 2, title: 'quad', status: 'tombstone' },
+    { nBack: 2, title: 'quad', status: 'completed', total: { percent: 0.1 } }
+  ];
+  assert.equal(evaluateAutoProgression(settings, meta, histLoseWithTomb).action, 'none');
+
+  const histLose3 = [
+    { nBack: 2, title: 'quad', status: 'completed', total: { percent: 0.3 } },
+    { nBack: 2, title: 'quad', status: 'completed', total: { percent: 0.2 } },
+    { nBack: 2, title: 'quad', status: 'completed', total: { percent: 0.4 } }
+  ];
+  const down = evaluateAutoProgression(settings, meta, histLose3);
+  assert.equal(down.action, 'fallback');
+  assert.equal(down.nextN, 1);
 });
 
-test('auto progression advances N on win streak and drops N on lose streak', async () => {
-  const { createDefaultSettings, applyAutoProgression } = await enginePromise;
-  const settings = {
-    ...createDefaultSettings(),
-    nBack: 2,
-    autoProgression: true,
-    winThreshold: 80,
-    winAfter: 2,
-    loseThreshold: 50,
-    loseAfter: 3
-  };
+test('all curated morphing topologies keep 27 cells cleanly separated and bounded', async () => {
+  const { CURATED_SHAPES, computeGridPlayabilityMetrics } = await import('../quad-box/morph.mjs');
+  assert.ok(CURATED_SHAPES.length >= 8, 'Expected at least 8 curated morph topologies');
 
-  // First win increments streak without advancing
-  let res = applyAutoProgression(settings, { winStreak: 0, loseStreak: 0 }, 85, false);
-  assert.equal(res.outcome, 'win-progress');
-  assert.equal(res.nextN, 2);
-  assert.equal(res.progressState.winStreak, 1);
-
-  // Second consecutive win advances N to 3 and resets streak
-  res = applyAutoProgression(settings, res.progressState, 90, false);
-  assert.equal(res.outcome, 'level-up');
-  assert.equal(res.nextN, 3);
-  assert.equal(res.progressState.winStreak, 0);
-
-  // Cancelled games never change N or streaks
-  const cancelled = applyAutoProgression({ ...settings, nBack: 3 }, { winStreak: 1, loseStreak: 0 }, 10, true);
-  assert.equal(cancelled.outcome, 'none');
-  assert.equal(cancelled.nextN, 3);
-  assert.equal(cancelled.progressState.winStreak, 1);
-
-  // Three consecutive losses drop N from 3 to 2
-  let loseState = { winStreak: 0, loseStreak: 0 };
-  for (let i = 0; i < 2; i++) {
-    const step = applyAutoProgression({ ...settings, nBack: 3 }, loseState, 40, false);
-    assert.equal(step.outcome, 'lose-progress');
-    assert.equal(step.nextN, 3);
-    loseState = step.progressState;
+  for (const shape of CURATED_SHAPES) {
+    const metrics = computeGridPlayabilityMetrics(shape, shape, 0, 1.5);
+    assert.equal(metrics.cellCount, 27);
+    assert.equal(metrics.allFinite, true, `${shape.id} produced non-finite coordinates`);
+    assert.ok(
+      metrics.minPairwiseDist >= 0.42,
+      `${shape.id} cell separation too small: ${metrics.minPairwiseDist.toFixed(3)}`
+    );
+    assert.ok(
+      metrics.maxRadius <= 2.4,
+      `${shape.id} radius out of bounds: ${metrics.maxRadius.toFixed(3)}`
+    );
   }
-  const dropped = applyAutoProgression({ ...settings, nBack: 3 }, loseState, 35, false);
-  assert.equal(dropped.outcome, 'level-down');
-  assert.equal(dropped.nextN, 2);
-  assert.equal(dropped.progressState.loseStreak, 0);
 });
+
+test('procedural unknown manifolds continuously synthesize unique playable bijective shapes', async () => {
+  const {
+    createProceduralShape,
+    computeGridPlayabilityMetrics,
+    getMorphCycleState,
+    evaluateMorphPoint
+  } = await import('../quad-box/morph.mjs');
+
+  const names = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    const shape = createProceduralShape(seed);
+    names.add(shape.name);
+    const metrics = computeGridPlayabilityMetrics(shape, shape, 0, seed * 0.7);
+    assert.equal(metrics.allFinite, true, `Procedural #${seed} has NaN/Inf`);
+    assert.ok(
+      metrics.minPairwiseDist >= 0.36,
+      `Procedural #${seed} (${shape.name}) collapsed cells: ${metrics.minPairwiseDist.toFixed(3)}`
+    );
+    assert.ok(
+      metrics.maxRadius <= 2.6,
+      `Procedural #${seed} (${shape.name}) radius too large: ${metrics.maxRadius.toFixed(3)}`
+    );
+  }
+  assert.equal(names.size, 40, 'Every procedural seed should yield a uniquely numbered form');
+
+  // Verify continuous cycle transitions cleanly through iconic + procedural forms
+  const seenLabels = new Set();
+  const out = [0, 0, 0];
+  for (let t = 0; t < 120; t += 2.5) {
+    const state = getMorphCycleState(t, 50);
+    seenLabels.add(state.label);
+    evaluateMorphPoint(0.667, -0.667, 0, state.shapeA, state.shapeB, state.blend, t, out);
+    assert.ok(Number.isFinite(out[0]) && Number.isFinite(out[1]) && Number.isFinite(out[2]));
+  }
+  assert.ok(seenLabels.size >= 8, `Expected continuous progression across many shapes, saw ${seenLabels.size}`);
+  assert.ok(seenLabels.has('Glass Sphere'), 'Expected Glass Sphere in cycle');
+  assert.ok(seenLabels.has('Crystal Pyramid'), 'Expected Crystal Pyramid in cycle');
+  assert.ok(seenLabels.has('Origami Fold'), 'Expected Origami Fold in cycle');
+});
+

@@ -1,0 +1,472 @@
+// Unified Quad Box Stage renderer:
+// - Morphing 3D WebGL stage (MorphingQuadStage) with translucent glass shell,
+//   luminous curved 3x3x3 lattice, glowing nodes, and instant appear/vanish deformable cells.
+// - Classic Pure CSS 3D 12-plane cube fallback when Morphing is disabled (or WebGL unavailable).
+// - 2D static grid (81.3svmin), Visual Crank (vtally 2x2), Audio Tally speaker, Variable N-Back digit.
+
+import { createLehmerRng } from './engine.mjs';
+import {
+  computeSvgId,
+  computeBoxColor,
+  computeShapeOuterColor,
+  getSvgUrl,
+  preloadStimulus
+} from './shapes.mjs';
+import { MorphingQuadStage } from './morph-stage.mjs';
+
+const FRAME_TRANSFORMS = [
+  'translateZ(-30.15svmin)',
+  'translateZ(-10.05svmin)',
+  'translateZ(10.05svmin)',
+  'translateZ(30.15svmin)',
+  'translateY(-30.15svmin) rotateX(90deg)',
+  'translateY(-10.05svmin) rotateX(90deg)',
+  'translateY(10.05svmin) rotateX(90deg)',
+  'translateY(30.15svmin) rotateX(90deg)',
+  'translateX(-30.15svmin) rotateY(90deg)',
+  'translateX(-10.05svmin) rotateY(90deg)',
+  'translateX(10.05svmin) rotateY(90deg)',
+  'translateX(30.15svmin) rotateY(90deg)'
+];
+
+const CUBE_FACE_TRANSFORMS = [
+  'translateZ(10svmin)',
+  'translateZ(-10svmin) rotateY(180deg)',
+  'translateX(10svmin) rotateY(-90deg)',
+  'translateX(-10svmin) rotateY(90deg)',
+  'translateY(10svmin) rotateX(90deg)',
+  'translateY(-10svmin) rotateX(-90deg)'
+];
+
+function createInitialRotation() {
+  const bucket = Math.floor(Date.now() / 72e5) * 72e5;
+  const rng = createLehmerRng(bucket);
+  return {
+    x: (rng() * 360).toFixed(2),
+    z: (rng() * 360).toFixed(2),
+    y: (rng() * 360).toFixed(2)
+  };
+}
+
+function buildCellElement(is3D) {
+  const cell = document.createElement('div');
+  cell.className = is3D ? 'qb-cell hidden' : 'qb-cell2d hidden';
+  if (is3D) {
+    for (const tf of CUBE_FACE_TRANSFORMS) {
+      const face = document.createElement('div');
+      face.className = 'qb-face';
+      face.style.transform = tf;
+      cell.appendChild(face);
+    }
+  } else {
+    const face = document.createElement('div');
+    face.className = 'qb-face';
+    cell.appendChild(face);
+  }
+  return cell;
+}
+
+function applyCellStyle(cell, { is3D, isVisualCrank, show, flash, transparent, position, boxColor, svgId, shapeOuterColor }) {
+  const baseClass = isVisualCrank ? 'qb-visual-cell' : (is3D ? 'qb-cell' : 'qb-cell2d');
+  if (!show) {
+    cell.className = `${baseClass} hidden`;
+    return;
+  }
+
+  const classes = [baseClass];
+  if (position && !isVisualCrank) {
+    classes.push(`p${position}`);
+  }
+  if (svgId) {
+    if (svgId.includes('-bg-') || svgId.includes('-full_') || svgId.startsWith('voronoi_') || svgId.startsWith('generative_')) {
+      classes.push('no-padding');
+    } else if (svgId.includes('-big_')) {
+      classes.push('little-padding');
+    }
+  }
+  if (flash) classes.push('flash');
+  if (transparent) classes.push('see-through');
+  cell.className = classes.join(' ');
+
+  if (boxColor) {
+    cell.style.setProperty('--face-bg-color', `${boxColor}${transparent ? '3A' : ''}`);
+  } else if (shapeOuterColor) {
+    cell.style.setProperty('--face-bg-color', `${shapeOuterColor}${transparent ? '2A' : ''}`);
+  } else {
+    cell.style.removeProperty('--face-bg-color');
+  }
+
+  if (svgId) {
+    const url = getSvgUrl(svgId);
+    if (url) cell.style.setProperty('--shape-url', `url('${url}')`);
+    else cell.style.removeProperty('--shape-url');
+  } else {
+    cell.style.removeProperty('--shape-url');
+  }
+
+  if (transparent) {
+    cell.style.setProperty('--face-size', '72%');
+  } else {
+    cell.style.removeProperty('--face-size');
+  }
+}
+
+export class QuadBoxScene {
+  constructor(mountEl) {
+    this.mountEl = mountEl;
+    this.theme = 'dark';
+    this.mode = 'quad';
+    this.grid = 'rotate3D';
+    this.rotationSpeed = 35;
+    this.morphEnabled = true;
+    this.morphSpeed = 45;
+    this.morphFx = 'full';
+    this.isMobile = false;
+    this.rotStart = createInitialRotation();
+    this.morphStage = null;
+
+    this._buildDOM();
+  }
+
+  _buildDOM() {
+    this.mountEl.innerHTML = '';
+
+    // Variable N-Back giant digit overlay
+    this.varNOverlay = document.createElement('div');
+    this.varNOverlay.className = 'qb-var-n-overlay hidden';
+    this.mountEl.appendChild(this.varNOverlay);
+
+    // 0. Morphing 3D WebGL Stage container
+    this.wrapMorph = document.createElement('div');
+    this.wrapMorph.className = 'qb-stage-morph hidden';
+    this.wrapMorph.dataset.testid = 'quad-box-morph-stage';
+    this.mountEl.appendChild(this.wrapMorph);
+
+    // Subtle static morph topology caption (bottom-left, non-intrusive)
+    this.morphBadge = document.createElement('div');
+    this.morphBadge.className = 'qb-morph-badge hidden';
+    this.morphBadge.setAttribute('aria-live', 'off');
+    this.morphBadge.dataset.testid = 'morph-shape-label';
+    this.mountEl.appendChild(this.morphBadge);
+
+    try {
+      this.morphStage = new MorphingQuadStage(this.wrapMorph, {
+        onShapeChange: (state) => {
+          this.morphBadge.textContent = state.label;
+        }
+      });
+    } catch {
+      this.morphStage = null;
+    }
+
+    // 1. Classic CSS 3D Rotating Cube container
+    this.wrap3D = document.createElement('div');
+    this.wrap3D.className = 'qb-stage-3d';
+    this.wrap3D.dataset.testid = 'quad-box-stage';
+
+    this.offset3D = document.createElement('div');
+    this.offset3D.className = 'qb-scene-offset';
+
+    this.scene3D = document.createElement('div');
+    this.scene3D.className = 'qb-scene';
+    this.scene3D.style.setProperty('--rotation-start-x', `${this.rotStart.x}deg`);
+    this.scene3D.style.setProperty('--rotation-start-y', `${this.rotStart.y}deg`);
+    this.scene3D.style.setProperty('--rotation-start-z', `${this.rotStart.z}deg`);
+
+    this.cells3D = [];
+    for (let i = 0; i < 4; i++) {
+      const cell = buildCellElement(true);
+      this.cells3D.push(cell);
+      this.scene3D.appendChild(cell);
+    }
+
+    this.frames3D = [];
+    for (const tf of FRAME_TRANSFORMS) {
+      const img = document.createElement('img');
+      img.className = 'qb-frame-img';
+      img.src = './frame-dark.svg';
+      img.alt = '';
+      img.draggable = false;
+      img.style.transform = tf;
+      this.frames3D.push(img);
+      this.scene3D.appendChild(img);
+    }
+
+    this.offset3D.appendChild(this.scene3D);
+    this.wrap3D.appendChild(this.offset3D);
+    this.mountEl.appendChild(this.wrap3D);
+
+    // 2. 2D Static Grid container
+    this.wrap2D = document.createElement('div');
+    this.wrap2D.className = 'qb-stage-2d hidden';
+
+    this.board2D = document.createElement('div');
+    this.board2D.className = 'qb-board-2d';
+
+    this.cells2D = [];
+    for (let i = 0; i < 4; i++) {
+      const cell = buildCellElement(false);
+      this.cells2D.push(cell);
+      this.board2D.appendChild(cell);
+    }
+
+    this.frame2D = document.createElement('img');
+    this.frame2D.className = 'qb-frame-img';
+    this.frame2D.src = './frame-dark.svg';
+    this.frame2D.alt = '';
+    this.frame2D.draggable = false;
+    this.board2D.appendChild(this.frame2D);
+    this.wrap2D.appendChild(this.board2D);
+    this.mountEl.appendChild(this.wrap2D);
+
+    // 3. Visual Crank (vtally) 2x2 grid
+    this.wrapCrank = document.createElement('div');
+    this.wrapCrank.className = 'qb-visual-crank hidden';
+    this.crankGrid = document.createElement('div');
+    this.crankGrid.className = 'qb-visual-grid';
+    this.wrapCrank.appendChild(this.crankGrid);
+    this.mountEl.appendChild(this.wrapCrank);
+
+    // 4. Audio Tally (atally) pulsing speaker indicator
+    this.wrapAudioTally = document.createElement('div');
+    this.wrapAudioTally.className = 'qb-audio-tally hidden';
+    this.wrapAudioTally.innerHTML = `
+      <svg class="qb-audio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+    `;
+    this.audioIcon = this.wrapAudioTally.querySelector('.qb-audio-icon');
+    this.mountEl.appendChild(this.wrapAudioTally);
+  }
+
+  _useMorphStage() {
+    const showCrank = this.mode === 'vtally';
+    const showAudioOnly = this.mode === 'atally';
+    const show2D = !showCrank && !showAudioOnly && this.grid === 'static2D';
+    const show3D = !showCrank && !showAudioOnly && !show2D;
+    return show3D && this.morphEnabled && Boolean(this.morphStage);
+  }
+
+  configure({ theme, mode, grid, rotationSpeed, morphEnabled, morphSpeed, morphFx, isMobile }) {
+    this.theme = theme === 'light' ? 'light' : 'dark';
+    this.mode = mode || 'quad';
+    this.grid = grid === 'static2D' ? 'static2D' : 'rotate3D';
+    this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));
+    this.morphEnabled = morphEnabled !== undefined ? Boolean(morphEnabled) : true;
+    this.morphSpeed = Math.max(0, Math.min(100, Number(morphSpeed ?? 45)));
+    this.morphFx = ['full', 'subtle', 'wireframe'].includes(morphFx) ? morphFx : 'full';
+    this.isMobile = Boolean(isMobile);
+
+    const frameSrc = this.theme === 'dark' ? './frame-dark.svg' : './frame-light.svg';
+    for (const img of this.frames3D) {
+      if (img.getAttribute('src') !== frameSrc) img.setAttribute('src', frameSrc);
+    }
+    if (this.frame2D.getAttribute('src') !== frameSrc) {
+      this.frame2D.setAttribute('src', frameSrc);
+    }
+
+    if (this.rotationSpeed <= 0) {
+      this.scene3D.style.animationPlayState = 'paused';
+    } else {
+      const dur = Math.max(1, Math.round(3400 / this.rotationSpeed));
+      this.scene3D.style.animationDuration = `${dur}s`;
+      this.scene3D.style.animationPlayState = 'running';
+    }
+
+    this.offset3D.classList.toggle('is-mobile', this.isMobile);
+
+    const showCrank = this.mode === 'vtally';
+    const showAudioOnly = this.mode === 'atally';
+    const show2D = !showCrank && !showAudioOnly && this.grid === 'static2D';
+    const show3D = !showCrank && !showAudioOnly && !show2D;
+    const useMorph = show3D && this.morphEnabled && Boolean(this.morphStage);
+
+    this.wrapMorph.classList.toggle('hidden', !useMorph);
+    this.morphBadge.classList.toggle('hidden', !useMorph);
+    this.wrap3D.classList.toggle('hidden', !show3D || useMorph);
+    this.wrap2D.classList.toggle('hidden', !show2D);
+    this.wrapCrank.classList.toggle('hidden', !showCrank);
+    this.wrapAudioTally.classList.toggle('hidden', !showAudioOnly);
+
+    if (this.morphStage) {
+      this.morphStage.configure({
+        theme: this.theme,
+        rotationSpeed: this.rotationSpeed,
+        morphSpeed: this.morphSpeed,
+        morphFx: this.morphFx,
+        isMobile: this.isMobile,
+        active: useMorph
+      });
+    }
+  }
+
+  renderTrial({ trial = {}, nextTrial = null, highlight = false, flash = false, trialIndex = 0 }) {
+    if (nextTrial) {
+      if (this.mode === 'vtally') {
+        for (let i = 0; i < 4; i++) {
+          if (`shape${i}` in nextTrial || `color${i}` in nextTrial || `image${i}` in nextTrial) {
+            preloadStimulus(
+              { shape: nextTrial[`shape${i}`], color: nextTrial[`color${i}`], image: nextTrial[`image${i}`] },
+              this.theme
+            );
+          }
+        }
+      } else {
+        preloadStimulus(nextTrial, this.theme);
+      }
+    }
+
+    // Variable N-Back giant digit overlay
+    if (trial && trial.variableNBack) {
+      this.varNOverlay.textContent = String(trial.variableNBack);
+      this.varNOverlay.classList.remove('hidden');
+    } else {
+      this.varNOverlay.classList.add('hidden');
+    }
+
+    // Audio tally pulse
+    if (this.mode === 'atally') {
+      this.audioIcon.classList.toggle('pulse', Boolean(flash));
+      return;
+    }
+
+    // Visual tally (vtally) 2x2 crank grid
+    if (this.mode === 'vtally') {
+      const items = [];
+      for (let i = 0; i < 4; i++) {
+        if (`shape${i}` in trial || `color${i}` in trial || `image${i}` in trial) {
+          items.push({
+            shape: trial[`shape${i}`],
+            color: trial[`color${i}`],
+            image: trial[`image${i}`]
+          });
+        }
+      }
+      if (this.rotationSpeed === 0 || items.length === 0) {
+        this.crankGrid.style.transform = '';
+      } else {
+        const period = Math.max(1, Math.floor(2000 / this.rotationSpeed));
+        const angle = ((trialIndex % period) * 2 * Math.PI) / period;
+        const dx = (Math.cos(angle) * 7).toFixed(2);
+        const dy = (Math.sin(angle) * 7).toFixed(2);
+        this.crankGrid.style.transform = `translate(${dx}svmin, ${dy}svmin)`;
+      }
+      this.crankGrid.innerHTML = '';
+      for (const item of items) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'qb-cell-wrapper';
+        const cell = buildCellElement(false);
+        const svgId = computeSvgId(item.shape, item.color, item.image, this.theme);
+        const boxColor = computeBoxColor(item.shape, item.color, item.image, this.theme);
+        const shapeOuterColor = computeShapeOuterColor(item.color, this.theme);
+        applyCellStyle(cell, {
+          is3D: false,
+          isVisualCrank: true,
+          show: true,
+          flash: false,
+          transparent: false,
+          position: '0',
+          boxColor,
+          svgId,
+          shapeOuterColor
+        });
+        wrapper.appendChild(cell);
+        this.crankGrid.appendChild(wrapper);
+      }
+      return;
+    }
+
+    const svgId = computeSvgId(trial.shape, trial.color, trial.image, this.theme);
+    const boxColor = computeBoxColor(trial.shape, trial.color, trial.image, this.theme);
+    const shapeOuterColor = computeShapeOuterColor(trial.color, this.theme);
+
+    // Morphing WebGL 3D stage path (with INSTANT appear/vanish!)
+    if (this._useMorphStage()) {
+      for (const c of this.cells3D) c.classList.add('hidden');
+      for (const c of this.cells2D) c.classList.add('hidden');
+
+      const items = [];
+      if (trial.position0) {
+        const transparent = Boolean(trial.position1);
+        for (let i = 0; i < 4; i++) {
+          const pos = trial[`position${i}`];
+          items.push({
+            show: Boolean(pos),
+            position: pos || '1-1-1',
+            transparent,
+            boxColor,
+            svgId,
+            shapeOuterColor
+          });
+        }
+      } else {
+        items.push({
+          show: Boolean(trial.position && highlight),
+          position: trial.position || '1-1-1',
+          transparent: false,
+          boxColor,
+          svgId,
+          shapeOuterColor
+        });
+      }
+      this.morphStage.renderStimuli({ items, nextTrial, flash });
+      return;
+    }
+
+    if (this.morphStage) this.morphStage.clearStimuli();
+
+    // Classic CSS 3D / 2D or Position Tally 3D / 2D
+    const is3D = this.grid !== 'static2D';
+    const cells = is3D ? this.cells3D : this.cells2D;
+    const otherCells = is3D ? this.cells2D : this.cells3D;
+    for (const c of otherCells) c.classList.add('hidden');
+
+    if (trial.position0) {
+      const transparent = is3D && Boolean(trial.position1);
+      for (let i = 0; i < 4; i++) {
+        const pos = trial[`position${i}`];
+        applyCellStyle(cells[i], {
+          is3D,
+          isVisualCrank: false,
+          show: Boolean(pos),
+          flash: Boolean(flash),
+          transparent,
+          position: pos || '0-0-0',
+          boxColor,
+          svgId,
+          shapeOuterColor
+        });
+      }
+    } else {
+      applyCellStyle(cells[0], {
+        is3D,
+        isVisualCrank: false,
+        show: Boolean(trial.position && highlight),
+        flash: false,
+        transparent: false,
+        position: trial.position || '0-0-0',
+        boxColor,
+        svgId,
+        shapeOuterColor
+      });
+      for (let i = 1; i < 4; i++) {
+        cells[i].classList.add('hidden');
+      }
+    }
+  }
+
+  clearStimulus() {
+    if (this.morphStage) this.morphStage.clearStimuli();
+    this.renderTrial({ trial: {}, highlight: false, flash: false });
+  }
+
+  setMorphTimeOverride(sec) {
+    return this.morphStage ? this.morphStage.setMorphTimeOverride(sec) : null;
+  }
+
+  getMorphSnapshot() {
+    return this.morphStage ? this.morphStage.getMorphSnapshot() : null;
+  }
+}

@@ -1,142 +1,87 @@
-import { AUDIO_SETS } from './engine.mjs';
+// Real Quad Box audio playback engine using bundled .opus / .mp3 voice clips.
+// Preloads the active audioSource pool and cleanly cancels on session stop.
 
-export class QuadAudioEngine {
+import { getAudioPool } from './engine.mjs';
+
+export class QuadAudioPlayer {
   constructor() {
-    this.ctx = null;
-    this.voices = [];
-    this._loadVoices();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.addEventListener?.('voiceschanged', () => this._loadVoices());
-    }
+    this.cache = new Map();
+    this.activeElements = new Set();
+    this.preferMp3 = /iP(ad|hone|od)/.test(navigator.userAgent);
   }
 
-  _loadVoices() {
-    try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      this.voices = window.speechSynthesis.getVoices() || [];
-    } catch {
-      this.voices = [];
-    }
+  _buildUrl(token, ext) {
+    return `./audio/${token}.${ext}`;
   }
 
-  _ensureAudioContext() {
-    try {
-      if (!this.ctx && typeof window !== 'undefined') {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
+  _createAudio(token) {
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = this._buildUrl(token, this.preferMp3 ? 'mp3' : 'opus');
+    audio.addEventListener('error', () => {
+      if (!audio.dataset.fallbackTried) {
+        audio.dataset.fallbackTried = '1';
+        audio.src = this._buildUrl(token, this.preferMp3 ? 'opus' : 'mp3');
       }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+    });
+    return audio;
+  }
+
+  preload(token) {
+    if (!this.cache.has(token)) {
+      this.cache.set(token, this._createAudio(token));
+    }
+  }
+
+  cacheAudioSource(audioSource) {
+    for (const token of getAudioPool(audioSource)) {
+      this.preload(token);
+    }
+  }
+
+  play(token) {
+    if (!token) return Promise.resolve();
+    this.preload(token);
+    const base = this.cache.get(token);
+    const node = base ? base.cloneNode(true) : this._createAudio(token);
+    node.volume = 1;
+    this.activeElements.add(node);
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(guard);
+        this.activeElements.delete(node);
+        resolve();
+      };
+
+      // Safety guard so muted/headless environments never stall the trial loop
+      const guard = window.setTimeout(done, 1800);
+      node.addEventListener('ended', done, { once: true });
+      node.addEventListener('error', done, { once: true });
+
+      try {
+        const playPromise = node.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(done);
+        }
+      } catch {
+        done();
       }
-    } catch {
-      // Ignore audio context errors in restricted environments
-    }
+    });
   }
 
-  _pickVoice(profile) {
-    const enVoices = this.voices.filter((v) => /^en/i.test(v.lang));
-    if (!enVoices.length) return null;
-    const isFemale = profile.startsWith('female');
-    const isMale = profile.startsWith('male');
-    const idx = Number(profile.split('-')[1] || 1) - 1;
-
-    if (isFemale) {
-      const f = enVoices.filter((v) => /female|samantha|victoria|karen|moira|tessa|zira|google uk english female|aria|jenny/i.test(v.name));
-      if (f.length) return f[idx % f.length];
-    }
-    if (isMale) {
-      const m = enVoices.filter((v) => /male|daniel|alex|fred|david|mark|google uk english male|guy/i.test(v.name));
-      if (m.length) return m[idx % m.length];
-    }
-    return enVoices[Math.max(0, idx) % enVoices.length];
-  }
-
-  speakToken(audioSetName, tokenIndex) {
-    const set = AUDIO_SETS[audioSetName] || AUDIO_SETS['Letters M1'];
-    const token = set.items[tokenIndex % set.items.length];
-    if (!token) return;
-
-    let spoken = false;
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        if (!this.voices.length) this._loadVoices();
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(token);
-        utter.lang = 'en-US';
-        utter.pitch = set.pitch;
-        utter.rate = set.rate;
-        utter.volume = 0.95;
-        const voice = this._pickVoice(set.voice);
-        if (voice) utter.voice = voice;
-        window.speechSynthesis.speak(utter);
-        spoken = this.voices.length > 0;
+  stopAll() {
+    for (const node of this.activeElements) {
+      try {
+        node.pause();
+        node.currentTime = 0;
+      } catch {
+        // Ignore stop errors
       }
-    } catch {
-      spoken = false;
     }
-
-    // Distinct pitch-mapped harmonic chime fallback if system speech voices are absent
-    if (!spoken) {
-      this._playFallbackTone(tokenIndex, set.items.length);
-    }
-  }
-
-  _playFallbackTone(index, poolSize) {
-    this._ensureAudioContext();
-    if (!this.ctx) return;
-    try {
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      // Pentatonic-spaced distinct frequencies for clear auditory discrimination
-      const freqs = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freqs[index % Math.min(freqs.length, Math.max(1, poolSize))], now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.26);
-    } catch {
-      // Ignore
-    }
-  }
-
-  playFeedbackCue(kind) {
-    this._ensureAudioContext();
-    if (!this.ctx) return;
-    try {
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = kind === 'hit' ? 'sine' : 'sawtooth';
-      osc.frequency.setValueAtTime(kind === 'hit' ? 660 : 190, now);
-      if (kind === 'hit') {
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-      } else {
-        osc.frequency.exponentialRampToValueAtTime(140, now + 0.11);
-      }
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(kind === 'hit' ? 0.06 : 0.045, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.13);
-    } catch {
-      // Ignore
-    }
-  }
-
-  stop() {
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch {
-      // Ignore
-    }
+    this.activeElements.clear();
   }
 }
