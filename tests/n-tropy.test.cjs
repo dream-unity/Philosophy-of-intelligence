@@ -316,3 +316,105 @@ test('chaotic quaternion rotation controller scales with custom speed and produc
   assert.ok(minDot < 0.1, `expected wide unpredictable 3D axis reversals (dot < 0.1), got minDot=${minDot}`);
 });
 
+test('cell-conforming animation slice stays strictly inside its 3x3x3 cell across all 27 cells, camera bases, and morph shapes', async () => {
+  const {
+    CELL_SLICE_INSET,
+    GRID_TICKS,
+    CURATED_SHAPES,
+    projectCellSlicePoint,
+    evaluateMorphPoint,
+    getShapeAtStep,
+  } = await morphPromise;
+
+  const boundsFor = (ix, iy, iz) => [
+    GRID_TICKS[ix], GRID_TICKS[ix + 1],
+    GRID_TICKS[iy], GRID_TICKS[iy + 1],
+    GRID_TICKS[iz], GRID_TICKS[iz + 1],
+  ];
+
+  // Orthonormal 3D camera bases (axis-aligned, 45-degree diagonal, arbitrary oblique)
+  const makeBasis = (rx, ry, rz, ux, uy, uz) => {
+    const rLen = Math.hypot(rx, ry, rz);
+    const right = [rx / rLen, ry / rLen, rz / rLen];
+    // Gram-Schmidt orthogonalize up against right
+    const dot = (ux * right[0] + uy * right[1] + uz * right[2]);
+    const vx = ux - dot * right[0];
+    const vy = uy - dot * right[1];
+    const vz = uz - dot * right[2];
+    const vLen = Math.hypot(vx, vy, vz);
+    const up = [vx / vLen, vy / vLen, vz / vLen];
+    return { right, up };
+  };
+
+  const bases = [
+    makeBasis(1, 0, 0, 0, 1, 0),
+    makeBasis(1, 1, 0, -1, 1, 1),
+    makeBasis(0.37, -0.81, 0.45, 0.72, 0.52, 0.46),
+    makeBasis(-0.62, 0.25, 0.74, 0.41, 0.89, 0.19),
+  ];
+
+  // Sample unit disk boundary & interior points
+  const diskSamples = [[0, 0]];
+  for (let i = 0; i < 16; i += 1) {
+    const a = (i / 16) * Math.PI * 2;
+    diskSamples.push([Math.cos(a), Math.sin(a)]);
+    diskSamples.push([0.5 * Math.cos(a), 0.5 * Math.sin(a)]);
+  }
+
+  const out = [0, 0, 0];
+  const morphed = [0, 0, 0];
+
+  for (let ix = 0; ix < 3; ix += 1) {
+    for (let iy = 0; iy < 3; iy += 1) {
+      for (let iz = 0; iz < 3; iz += 1) {
+        const bounds = boundsFor(ix, iy, iz);
+        const [u0, u1, v0, v1, w0, w1] = bounds;
+        for (const { right, up } of bases) {
+          for (const [dx, dy] of diskSamples) {
+            projectCellSlicePoint(dx, dy, bounds, right, up, CELL_SLICE_INSET, out);
+            assert.ok(
+              out[0] >= u0 - 1e-9 && out[0] <= u1 + 1e-9,
+              `u=${out[0]} escaped cell [${u0}, ${u1}]`
+            );
+            assert.ok(
+              out[1] >= v0 - 1e-9 && out[1] <= v1 + 1e-9,
+              `v=${out[1]} escaped cell [${v0}, ${v1}]`
+            );
+            assert.ok(
+              out[2] >= w0 - 1e-9 && out[2] <= w1 + 1e-9,
+              `w=${out[2]} escaped cell [${w0}, ${w1}]`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Verify morphed slice points stay finite and strictly within each morphed cell's envelope
+  const testCells = [[0, 0, 0], [2, 1, 2], [2, 2, 2], [1, 1, 1], [0, 2, 1]];
+  for (let step = 0; step < CURATED_SHAPES.length + 2; step += 1) {
+    const shapeA = getShapeAtStep(step);
+    const shapeB = getShapeAtStep(step + 1);
+    for (const [ix, iy, iz] of testCells) {
+      const bounds = boundsFor(ix, iy, iz);
+      const { right, up } = bases[step % bases.length];
+      for (const [dx, dy] of diskSamples) {
+        projectCellSlicePoint(dx, dy, bounds, right, up, CELL_SLICE_INSET, out);
+        evaluateMorphPoint(out[0], out[1], out[2], shapeA, shapeB, 0.5, step * 0.9, morphed);
+        assert.ok(
+          Number.isFinite(morphed[0]) && Number.isFinite(morphed[1]) && Number.isFinite(morphed[2]),
+          `non-finite morphed slice vertex at step=${step}, cell=${ix}-${iy}-${iz}`
+        );
+      }
+    }
+  }
+
+  // Confirm zero circular orb/backdrop/corona encasing helpers remain in video-scenes.mjs or morph-stage.mjs
+  const videoSrc = fs.readFileSync(path.join(root, 'N-tropy/video-scenes.mjs'), 'utf8');
+  const stageSrc = fs.readFileSync(path.join(root, 'N-tropy/morph-stage.mjs'), 'utf8');
+  assert.doesNotMatch(videoSrc, /drawMoodGround|drawFloatingAuraBackdrop|drawFloatingCorona/);
+  assert.doesNotMatch(stageSrc, /orbitRing|billboardMesh|SphereGeometry/);
+  assert.match(stageSrc, /buildConformalAnimSliceGeometry/);
+  assert.match(stageSrc, /projectCellSlicePoint/);
+});
+

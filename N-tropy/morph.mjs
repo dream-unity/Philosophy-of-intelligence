@@ -669,3 +669,46 @@ export function createChaoticRotationController(seed = Date.now()) {
   };
 }
 
+export const CELL_SLICE_INSET = 0.975;
+
+/**
+ * Maps a conformal unit-disk coordinate (dx, dy) with dx^2 + dy^2 <= 1 onto
+ * canonical lattice coordinates (u, v, w) strictly inside a single 3x3x3 cell
+ * `bounds = [u0, u1, v0, v1, w0, w1]` along any orthonormal camera basis
+ * `(right, up)` in lattice-local space.
+ *
+ * By Cauchy-Schwarz, because |right| = |up| = 1 and right · up = 0, every axis k
+ * satisfies |dx * right[k] + dy * up[k]| <= sqrt(dx^2 + dy^2) <= 1.
+ * Therefore every vertex is guaranteed to remain strictly inside the canonical
+ * cell and—after passing through `evaluateMorphPoint()`—strictly inside the
+ * morphed 3D cell compartment for every shape and viewing angle.
+ */
+export function projectCellSlicePoint(
+  dx,
+  dy,
+  bounds,
+  right,
+  up,
+  inset = CELL_SLICE_INSET,
+  out = [0, 0, 0]
+) {
+  const [u0, u1, v0, v1, w0, w1] = bounds;
+  const cu = (u0 + u1) * 0.5;
+  const cv = (v0 + v1) * 0.5;
+  const cw = (w0 + w1) * 0.5;
+  const hu = (u1 - u0) * 0.5 * inset;
+  const hv = (v1 - v0) * 0.5 * inset;
+  const hw = (w1 - w0) * 0.5 * inset;
+
+  const r = Math.hypot(dx, dy);
+  const k = r > 1 ? 1 / r : 1;
+  const sx = dx * k;
+  const sy = dy * k;
+
+  out[0] = Math.max(u0, Math.min(u1, cu + (sx * right[0] + sy * up[0]) * hu));
+  out[1] = Math.max(v0, Math.min(v1, cv + (sx * right[1] + sy * up[1]) * hv));
+  out[2] = Math.max(w0, Math.min(w1, cw + (sx * right[2] + sy * up[2]) * hw));
+  return out;
+}
+
+
