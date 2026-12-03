@@ -1,8 +1,10 @@
 // Unified Quad Box Stage renderer:
 // - Morphing 3D WebGL stage (MorphingQuadStage) with translucent glass shell,
-//   luminous curved 3x3x3 lattice, glowing nodes, and instant appear/vanish deformable cells.
-// - Classic Pure CSS 3D 12-plane cube fallback when Morphing is disabled (or WebGL unavailable).
-// - 2D static grid (81.3svmin), Visual Crank (vtally 2x2), Audio Tally speaker, Variable N-Back digit.
+//   luminous curved 3x3x3 lattice, glowing nodes, and instant appear/vanish
+//   live animated video-scene stimulus cells.
+// - Classic Pure CSS 3D 12-plane cube, 2D static grid (81.3svmin), Visual Crank
+//   (vtally 2x2), and Audio Tally speaker — all supporting live animated video
+//   scenes on every cube/tile face (or optional Classic Static icons).
 
 import { createLehmerRng } from './engine.mjs';
 import {
@@ -13,6 +15,10 @@ import {
   preloadStimulus
 } from './shapes.mjs';
 import { MorphingQuadStage } from './morph-stage.mjs';
+import {
+  resolveVideoSceneDescriptor,
+  drawVideoSceneFrame
+} from './video-scenes.mjs';
 
 const FRAME_TRANSFORMS = [
   'translateZ(-30.15svmin)',
@@ -66,18 +72,42 @@ function buildCellElement(is3D) {
   return cell;
 }
 
-function applyCellStyle(cell, { is3D, isVisualCrank, show, flash, transparent, position, boxColor, svgId, shapeOuterColor }) {
+function ensureFaceCanvases(cell) {
+  const faces = cell.querySelectorAll('.qb-face');
+  const canvases = [];
+  for (const face of faces) {
+    let cv = face.querySelector('.qb-video-canvas');
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.className = 'qb-video-canvas';
+      cv.width = 224;
+      cv.height = 224;
+      face.appendChild(cv);
+    }
+    canvases.push(cv);
+  }
+  return canvases;
+}
+
+function clearFaceCanvases(cell) {
+  cell.querySelectorAll('.qb-video-canvas').forEach((cv) => cv.remove());
+}
+
+function applyCellStyle(cell, {
+  is3D, isVisualCrank, show, flash, transparent, position,
+  boxColor, svgId, shapeOuterColor, videoDesc
+}) {
   const baseClass = isVisualCrank ? 'qb-visual-cell' : (is3D ? 'qb-cell' : 'qb-cell2d');
   if (!show) {
     cell.className = `${baseClass} hidden`;
-    return;
+    return null;
   }
 
   const classes = [baseClass];
   if (position && !isVisualCrank) {
     classes.push(`p${position}`);
   }
-  if (svgId) {
+  if (!videoDesc && svgId) {
     if (svgId.includes('-bg-') || svgId.includes('-full_') || svgId.startsWith('voronoi_') || svgId.startsWith('generative_')) {
       classes.push('no-padding');
     } else if (svgId.includes('-big_')) {
@@ -87,6 +117,16 @@ function applyCellStyle(cell, { is3D, isVisualCrank, show, flash, transparent, p
   if (flash) classes.push('flash');
   if (transparent) classes.push('see-through');
   cell.className = classes.join(' ');
+
+  if (videoDesc) {
+    cell.style.removeProperty('--face-bg-color');
+    cell.style.removeProperty('--shape-url');
+    cell.style.removeProperty('--face-size');
+    const canvases = ensureFaceCanvases(cell);
+    return { canvases, desc: videoDesc, transparent };
+  }
+
+  clearFaceCanvases(cell);
 
   if (boxColor) {
     cell.style.setProperty('--face-bg-color', `${boxColor}${transparent ? '3A' : ''}`);
@@ -109,6 +149,7 @@ function applyCellStyle(cell, { is3D, isVisualCrank, show, flash, transparent, p
   } else {
     cell.style.removeProperty('--face-size');
   }
+  return null;
 }
 
 export class QuadBoxScene {
@@ -121,9 +162,16 @@ export class QuadBoxScene {
     this.morphEnabled = true;
     this.morphSpeed = 45;
     this.morphFx = 'full';
+    this.cubeVisuals = 'video';
     this.isMobile = false;
     this.rotStart = createInitialRotation();
     this.morphStage = null;
+
+    // Shared lightweight RAF ticker for live DOM video-scene canvases (Classic 3D, 2D, VTally)
+    this._domVideoTargets = [];
+    this._domVideoRaf = 0;
+    this._domVideoStartMs = 0;
+    this._domEmblemCache = new Map();
 
     this._buildDOM();
   }
@@ -241,6 +289,67 @@ export class QuadBoxScene {
     this.mountEl.appendChild(this.wrapAudioTally);
   }
 
+  _getDomEmblemImage(svgId) {
+    if (!svgId) return null;
+    if (this._domEmblemCache.has(svgId)) return this._domEmblemCache.get(svgId);
+    const url = getSvgUrl(svgId);
+    if (!url) return null;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    this._domEmblemCache.set(svgId, img);
+    return img;
+  }
+
+  _stopDomVideoLoop() {
+    this._domVideoTargets = [];
+    if (this._domVideoRaf) {
+      cancelAnimationFrame(this._domVideoRaf);
+      this._domVideoRaf = 0;
+    }
+  }
+
+  _drawDomVideoTargets(elapsedSec) {
+    for (const target of this._domVideoTargets) {
+      const svgImg = target.desc.sceneType === 'living-emblem'
+        ? this._getDomEmblemImage(target.desc.svgId)
+        : null;
+      const firstCanvas = target.canvases[0];
+      if (!firstCanvas) continue;
+      const firstCtx = firstCanvas.getContext('2d');
+      drawVideoSceneFrame(firstCtx, firstCanvas.width, target.desc, elapsedSec, {
+        transparent: target.transparent,
+        svgImg
+      });
+      // Mirror rendered frame cheaply onto the other 5 faces of a CSS 3D cube
+      for (let i = 1; i < target.canvases.length; i += 1) {
+        const ctx = target.canvases[i].getContext('2d');
+        ctx.clearRect(0, 0, target.canvases[i].width, target.canvases[i].height);
+        ctx.drawImage(firstCanvas, 0, 0);
+      }
+    }
+  }
+
+  _startDomVideoLoop(targets) {
+    this._stopDomVideoLoop();
+    if (!targets.length) return;
+    this._domVideoTargets = targets;
+    this._domVideoStartMs = performance.now();
+    // Draw frame 0 synchronously so there is zero blank flash
+    this._drawDomVideoTargets(0.25);
+
+    const step = () => {
+      if (!this._domVideoTargets.length) {
+        this._domVideoRaf = 0;
+        return;
+      }
+      const elapsed = (performance.now() - this._domVideoStartMs) / 1000 + 0.25;
+      this._drawDomVideoTargets(elapsed);
+      this._domVideoRaf = requestAnimationFrame(step);
+    };
+    this._domVideoRaf = requestAnimationFrame(step);
+  }
+
   _useMorphStage() {
     const showCrank = this.mode === 'vtally';
     const showAudioOnly = this.mode === 'atally';
@@ -249,7 +358,7 @@ export class QuadBoxScene {
     return show3D && this.morphEnabled && Boolean(this.morphStage);
   }
 
-  configure({ theme, mode, grid, rotationSpeed, morphEnabled, morphSpeed, morphFx, isMobile }) {
+  configure({ theme, mode, grid, rotationSpeed, morphEnabled, morphSpeed, morphFx, cubeVisuals, isMobile }) {
     this.theme = theme === 'light' ? 'light' : 'dark';
     this.mode = mode || 'quad';
     this.grid = grid === 'static2D' ? 'static2D' : 'rotate3D';
@@ -257,6 +366,7 @@ export class QuadBoxScene {
     this.morphEnabled = morphEnabled !== undefined ? Boolean(morphEnabled) : true;
     this.morphSpeed = Math.max(0, Math.min(100, Number(morphSpeed ?? 45)));
     this.morphFx = ['full', 'subtle', 'wireframe'].includes(morphFx) ? morphFx : 'full';
+    this.cubeVisuals = cubeVisuals === 'static' ? 'static' : 'video';
     this.isMobile = Boolean(isMobile);
 
     const frameSrc = this.theme === 'dark' ? './frame-dark.svg' : './frame-light.svg';
@@ -290,12 +400,15 @@ export class QuadBoxScene {
     this.wrapCrank.classList.toggle('hidden', !showCrank);
     this.wrapAudioTally.classList.toggle('hidden', !showAudioOnly);
 
+    if (useMorph) this._stopDomVideoLoop();
+
     if (this.morphStage) {
       this.morphStage.configure({
         theme: this.theme,
         rotationSpeed: this.rotationSpeed,
         morphSpeed: this.morphSpeed,
         morphFx: this.morphFx,
+        cubeVisuals: this.cubeVisuals,
         isMobile: this.isMobile,
         active: useMorph
       });
@@ -303,7 +416,7 @@ export class QuadBoxScene {
   }
 
   renderTrial({ trial = {}, nextTrial = null, highlight = false, flash = false, trialIndex = 0 }) {
-    if (nextTrial) {
+    if (nextTrial && this.cubeVisuals === 'static') {
       if (this.mode === 'vtally') {
         for (let i = 0; i < 4; i++) {
           if (`shape${i}` in nextTrial || `color${i}` in nextTrial || `image${i}` in nextTrial) {
@@ -328,9 +441,12 @@ export class QuadBoxScene {
 
     // Audio tally pulse
     if (this.mode === 'atally') {
+      this._stopDomVideoLoop();
       this.audioIcon.classList.toggle('pulse', Boolean(flash));
       return;
     }
+
+    const useVideo = this.cubeVisuals === 'video';
 
     // Visual tally (vtally) 2x2 crank grid
     if (this.mode === 'vtally') {
@@ -354,6 +470,7 @@ export class QuadBoxScene {
         this.crankGrid.style.transform = `translate(${dx}svmin, ${dy}svmin)`;
       }
       this.crankGrid.innerHTML = '';
+      const domTargets = [];
       for (const item of items) {
         const wrapper = document.createElement('div');
         wrapper.className = 'qb-cell-wrapper';
@@ -361,7 +478,10 @@ export class QuadBoxScene {
         const svgId = computeSvgId(item.shape, item.color, item.image, this.theme);
         const boxColor = computeBoxColor(item.shape, item.color, item.image, this.theme);
         const shapeOuterColor = computeShapeOuterColor(item.color, this.theme);
-        applyCellStyle(cell, {
+        const videoDesc = useVideo
+          ? resolveVideoSceneDescriptor({ shape: item.shape, color: item.color, image: item.image, theme: this.theme, svgId })
+          : null;
+        const target = applyCellStyle(cell, {
           is3D: false,
           isVisualCrank: true,
           show: true,
@@ -370,11 +490,14 @@ export class QuadBoxScene {
           position: '0',
           boxColor,
           svgId,
-          shapeOuterColor
+          shapeOuterColor,
+          videoDesc
         });
+        if (target) domTargets.push(target);
         wrapper.appendChild(cell);
         this.crankGrid.appendChild(wrapper);
       }
+      this._startDomVideoLoop(domTargets);
       return;
     }
 
@@ -382,8 +505,9 @@ export class QuadBoxScene {
     const boxColor = computeBoxColor(trial.shape, trial.color, trial.image, this.theme);
     const shapeOuterColor = computeShapeOuterColor(trial.color, this.theme);
 
-    // Morphing WebGL 3D stage path (with INSTANT appear/vanish!)
+    // Morphing WebGL 3D stage path (with INSTANT appear/vanish + live 60fps video scenes!)
     if (this._useMorphStage()) {
+      this._stopDomVideoLoop();
       for (const c of this.cells3D) c.classList.add('hidden');
       for (const c of this.cells2D) c.classList.add('hidden');
 
@@ -396,6 +520,9 @@ export class QuadBoxScene {
             show: Boolean(pos),
             position: pos || '1-1-1',
             transparent,
+            shape: trial.shape,
+            color: trial.color,
+            image: trial.image,
             boxColor,
             svgId,
             shapeOuterColor
@@ -406,6 +533,9 @@ export class QuadBoxScene {
           show: Boolean(trial.position && highlight),
           position: trial.position || '1-1-1',
           transparent: false,
+          shape: trial.shape,
+          color: trial.color,
+          image: trial.image,
           boxColor,
           svgId,
           shapeOuterColor
@@ -423,11 +553,22 @@ export class QuadBoxScene {
     const otherCells = is3D ? this.cells2D : this.cells3D;
     for (const c of otherCells) c.classList.add('hidden');
 
+    const videoDesc = useVideo
+      ? resolveVideoSceneDescriptor({
+        shape: trial.shape,
+        color: trial.color,
+        image: trial.image,
+        theme: this.theme,
+        svgId
+      })
+      : null;
+
+    const domTargets = [];
     if (trial.position0) {
       const transparent = is3D && Boolean(trial.position1);
       for (let i = 0; i < 4; i++) {
         const pos = trial[`position${i}`];
-        applyCellStyle(cells[i], {
+        const target = applyCellStyle(cells[i], {
           is3D,
           isVisualCrank: false,
           show: Boolean(pos),
@@ -436,28 +577,36 @@ export class QuadBoxScene {
           position: pos || '0-0-0',
           boxColor,
           svgId,
-          shapeOuterColor
+          shapeOuterColor,
+          videoDesc: pos ? videoDesc : null
         });
+        if (target) domTargets.push(target);
       }
     } else {
-      applyCellStyle(cells[0], {
+      const show = Boolean(trial.position && highlight);
+      const target = applyCellStyle(cells[0], {
         is3D,
         isVisualCrank: false,
-        show: Boolean(trial.position && highlight),
+        show,
         flash: false,
         transparent: false,
         position: trial.position || '0-0-0',
         boxColor,
         svgId,
-        shapeOuterColor
+        shapeOuterColor,
+        videoDesc: show ? videoDesc : null
       });
+      if (target) domTargets.push(target);
       for (let i = 1; i < 4; i++) {
         cells[i].classList.add('hidden');
       }
     }
+
+    this._startDomVideoLoop(domTargets);
   }
 
   clearStimulus() {
+    this._stopDomVideoLoop();
     if (this.morphStage) this.morphStage.clearStimuli();
     this.renderTrial({ trial: {}, highlight: false, flash: false });
   }

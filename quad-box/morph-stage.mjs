@@ -24,6 +24,10 @@ import {
   getSvgUrl,
 } from './shapes.mjs';
 import { createLehmerRng } from './engine.mjs';
+import {
+  resolveVideoSceneDescriptor,
+  drawVideoSceneFrame,
+} from './video-scenes.mjs';
 
 const LINE_SEGMENTS = 14;
 const SHELL_SEGMENTS = 12;
@@ -732,14 +736,19 @@ export class MorphingQuadStage {
     this.rootGroup.add(this.haloPoints);
 
     // 5. Pool of 4 Deformable Instant-Appear / Instant-Vanish Stimulus Cells
+    this.cubeVisuals = 'video';
+    this.lastVideoDrawMs = 0;
+    this.emblemImgCache = new Map();
+    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
+
     this.stimulusSlots = [];
     for (let i = 0; i < 4; i += 1) {
       const boxData = buildSubdividedBoxGeometry(CELL_SEGMENTS);
-      // toneMapped: false preserves Quad Box's exact vivid RGB colors & crisp SVG shapes
+      // toneMapped: false preserves vibrant OLED-like cinema colors & crisp SVG shapes
       const mat = new THREE.MeshLambertMaterial({
         color: 0xc8c8c8,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.42,
+        emissiveIntensity: 0.62,
         toneMapped: false,
         transparent: false,
         opacity: 1.0,
@@ -762,6 +771,17 @@ export class MorphingQuadStage {
       group.add(cageLines);
       this.latticeGroup.add(group);
 
+      // Dedicated live 256x256 CanvasTexture for real-time animated video scene streaming
+      const videoCanvas = document.createElement('canvas');
+      videoCanvas.width = 256;
+      videoCanvas.height = 256;
+      const videoCtx = videoCanvas.getContext('2d');
+      const videoTexture = new THREE.CanvasTexture(videoCanvas);
+      videoTexture.colorSpace = THREE.SRGBColorSpace;
+      videoTexture.anisotropy = maxAniso;
+      videoTexture.minFilter = THREE.LinearFilter;
+      videoTexture.magFilter = THREE.LinearFilter;
+
       this.stimulusSlots.push({
         group,
         mesh,
@@ -777,8 +797,51 @@ export class MorphingQuadStage {
         bounds: [-1 / 3, 1 / 3, -1 / 3, 1 / 3, -1 / 3, 1 / 3],
         inset: 0.87,
         flash: false,
+        transparent: false,
+        videoCanvas,
+        videoCtx,
+        videoTexture,
+        videoDesc: null,
+        videoStartTime: 0,
       });
     }
+  }
+
+  _getEmblemImage(svgId) {
+    if (!svgId) return null;
+    if (this.emblemImgCache.has(svgId)) return this.emblemImgCache.get(svgId);
+    const url = getSvgUrl(svgId);
+    if (!url) return null;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    if (this.emblemImgCache.size > 64) {
+      const oldest = this.emblemImgCache.keys().next().value;
+      this.emblemImgCache.delete(oldest);
+    }
+    this.emblemImgCache.set(svgId, img);
+    return img;
+  }
+
+  _redrawVisibleVideoSlots(nowMs, force = false) {
+    if (this.cubeVisuals !== 'video') return;
+    const minInterval = this.isSoftwareGl ? 42 : 16; // ~24fps cinema on software GL, 60fps on GPU
+    if (!force && nowMs - this.lastVideoDrawMs < minInterval) return;
+    let drewAny = false;
+    for (const slot of this.stimulusSlots) {
+      if (!slot.group.visible || !slot.videoDesc) continue;
+      const elapsed = Math.max(0, this.fxTime - slot.videoStartTime) + 0.25;
+      const svgImg = slot.videoDesc.sceneType === 'living-emblem'
+        ? this._getEmblemImage(slot.videoDesc.svgId)
+        : null;
+      drawVideoSceneFrame(slot.videoCtx, 256, slot.videoDesc, elapsed, {
+        transparent: slot.transparent,
+        svgImg,
+      });
+      slot.videoTexture.needsUpdate = true;
+      drewAny = true;
+    }
+    if (drewAny) this.lastVideoDrawMs = nowMs;
   }
 
   _bindInteractions() {
@@ -877,11 +940,12 @@ export class MorphingQuadStage {
     }
   }
 
-  configure({ theme, rotationSpeed, morphSpeed, morphFx, isMobile, active }) {
+  configure({ theme, rotationSpeed, morphSpeed, morphFx, cubeVisuals, isMobile, active }) {
     this.theme = theme === 'light' ? 'light' : 'dark';
     this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));
     this.morphSpeed = Math.max(0, Math.min(100, Number(morphSpeed ?? 45)));
     this.morphFx = ['full', 'subtle', 'wireframe'].includes(morphFx) ? morphFx : 'full';
+    this.cubeVisuals = cubeVisuals === 'static' ? 'static' : 'video';
     const mobileChanged = this.isMobile !== Boolean(isMobile);
     this.isMobile = Boolean(isMobile);
 
@@ -904,54 +968,90 @@ export class MorphingQuadStage {
    * Renders active 3D stimulus cell(s) with INSTANT appear & INSTANT vanish.
    */
   renderStimuli({ items = [], nextTrial = null, flash = false }) {
-    if (nextTrial) {
+    if (nextTrial && this.cubeVisuals === 'static') {
       this.texCache.preload(nextTrial, this.theme);
     }
 
     let anyShown = false;
+    const nowMs = performance.now();
     for (let i = 0; i < this.stimulusSlots.length; i += 1) {
       const slot = this.stimulusSlots[i];
       const item = items[i];
       if (!item || !item.show) {
         // INSTANT vanish — zero shrinking or opacity fade!
         slot.group.visible = false;
+        slot.videoDesc = null;
         continue;
       }
 
       anyShown = true;
       slot.bounds = parsePositionBounds(item.position);
-      slot.inset = item.transparent ? 0.74 : 0.87;
+      slot.inset = item.transparent ? 0.74 : 0.89;
       slot.flash = Boolean(flash);
+      slot.transparent = Boolean(item.transparent);
 
-      const tex = this.texCache.getTexture({
-        svgId: item.svgId,
-        boxColor: item.boxColor,
-        shapeOuterColor: item.shapeOuterColor,
-        transparent: item.transparent,
-        theme: this.theme,
-      });
+      if (this.cubeVisuals === 'video') {
+        const desc = resolveVideoSceneDescriptor({
+          shape: item.shape,
+          color: item.color,
+          image: item.image,
+          theme: this.theme,
+          svgId: item.svgId,
+        });
+        const isNewScene = !slot.videoDesc || slot.videoDesc.key !== desc.key || !slot.group.visible;
+        slot.videoDesc = desc;
+        if (isNewScene) {
+          slot.videoStartTime = this.fxTime;
+        }
+        const svgImg = desc.sceneType === 'living-emblem' ? this._getEmblemImage(desc.svgId) : null;
+        // Draw frame 0 synchronously so there is ZERO blank flash on appear!
+        drawVideoSceneFrame(slot.videoCtx, 256, desc, Math.max(0, this.fxTime - slot.videoStartTime) + 0.25, {
+          transparent: slot.transparent,
+          svgImg,
+        });
+        slot.videoTexture.needsUpdate = true;
 
-      if (slot.mat.map !== tex) {
-        slot.mat.map = tex;
-        slot.mat.emissiveMap = tex;
-        slot.mat.needsUpdate = true;
+        if (slot.mat.map !== slot.videoTexture) {
+          slot.mat.map = slot.videoTexture;
+          slot.mat.emissiveMap = slot.videoTexture;
+          slot.mat.needsUpdate = true;
+        }
+        slot.mat.emissiveIntensity = flash ? 0.92 : 0.76;
+        slot.cageMat.color.set(desc.palette.frame);
+      } else {
+        slot.videoDesc = null;
+        const tex = this.texCache.getTexture({
+          svgId: item.svgId,
+          boxColor: item.boxColor,
+          shapeOuterColor: item.shapeOuterColor,
+          transparent: item.transparent,
+          theme: this.theme,
+        });
+
+        if (slot.mat.map !== tex) {
+          slot.mat.map = tex;
+          slot.mat.emissiveMap = tex;
+          slot.mat.needsUpdate = true;
+        }
+        slot.mat.emissiveIntensity = flash ? 0.85 : (this.theme === 'dark' ? 0.56 : 0.48);
+        slot.cageMat.color.setHex(this.theme === 'dark' ? 0xffffff : 0x111827);
       }
 
       const wantTransparent = Boolean(item.transparent);
       if (slot.mat.transparent !== wantTransparent) {
         slot.mat.transparent = wantTransparent;
-        slot.mat.opacity = wantTransparent ? 0.62 : 1.0;
+        slot.mat.opacity = wantTransparent ? 0.66 : 1.0;
         slot.mat.depthWrite = !wantTransparent;
         slot.mat.needsUpdate = true;
       }
 
-      slot.mat.emissiveIntensity = flash ? 0.85 : (this.theme === 'dark' ? 0.56 : 0.48);
-      slot.cageMat.opacity = flash ? 1.0 : 0.88;
+      slot.cageMat.opacity = flash ? 1.0 : 0.92;
       // INSTANT appear — immediately visible at full deformed cell geometry!
       slot.group.visible = true;
     }
 
     if (anyShown) {
+      this.lastVideoDrawMs = nowMs;
       // Trigger a subtle outer shell ripple FX without altering the crisp cube itself
       this.pulseEnergy = 1.0;
       this._updateVisibleStimulusGeometry(this._currentMorphState, this._getEffectiveMorphTime());
@@ -961,6 +1061,7 @@ export class MorphingQuadStage {
   clearStimuli() {
     for (const slot of this.stimulusSlots) {
       slot.group.visible = false;
+      slot.videoDesc = null;
     }
   }
 
@@ -971,6 +1072,7 @@ export class MorphingQuadStage {
     this.morphTimeOverride = sec === null || sec === undefined ? null : Number(sec);
     const t = this._getEffectiveMorphTime();
     this._updateMorphGeometry(t);
+    this._redrawVisibleVideoSlots(performance.now(), true);
     if (this.active && !this.disposed) {
       this.renderer.render(this.scene, this.camera);
     }
@@ -979,13 +1081,16 @@ export class MorphingQuadStage {
 
   getMorphSnapshot() {
     const st = this._currentMorphState || getMorphCycleState(this._getEffectiveMorphTime(), this.morphSpeed);
+    const visibleSlots = this.stimulusSlots.filter((s) => s.group.visible);
     return {
       label: st.label,
       shapeA: st.shapeA.id,
       shapeB: st.shapeB.id,
       blend: Number(st.blend.toFixed(3)),
       isProcedural: st.isProcedural,
-      visibleStimuli: this.stimulusSlots.filter((s) => s.group.visible).length,
+      cubeVisuals: this.cubeVisuals,
+      visibleStimuli: visibleSlots.length,
+      activeVideoScene: visibleSlots[0]?.videoDesc?.title || null,
     };
   }
 
@@ -1169,6 +1274,7 @@ export class MorphingQuadStage {
     }
 
     this._updateMorphGeometry(this._getEffectiveMorphTime());
+    this._redrawVisibleVideoSlots(now, false);
     this.renderer.render(this.scene, this.camera);
 
     this._afterDraw(() => this._tick());
@@ -1241,6 +1347,7 @@ export class MorphingQuadStage {
       slot.mat.dispose();
       slot.cageGeo.dispose();
       slot.cageMat.dispose();
+      slot.videoTexture?.dispose();
     }
     this.envTarget?.dispose();
     this.pmrem?.dispose();
