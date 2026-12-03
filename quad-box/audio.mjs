@@ -1,142 +1,147 @@
-import { AUDIO_SETS } from './engine.mjs';
+// Authentic Audio Engine for N-tropy
+// Plays pre-recorded local Opus/MP3 voice packs from ./audio/<pack>/<token>.*
+// with graceful Web Speech API fallback and subtle Web Audio feedback cues.
 
-export class QuadAudioEngine {
+import { AUDIO_PACKS } from './engine.mjs';
+
+export class NtropyAudioEngine {
   constructor() {
     this.ctx = null;
-    this.voices = [];
-    this._loadVoices();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.addEventListener?.('voiceschanged', () => this._loadVoices());
-    }
+    this.activeEl = null;
+    this.cache = new Map();
+    this.preferOpus = this._canPlayOpus();
   }
 
-  _loadVoices() {
+  _canPlayOpus() {
     try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      this.voices = window.speechSynthesis.getVoices() || [];
+      const a = document.createElement('audio');
+      return Boolean(a.canPlayType && a.canPlayType('audio/ogg; codecs=opus'));
     } catch {
-      this.voices = [];
+      return false;
     }
   }
 
-  _ensureAudioContext() {
-    try {
-      if (!this.ctx && typeof window !== 'undefined') {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
+  _ensureCtx() {
+    if (!this.ctx && typeof window !== 'undefined') {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (Ctor) {
+        try {
+          this.ctx = new Ctor();
+        } catch {
+          this.ctx = null;
+        }
       }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-    } catch {
-      // Ignore audio context errors in restricted environments
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  _getClipUrl(packId, token) {
+    const pack = AUDIO_PACKS[packId] || AUDIO_PACKS.LettersM1;
+    const ext = this.preferOpus ? 'opus' : 'mp3';
+    return `./audio/${pack.dir}/${encodeURIComponent(token)}.${ext}`;
+  }
+
+  preloadPack(packId) {
+    const pack = AUDIO_PACKS[packId];
+    if (!pack || typeof Audio === 'undefined') return;
+    for (const token of pack.tokens.slice(0, 12)) {
+      const key = `${packId}:${token}`;
+      if (this.cache.has(key)) continue;
+      const el = new Audio(this._getClipUrl(packId, token));
+      el.preload = 'auto';
+      this.cache.set(key, el);
     }
   }
 
-  _pickVoice(profile) {
-    const enVoices = this.voices.filter((v) => /^en/i.test(v.lang));
-    if (!enVoices.length) return null;
-    const isFemale = profile.startsWith('female');
-    const isMale = profile.startsWith('male');
-    const idx = Number(profile.split('-')[1] || 1) - 1;
-
-    if (isFemale) {
-      const f = enVoices.filter((v) => /female|samantha|victoria|karen|moira|tessa|zira|google uk english female|aria|jenny/i.test(v.name));
-      if (f.length) return f[idx % f.length];
-    }
-    if (isMale) {
-      const m = enVoices.filter((v) => /male|daniel|alex|fred|david|mark|google uk english male|guy/i.test(v.name));
-      if (m.length) return m[idx % m.length];
-    }
-    return enVoices[Math.max(0, idx) % enVoices.length];
-  }
-
-  speakToken(audioSetName, tokenIndex) {
-    const set = AUDIO_SETS[audioSetName] || AUDIO_SETS['Letters M1'];
-    const token = set.items[tokenIndex % set.items.length];
+  speakToken(packId, token) {
     if (!token) return;
+    this.stopSpeech();
 
-    let spoken = false;
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        if (!this.voices.length) this._loadVoices();
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(token);
-        utter.lang = 'en-US';
-        utter.pitch = set.pitch;
-        utter.rate = set.rate;
-        utter.volume = 0.95;
-        const voice = this._pickVoice(set.voice);
-        if (voice) utter.voice = voice;
-        window.speechSynthesis.speak(utter);
-        spoken = this.voices.length > 0;
+    const key = `${packId}:${token}`;
+    let el = this.cache.get(key);
+    if (!el && typeof Audio !== 'undefined') {
+      el = new Audio(this._getClipUrl(packId, token));
+      el.preload = 'auto';
+      this.cache.set(key, el);
+    }
+
+    if (el) {
+      try {
+        el.currentTime = 0;
+        this.activeEl = el;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => this._fallbackSpeak(token));
+        }
+        return;
+      } catch {
+        // Fall through to speech synthesis
       }
-    } catch {
-      spoken = false;
     }
-
-    // Distinct pitch-mapped harmonic chime fallback if system speech voices are absent
-    if (!spoken) {
-      this._playFallbackTone(tokenIndex, set.items.length);
-    }
+    this._fallbackSpeak(token);
   }
 
-  _playFallbackTone(index, poolSize) {
-    this._ensureAudioContext();
-    if (!this.ctx) return;
+  _fallbackSpeak(token) {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
     try {
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      // Pentatonic-spaced distinct frequencies for clear auditory discrimination
-      const freqs = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freqs[index % Math.min(freqs.length, Math.max(1, poolSize))], now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.26);
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(String(token));
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
     } catch {
-      // Ignore
+      // Ignore speech synthesis failures in headless environments
     }
   }
 
   playFeedbackCue(kind) {
-    this._ensureAudioContext();
-    if (!this.ctx) return;
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
     try {
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = kind === 'hit' ? 'sine' : 'sawtooth';
-      osc.frequency.setValueAtTime(kind === 'hit' ? 660 : 190, now);
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = kind === 'hit' ? 'triangle' : 'sawtooth';
+      osc.frequency.setValueAtTime(kind === 'hit' ? 660 : 195, now);
       if (kind === 'hit') {
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.085);
       } else {
         osc.frequency.exponentialRampToValueAtTime(140, now + 0.11);
       }
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(kind === 'hit' ? 0.06 : 0.045, now + 0.015);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.13);
     } catch {
-      // Ignore
+      // Ignore audio errors
+    }
+  }
+
+  stopSpeech() {
+    if (this.activeEl) {
+      try {
+        this.activeEl.pause();
+        this.activeEl.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      this.activeEl = null;
+    }
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
     }
   }
 
   stop() {
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch {
-      // Ignore
-    }
+    this.stopSpeech();
   }
 }

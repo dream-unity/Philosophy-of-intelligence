@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#141414">
-  <meta name="description" content="Quad Box — 3D Quad N-Back working memory game. Track position, color, shape, and audio across a rotating 3x3x3 wireframe cube.">
-  <title>Quad Box · 3D N-Back · Games</title>
+  <meta name="description" content="N-tropy — 3D Quad N-Back inside a continuously morphing translucent 3×3×3 grid with live animated video-scene cubes.">
+  <meta property="og:title" content="N-tropy">
+  <meta property="og:description" content="3D Quad N-Back inside a continuously morphing translucent 3×3×3 grid with live animated video-scene cubes.">
+  <title>N-tropy</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.mjs"></script>
@@ -22,6 +24,7 @@
         </svg>
       </button>
       <a class="qb-games-link" href="/games/">Games</a>
+      <span class="qb-brand-name">N-tropy</span>
     </div>
 
     <div class="qb-status-title" aria-live="polite">
@@ -80,13 +83,13 @@
           </button>
         </div>
 
-        <!-- Custom Modality Checkboxes (shown in CUSTOM A / CUSTOM B) -->
+        <!-- Custom Modality Checkboxes -->
         <div id="custom-modalities-box" class="qb-custom-box" hidden>
           <span class="qb-sub-label">Active modalities</span>
           <div class="qb-check-grid">
             <label><input type="checkbox" data-custom-mod="position" checked> Position</label>
             <label><input type="checkbox" data-custom-mod="color" checked> Color</label>
-            <label><input type="checkbox" data-custom-mod="shape" checked> Shape</label>
+            <label><input type="checkbox" data-custom-mod="shape" checked> Scene</label>
             <label><input type="checkbox" data-custom-mod="audio" checked> Audio</label>
           </div>
         </div>
@@ -113,7 +116,7 @@
             </div>
             <label>Position N: <output id="val-n-position">2</output><input type="range" data-mod-n="position" min="1" max="12" step="1" value="2"></label>
             <label>Color N: <output id="val-n-color">2</output><input type="range" data-mod-n="color" min="1" max="12" step="1" value="2"></label>
-            <label>Shape N: <output id="val-n-shape">2</output><input type="range" data-mod-n="shape" min="1" max="12" step="1" value="2"></label>
+            <label>Scene N: <output id="val-n-shape">2</output><input type="range" data-mod-n="shape" min="1" max="12" step="1" value="2"></label>
             <label>Audio N: <output id="val-n-audio">2</output><input type="range" data-mod-n="audio" min="1" max="12" step="1" value="2"></label>
           </div>
         </div>
@@ -144,47 +147,88 @@
           <input id="set-interference" type="range" min="0" max="75" step="1" value="20">
         </div>
 
+        <hr class="qb-divider">
+
         <div class="qb-field qb-select-row">
           <label for="set-grid">Grid:</label>
           <select id="set-grid">
-            <option value="3D" selected>3D</option>
-            <option value="2D">2D</option>
+            <option value="rotate3D" selected>3D</option>
+            <option value="static2D">2D</option>
           </select>
         </div>
+
+        <div class="qb-field qb-switch-row">
+          <label for="set-morph-enabled">Morphing grid:</label>
+          <input id="set-morph-enabled" class="qb-switch" type="checkbox" checked>
+        </div>
+
+        <div id="morph-controls-group" class="qb-autoprog-group">
+          <div class="qb-field">
+            <label for="set-morph-speed">Morph speed: <output id="val-morph-speed">45</output></label>
+            <input id="set-morph-speed" type="range" min="0" max="100" step="1" value="45">
+          </div>
+          <div class="qb-field qb-select-row">
+            <label for="set-morph-fx">Grid FX:</label>
+            <select id="set-morph-fx">
+              <option value="full" selected>Glass &amp; Glow</option>
+              <option value="subtle">Subtle Glow</option>
+              <option value="wireframe">Clean Wire</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="qb-field qb-select-row">
+          <label for="set-cube-visuals">Cube visuals:</label>
+          <select id="set-cube-visuals">
+            <option value="video" selected>Video Scenes</option>
+            <option value="static">Static Icons</option>
+          </select>
+        </div>
+
+        <hr class="qb-divider">
 
         <div class="qb-field qb-select-row">
           <label for="set-audio">Audio:</label>
           <select id="set-audio">
-            <option value="Letters M1" selected>Letters M1</option>
-            <option value="Letters M2">Letters M2</option>
-            <option value="Letters F1">Letters F1</option>
-            <option value="Letters F2">Letters F2</option>
-            <option value="Letters F3">Letters F3</option>
-            <option value="Numbers">Numbers</option>
-            <option value="NATO">NATO</option>
-            <option value="5 syllables">5 syllables</option>
-            <option value="10 syllables">10 syllables</option>
+            <option value="LettersM1" selected>Letters M1</option>
+            <option value="LettersM2">Letters M2</option>
+            <option value="LettersF1">Letters F1</option>
+            <option value="LettersF2">Letters F2</option>
+            <option value="LettersF3">Letters F3</option>
+            <option value="Natural-Numbers">Numbers</option>
+            <option value="Nato">NATO</option>
+            <option value="syl5">5 syllables</option>
+            <option value="syl10">10 syllables</option>
           </select>
         </div>
 
         <div class="qb-field qb-select-row">
           <label for="set-color">Color:</label>
           <select id="set-color">
-            <option value="Basic" selected>Basic</option>
-            <option value="Gradient">Gradient</option>
-            <option value="Voronoi">Voronoi</option>
-            <option value="Generative Art">Generative Art</option>
+            <option value="basic" selected>Basic</option>
+            <option value="gradient">Gradient</option>
+            <option value="voronoi">Voronoi</option>
+            <option value="generative">Generative Art</option>
           </select>
         </div>
 
         <div class="qb-field qb-select-row">
           <label for="set-shape">Shape:</label>
           <select id="set-shape">
-            <option value="Basic" selected>Basic</option>
-            <option value="Tetris">Tetris</option>
-            <option value="Icons A">Icons A</option>
-            <option value="Icons B">Icons B</option>
-            <option value="All Shapes">All Shapes</option>
+            <option value="basic" selected>Basic</option>
+            <option value="tetris">Tetris</option>
+            <option value="iconsA">Icons A</option>
+            <option value="iconsB">Icons B</option>
+            <option value="all">All Shapes</option>
+          </select>
+        </div>
+
+        <div class="qb-field qb-select-row">
+          <label for="set-image">Image:</label>
+          <select id="set-image">
+            <option value="off" selected>Off</option>
+            <option value="voronoi">Voronoi</option>
+            <option value="generative">Generative</option>
           </select>
         </div>
 
@@ -193,9 +237,9 @@
         <div class="qb-field qb-select-row">
           <label for="set-feedback">Feedback:</label>
           <select id="set-feedback">
-            <option value="Show" selected>Show</option>
-            <option value="Hide">Hide</option>
-            <option value="Hide counter only">Hide counter only</option>
+            <option value="show" selected>Show</option>
+            <option value="hide">Hide</option>
+            <option value="hideCounter">Hide counter only</option>
           </select>
         </div>
 
@@ -244,7 +288,7 @@
     </aside>
 
     <!-- Full-bleed 3D Stage -->
-    <section class="qb-stage" aria-label="3D N-Back playfield">
+    <section class="qb-stage" aria-label="N-tropy 3D N-Back playfield">
       <div id="canvas-mount" class="qb-canvas-mount"></div>
 
       <!-- Top-right Play / Stop CTA -->
@@ -262,10 +306,10 @@
         </button>
       </div>
 
-      <!-- Right Flank Controls: Shape & Audio -->
-      <div class="qb-flank qb-flank-right" role="group" aria-label="Shape and audio match controls">
+      <!-- Right Flank Controls: Scene/Shape & Audio -->
+      <div class="qb-flank qb-flank-right" role="group" aria-label="Scene and audio match controls">
         <button type="button" id="btn-shape" class="qb-match-btn" data-modality="shape">
-          <span class="qb-mod-label">Shape</span>
+          <span class="qb-mod-label" id="label-shape">Scene</span>
           <span class="qb-mod-key" id="key-shape">J</span>
         </button>
         <button type="button" id="btn-audio" class="qb-match-btn" data-modality="audio">
@@ -287,26 +331,26 @@
     </div>
 
     <div id="panel-howto" class="qb-tab-panel" role="tabpanel" aria-labelledby="tab-howto">
-      <h2 id="help-modal-title" class="sr-only">How to Play Quad Box</h2>
-      <p>3D Quad N-Back is a working memory game. A cube will repeatedly flash in a 3D grid, and you must remember cues that appeared <em>n</em> steps ago across four different modalities:</p>
+      <h2 id="help-modal-title" class="sr-only">How to Play N-tropy</h2>
+      <p><strong>N-tropy</strong> is a 3D Quad N-Back working memory game set inside a continuously morphing 3&times;3&times;3 lattice. A cube playing a miniature animated video scene repeatedly flashes inside the grid, and you must remember cues that appeared <em>n</em> steps ago across four modalities:</p>
       <ul>
-        <li><strong>Position:</strong> where the cube appeared</li>
-        <li><strong>Color:</strong> the color of the cube</li>
-        <li><strong>Shape:</strong> the shape inside the cube</li>
+        <li><strong>Position:</strong> where the cube appeared in the 3&times;3&times;3 lattice</li>
+        <li><strong>Color:</strong> the cinema palette and frame color of the cube</li>
+        <li><strong>Scene / Shape:</strong> the animated video scene (or static icon) inside the cube</li>
         <li><strong>Audio:</strong> what was spoken</li>
       </ul>
       <p>For each new item, press the corresponding key if it matches the item shown <em>n</em> steps back in the sequence:</p>
       <ul class="qb-key-list">
         <li><kbd id="help-key-position">A</kbd> &ndash; position match</li>
         <li><kbd id="help-key-color">F</kbd> &ndash; color match</li>
-        <li><kbd id="help-key-shape">J</kbd> &ndash; shape match</li>
+        <li><kbd id="help-key-shape">J</kbd> &ndash; scene / shape match</li>
         <li><kbd id="help-key-audio">L</kbd> &ndash; audio match</li>
       </ul>
-      <p>You can press multiple keys if more than one aspect matches. The game continues with a new cube every few seconds. After a set amount of trials, you'll be scored on your accuracy. If you do well enough, your n-back level will be advanced by 1. Stay focused and try to get as high a score as possible!</p>
+      <p>You can press multiple keys if more than one aspect matches. After a set amount of trials, you'll be scored on your accuracy and your N-back level can advance automatically.</p>
     </div>
 
     <div id="panel-reset" class="qb-tab-panel" role="tabpanel" aria-labelledby="tab-reset" hidden>
-      <p>Reset all saved settings, custom keybindings, progression streaks, and recorded game history stored in this browser.</p>
+      <p>Reset all saved N-tropy settings, custom keybindings, progression streaks, and recorded game history stored in this browser.</p>
       <button type="button" id="reset-app-btn" class="qb-danger-btn">Reset settings &amp; history</button>
       <p id="reset-status" class="qb-note" aria-live="polite"></p>
     </div>
@@ -319,7 +363,7 @@
 
   <!-- Statistics Modal -->
   <dialog id="stats-modal" class="qb-modal qb-modal-wide" aria-labelledby="stats-modal-title">
-    <h2 id="stats-modal-title" class="sr-only">Quad Box Statistics</h2>
+    <h2 id="stats-modal-title" class="sr-only">N-tropy Statistics</h2>
     <div class="qb-modal-tabs" role="tablist">
       <button type="button" role="tab" id="tab-recent" class="qb-tab is-active" aria-selected="true" aria-controls="panel-recent">Recent Games</button>
       <button type="button" role="tab" id="tab-chart" class="qb-tab" aria-selected="false" aria-controls="panel-chart">Progress Chart</button>
@@ -336,7 +380,7 @@
               <th>Position</th>
               <th>Audio</th>
               <th>Color</th>
-              <th>Shape</th>
+              <th>Scene</th>
               <th>Time</th>
             </tr>
           </thead>
@@ -371,7 +415,7 @@
         <button type="button" class="qb-kb-btn" data-rebind="color" id="rebind-color">F</button>
       </div>
       <div class="qb-kb-row">
-        <span>Shape</span>
+        <span>Scene / Shape</span>
         <button type="button" class="qb-kb-btn" data-rebind="shape" id="rebind-shape">J</button>
       </div>
       <div class="qb-kb-row">
@@ -417,6 +461,6 @@
     </div>
   </dialog>
 
-  <noscript>Enable JavaScript to play Quad Box 3D N-Back.</noscript>
+  <noscript>Enable JavaScript to play N-tropy.</noscript>
 </body>
 </html>

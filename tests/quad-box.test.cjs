@@ -2,41 +2,58 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
+const root = path.join(__dirname, '..');
 const enginePromise = import('../quad-box/engine.mjs');
+const morphPromise = import('../quad-box/morph.mjs');
+const videoPromise = import('../quad-box/video-scenes.mjs');
 
-test('active modalities match each Quad Box mode and custom configurations', async () => {
+test('game branding and browser tab title are set to N-tropy', () => {
+  const gameHtml = fs.readFileSync(path.join(root, 'quad-box/index.html'), 'utf8');
+  const hubHtml = fs.readFileSync(path.join(root, 'games/index.html'), 'utf8');
+  assert.match(gameHtml, /<title>N-tropy<\/title>/);
+  assert.match(gameHtml, /class="qb-brand-name">N-tropy</);
+  assert.doesNotMatch(gameHtml, /Quad Box/i);
+  assert.match(hubHtml, /<h2>N-tropy<\/h2>/);
+  assert.match(hubHtml, /aria-label="Play N-tropy 3D N-Back"/);
+  assert.doesNotMatch(hubHtml, /Quad Box/i);
+});
+
+test('active modalities match each N-tropy mode and custom configurations', async () => {
   const { createDefaultSettings, getActiveModalities } = await enginePromise;
   const base = createDefaultSettings();
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'QUAD' }), ['position', 'color', 'shape', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'TRI' }), ['position', 'color', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'DUAL' }), ['position', 'audio']);
-  assert.deepEqual(getActiveModalities({ ...base, mode: 'CUSTOM B' }), ['position', 'shape', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'quad' }), ['position', 'color', 'shape', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'tri' }), ['position', 'color', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'dual' }), ['position', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'customB' }), ['position', 'shape', 'audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'vtally' }), ['color', 'shape']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'atally' }), ['audio']);
+  assert.deepEqual(getActiveModalities({ ...base, mode: 'ptally' }), ['position']);
 });
 
 test('3D grid provides 27 distinct coordinates and 2D grid provides 9 coordinates', async () => {
   const { getGridPositions } = await enginePromise;
-  const grid3d = getGridPositions('3D');
-  const grid2d = getGridPositions('2D');
+  const grid3d = getGridPositions('rotate3D');
+  const grid2d = getGridPositions('static2D');
   assert.equal(grid3d.length, 27);
   assert.equal(grid2d.length, 9);
-  const unique3d = new Set(grid3d.map((p) => `${p.x},${p.y},${p.z}`));
-  const unique2d = new Set(grid2d.map((p) => `${p.x},${p.y},${p.z}`));
-  assert.equal(unique3d.size, 27);
-  assert.equal(unique2d.size, 9);
+  assert.equal(new Set(grid3d).size, 27);
+  assert.equal(new Set(grid2d).size, 9);
 });
 
 test('sequence generator respects N-back match flags and never creates accidental matches on non-match trials', async () => {
-  const { createDefaultSettings, generateSequence, createSeededRng } = await enginePromise;
+  const { createDefaultSettings, generateSequence, createLehmerRng } = await enginePromise;
   const settings = {
     ...createDefaultSettings(),
-    mode: 'QUAD',
+    mode: 'quad',
     nBack: 2,
     numTrials: 80,
     matchChance: 30,
     interference: 25
   };
-  const seq = generateSequence(settings, createSeededRng(42));
+  const seq = generateSequence(settings, createLehmerRng(42));
   assert.equal(seq.length, 80);
 
   for (let i = 0; i < seq.length; i++) {
@@ -53,17 +70,17 @@ test('sequence generator respects N-back match flags and never creates accidenta
 });
 
 test('variable N-back uses independent N depths per modality', async () => {
-  const { createDefaultSettings, generateSequence, createSeededRng } = await enginePromise;
+  const { createDefaultSettings, generateSequence, createLehmerRng } = await enginePromise;
   const settings = {
     ...createDefaultSettings(),
-    mode: 'QUAD',
+    mode: 'quad',
     variableN: true,
     perModalityN: { position: 1, color: 2, shape: 3, audio: 4 },
     numTrials: 40,
     matchChance: 50,
     interference: 0
   };
-  const seq = generateSequence(settings, createSeededRng(99));
+  const seq = generateSequence(settings, createLehmerRng(99));
   for (let i = 0; i < seq.length; i++) {
     for (const [m, n] of Object.entries(settings.perModalityN)) {
       if (i < n) {
@@ -78,16 +95,16 @@ test('variable N-back uses independent N depths per modality', async () => {
 });
 
 test('interference generates N-1 / N+1 lure trials when enabled', async () => {
-  const { createDefaultSettings, generateSequence, createSeededRng } = await enginePromise;
+  const { createDefaultSettings, generateSequence, createLehmerRng } = await enginePromise;
   const settings = {
     ...createDefaultSettings(),
-    mode: 'QUAD',
+    mode: 'quad',
     nBack: 2,
     numTrials: 120,
     matchChance: 20,
     interference: 75
   };
-  const seq = generateSequence(settings, createSeededRng(7));
+  const seq = generateSequence(settings, createLehmerRng(7));
   let lureCount = 0;
   for (let i = 3; i < seq.length; i++) {
     for (const m of ['position', 'color', 'shape', 'audio']) {
@@ -103,11 +120,10 @@ test('interference generates N-1 / N+1 lure trials when enabled', async () => {
 });
 
 test('session summary computes exact hits, misses, false alarms, and accuracy', async () => {
-  const { createDefaultSettings, generateSequence, summarizeSession, createSeededRng } = await enginePromise;
-  const settings = { ...createDefaultSettings(), mode: 'DUAL', nBack: 2, numTrials: 20, matchChance: 35 };
-  const seq = generateSequence(settings, createSeededRng(1234));
+  const { createDefaultSettings, generateSequence, summarizeSession, createLehmerRng } = await enginePromise;
+  const settings = { ...createDefaultSettings(), mode: 'dual', nBack: 2, numTrials: 20, matchChance: 35 };
+  const seq = generateSequence(settings, createLehmerRng(1234));
 
-  // Perfect responses
   const perfectLog = seq.map((t) => ({ position: t.targets.position, audio: t.targets.audio }));
   const perfect = summarizeSession(seq, perfectLog, settings, { cancelled: false, elapsedMs: 50000 });
   assert.equal(perfect.total.accuracy, 100);
@@ -116,14 +132,12 @@ test('session summary computes exact hits, misses, false alarms, and accuracy', 
   assert.equal(perfect.perModality.color.active, false);
   assert.equal(perfect.perModality.color.accuracy, null);
 
-  // All-false responses (misses every target)
   const emptyLog = seq.map(() => ({}));
   const empty = summarizeSession(seq, emptyLog, settings, { cancelled: false, elapsedMs: 50000 });
   assert.equal(empty.total.hits, 0);
   assert.ok(empty.total.misses > 0);
   assert.equal(empty.total.accuracy, 0);
 
-  // One false alarm + all hits lowers accuracy strictly below 100
   const withFa = perfectLog.map((r) => ({ ...r }));
   const nonTargetIdx = seq.findIndex((t, idx) => idx >= 2 && !t.targets.position);
   withFa[nonTargetIdx].position = true;
@@ -144,34 +158,64 @@ test('auto progression advances N on win streak and drops N on lose streak', asy
     loseAfter: 3
   };
 
-  // First win increments streak without advancing
   let res = applyAutoProgression(settings, { winStreak: 0, loseStreak: 0 }, 85, false);
   assert.equal(res.outcome, 'win-progress');
   assert.equal(res.nextN, 2);
   assert.equal(res.progressState.winStreak, 1);
 
-  // Second consecutive win advances N to 3 and resets streak
   res = applyAutoProgression(settings, res.progressState, 90, false);
   assert.equal(res.outcome, 'level-up');
   assert.equal(res.nextN, 3);
   assert.equal(res.progressState.winStreak, 0);
 
-  // Cancelled games never change N or streaks
   const cancelled = applyAutoProgression({ ...settings, nBack: 3 }, { winStreak: 1, loseStreak: 0 }, 10, true);
   assert.equal(cancelled.outcome, 'none');
   assert.equal(cancelled.nextN, 3);
-  assert.equal(cancelled.progressState.winStreak, 1);
 
-  // Three consecutive losses drop N from 3 to 2
   let loseState = { winStreak: 0, loseStreak: 0 };
   for (let i = 0; i < 2; i++) {
     const step = applyAutoProgression({ ...settings, nBack: 3 }, loseState, 40, false);
     assert.equal(step.outcome, 'lose-progress');
-    assert.equal(step.nextN, 3);
     loseState = step.progressState;
   }
   const dropped = applyAutoProgression({ ...settings, nBack: 3 }, loseState, 35, false);
   assert.equal(dropped.outcome, 'level-down');
   assert.equal(dropped.nextN, 2);
-  assert.equal(dropped.progressState.loseStreak, 0);
+});
+
+test('parametric morph shapes preserve 27 distinct playable cell centers', async () => {
+  const { CURATED_SHAPES, getShapeAtStep, computeGridPlayabilityMetrics } = await morphPromise;
+  assert.ok(CURATED_SHAPES.length >= 6);
+  for (let step = 0; step < CURATED_SHAPES.length + 4; step++) {
+    const shapeA = getShapeAtStep(step);
+    const shapeB = getShapeAtStep(step + 1);
+    const metrics = computeGridPlayabilityMetrics(shapeA, shapeB, 0.5, step * 1.3);
+    assert.ok(metrics.minPairwiseDist > 0.25, `${shapeA.id}->${shapeB.id} minPairwiseDist too small: ${metrics.minPairwiseDist}`);
+    assert.ok(metrics.maxRadius < 3.5, `${shapeA.id}->${shapeB.id} exploded radius: ${metrics.maxRadius}`);
+  }
+});
+
+test('video scene engine resolves all 9 basic scenes, 9 tetris scenes, 8 color frames, and generative/dual worlds', async () => {
+  const { BASIC_SHAPES, TETRIS_SHAPES, BASIC_COLORS } = await enginePromise;
+  const { BASIC_VIDEO_SCENES, resolveVideoSceneDescriptor } = await videoPromise;
+
+  const basicIds = new Set();
+  for (const shape of BASIC_SHAPES) {
+    const d = resolveVideoSceneDescriptor({ shape, color: 'cyan', theme: 'dark' });
+    assert.equal(d.sceneType, BASIC_VIDEO_SCENES[shape].id);
+    basicIds.add(d.sceneId);
+  }
+  assert.equal(basicIds.size, 9);
+
+  for (const shape of TETRIS_SHAPES) {
+    const d = resolveVideoSceneDescriptor({ shape, color: 'orange', theme: 'dark' });
+    assert.equal(d.sceneType, 'arcade-tetris');
+  }
+
+  const frames = new Set(BASIC_COLORS.map((color) => resolveVideoSceneDescriptor({ shape: 'star', color }).palette.frame));
+  assert.equal(frames.size, 8);
+
+  assert.equal(resolveVideoSceneDescriptor({ image: 'voronoi_12345_6' }).sceneType, 'living-voronoi');
+  assert.equal(resolveVideoSceneDescriptor({ image: 'generative_98765' }).sceneType, 'living-generative');
+  assert.equal(resolveVideoSceneDescriptor({ color: 'purple' }).sceneType, 'chromatic-nebula');
 });

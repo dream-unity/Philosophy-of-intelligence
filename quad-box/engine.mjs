@@ -1,73 +1,94 @@
-export const MODALITIES = ['position', 'color', 'shape', 'audio'];
+// Core N-tropy 3D N-Back Engine — Pure, Zero-DOM Logic
+// Supports all modes (QUAD, TRI, DUAL, CUSTOM A/B, VTALLY, ATALLY, PTALLY, VAR N),
+// variable per-modality N, morphing 3D grid settings, and live video-scene cube visuals.
 
-export const MODES = ['QUAD', 'TRI', 'DUAL', 'CUSTOM A', 'CUSTOM B'];
+export const COLORS_DARK = Object.freeze({
+  red: '#CC0022',
+  green: '#00AA33',
+  blue: '#0044FF',
+  yellow: '#FFDD00',
+  purple: '#9922DD',
+  cyan: '#00CCDD',
+  orange: '#FF7700',
+  pink: '#FF44AA',
+  inner: '#FDFDFD'
+});
 
-export const AUDIO_SETS = {
-  'Letters M1': { voice: 'male-1', pitch: 0.85, rate: 1.05, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
-  'Letters M2': { voice: 'male-2', pitch: 0.72, rate: 0.98, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
-  'Letters F1': { voice: 'female-1', pitch: 1.18, rate: 1.06, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
-  'Letters F2': { voice: 'female-2', pitch: 1.32, rate: 1.0, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
-  'Letters F3': { voice: 'female-3', pitch: 1.06, rate: 1.12, items: ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] },
-  'Numbers': { voice: 'neutral', pitch: 1.0, rate: 1.05, items: ['1', '2', '3', '4', '5', '6', '7', '8'] },
-  'NATO': { voice: 'neutral', pitch: 0.95, rate: 1.12, items: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'] },
-  '5 syllables': { voice: 'neutral', pitch: 1.05, rate: 1.08, items: ['Ba', 'De', 'Fi', 'Go', 'Ku'] },
-  '10 syllables': { voice: 'neutral', pitch: 1.05, rate: 1.08, items: ['Ba', 'De', 'Fi', 'Go', 'Ku', 'La', 'Mo', 'Ni', 'Po', 'Ru'] }
-};
+export const COLORS_LIGHT = Object.freeze({
+  red: '#C8001F',
+  green: '#008A2B',
+  blue: '#003CE0',
+  yellow: '#E2B400',
+  purple: '#7E1AC2',
+  cyan: '#0099AA',
+  orange: '#E56300',
+  pink: '#E02E8F',
+  inner: '#313131'
+});
 
-export const COLOR_PALETTES = {
-  Basic: [
-    { id: 'crimson', label: 'Crimson', hex: '#b91c2e', accent: '#ef4444' },
-    { id: 'cobalt', label: 'Cobalt', hex: '#2563eb', accent: '#60a5fa' },
-    { id: 'emerald', label: 'Emerald', hex: '#15803d', accent: '#4ade80' },
-    { id: 'amber', label: 'Gold', hex: '#d97706', accent: '#facc15' },
-    { id: 'violet', label: 'Violet', hex: '#7e22ce', accent: '#c084fc' },
-    { id: 'cyan', label: 'Cyan', hex: '#0e7490', accent: '#22d3ee' },
-    { id: 'magenta', label: 'Magenta', hex: '#be185d', accent: '#f472b6' },
-    { id: 'tangerine', label: 'Orange', hex: '#ea580c', accent: '#fb923c' }
-  ],
-  Gradient: [
-    { id: 'g-sunset', label: 'Sunset', stops: ['#ef4444', '#f59e0b'] },
-    { id: 'g-ocean', label: 'Ocean', stops: ['#1d4ed8', '#06b6d4'] },
-    { id: 'g-forest', label: 'Forest', stops: ['#15803d', '#84cc16'] },
-    { id: 'g-berry', label: 'Berry', stops: ['#7e22ce', '#ec4899'] },
-    { id: 'g-ember', label: 'Ember', stops: ['#991b1b', '#f97316'] },
-    { id: 'g-aurora', label: 'Aurora', stops: ['#0d9488', '#818cf8'] },
-    { id: 'g-solar', label: 'Solar', stops: ['#ca8a04', '#fde047'] },
-    { id: 'g-slate', label: 'Steel', stops: ['#334155', '#94a3b8'] }
-  ],
-  Voronoi: [
-    { id: 'v-ruby', label: 'Ruby Cells', seed: 11, colors: ['#7f1d1d', '#dc2626', '#fca5a5'] },
-    { id: 'v-sapphire', label: 'Sapphire Cells', seed: 23, colors: ['#1e3a8a', '#2563eb', '#93c5fd'] },
-    { id: 'v-jade', label: 'Jade Cells', seed: 37, colors: ['#14532d', '#16a34a', '#86efac'] },
-    { id: 'v-topaz', label: 'Topaz Cells', seed: 53, colors: ['#78350f', '#d97706', '#fde68a'] },
-    { id: 'v-amethyst', label: 'Amethyst Cells', seed: 71, colors: ['#4c1d95', '#9333ea', '#d8b4fe'] },
-    { id: 'v-aqua', label: 'Aqua Cells', seed: 89, colors: ['#164e63', '#0891b2', '#67e8f9'] },
-    { id: 'v-rose', label: 'Rose Cells', seed: 101, colors: ['#831843', '#db2777', '#f9a8d4'] },
-    { id: 'v-copper', label: 'Copper Cells', seed: 131, colors: ['#7c2d12', '#ea580c', '#fdba74'] }
-  ],
-  'Generative Art': [
-    { id: 'a-rings', label: 'Concentric', seed: 17, bg: '#1e1b4b', fg: '#f43f5e', hi: '#fbbf24' },
-    { id: 'a-chevron', label: 'Chevrons', seed: 29, bg: '#064e3b', fg: '#34d399', hi: '#fef08a' },
-    { id: 'a-grid', label: 'Bauhaus', seed: 41, bg: '#7f1d1d', fg: '#facc15', hi: '#f8fafc' },
-    { id: 'a-waves', label: 'Waves', seed: 59, bg: '#0c4a6e', fg: '#38bdf8', hi: '#e0f2fe' },
-    { id: 'a-burst', label: 'Sunburst', seed: 73, bg: '#581c87', fg: '#e879f9', hi: '#fde047' },
-    { id: 'a-checker', label: 'Op-Art', seed: 97, bg: '#18181b', fg: '#f97316', hi: '#fafafa' },
-    { id: 'a-prism', label: 'Prism', seed: 109, bg: '#134e4a', fg: '#2dd4bf', hi: '#f472b6' },
-    { id: 'a-lattice', label: 'Lattice', seed: 137, bg: '#3f3f46', fg: '#a3e635', hi: '#38bdf8' }
-  ]
-};
+export const BASIC_COLORS = Object.freeze([
+  'red', 'green', 'blue', 'yellow', 'purple', 'cyan', 'orange', 'pink'
+]);
 
-export const SHAPE_SETS = {
-  Basic: ['cross', 'circle', 'triangle', 'square', 'diamond', 'star', 'ring', 'pentagon'],
-  Tetris: ['tet-i', 'tet-o', 'tet-t', 'tet-s', 'tet-z', 'tet-j', 'tet-l', 'tet-plus'],
-  'Icons A': ['moon', 'sun', 'bolt', 'anchor', 'crown', 'eye', 'flame', 'heart'],
-  'Icons B': ['leaf', 'key', 'gear', 'bell', 'hourglass', 'compass', 'shield', 'arrow']
-};
-SHAPE_SETS['All Shapes'] = [
-  ...SHAPE_SETS.Basic,
-  ...SHAPE_SETS.Tetris.slice(0, 4),
-  ...SHAPE_SETS['Icons A'].slice(0, 4)
-];
+export const BASIC_SHAPES = Object.freeze([
+  'star', 'heart', 'crescent', 'triangle', 'diamond', 'cross', 'octagon', 'hemicircle', 'square'
+]);
+
+export const TETRIS_SHAPES = Object.freeze([
+  'tetris_i', 'tetris_t', 'tetris_z', 'tetris_l', 'tetris_u',
+  'tetris_arrow', 'tetris_cross', 'tetris_zig', 'tetris_corner'
+]);
+
+export const ICONS_A_SHAPES = Object.freeze([
+  'full_lucide_bean', 'full_lucide_cookie', 'full_lucide_location', 'full_lucide_hamburger',
+  'full_lucide_fish', 'full_lucide_snail', 'full_lucide_swatch_book', 'full_lucide_worm',
+  'full_mindustry', 'full_breadboard', 'full_money_manager', 'full_afvalwijzer',
+  'full_biome', 'full_emoji_baby_bottle', 'full_emoji_bat', 'full_emoji_thunder_cloud_and_rain',
+  'full_emoji_tooth', 'full_lego_builder', 'full_pubtran', 'full_quacker',
+  'full_samsung_gift_indonesia', 'full_toxic', 'full_3d_geeks_premium', 'full_altcoinprices',
+  'full_nebbia_kwgt', 'full_signal_alt_1', 'full_graphene_apps', 'full_guardians',
+  'full_grasshopper', 'full_goodtime', 'full_gms_flags', 'full_oroaming',
+  'full_tokyo_amesh_log', 'full_toogoodtogo', 'full_canli_doviz', 'full_beehive',
+  'full_diaspora', 'full_bubble_pop', 'full_officesuite', 'full_status2',
+  'full_youdao_note', 'full_unity_remote', 'full_unacademy', 'full_tuta_alt',
+  'full_toast_takeout', 'full_siyuan', 'full_airtable', 'full_airtel',
+  'full_alfred_camera', 'full_apcoa_flow', 'full_baidu_netdisk', 'full_cloud',
+  'full_deezer', 'full_emoji_beans', 'full_emoji_mushroom', 'full_repainter',
+  'full_2050', 'full_lucide_command', 'full_lucide_drum', 'full_bos_funk',
+  'full_functiongenerator', 'full_cherrygram', 'full_domestika', 'full_life_fits_into_home',
+  'full_mbills', 'full_meditation_assistant_alt'
+]);
+
+export const ICONS_B_SHAPES = Object.freeze([
+  'big_cake', 'big_beer', 'big_plant', 'big_lightbulb', 'big_stairs',
+  'big_parent', 'big_alarm', 'big_camera', 'big_planet', 'big_brush', 'big_gate'
+]);
+
+export const MODALITIES = Object.freeze(['position', 'color', 'shape', 'audio']);
+
+export const MODES = Object.freeze([
+  { id: 'quad', label: 'QUAD', modalities: ['position', 'color', 'shape', 'audio'] },
+  { id: 'tri', label: 'TRI', modalities: ['position', 'color', 'audio'] },
+  { id: 'dual', label: 'DUAL', modalities: ['position', 'audio'] },
+  { id: 'customA', label: 'CUSTOM A', modalities: ['position', 'color', 'shape', 'audio'] },
+  { id: 'customB', label: 'CUSTOM B', modalities: ['position', 'shape', 'audio'] },
+  { id: 'vtally', label: 'VTALLY', modalities: ['color', 'shape'] },
+  { id: 'atally', label: 'ATALLY', modalities: ['audio'] },
+  { id: 'ptally', label: 'PTALLY', modalities: ['position'] },
+  { id: 'varN', label: 'VAR N', modalities: ['position', 'color', 'shape', 'audio'] }
+]);
+
+export const AUDIO_PACKS = Object.freeze({
+  LettersM1: { label: 'Letters M1', dir: 'LettersM1', tokens: ['a', 'b', 'd', 'e', 'g', 'i', 'j', 'k', 'm', 'o', 's', 'z'] },
+  LettersM2: { label: 'Letters M2', dir: 'LettersM2', tokens: ['a', 'c', 'd', 'e', 'h', 'i', 'j', 'k', 'l', 'm', 'p', 'q', 't', 'u', 'v'] },
+  LettersF1: { label: 'Letters F1', dir: 'LettersF1', tokens: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'w', 'x', 'y', 'z'] },
+  LettersF2: { label: 'Letters F2', dir: 'LettersF2', tokens: ['a', 'b', 'c', 'd', 'f', 'g', 'k', 'l', 'm', 'q', 'r', 'x', 'y', 'z'] },
+  LettersF3: { label: 'Letters F3', dir: 'LettersF3', tokens: ['b', 'c', 'g', 'i', 'j', 'k', 'l', 'm', 't'] },
+  'Natural-Numbers': { label: 'Numbers', dir: 'Natural-Numbers', tokens: ['1', '2', '3', '4', '5', '6', '7', '8'] },
+  Nato: { label: 'NATO', dir: 'Nato', tokens: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'] },
+  syl5: { label: '5 syllables', dir: 'syl5', tokens: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v'] },
+  syl10: { label: '10 syllables', dir: 'syl10', tokens: ['a', 'b', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u'] }
+});
 
 export const DEFAULT_KEYBINDINGS = Object.freeze({
   position: 'a',
@@ -76,33 +97,15 @@ export const DEFAULT_KEYBINDINGS = Object.freeze({
   audio: 'l'
 });
 
-export function createDefaultSettings() {
-  return {
-    mode: 'QUAD',
-    nBack: 2,
-    variableN: false,
-    perModalityN: { position: 2, color: 2, shape: 2, audio: 2 },
-    trialTime: 2500,
-    numTrials: 35,
-    matchChance: 25,
-    interference: 20,
-    grid: '3D',
-    audioSet: 'Letters M1',
-    colorStyle: 'Basic',
-    shapeStyle: 'Basic',
-    feedback: 'Show',
-    rotationSpeed: 35,
-    autoProgression: true,
-    winThreshold: 80,
-    winAfter: 1,
-    loseThreshold: 50,
-    loseAfter: 3,
-    theme: 'dark',
-    customModalities: {
-      'CUSTOM A': { position: true, color: true, shape: true, audio: true },
-      'CUSTOM B': { position: true, color: false, shape: true, audio: true }
-    },
-    keybindings: { ...DEFAULT_KEYBINDINGS }
+/**
+ * Deterministic Lehmer / Park-Miller PRNG used by shapes, video scenes, and stage.
+ */
+export function createLehmerRng(seed = 1234567) {
+  let s = Math.floor(Math.abs(Number(seed) || 1)) % 2147483647;
+  if (s <= 0) s = 1;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
   };
 }
 
@@ -112,46 +115,93 @@ export function clamp(val, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
+export function createDefaultSettings() {
+  return {
+    mode: 'quad',
+    nBack: 2,
+    variableN: false,
+    perModalityN: { position: 2, color: 2, shape: 2, audio: 2 },
+    trialTime: 2500,
+    numTrials: 35,
+    matchChance: 25,
+    interference: 20,
+    grid: 'rotate3D',
+    morphEnabled: true,
+    morphSpeed: 45,
+    morphFx: 'full',
+    cubeVisuals: 'video',
+    audioSet: 'LettersM1',
+    colorStyle: 'basic',
+    shapeStyle: 'basic',
+    imageMode: 'off',
+    feedback: 'show',
+    rotationSpeed: 35,
+    autoProgression: true,
+    winThreshold: 80,
+    winAfter: 1,
+    loseThreshold: 50,
+    loseAfter: 3,
+    theme: 'dark',
+    customModalities: {
+      customA: { position: true, color: true, shape: true, audio: true },
+      customB: { position: true, color: false, shape: true, audio: true }
+    },
+    keybindings: { ...DEFAULT_KEYBINDINGS }
+  };
+}
+
+const VALID_MODE_IDS = MODES.map((m) => m.id);
+
 export function sanitizeSettings(raw = {}) {
   const def = createDefaultSettings();
-  const mode = MODES.includes(raw.mode) ? raw.mode : def.mode;
+  const mode = VALID_MODE_IDS.includes(raw.mode) ? raw.mode : def.mode;
   const nBack = Math.round(clamp(raw.nBack ?? def.nBack, 1, 12));
   const perModalityN = {};
   for (const m of MODALITIES) {
     perModalityN[m] = Math.round(clamp(raw.perModalityN?.[m] ?? nBack, 1, 12));
   }
+
   const customModalities = {
-    'CUSTOM A': { ...def.customModalities['CUSTOM A'], ...(raw.customModalities?.['CUSTOM A'] || {}) },
-    'CUSTOM B': { ...def.customModalities['CUSTOM B'], ...(raw.customModalities?.['CUSTOM B'] || {}) }
+    customA: { ...def.customModalities.customA, ...(raw.customModalities?.customA || {}) },
+    customB: { ...def.customModalities.customB, ...(raw.customModalities?.customB || {}) }
   };
-  for (const key of ['CUSTOM A', 'CUSTOM B']) {
+  for (const key of ['customA', 'customB']) {
     if (!MODALITIES.some((m) => Boolean(customModalities[key][m]))) {
       customModalities[key].position = true;
     }
   }
+
   const keybindings = { ...DEFAULT_KEYBINDINGS };
   if (raw.keybindings && typeof raw.keybindings === 'object') {
     for (const m of MODALITIES) {
-      const k = String(raw.keybindings[m] || '').trim().toLowerCase();
-      if (k.length === 1) keybindings[m] = k;
+      const k = String(raw.keybindings[m] || '').toLowerCase();
+      if (k.length === 1 && /[a-z0-9]/.test(k)) {
+        keybindings[m] = k;
+      }
     }
   }
+
   return {
     mode,
     nBack,
-    variableN: Boolean(raw.variableN),
+    variableN: Boolean(raw.variableN || mode === 'varN'),
     perModalityN,
     trialTime: Math.round(clamp(raw.trialTime ?? def.trialTime, 1000, 5000) / 100) * 100,
     numTrials: Math.round(clamp(raw.numTrials ?? def.numTrials, 10, 999)),
     matchChance: Math.round(clamp(raw.matchChance ?? def.matchChance, 5, 75)),
     interference: Math.round(clamp(raw.interference ?? def.interference, 0, 75)),
-    grid: raw.grid === '2D' ? '2D' : '3D',
-    audioSet: Object.hasOwn(AUDIO_SETS, raw.audioSet) ? raw.audioSet : def.audioSet,
-    colorStyle: Object.hasOwn(COLOR_PALETTES, raw.colorStyle) ? raw.colorStyle : def.colorStyle,
-    shapeStyle: Object.hasOwn(SHAPE_SETS, raw.shapeStyle) ? raw.shapeStyle : def.shapeStyle,
-    feedback: ['Show', 'Hide', 'Hide counter only'].includes(raw.feedback) ? raw.feedback : def.feedback,
+    grid: raw.grid === 'static2D' ? 'static2D' : 'rotate3D',
+    morphEnabled: raw.morphEnabled !== undefined ? Boolean(raw.morphEnabled) : def.morphEnabled,
+    morphSpeed: Math.round(clamp(raw.morphSpeed ?? def.morphSpeed, 0, 100)),
+    morphFx: ['full', 'subtle', 'wireframe'].includes(raw.morphFx) ? raw.morphFx : def.morphFx,
+    cubeVisuals: raw.cubeVisuals === 'static' ? 'static' : 'video',
+    audioSet: Object.hasOwn(AUDIO_PACKS, raw.audioSet) ? raw.audioSet : def.audioSet,
+    colorStyle: ['basic', 'gradient', 'voronoi', 'generative'].includes(raw.colorStyle) ? raw.colorStyle : def.colorStyle,
+    shapeStyle: ['basic', 'tetris', 'iconsA', 'iconsB', 'all'].includes(raw.shapeStyle) ? raw.shapeStyle : def.shapeStyle,
+    imageMode: ['off', 'voronoi', 'generative'].includes(raw.imageMode) ? raw.imageMode : def.imageMode,
+    feedback: ['show', 'hide', 'hideCounter'].includes(raw.feedback) ? raw.feedback : def.feedback,
     rotationSpeed: Math.round(clamp(raw.rotationSpeed ?? def.rotationSpeed, 0, 140)),
-    autoProgression: raw.autoProgression === undefined ? def.autoProgression : Boolean(raw.autoProgression),
+    autoProgression: raw.autoProgression !== undefined ? Boolean(raw.autoProgression) : def.autoProgression,
     winThreshold: Math.round(clamp(raw.winThreshold ?? def.winThreshold, 0, 100)),
     winAfter: Math.round(clamp(raw.winAfter ?? def.winAfter, 1, 9)),
     loseThreshold: Math.round(clamp(raw.loseThreshold ?? def.loseThreshold, 0, 100)),
@@ -162,126 +212,201 @@ export function sanitizeSettings(raw = {}) {
   };
 }
 
-export function getActiveModalities(settings) {
-  if (settings.mode === 'QUAD') return ['position', 'color', 'shape', 'audio'];
-  if (settings.mode === 'TRI') return ['position', 'color', 'audio'];
-  if (settings.mode === 'DUAL') return ['position', 'audio'];
-  const map = settings.customModalities?.[settings.mode] || { position: true, audio: true };
-  const list = MODALITIES.filter((m) => Boolean(map[m]));
-  return list.length ? list : ['position'];
+export function getModeDescriptor(modeId) {
+  return MODES.find((m) => m.id === modeId) || MODES[0];
+}
+
+export function getActiveModalities(rawSettings) {
+  const s = sanitizeSettings(rawSettings);
+  if (s.mode === 'customA' || s.mode === 'customB') {
+    const cfg = s.customModalities[s.mode];
+    const list = MODALITIES.filter((m) => Boolean(cfg[m]));
+    return list.length ? list : ['position'];
+  }
+  if (s.imageMode !== 'off' && s.mode !== 'atally' && s.mode !== 'ptally') {
+    // In Image mode, color+shape merge into Image (using the 'shape' button slot)
+    const base = getModeDescriptor(s.mode).modalities.filter((m) => m !== 'color');
+    if (!base.includes('shape')) base.push('shape');
+    return base;
+  }
+  return [...getModeDescriptor(s.mode).modalities];
 }
 
 export function getModalityN(settings, modality) {
-  if (settings.variableN && settings.perModalityN && Number.isFinite(settings.perModalityN[modality])) {
-    return Math.round(clamp(settings.perModalityN[modality], 1, 12));
+  if (settings.variableN && settings.mode !== 'varN') {
+    return settings.perModalityN?.[modality] ?? settings.nBack;
   }
-  return Math.round(clamp(settings.nBack, 1, 12));
+  return settings.nBack;
 }
 
-export function getGridPositions(grid = '3D') {
+export function getGridPositions(grid = 'rotate3D') {
   const positions = [];
-  if (grid === '2D') {
-    let index = 0;
-    for (let y = 1; y >= -1; y--) {
-      for (let x = -1; x <= 1; x++) {
-        positions.push({ index: index++, x, y, z: 0 });
+  if (grid === 'static2D') {
+    for (let x = 0; x < 3; x++) {
+      for (let y = 0; y < 3; y++) {
+        positions.push(`${x}-${y}-1`);
       }
     }
     return positions;
   }
-  let index = 0;
-  for (let z = -1; z <= 1; z++) {
-    for (let y = 1; y >= -1; y--) {
-      for (let x = -1; x <= 1; x++) {
-        positions.push({ index: index++, x, y, z });
+  for (let x = 0; x < 3; x++) {
+    for (let y = 0; y < 3; y++) {
+      for (let z = 0; z < 3; z++) {
+        positions.push(`${x}-${y}-${z}`);
       }
     }
   }
   return positions;
 }
 
-export function getPoolSize(settings, modality) {
-  if (modality === 'position') return settings.grid === '2D' ? 9 : 27;
-  if (modality === 'color') return (COLOR_PALETTES[settings.colorStyle] || COLOR_PALETTES.Basic).length;
-  if (modality === 'shape') return (SHAPE_SETS[settings.shapeStyle] || SHAPE_SETS.Basic).length;
-  if (modality === 'audio') return (AUDIO_SETS[settings.audioSet] || AUDIO_SETS['Letters M1']).items.length;
-  return 8;
+export function buildColorPool(colorStyle = 'basic', rng = Math.random) {
+  if (colorStyle === 'gradient') {
+    const pool = [];
+    for (let i = 0; i < 8; i++) {
+      const seed = Math.floor(rng() * 9e7) + 1e7 + i * 7919;
+      pool.push(`gradient_${seed}`);
+    }
+    return pool;
+  }
+  if (colorStyle === 'voronoi') {
+    const pool = [];
+    for (let i = 0; i < 8; i++) {
+      const seed = Math.floor(rng() * 9e7) + 1e7 + i * 6151;
+      pool.push(`voronoi_${seed}_7`);
+    }
+    return pool;
+  }
+  if (colorStyle === 'generative') {
+    const pool = [];
+    for (let i = 0; i < 8; i++) {
+      const seed = Math.floor(rng() * 9e7) + 1e7 + i * 8191;
+      pool.push(`generative_${seed}`);
+    }
+    return pool;
+  }
+  return [...BASIC_COLORS];
 }
 
-function pickRandomIndex(poolSize, excludeIndex, rng) {
-  if (poolSize <= 1) return 0;
-  if (excludeIndex === null || excludeIndex === undefined || excludeIndex < 0 || excludeIndex >= poolSize) {
-    return Math.floor(rng() * poolSize);
+export function buildShapePool(shapeStyle = 'basic', rng = Math.random) {
+  const sampleSubset = (arr, count) => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy.slice(0, Math.min(count, copy.length));
+  };
+
+  switch (shapeStyle) {
+    case 'tetris':
+      return [...TETRIS_SHAPES];
+    case 'iconsA':
+      return sampleSubset(ICONS_A_SHAPES, 9);
+    case 'iconsB':
+      return sampleSubset(ICONS_B_SHAPES, 9);
+    case 'all':
+      return sampleSubset([...BASIC_SHAPES, ...TETRIS_SHAPES, ...ICONS_B_SHAPES], 12);
+    case 'basic':
+    default:
+      return [...BASIC_SHAPES];
   }
-  const r = Math.floor(rng() * (poolSize - 1));
-  return r >= excludeIndex ? r + 1 : r;
+}
+
+export function buildImagePool(imageMode = 'voronoi', rng = Math.random) {
+  const pool = [];
+  for (let i = 0; i < 9; i++) {
+    const seed = Math.floor(rng() * 9e7) + 1e7 + i * 9733;
+    if (imageMode === 'generative') {
+      pool.push(`generative_${seed}`);
+    } else {
+      pool.push(`voronoi_${seed}_8`);
+    }
+  }
+  return pool;
+}
+
+function pickRandomExcluding(pool, excludedSet, rng) {
+  const candidates = pool.filter((item) => !excludedSet.has(item));
+  const list = candidates.length ? candidates : pool;
+  return list[Math.floor(rng() * list.length)];
 }
 
 export function generateSequence(rawSettings, rng = Math.random) {
-  const settings = sanitizeSettings(rawSettings);
-  const active = getActiveModalities(settings);
+  const s = sanitizeSettings(rawSettings);
+  const active = getActiveModalities(s);
   const activeSet = new Set(active);
-  const total = settings.numTrials;
+  const useImage = s.imageMode !== 'off' && s.mode !== 'atally' && s.mode !== 'ptally';
+
+  const pools = {
+    position: getGridPositions(s.grid),
+    color: buildColorPool(s.colorStyle, rng),
+    shape: useImage ? buildImagePool(s.imageMode, rng) : buildShapePool(s.shapeStyle, rng),
+    audio: [...(AUDIO_PACKS[s.audioSet]?.tokens || AUDIO_PACKS.LettersM1.tokens)]
+  };
+
+  const matchP = s.matchChance / 100;
+  const lureP = s.interference / 100;
   const trials = [];
 
-  for (let i = 0; i < total; i++) {
+  for (let i = 0; i < s.numTrials; i++) {
+    const varN = s.mode === 'varN'
+      ? Math.max(1, Math.min(s.nBack, Math.floor(rng() * s.nBack) + 1))
+      : null;
+
     const trial = {
       index: i,
-      position: 4,
-      color: 0,
-      shape: 0,
-      audio: 0,
+      position: activeSet.has('position') ? null : '1-1-1',
+      color: null,
+      shape: null,
+      image: null,
+      audio: null,
+      variableNBack: varN,
       targets: { position: false, color: false, shape: false, audio: false },
       lures: { position: false, color: false, shape: false, audio: false }
     };
 
-    // Default neutral position for non-position custom modes is center cell
-    trial.position = settings.grid === '2D' ? 4 : 13;
+    for (const m of MODALITIES) {
+      if (!activeSet.has(m)) continue;
+      const n = varN ?? getModalityN(s, m);
+      const pool = pools[m];
+      const field = (m === 'shape' && useImage) ? 'image' : m;
 
-    for (const m of active) {
-      const poolSize = getPoolSize(settings, m);
-      const n = getModalityN(settings, m);
-      if (i < n) {
-        trial[m] = pickRandomIndex(poolSize, null, rng);
-        trial.targets[m] = false;
+      if (i >= n && rng() < matchP) {
+        trial[field] = trials[i - n][field];
+        trial.targets[m] = true;
       } else {
-        const targetVal = trials[i - n][m];
-        const wantsMatch = rng() * 100 < settings.matchChance;
-        if (wantsMatch) {
-          trial[m] = targetVal;
-          trial.targets[m] = true;
-        } else {
-          // Non-match: optional interference lure (N-1 or N+1 back), never equal to targetVal
-          let chosen = null;
-          if (settings.interference > 0 && rng() * 100 < settings.interference) {
-            const candidates = [];
-            const offsets = [n - 1, n + 1];
-            for (const off of offsets) {
-              if (off >= 1 && i - off >= 0) {
-                const lureVal = trials[i - off][m];
-                if (lureVal !== targetVal && !candidates.includes(lureVal)) {
-                  candidates.push(lureVal);
-                }
-              }
-            }
-            if (candidates.length > 0) {
-              chosen = candidates[Math.floor(rng() * candidates.length)];
-              trial.lures[m] = true;
-            }
+        const forbidden = new Set();
+        if (i >= n) forbidden.add(trials[i - n][field]);
+
+        // Optional interference lure (N-1 or N+1)
+        let pickedLure = false;
+        if (i >= n && lureP > 0 && rng() < lureP) {
+          const lureCandidates = [];
+          if (n > 1 && i >= n - 1 && !forbidden.has(trials[i - (n - 1)][field])) {
+            lureCandidates.push(trials[i - (n - 1)][field]);
           }
-          if (chosen === null) {
-            chosen = pickRandomIndex(poolSize, targetVal, rng);
+          if (i >= n + 1 && !forbidden.has(trials[i - (n + 1)][field])) {
+            lureCandidates.push(trials[i - (n + 1)][field]);
           }
-          trial[m] = chosen;
-          trial.targets[m] = false;
+          if (lureCandidates.length) {
+            trial[field] = lureCandidates[Math.floor(rng() * lureCandidates.length)];
+            trial.lures[m] = true;
+            pickedLure = true;
+          }
+        }
+
+        if (!pickedLure) {
+          trial[field] = pickRandomExcluding(pool, forbidden, rng);
         }
       }
     }
 
-    // Keep inactive modalities consistent and clean (fixed neutral index)
-    if (!activeSet.has('color')) trial.color = 0;
-    if (!activeSet.has('shape')) trial.shape = 0;
-    if (!activeSet.has('audio')) trial.audio = -1;
+    // Visual tally (vtally): show a single item in slot 0 or pair in 2x2 grid
+    if (s.mode === 'vtally') {
+      trial.color0 = trial.color;
+      trial.shape0 = trial.shape;
+      trial.image0 = trial.image;
+    }
 
     trials.push(trial);
   }
@@ -289,17 +414,17 @@ export function generateSequence(rawSettings, rng = Math.random) {
   return trials;
 }
 
-export function evaluateTrial(trial, responses, activeModalities) {
-  const result = {};
+export function evaluateTrial(trial, responses = {}, activeModalities = MODALITIES) {
+  const out = {};
   for (const m of activeModalities) {
-    const isTarget = Boolean(trial.targets[m]);
+    const isTarget = Boolean(trial.targets?.[m]);
     const pressed = Boolean(responses[m]);
-    if (isTarget && pressed) result[m] = 'hit';
-    else if (isTarget && !pressed) result[m] = 'miss';
-    else if (!isTarget && pressed) result[m] = 'falseAlarm';
-    else result[m] = 'correctRejection';
+    if (isTarget && pressed) out[m] = 'hit';
+    else if (isTarget && !pressed) out[m] = 'miss';
+    else if (!isTarget && pressed) out[m] = 'falseAlarm';
+    else out[m] = 'correctRejection';
   }
-  return result;
+  return out;
 }
 
 export function computeAccuracy(hits, misses, falseAlarms) {
@@ -308,160 +433,123 @@ export function computeAccuracy(hits, misses, falseAlarms) {
   return Math.round((hits / denom) * 100);
 }
 
-export function summarizeSession(sequence, responseLog, rawSettings, { cancelled = false, elapsedMs = 0, completedTrials = null } = {}) {
-  const settings = sanitizeSettings(rawSettings);
-  const active = getActiveModalities(settings);
-  const count = completedTrials === null ? sequence.length : Math.min(sequence.length, completedTrials);
-  const perModality = {};
+export function formatGameLabel(rawSettings) {
+  const s = sanitizeSettings(rawSettings);
+  const label = getModeDescriptor(s.mode).label;
+  if (s.mode === 'varN') return `VAR ${s.nBack} ${label}`;
+  if (s.variableN) return `VAR ${label}`;
+  return `N=${s.nBack} ${label}`;
+}
 
+export function summarizeSession(sequence, responseLog, rawSettings, { cancelled = false, elapsedMs = 0, completedTrials = null } = {}) {
+  const s = sanitizeSettings(rawSettings);
+  const active = getActiveModalities(s);
+  const activeSet = new Set(active);
+  const count = completedTrials === null ? sequence.length : Math.min(sequence.length, completedTrials);
+
+  const perModality = {};
   let totalHits = 0;
   let totalMisses = 0;
-  let totalFalseAlarms = 0;
-  let totalCorrectRejections = 0;
+  let totalFA = 0;
 
   for (const m of MODALITIES) {
+    if (!activeSet.has(m)) {
+      perModality[m] = { active: false, hits: 0, misses: 0, falseAlarms: 0, accuracy: null };
+      continue;
+    }
+    let hits = 0;
+    let misses = 0;
+    let falseAlarms = 0;
+    for (let i = 0; i < count; i++) {
+      const verdict = evaluateTrial(sequence[i], responseLog[i] || {}, [m])[m];
+      if (verdict === 'hit') hits++;
+      else if (verdict === 'miss') misses++;
+      else if (verdict === 'falseAlarm') falseAlarms++;
+    }
+    totalHits += hits;
+    totalMisses += misses;
+    totalFA += falseAlarms;
     perModality[m] = {
-      active: active.includes(m),
-      n: getModalityN(settings, m),
-      hits: 0,
-      misses: 0,
-      falseAlarms: 0,
-      correctRejections: 0,
-      accuracy: null
+      active: true,
+      hits,
+      misses,
+      falseAlarms,
+      accuracy: computeAccuracy(hits, misses, falseAlarms)
     };
   }
 
-  for (let i = 0; i < count; i++) {
-    const trial = sequence[i];
-    const responses = responseLog[i] || {};
-    const evals = evaluateTrial(trial, responses, active);
-    for (const m of active) {
-      const n = getModalityN(settings, m);
-      // Only trials at or after index n can be targets; false alarms on early trials still count if pressed!
-      const outcome = evals[m];
-      if (outcome === 'hit') {
-        perModality[m].hits++;
-        totalHits++;
-      } else if (outcome === 'miss') {
-        perModality[m].misses++;
-        totalMisses++;
-      } else if (outcome === 'falseAlarm') {
-        perModality[m].falseAlarms++;
-        totalFalseAlarms++;
-      } else if (i >= n) {
-        perModality[m].correctRejections++;
-        totalCorrectRejections++;
-      }
-    }
-  }
-
-  for (const m of active) {
-    const s = perModality[m];
-    s.accuracy = computeAccuracy(s.hits, s.misses, s.falseAlarms);
-  }
-
-  const totalAccuracy = computeAccuracy(totalHits, totalMisses, totalFalseAlarms);
-
   return {
-    id: `qb-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
     timestamp: Date.now(),
-    mode: settings.mode,
-    grid: settings.grid,
-    nBack: settings.nBack,
-    variableN: settings.variableN,
-    gameLabel: formatGameLabel(settings),
-    totalTrials: sequence.length,
-    completedTrials: count,
+    gameLabel: formatGameLabel(s),
+    mode: s.mode,
+    nBack: s.nBack,
     cancelled: Boolean(cancelled),
     elapsedMs: Math.max(0, Math.round(elapsedMs)),
+    completedTrials: count,
+    totalTrials: sequence.length,
     total: {
       hits: totalHits,
       misses: totalMisses,
-      falseAlarms: totalFalseAlarms,
-      correctRejections: totalCorrectRejections,
-      accuracy: totalAccuracy
+      falseAlarms: totalFA,
+      accuracy: computeAccuracy(totalHits, totalMisses, totalFA)
     },
     perModality
   };
 }
 
-export function formatGameLabel(settings) {
-  if (settings.variableN) {
-    const active = getActiveModalities(settings);
-    const ns = active.map((m) => `${m[0].toUpperCase()}${getModalityN(settings, m)}`).join('/');
-    return `${settings.mode} (${ns})`;
-  }
-  return `N=${settings.nBack} ${settings.mode}`;
-}
-
 export function applyAutoProgression(rawSettings, progressState = { winStreak: 0, loseStreak: 0 }, accuracy, cancelled = false) {
-  const settings = sanitizeSettings(rawSettings);
-  const state = {
-    winStreak: Math.max(0, Math.round(progressState?.winStreak || 0)),
-    loseStreak: Math.max(0, Math.round(progressState?.loseStreak || 0))
+  const s = sanitizeSettings(rawSettings);
+  const prevState = {
+    winStreak: Math.max(0, Number(progressState?.winStreak) || 0),
+    loseStreak: Math.max(0, Number(progressState?.loseStreak) || 0)
   };
 
-  if (!settings.autoProgression || cancelled || settings.variableN) {
-    return {
-      outcome: 'none',
-      previousN: settings.nBack,
-      nextN: settings.nBack,
-      progressState: state
-    };
+  if (!s.autoProgression || cancelled) {
+    return { outcome: 'none', previousN: s.nBack, nextN: s.nBack, progressState: prevState };
   }
 
-  if (accuracy >= settings.winThreshold) {
-    const nextWin = state.winStreak + 1;
-    if (nextWin >= settings.winAfter) {
-      const nextN = Math.min(12, settings.nBack + 1);
+  if (accuracy >= s.winThreshold) {
+    const winStreak = prevState.winStreak + 1;
+    if (winStreak >= s.winAfter) {
+      const nextN = Math.min(12, s.nBack + 1);
       return {
-        outcome: nextN > settings.nBack ? 'level-up' : 'max-level',
-        previousN: settings.nBack,
+        outcome: nextN > s.nBack ? 'level-up' : 'none',
+        previousN: s.nBack,
         nextN,
         progressState: { winStreak: 0, loseStreak: 0 }
       };
     }
     return {
       outcome: 'win-progress',
-      previousN: settings.nBack,
-      nextN: settings.nBack,
-      progressState: { winStreak: nextWin, loseStreak: 0 }
+      previousN: s.nBack,
+      nextN: s.nBack,
+      progressState: { winStreak, loseStreak: 0 }
     };
   }
 
-  if (accuracy < settings.loseThreshold) {
-    const nextLose = state.loseStreak + 1;
-    if (nextLose >= settings.loseAfter) {
-      const nextN = Math.max(1, settings.nBack - 1);
+  if (accuracy < s.loseThreshold) {
+    const loseStreak = prevState.loseStreak + 1;
+    if (loseStreak >= s.loseAfter) {
+      const nextN = Math.max(1, s.nBack - 1);
       return {
-        outcome: nextN < settings.nBack ? 'level-down' : 'min-level',
-        previousN: settings.nBack,
+        outcome: nextN < s.nBack ? 'level-down' : 'none',
+        previousN: s.nBack,
         nextN,
         progressState: { winStreak: 0, loseStreak: 0 }
       };
     }
     return {
       outcome: 'lose-progress',
-      previousN: settings.nBack,
-      nextN: settings.nBack,
-      progressState: { winStreak: 0, loseStreak: nextLose }
+      previousN: s.nBack,
+      nextN: s.nBack,
+      progressState: { winStreak: 0, loseStreak }
     };
   }
 
   return {
-    outcome: 'stay',
-    previousN: settings.nBack,
-    nextN: settings.nBack,
+    outcome: 'none',
+    previousN: s.nBack,
+    nextN: s.nBack,
     progressState: { winStreak: 0, loseStreak: 0 }
-  };
-}
-
-export function createSeededRng(seed = 123456789) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }

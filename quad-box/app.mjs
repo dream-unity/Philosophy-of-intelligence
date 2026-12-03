@@ -4,16 +4,18 @@ import {
   DEFAULT_KEYBINDINGS,
   createDefaultSettings,
   sanitizeSettings,
+  getModeDescriptor,
   getActiveModalities,
   generateSequence,
   evaluateTrial,
   summarizeSession,
   applyAutoProgression
 } from './engine.mjs';
-import { QuadBoxStage } from './scene3d.mjs';
-import { QuadAudioEngine } from './audio.mjs';
+import { QuadBoxScene } from './scene.mjs';
+import { shapeLibrary } from './shapes.mjs';
+import { NtropyAudioEngine } from './audio.mjs';
 
-const STORAGE_SETTINGS = 'poi-quadbox-settings-v1';
+const STORAGE_SETTINGS = 'poi-quadbox-settings-v2';
 const STORAGE_HISTORY = 'poi-quadbox-history-v1';
 const STORAGE_PROGRESS = 'poi-quadbox-progress-v1';
 
@@ -57,8 +59,12 @@ function initApp() {
   let history = Array.isArray(loadJson(STORAGE_HISTORY, [])) ? loadJson(STORAGE_HISTORY, []) : [];
   let progressState = loadJson(STORAGE_PROGRESS, { winStreak: 0, loseStreak: 0 });
 
-  const stage = new QuadBoxStage($('canvas-mount'));
-  const audio = new QuadAudioEngine();
+  const stage = new QuadBoxScene($('canvas-mount'));
+  const audio = new NtropyAudioEngine();
+
+  // Preload SVG shape sprites & initial audio voice pack
+  shapeLibrary.load().catch(() => {});
+  audio.preloadPack(settings.audioSet);
 
   // Active session runtime state
   let playing = false;
@@ -86,6 +92,10 @@ function initApp() {
     audio: $('btn-audio')
   };
 
+  function isMobileViewport() {
+    return window.innerWidth <= 760;
+  }
+
   function persistSettings() {
     settings = sanitizeSettings(settings);
     saveJson(STORAGE_SETTINGS, settings);
@@ -97,20 +107,40 @@ function initApp() {
     }
   }
 
+  function getShapeButtonLabel() {
+    const isImage = settings.imageMode !== 'off';
+    if (settings.cubeVisuals === 'video') {
+      return isImage ? 'Film' : 'Scene';
+    }
+    return isImage ? 'Image' : 'Shape';
+  }
+
   function syncUI() {
     document.documentElement.dataset.theme = settings.theme;
     $('theme-icon-moon').hidden = settings.theme === 'light';
     $('theme-icon-sun').hidden = settings.theme !== 'light';
-    stage.setTheme(settings.theme);
-    stage.setGridMode(settings.grid);
-    stage.setRotationSpeed(settings.rotationSpeed);
 
-    headerN.textContent = settings.variableN ? 'N = VAR' : `N = ${settings.nBack}`;
-    headerMode.textContent = settings.mode;
-    $('mode-label').textContent = settings.mode;
+    stage.configure({
+      theme: settings.theme,
+      mode: settings.mode,
+      grid: settings.grid,
+      rotationSpeed: settings.rotationSpeed,
+      morphEnabled: settings.morphEnabled,
+      morphSpeed: settings.morphSpeed,
+      morphFx: settings.morphFx,
+      cubeVisuals: settings.cubeVisuals,
+      isMobile: isMobileViewport()
+    });
+
+    const modeDesc = getModeDescriptor(settings.mode);
+    headerN.textContent = settings.mode === 'varN'
+      ? `VAR ${settings.nBack}`
+      : (settings.variableN ? 'N = VAR' : `N = ${settings.nBack}`);
+    headerMode.textContent = modeDesc.label;
+    $('mode-label').textContent = modeDesc.label;
 
     // Custom modalities box
-    const isCustom = settings.mode === 'CUSTOM A' || settings.mode === 'CUSTOM B';
+    const isCustom = settings.mode === 'customA' || settings.mode === 'customB';
     $('custom-modalities-box').hidden = !isCustom;
     if (isCustom) {
       const cfg = settings.customModalities[settings.mode];
@@ -120,7 +150,8 @@ function initApp() {
       }
     }
 
-    // Active flank buttons
+    // Active flank buttons & dynamic Scene/Shape/Film/Image label
+    $('label-shape').textContent = getShapeButtonLabel();
     const active = new Set(getActiveModalities(settings));
     for (const m of MODALITIES) {
       matchButtons[m].hidden = !active.has(m);
@@ -135,7 +166,7 @@ function initApp() {
     $('set-nback').value = String(settings.nBack);
     $('val-nback').textContent = String(settings.nBack);
     $('var-n-toggle').setAttribute('aria-pressed', String(settings.variableN));
-    $('variable-n-panel').hidden = !settings.variableN;
+    $('variable-n-panel').hidden = !settings.variableN || settings.mode === 'varN';
     for (const m of MODALITIES) {
       const slider = sidebar.querySelector(`input[data-mod-n="${m}"]`);
       if (slider) slider.value = String(settings.perModalityN[m]);
@@ -151,9 +182,17 @@ function initApp() {
     $('val-interference').textContent = `${settings.interference}%`;
 
     $('set-grid').value = settings.grid;
+    $('set-morph-enabled').checked = settings.morphEnabled;
+    $('morph-controls-group').classList.toggle('is-disabled', !settings.morphEnabled || settings.grid === 'static2D');
+    $('set-morph-speed').value = String(settings.morphSpeed);
+    $('val-morph-speed').textContent = String(settings.morphSpeed);
+    $('set-morph-fx').value = settings.morphFx;
+    $('set-cube-visuals').value = settings.cubeVisuals;
+
     $('set-audio').value = settings.audioSet;
     $('set-color').value = settings.colorStyle;
     $('set-shape').value = settings.shapeStyle;
+    $('set-image').value = settings.imageMode;
     $('set-feedback').value = settings.feedback;
     $('set-rotation').value = String(settings.rotationSpeed);
     $('set-rotation-num').value = String(settings.rotationSpeed);
@@ -170,7 +209,7 @@ function initApp() {
     $('val-lose-after').textContent = `${settings.loseAfter} in a row`;
 
     // Trial counter visibility & value
-    const hideCounter = settings.feedback === 'Hide' || settings.feedback === 'Hide counter only';
+    const hideCounter = settings.feedback === 'hide' || settings.feedback === 'hideCounter';
     counterEl.hidden = hideCounter;
     if (!playing) {
       counterEl.textContent = String(settings.numTrials);
@@ -208,7 +247,7 @@ function initApp() {
   function finishSession(cancelled) {
     clearTimers();
     audio.stop();
-    stage.hideStimulus();
+    stage.clearStimulus();
     clearButtonStates();
 
     const completedTrials = cancelled ? Math.max(0, trialIndex + 1) : sequence.length;
@@ -218,7 +257,6 @@ function initApp() {
     playBtn.textContent = 'Play';
     playBtn.dataset.start = 'true';
 
-    // Only log & show summary if at least 1 trial ran
     if (completedTrials > 0) {
       const summary = summarizeSession(sequence, responseLog, settings, {
         cancelled,
@@ -267,7 +305,12 @@ function initApp() {
 
     const tbody = $('results-tbody');
     tbody.innerHTML = '';
-    const labels = { position: 'Position', color: 'Color', shape: 'Shape', audio: 'Audio' };
+    const labels = {
+      position: 'Position',
+      color: 'Color',
+      shape: getShapeButtonLabel(),
+      audio: 'Audio'
+    };
     for (const m of MODALITIES) {
       const stat = summary.perModality[m];
       if (!stat.active) continue;
@@ -282,7 +325,7 @@ function initApp() {
 
   function evaluateEndOfCurrentTrial() {
     if (trialIndex < 0 || trialIndex >= sequence.length) return;
-    if (settings.feedback === 'Hide') return;
+    if (settings.feedback === 'hide') return;
     const active = getActiveModalities(settings);
     const evals = evaluateTrial(sequence[trialIndex], responseLog[trialIndex] || {}, active);
     let anyMiss = false;
@@ -313,33 +356,30 @@ function initApp() {
 
     clearButtonStates();
     const trial = sequence[trialIndex];
+    const nextTrial = sequence[trialIndex + 1] || null;
     const activeSet = new Set(getActiveModalities(settings));
     const remaining = sequence.length - trialIndex;
     counterEl.textContent = String(remaining);
 
-    // Show visual cube stimulus if any visual modality (or position) is active
-    const hasVisual = activeSet.has('position') || activeSet.has('color') || activeSet.has('shape');
-    if (hasVisual) {
-      stage.showStimulus({
-        positionIndex: trial.position,
-        colorStyle: settings.colorStyle,
-        colorIndex: trial.color,
-        shapeStyle: settings.shapeStyle,
-        shapeIndex: trial.shape,
-        colorActive: activeSet.has('color'),
-        shapeActive: activeSet.has('shape')
-      });
-    }
+    // Render visual cube stimulus with instant appear
+    stage.renderTrial({
+      trial,
+      nextTrial,
+      highlight: true,
+      flash: true,
+      trialIndex
+    });
 
-    // Play audio stimulus
-    if (activeSet.has('audio') && trial.audio >= 0) {
+    // Speak audio token if active
+    if (activeSet.has('audio') && trial.audio) {
       audio.speakToken(settings.audioSet, trial.audio);
     }
 
-    // Stimulus visible duration (~42% of trial time, clamped between 450ms and 1100ms)
-    const showDuration = Math.min(1100, Math.max(450, Math.round(settings.trialTime * 0.44)));
+    // Instant vanish (zero shrink/fade) after stimulus display window
+    const showDuration = Math.min(1300, Math.max(500, Math.round(settings.trialTime * 0.48)));
     hideTimerId = window.setTimeout(() => {
-      stage.hideStimulus();
+      if (!playing) return;
+      stage.clearStimulus();
     }, showDuration);
 
     trialTimerId = window.setTimeout(() => {
@@ -352,6 +392,7 @@ function initApp() {
     setSidebarOpen(false);
     clearTimers();
     audio.stop();
+    audio.preloadPack(settings.audioSet);
     clearButtonStates();
 
     sequence = generateSequence(settings);
@@ -366,10 +407,9 @@ function initApp() {
     playBtn.blur();
     counterEl.textContent = String(sequence.length);
 
-    // Brief 250ms beat before first cube appears
     trialTimerId = window.setTimeout(() => {
       runNextTrial();
-    }, 250);
+    }, 220);
   }
 
   function handleModalityPress(modality) {
@@ -378,13 +418,13 @@ function initApp() {
     if (!active.includes(modality)) return;
 
     const current = responseLog[trialIndex];
-    if (current[modality]) return; // Already locked for this trial
+    if (current[modality]) return;
     current[modality] = true;
 
     const btn = matchButtons[modality];
     const isHit = Boolean(sequence[trialIndex].targets[modality]);
 
-    if (settings.feedback !== 'Hide') {
+    if (settings.feedback !== 'hide') {
       btn.classList.add(isHit ? 'is-hit' : 'is-false');
       audio.playFeedbackCue(isHit ? 'hit' : 'miss');
     } else {
@@ -394,8 +434,9 @@ function initApp() {
 
   function cycleMode(dir) {
     if (playing) return;
-    const idx = MODES.indexOf(settings.mode);
-    settings.mode = MODES[(idx + dir + MODES.length) % MODES.length];
+    const idx = MODES.findIndex((m) => m.id === settings.mode);
+    const nextIdx = (idx + dir + MODES.length) % MODES.length;
+    settings.mode = MODES[nextIdx].id;
     persistSettings();
     syncUI();
   }
@@ -472,7 +513,7 @@ function initApp() {
     `;
   }
 
-  // --- Wire Event Listeners ---
+  // --- Event Listeners ---
   sidebarToggle.addEventListener('click', () => {
     setSidebarOpen(sidebar.hidden);
   });
@@ -491,7 +532,7 @@ function initApp() {
     cb.addEventListener('change', () => {
       const m = cb.dataset.customMod;
       const modeKey = settings.mode;
-      if (modeKey !== 'CUSTOM A' && modeKey !== 'CUSTOM B') return;
+      if (modeKey !== 'customA' && modeKey !== 'customB') return;
       const next = { ...settings.customModalities[modeKey], [m]: cb.checked };
       if (!MODALITIES.some((k) => next[k])) {
         cb.checked = true;
@@ -562,8 +603,33 @@ function initApp() {
     syncUI();
   });
 
+  $('set-morph-enabled').addEventListener('change', (e) => {
+    settings.morphEnabled = e.target.checked;
+    persistSettings();
+    syncUI();
+  });
+
+  $('set-morph-speed').addEventListener('input', (e) => {
+    settings.morphSpeed = Number(e.target.value);
+    persistSettings();
+    syncUI();
+  });
+
+  $('set-morph-fx').addEventListener('change', (e) => {
+    settings.morphFx = e.target.value;
+    persistSettings();
+    syncUI();
+  });
+
+  $('set-cube-visuals').addEventListener('change', (e) => {
+    settings.cubeVisuals = e.target.value;
+    persistSettings();
+    syncUI();
+  });
+
   $('set-audio').addEventListener('change', (e) => {
     settings.audioSet = e.target.value;
+    audio.preloadPack(settings.audioSet);
     persistSettings();
     syncUI();
   });
@@ -576,6 +642,12 @@ function initApp() {
 
   $('set-shape').addEventListener('change', (e) => {
     settings.shapeStyle = e.target.value;
+    persistSettings();
+    syncUI();
+  });
+
+  $('set-image').addEventListener('change', (e) => {
+    settings.imageMode = e.target.value;
     persistSettings();
     syncUI();
   });
@@ -675,7 +747,6 @@ function initApp() {
     });
   });
 
-  // Tab switching for Help & Stats
   function bindTabPair(tabA, panelA, tabB, panelB) {
     const activate = (isA) => {
       tabA.classList.toggle('is-active', isA);
@@ -730,7 +801,6 @@ function initApp() {
       }
       const key = e.key.toLowerCase();
       if (key.length === 1 && /[a-z0-9]/.test(key)) {
-        // Swap if another modality already uses this key
         for (const m of MODALITIES) {
           if (m !== listeningKeyMod && settings.keybindings[m] === key) {
             settings.keybindings[m] = settings.keybindings[listeningKeyMod];
@@ -798,13 +868,34 @@ function initApp() {
     }
   });
 
+  window.addEventListener('resize', () => {
+    syncUI();
+  });
+
   window.addEventListener('beforeunload', () => {
     clearTimers();
     audio.stop();
-    stage.dispose();
+    if (stage.morphStage) stage.morphStage.dispose();
   });
 
-  // Initial sync & optional ?autostart=1 support
+  // Verification / preview debug hooks
+  const debugApi = {
+    getSettings: () => ({ ...settings }),
+    getMorphSnapshot: () => stage.getMorphSnapshot(),
+    setMorphTime: (sec) => stage.setMorphTimeOverride(sec),
+    previewStimulus: ({ position = '1-1-1', color = 'cyan', shape = 'crescent', image = null } = {}) => {
+      stage.renderTrial({
+        trial: { position, color, shape, image },
+        highlight: true,
+        flash: false,
+        trialIndex: 0
+      });
+    },
+    clearStimulus: () => stage.clearStimulus()
+  };
+  window.__ntropyDebug = debugApi;
+  window.__quadBoxDebug = debugApi;
+
   syncUI();
   const params = new URLSearchParams(window.location.search);
   if (params.get('autostart') === '1') {

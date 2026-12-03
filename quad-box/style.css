@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Go Mono";
+  src: url("./fonts/Go-Mono.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root,
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -20,7 +28,7 @@ html[data-theme="dark"] {
   --hit-border: #34d399;
   --miss-bg: #7f1d27;
   --miss-border: #f87171;
-  --mono: "Courier New", Courier, "Nimbus Mono PS", "Liberation Mono", ui-monospace, monospace;
+  --mono: "Go Mono", "Courier New", Courier, "Nimbus Mono PS", "Liberation Mono", ui-monospace, monospace;
 }
 
 html[data-theme="light"] {
@@ -133,6 +141,16 @@ select:focus-visible {
 .qb-games-link:hover {
   color: var(--text);
   text-decoration: underline;
+}
+
+.qb-brand-name {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding-left: 10px;
+  border-left: 1px solid var(--hairline);
+  white-space: nowrap;
 }
 
 .qb-status-title {
@@ -978,5 +996,253 @@ body[data-state="playing"] .qb-play-btn {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   Morphing 3D WebGL Stage, Classic CSS 3D/2D Stages & Live Video Canvases
+   ========================================================================== */
+
+.hidden {
+  display: none !important;
+}
+
+.qb-stage-morph {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.qb-stage-morph canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.qb-stage-morph canvas:active {
+  cursor: grabbing;
+}
+
+.qb-morph-badge {
+  position: absolute;
+  left: 132px;
+  bottom: 16px;
+  z-index: 8;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0.78;
+  pointer-events: none;
+  user-select: none;
+}
+
+.qb-var-n-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(96px, 24svmin, 220px);
+  font-weight: 700;
+  color: var(--text);
+  opacity: 0.16;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Classic CSS 3D 12-plane wireframe cube (when Morphing Grid is disabled) */
+.qb-stage-3d {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 220svmin;
+  overflow: hidden;
+}
+
+.qb-scene-offset {
+  transform-style: preserve-3d;
+}
+
+.qb-scene-offset.is-mobile {
+  transform: translateY(-6svmin) scale(0.84);
+}
+
+@keyframes qb-spin-3d {
+  from {
+    transform: rotateX(var(--rotation-start-x, 22deg)) rotateY(var(--rotation-start-y, 35deg)) rotateZ(var(--rotation-start-z, 0deg));
+  }
+  to {
+    transform: rotateX(calc(var(--rotation-start-x, 22deg) + 360deg)) rotateY(calc(var(--rotation-start-y, 35deg) + 720deg)) rotateZ(calc(var(--rotation-start-z, 0deg) + 360deg));
+  }
+}
+
+.qb-scene {
+  position: relative;
+  width: 60.3svmin;
+  height: 60.3svmin;
+  transform-style: preserve-3d;
+  animation: qb-spin-3d 97s linear infinite;
+}
+
+.qb-frame-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.qb-cell {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20svmin;
+  height: 20svmin;
+  margin-left: -10svmin;
+  margin-top: -10svmin;
+  transform-style: preserve-3d;
+}
+
+.qb-face {
+  position: absolute;
+  inset: 0;
+  background-color: var(--face-bg-color, transparent);
+  background-image: var(--shape-url, none);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: var(--face-size, 82%);
+  backface-visibility: visible;
+  overflow: hidden;
+}
+
+.qb-cell.no-padding .qb-face,
+.qb-cell2d.no-padding .qb-face,
+.qb-visual-cell.no-padding .qb-face {
+  background-size: 100% 100%;
+}
+
+.qb-cell.little-padding .qb-face,
+.qb-cell2d.little-padding .qb-face,
+.qb-visual-cell.little-padding .qb-face {
+  background-size: 92%;
+}
+
+.qb-video-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* 27 CSS 3D Cell Positions */
+.qb-cell.p0-0-0 { transform: translate3d(-20.1svmin, -20.1svmin, -20.1svmin); }
+.qb-cell.p0-0-1 { transform: translate3d(-20.1svmin, -20.1svmin, 0); }
+.qb-cell.p0-0-2 { transform: translate3d(-20.1svmin, -20.1svmin, 20.1svmin); }
+.qb-cell.p0-1-0 { transform: translate3d(-20.1svmin, 0, -20.1svmin); }
+.qb-cell.p0-1-1 { transform: translate3d(-20.1svmin, 0, 0); }
+.qb-cell.p0-1-2 { transform: translate3d(-20.1svmin, 0, 20.1svmin); }
+.qb-cell.p0-2-0 { transform: translate3d(-20.1svmin, 20.1svmin, -20.1svmin); }
+.qb-cell.p0-2-1 { transform: translate3d(-20.1svmin, 20.1svmin, 0); }
+.qb-cell.p0-2-2 { transform: translate3d(-20.1svmin, 20.1svmin, 20.1svmin); }
+.qb-cell.p1-0-0 { transform: translate3d(0, -20.1svmin, -20.1svmin); }
+.qb-cell.p1-0-1 { transform: translate3d(0, -20.1svmin, 0); }
+.qb-cell.p1-0-2 { transform: translate3d(0, -20.1svmin, 20.1svmin); }
+.qb-cell.p1-1-0 { transform: translate3d(0, 0, -20.1svmin); }
+.qb-cell.p1-1-1 { transform: translate3d(0, 0, 0); }
+.qb-cell.p1-1-2 { transform: translate3d(0, 0, 20.1svmin); }
+.qb-cell.p1-2-0 { transform: translate3d(0, 20.1svmin, -20.1svmin); }
+.qb-cell.p1-2-1 { transform: translate3d(0, 20.1svmin, 0); }
+.qb-cell.p1-2-2 { transform: translate3d(0, 20.1svmin, 20.1svmin); }
+.qb-cell.p2-0-0 { transform: translate3d(20.1svmin, -20.1svmin, -20.1svmin); }
+.qb-cell.p2-0-1 { transform: translate3d(20.1svmin, -20.1svmin, 0); }
+.qb-cell.p2-0-2 { transform: translate3d(20.1svmin, -20.1svmin, 20.1svmin); }
+.qb-cell.p2-1-0 { transform: translate3d(20.1svmin, 0, -20.1svmin); }
+.qb-cell.p2-1-1 { transform: translate3d(20.1svmin, 0, 0); }
+.qb-cell.p2-1-2 { transform: translate3d(20.1svmin, 0, 20.1svmin); }
+.qb-cell.p2-2-0 { transform: translate3d(20.1svmin, 20.1svmin, -20.1svmin); }
+.qb-cell.p2-2-1 { transform: translate3d(20.1svmin, 20.1svmin, 0); }
+.qb-cell.p2-2-2 { transform: translate3d(20.1svmin, 20.1svmin, 20.1svmin); }
+
+/* 2D Static Grid */
+.qb-stage-2d {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qb-board-2d {
+  position: relative;
+  width: min(74svmin, 560px);
+  height: min(74svmin, 560px);
+}
+
+.qb-cell2d {
+  position: absolute;
+  width: 33.3333%;
+  height: 33.3333%;
+}
+
+.qb-cell2d.p0-0-1, .qb-cell2d.p0-0-0, .qb-cell2d.p0-0-2 { left: 0%; top: 0%; }
+.qb-cell2d.p1-0-1, .qb-cell2d.p1-0-0, .qb-cell2d.p1-0-2 { left: 33.3333%; top: 0%; }
+.qb-cell2d.p2-0-1, .qb-cell2d.p2-0-0, .qb-cell2d.p2-0-2 { left: 66.6666%; top: 0%; }
+.qb-cell2d.p0-1-1, .qb-cell2d.p0-1-0, .qb-cell2d.p0-1-2 { left: 0%; top: 33.3333%; }
+.qb-cell2d.p1-1-1, .qb-cell2d.p1-1-0, .qb-cell2d.p1-1-2 { left: 33.3333%; top: 33.3333%; }
+.qb-cell2d.p2-1-1, .qb-cell2d.p2-1-0, .qb-cell2d.p2-1-2 { left: 66.6666%; top: 33.3333%; }
+.qb-cell2d.p0-2-1, .qb-cell2d.p0-2-0, .qb-cell2d.p0-2-2 { left: 0%; top: 66.6666%; }
+.qb-cell2d.p1-2-1, .qb-cell2d.p1-2-0, .qb-cell2d.p1-2-2 { left: 33.3333%; top: 66.6666%; }
+.qb-cell2d.p2-2-1, .qb-cell2d.p2-2-0, .qb-cell2d.p2-2-2 { left: 66.6666%; top: 66.6666%; }
+
+/* Visual Tally & Audio Tally */
+.qb-visual-crank,
+.qb-audio-tally {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qb-visual-grid {
+  display: flex;
+  gap: 16px;
+  transition: transform 240ms ease;
+}
+
+.qb-cell-wrapper {
+  width: min(36svmin, 240px);
+  height: min(36svmin, 240px);
+  position: relative;
+}
+
+.qb-visual-cell {
+  position: absolute;
+  inset: 0;
+}
+
+.qb-audio-icon {
+  width: 96px;
+  height: 96px;
+  color: var(--muted);
+  transition: transform 160ms ease, color 160ms ease;
+}
+
+.qb-audio-icon.pulse {
+  color: var(--text);
+  transform: scale(1.12);
+}
+
+@media (max-width: 720px) {
+  .qb-morph-badge {
+    left: 14px;
+    bottom: 104px;
   }
 }
