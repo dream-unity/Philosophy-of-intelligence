@@ -31,6 +31,19 @@ export const MIN_PREMISES = 1;
 export const MAX_PREMISES = 6;
 export const DEFAULT_PREMISES = 3;
 
+export const MIN_TIMER_SEC = 3;
+export const MAX_TIMER_SEC = 120;
+export const DEFAULT_TIMER_SEC = 12;
+export const LADDER_TIMER_PRESETS = Object.freeze([0, 5, 8, 12, 15, 20, 30]);
+
+export function clampLadderTimerSec(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return DEFAULT_TIMER_SEC;
+  const rounded = Math.round(num);
+  if (rounded <= 0) return 0; // 0 = No timer (untimed)
+  return Math.max(MIN_TIMER_SEC, Math.min(MAX_TIMER_SEC, rounded));
+}
+
 export const LADDER_ROSTER = PATIENTS.map((p) => p.name);
 
 export const NONLINEAR_FAMILIES = new Set([
@@ -3242,6 +3255,20 @@ export function evaluateLadderDecisions(trial, decisions) {
     logicOk,
     allMatchOk,
     expected,
+  };
+}
+
+export function evaluateLadderBinaryChoice(trial, choseMatch) {
+  const nb = trial && trial.nback;
+  const expectedMatch = Boolean(nb && nb.isFullMatch);
+  const choice = Boolean(choseMatch);
+  return {
+    expectedMatch,
+    choice,
+    correct: choice === expectedMatch,
+    isConsistent: Boolean(nb && nb.isConsistent),
+    matchedCount: nb && nb.alignment ? nb.alignment.matchedCount : 0,
+    premiseCount: nb ? nb.premiseCount : 0,
   };
 }
 

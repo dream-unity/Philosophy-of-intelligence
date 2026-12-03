@@ -696,5 +696,38 @@ test('16. Phase-2 relational depth: K=2 conjunction2 nonlinear clashes, K=1 dual
   );
 });
 
+test('17. Binary Match/No Match evaluator and customizable countdown / untimed timer clamping', () => {
+  // Timer presets & clamping
+  assert.ok(mod.LADDER_TIMER_PRESETS.includes(0), 'Presets must include No timer (0)');
+  assert.equal(mod.clampLadderTimerSec(0), 0);
+  assert.equal(mod.clampLadderTimerSec(-5), 0);
+  assert.equal(mod.clampLadderTimerSec(1), mod.MIN_TIMER_SEC);
+  assert.equal(mod.clampLadderTimerSec(12), 12);
+  assert.equal(mod.clampLadderTimerSec(45.4), 45);
+  assert.equal(mod.clampLadderTimerSec(999), mod.MAX_TIMER_SEC);
+  assert.equal(mod.clampLadderTimerSec(NaN), mod.DEFAULT_TIMER_SEC);
+
+  // Binary Match / No Match evaluator across K=1..6
+  for (let k = mod.MIN_PREMISES; k <= mod.MAX_PREMISES; k++) {
+    const deck = mod.makeLadderNBackDeck(1, k, makeRng(17000 + k * 37));
+    deck.next(); // encoding
+    let sawMatch = false;
+    let sawNoMatch = false;
+    for (let i = 0; i < 16; i++) {
+      const trial = deck.next();
+      const expected = Boolean(trial.nback.isFullMatch);
+      if (expected) sawMatch = true;
+      else sawNoMatch = true;
+
+      const right = mod.evaluateLadderBinaryChoice(trial, expected);
+      const wrong = mod.evaluateLadderBinaryChoice(trial, !expected);
+      assert.equal(right.correct, true);
+      assert.equal(right.expectedMatch, expected);
+      assert.equal(wrong.correct, false);
+    }
+    assert.ok(sawMatch && sawNoMatch, `K=${k}: expected both Match and No Match scored trials`);
+  }
+});
+
 
 

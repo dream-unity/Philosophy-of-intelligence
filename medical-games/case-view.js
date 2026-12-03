@@ -644,12 +644,57 @@ function highlightLadderTokens(text, patients) {
 
 export function renderLadderNBackView(container, {
   trial,
-  decisions = [],
-  onDecision,
+  patient,
+  condition,
+  baseBpm = 90,
+  timerSec = 12,
+  onChoice,
   onAdvance,
 }) {
   const nb = trial.nback;
   const k = nb.premiseCount;
+  const isTimed = timerSec > 0;
+  const phaseTag = nb.isEncoding
+    ? `HOLD · MEMORIZE FOR ${nb.nBack}-BACK`
+    : `COMPARE VS CASE #${nb.refNumber}`;
+
+  const monitorHtml = `
+    <div
+      class="tm-ladder-monitor ${isTimed ? '' : 'is-untimed'} ${nb.isEncoding ? 'is-hold' : ''}"
+      data-ladder-monitor="true"
+      data-urgency="steady"
+      data-outcome=""
+      aria-label="Patient telemetry monitor"
+    >
+      <div class="tm-lm-patient">
+        <div class="tm-lm-identity">
+          <span class="tm-lm-name">${esc(patient ? patient.name : 'Patient')}</span>
+          <span class="tm-lm-cond">${esc(condition || 'Acute Trauma')}</span>
+        </div>
+        <div class="tm-lm-phase" data-ladder-status="true">${esc(phaseTag)}</div>
+      </div>
+
+      <div class="tm-lm-ecg-wrap" aria-hidden="true">
+        <canvas class="tm-lm-ecg" data-ladder-ecg="true"></canvas>
+      </div>
+
+      <div class="tm-lm-vitals">
+        <span class="tm-lm-bpm tm-tabular" data-ladder-bpm="true">${baseBpm} BPM</span>
+        ${
+          isTimed
+            ? `<span class="tm-lm-countdown tm-tabular" data-ladder-countdown="true">${timerSec.toFixed(1)} s</span>`
+            : `<span class="tm-lm-untimed" data-ladder-countdown="true">Untimed</span>`
+        }
+      </div>
+
+      ${
+        isTimed
+          ? `<div class="tm-lm-bar-track" aria-hidden="true"><div class="tm-lm-bar-fill" data-ladder-bar="true" style="width: 100%"></div></div>`
+          : ''
+      }
+    </div>
+  `;
+
   const statementsHtml = nb.statements
     .map((stmt, idx) => `
       <li class="tm-ladder-stmt">
@@ -661,84 +706,38 @@ export function renderLadderNBackView(container, {
 
   let actionHtml = '';
   if (nb.isEncoding) {
-    actionHtml = `
-      <button type="button" class="tm-ladder-next-btn" data-ladder-next="true">
-        Next
-      </button>
-    `;
+    if (isTimed) {
+      actionHtml = `
+        <div class="tm-ladder-hold-note" data-ladder-hold-note="true">
+          Memorize this case — advancing automatically when the countdown ends.
+        </div>
+      `;
+    } else {
+      actionHtml = `
+        <button type="button" class="tm-ladder-next-btn" data-ladder-next="true">
+          Next
+        </button>
+      `;
+    }
   } else {
-    const rows = [];
-    for (let i = 0; i < k; i++) {
-      const [yesKey, noKey] = LADDER_LINE_KEYS[i];
-      rows.push({
-        idx: i,
-        label: `Line ${i + 1}`,
-        yesLabel: 'Match',
-        noLabel: 'No',
-        yesKey,
-        noKey,
-        sep: false,
-      });
-    }
-    rows.push({
-      idx: k,
-      label: 'Logic',
-      yesLabel: 'Valid',
-      noLabel: 'Clash',
-      yesKey: LADDER_LOGIC_KEYS[0],
-      noKey: LADDER_LOGIC_KEYS[1],
-      sep: true,
-    });
-    if (k >= 2) {
-      rows.push({
-        idx: k + 1,
-        label: `All ${k}`,
-        yesLabel: 'Match',
-        noLabel: 'No',
-        yesKey: LADDER_ALL_KEYS[0],
-        noKey: LADDER_ALL_KEYS[1],
-        sep: false,
-      });
-    }
-
-    const rowsHtml = rows
-      .map((row) => {
-        const val = decisions[row.idx];
-        const yesActive = val === true;
-        const noActive = val === false;
-        return `
-          <div class="tm-ladder-row ${row.sep ? 'is-sep' : ''}" data-ladder-row="${row.idx}">
-            <span class="tm-ladder-row-label">${esc(row.label)}</span>
-            <div class="tm-ladder-pair">
-              <button
-                type="button"
-                class="tm-ladder-choice ${yesActive ? 'is-selected' : ''}"
-                data-ladder-idx="${row.idx}"
-                data-ladder-val="true"
-                aria-pressed="${yesActive ? 'true' : 'false'}"
-              >
-                <span>${esc(row.yesLabel)}</span>
-                <kbd class="tm-ladder-key">${esc(row.yesKey)}</kbd>
-              </button>
-              <button
-                type="button"
-                class="tm-ladder-choice is-no ${noActive ? 'is-selected' : ''}"
-                data-ladder-idx="${row.idx}"
-                data-ladder-val="false"
-                aria-pressed="${noActive ? 'true' : 'false'}"
-              >
-                <span>${esc(row.noLabel)}</span>
-                <kbd class="tm-ladder-key">${esc(row.noKey)}</kbd>
-              </button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
     actionHtml = `
-      <div class="tm-ladder-matrix" data-premises="${k}" aria-label="Compare against case ${nb.refNumber}">
-        ${rowsHtml}
+      <div class="tm-ladder-binary" role="group" aria-label="Does this case semantically match ${nb.nBack} cases back?">
+        <button
+          type="button"
+          class="tm-ladder-binary-btn is-match"
+          data-ladder-choice="match"
+        >
+          <span class="tm-ladder-binary-label">Match</span>
+          <kbd class="tm-ladder-key">A</kbd>
+        </button>
+        <button
+          type="button"
+          class="tm-ladder-binary-btn is-nomatch"
+          data-ladder-choice="nomatch"
+        >
+          <span class="tm-ladder-binary-label">No Match</span>
+          <kbd class="tm-ladder-key">S</kbd>
+        </button>
       </div>
     `;
   }
@@ -773,6 +772,7 @@ export function renderLadderNBackView(container, {
 
   container.innerHTML = `
     <div class="tm-ladder-case" data-premises="${k}">
+      ${monitorHtml}
       <ol class="tm-ladder-statements">
         ${statementsHtml}
       </ol>
@@ -781,17 +781,16 @@ export function renderLadderNBackView(container, {
     </div>
   `;
 
-  if (nb.isEncoding) {
+  if (nb.isEncoding && !isTimed) {
     const nextBtn = container.querySelector('[data-ladder-next="true"]');
     if (nextBtn && onAdvance) {
       nextBtn.addEventListener('click', onAdvance);
     }
-  } else {
-    container.querySelectorAll('[data-ladder-idx]').forEach((btn) => {
+  } else if (!nb.isEncoding) {
+    container.querySelectorAll('[data-ladder-choice]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.ladderIdx);
-        const val = btn.dataset.ladderVal === 'true';
-        if (onDecision) onDecision(idx, val);
+        const choseMatch = btn.dataset.ladderChoice === 'match';
+        if (onChoice) onChoice(choseMatch);
       });
     });
   }
