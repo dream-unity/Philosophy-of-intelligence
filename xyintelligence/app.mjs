@@ -1,29 +1,71 @@
-import { NODE_STYLES, LEVELS, HOLD, cardAt, initialWorld, sampleField, describeCard, describeModifier, describeGoal, describeForecast, describeForecastDetails, describeFieldSample, actionLabel, legalAction } from './engine.mjs?v=field4';
-import { DEFAULT_SETTINGS, normalizeSettings, createSession, currentTrial, chooseAction, clearAction, revealMemory, tick, pauseSession, resumeSession, endSession, summarize, serializeSession, restoreSession } from './session.mjs?v=field4';
-import { FlowScene } from './scene.mjs?v=field4';
+import {
+  NODE_STYLES, LEVELS, HOLD, CAPACITY, GOAL_TOLERANCE, FIELD_STEPS,
+  cardAt, initialWorld, advanceField, sampleField,
+  describeCard, describeModifier, describeGoal, describeForecast, describeForecastDetails,
+  describeFieldSample, actionLabel, legalAction,
+} from './engine.mjs?v=field5';
+import {
+  DEFAULT_SETTINGS, normalizeSettings, normalizeDimensions, recommendPractice,
+  createSession, currentTrial, chooseAction, clearAction, revealMemory,
+  tick, pauseSession, resumeSession, endSession, summarize, serializeSession, restoreSession,
+} from './session.mjs?v=field5';
+import { FlowScene } from './scene.mjs?v=field5';
 
 const $ = id => document.getElementById(id);
-const KEYS = { prefs:'poi.xytelligence.settings.v4', save:'poi.xytelligence.session.v4', stats:'poi.xytelligence.results.v4', theme:'poi.xytelligence.theme.v1', context:'poi.xytelligence.context.v4' };
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const setText = (id,value) => { const element=$(id); if(element&&element.textContent!==String(value))element.textContent = value; };
+const KEYS = {
+  prefs: 'poi.xytelligence.settings.v4',
+  dims: 'poi.xytelligence.dimensions.v1',
+  save: 'poi.xytelligence.session.v4',
+  stats: 'poi.xytelligence.results.v4',
+  theme: 'poi.xytelligence.theme.v1',
+  context: 'poi.xytelligence.context.v4',
+};
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const setText = (id, value) => { const element = $(id); if (element && element.textContent !== String(value)) element.textContent = value; };
 const quantity = value => Number(value).toFixed(1);
-const show = (id,visible) => { if($(id))$(id).hidden = !visible; };
-const read = (key,fallback) => {try {const raw=localStorage.getItem(key);return raw ? JSON.parse(raw) : fallback;}catch{return fallback;}};
-function save(key,value) {
-  try {localStorage.setItem(key,JSON.stringify(value));}
-  catch {show('storage-note',true);setText('storage-note','Play continues, but this browser could not save your progress.');}
+const show = (id, visible) => { if ($(id)) $(id).hidden = !visible; };
+const read = (key, fallback) => { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; } };
+function save(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { show('storage-note', true); setText('storage-note', 'Play continues, but this browser could not save your progress.'); }
 }
-function announce(message){setText('announcement',message);}
-const names = NODE_STYLES.map(node=>node.name);
-const familyNames = {flow:'simultaneous flows',reversal:'flow reversals',gate:'gated flows',switch:'conditional reversals',feedback:'feedback'};
-let settings = normalizeSettings(read(KEYS.prefs,DEFAULT_SETTINGS));
-let results = read(KEYS.stats,[]);
-if(!Array.isArray(results))results=[];
-results=results.filter(item=>item&&Number.isInteger(item.seed)&&Number.isFinite(item.accuracy)).slice(-50);
+function announce(message) { setText('announcement', message); }
+
+const names = NODE_STYLES.map(node => node.name);
+const familyNames = {
+  flow: 'simultaneous flows',
+  reversal: 'flow reversals',
+  gate: 'gated flows',
+  inhibitor: 'inhibitors',
+  switch: 'conditional reversals',
+  feedback: 'feedback loops',
+  hierarchy: 'higher-order meta-rules',
+};
+const diagnosticLabels = {
+  myopic: 'Short-horizon (greedy) bias',
+  memoryLure: 'Current-cue interference',
+  orderConfusion: 'Early/late order confusion',
+  endpointShortcut: 'Late-frame reading',
+  strategyPersistence: 'Prior-move persistence',
+  higherOrderMiss: 'Conditional / meta-rule miss',
+  competingGoals: 'Competing dual-target trade-off',
+  blocked: 'Blocked boundary send',
+  omission: 'Unanswered pulse',
+};
+
+let settings = normalizeSettings(read(KEYS.prefs, DEFAULT_SETTINGS));
+let dimensions = normalizeDimensions(read(KEYS.dims, null), settings);
+let results = read(KEYS.stats, []);
+if (!Array.isArray(results)) results = [];
+results = results.filter(item => item && Number.isInteger(item.seed) && Number.isFinite(item.accuracy)).slice(-50);
+
 let session = null;
-try {session=restoreSession(localStorage.getItem(KEYS.save));}catch{}
-let practiceFocus = read(KEYS.context,null);
-if(practiceFocus?.seed!==session?.seed)practiceFocus=null;
+try { session = restoreSession(localStorage.getItem(KEYS.save)); } catch {}
+if (session?.dimensions) dimensions = normalizeDimensions(session.dimensions, session.settings);
+
+let practiceFocus = read(KEYS.context, null);
+if (practiceFocus?.seed !== session?.seed) practiceFocus = null;
+
 let returnSession = null;
 let activeDialog = null;
 let previousFocus = null;
@@ -34,478 +76,874 @@ let feedbackUntil = 0;
 let sceneSnapshot = null;
 let lastLiveHud = 0;
 let guideHintTrial = -1;
+let warnedLowTrial = -1;
+let inspectState = null; // { record, stage: 'start' | 'live' | 'after' }
+
+// Serene idle living sculpture preview state
+const idlePreview = {
+  seed: 72819,
+  index: 0,
+  world: initialWorld(72819),
+  card: cardAt(72819, 0, Math.max(3, settings.level)),
+  elapsedMs: 0,
+  durationMs: 14000,
+  step: 0,
+};
+
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const scene = new FlowScene($('scene-mount'),action=>selectAction(action));
+const scene = new FlowScene($('scene-mount'), action => selectAction(action));
 
 function persist() {
-  if(session&&!session.guided){
-    try {localStorage.setItem(KEYS.save,serializeSession(session));}
-    catch {show('storage-note',true);setText('storage-note','Play continues, but this browser could not save your progress.');}
+  if (session && !session.guided) {
+    try { localStorage.setItem(KEYS.save, serializeSession(session)); }
+    catch { show('storage-note', true); setText('storage-note', 'Play continues, but this browser could not save your progress.'); }
   }
-  save(KEYS.prefs,settings);
-  lastSave=performance.now();
+  save(KEYS.prefs, settings);
+  save(KEYS.dims, dimensions);
+  lastSave = performance.now();
 }
-function unlockSound(){
-  if(!settings.sound)return;
+
+function unlockSound() {
+  if (!settings.sound) return;
   try {
-    const Audio=window.AudioContext||window.webkitAudioContext;
-    if(!Audio)return;
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
     audioContext ||= new Audio();
-    if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
-  }catch{}
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+  } catch {}
 }
-function bell(success=null){
-  if(!settings.sound||audioContext?.state!=='running')return;
-  const now=audioContext.currentTime;
-  const frequency=success===false?392:success===true?659.25:523.25;
-  [1,2.01,3.98].forEach((partial,index)=>{
-    const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
-    oscillator.type='sine';oscillator.frequency.value=frequency*partial;
-    gain.gain.setValueAtTime(0,now);
-    gain.gain.linearRampToValueAtTime(settings.volume/100*.09/(index+1)**2,now+.012);
-    gain.gain.exponentialRampToValueAtTime(.0001,now+.65+index*.08);
-    oscillator.connect(gain);gain.connect(audioContext.destination);
-    oscillator.start(now);oscillator.stop(now+1);
+
+function playTone(frequency, duration = 0.55, volScale = 0.08, partials = [1, 2.01]) {
+  if (!settings.sound || audioContext?.state !== 'running') return;
+  const now = audioContext.currentTime;
+  const baseGain = (settings.volume / 100) * volScale;
+  if (baseGain <= 0.0005) return;
+  partials.forEach((partial, index) => {
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = frequency * partial;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(baseGain / (index + 1) ** 2, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration + index * 0.06);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.25);
   });
 }
-function randomSeed(){
-  const values=new Uint32Array(1);
-  if(window.crypto?.getRandomValues)window.crypto.getRandomValues(values);
-  else values[0]=(Date.now()^Math.floor(Math.random()*0xffffffff))>>>0;
+
+function bell(success = null, goalMet = false) {
+  const frequency = success === false ? 392 : success === true ? 659.25 : 523.25;
+  playTone(frequency, 0.65, 0.09, [1, 2.01, 3.98]);
+  if (goalMet) window.setTimeout(() => playTone(783.99, 0.45, 0.06, [1, 1.5]), 95);
+}
+
+function selectTap() { playTone(440, 0.12, 0.04, [1]); }
+function lowTimeNudge() { playTone(329.63, 0.16, 0.035, [1]); }
+
+function randomSeed() {
+  const values = new Uint32Array(1);
+  if (window.crypto?.getRandomValues) window.crypto.getRandomValues(values);
+  else values[0] = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
   return values[0];
 }
 
-// Practice uses observed explicit decisions, not a diagnosis of why an error
-// happened. Only the next session's stream is selected; no announced cue or
-// declared future possibility is ever changed to fit an answer.
-function selectPracticeSeed(baseSeed){
-  if(!settings.practice||settings.level<3)return {seed:baseSeed,focus:null};
-  // All fields carry simultaneous flow. Practice can vary their control rules.
-  const available=settings.level===3?['gate','switch']:['gate','switch','feedback'];
-  const evidence={};
-  for(const result of results.slice(-20)){
-    if(!result.completed||result.guided)continue;
-    for(const [family,record] of Object.entries(result.families||{})){
-      evidence[family] ||= {attempted:0,correct:0};
-      evidence[family].attempted+=record.attempted||0;
-      evidence[family].correct+=record.attemptedCorrect||0;
+function selectPracticeSeed(baseSeed) {
+  if (!settings.practice) return { seed: baseSeed, focus: null, recommendation: null };
+  const rec = recommendPractice(results, settings, dimensions);
+  const focus = rec.focusFamily;
+  if (!focus) return { seed: baseSeed, focus: null, recommendation: rec };
+  const genOpts = {
+    breadth: dimensions.relationalBreadth,
+    depth: dimensions.relationalDepth,
+    flexibility: dimensions.strategicFlexibility,
+    uncertainty: dimensions.uncertaintyManagement,
+  };
+  let bestSeed = baseSeed, bestCount = -1;
+  for (let variant = 0; variant < 16; variant++) {
+    const seed = (baseSeed + Math.imul(variant, 0x9e3779b9)) >>> 0;
+    let count = 0;
+    for (let index = 0; index < settings.trials - settings.n; index++) {
+      const card = cardAt(seed, index, settings.level, genOpts);
+      if (focus === 'hierarchy') count += card.channels.filter(ch => ch.metaController !== undefined).length;
+      else count += card.channels.filter(ch => ch.kind === focus).length;
     }
+    if (count > bestCount) { bestCount = count; bestSeed = seed; }
   }
-  const candidates=available.filter(family=>evidence[family]?.attempted>=6&&evidence[family].correct/evidence[family].attempted<.8);
-  if(!candidates.length)return {seed:baseSeed,focus:null};
-  candidates.sort((a,b)=>evidence[a].correct/evidence[a].attempted-evidence[b].correct/evidence[b].attempted);
-  const focus=candidates[0];
-  let bestSeed=baseSeed,bestCount=-1;
-  for(let variant=0;variant<16;variant++){
-    const seed=(baseSeed+Math.imul(variant,0x9e3779b9))>>>0;
-    let count=0;
-    for(let index=0;index<settings.trials-settings.n;index++)count+=cardAt(seed,index,settings.level).channels.filter(channel=>channel.kind===focus).length;
-    if(count>bestCount){bestCount=count;bestSeed=seed;}
-  }
-  return {seed:bestSeed,focus,evidence:evidence[focus]};
+  return { seed: bestSeed, focus, evidence: rec.focusEvidence, recommendation: rec };
 }
-function startSession(){
+
+function startSession() {
   unlockSound();
-  guideHintTrial=-1;
-  const choice=selectPracticeSeed(randomSeed());
-  session=createSession(settings,choice.seed);
-  returnSession=null;
-  practiceFocus={...choice};
-  save(KEYS.context,practiceFocus);
-  lastTime=performance.now();resetFeedback();
-  render();persist();bell();
-  show('forecast-panel',false);
-  $('forecast-toggle')?.setAttribute('aria-expanded','false');
-  announce('Watch the connections continuously change strength and direction. Choose one move before the remembered pattern returns.');
+  inspectState = null;
+  guideHintTrial = -1;
+  warnedLowTrial = -1;
+  dimensions = normalizeDimensions({ ...dimensions, temporalMemory: settings.n, planningHorizon: settings.horizon }, settings);
+  const choice = selectPracticeSeed(randomSeed());
+  session = createSession(settings, choice.seed, { dimensions });
+  returnSession = null;
+  practiceFocus = { seed: choice.seed, focus: choice.focus, evidence: choice.evidence || null };
+  save(KEYS.context, practiceFocus);
+  lastTime = performance.now();
+  resetFeedback();
+  render();
+  persist();
+  bell();
+  show('forecast-panel', false);
+  $('forecast-toggle')?.setAttribute('aria-expanded', 'false');
+  announce('Session started. Watch the relationships transform continuously and choose one move before the remembered pattern returns.');
 }
-function startGuide(){
-  guideHintTrial=-1;
-  if(session?.phase==='running'&&!session.guided){
-    syncClock();pauseSession(session);persist();returnSession=session;
-  }else if(!session?.guided)returnSession=null;
-  session=createSession({...DEFAULT_SETTINGS,n:1,level:1,horizon:2,seconds:12,trials:8,adaptive:false,motion:settings.motion},72819,{guided:true});
-  lastTime=performance.now();resetFeedback();
-  unlockSound();render();bell();
-  announce('Guided stream. Follow the changing flow through the whole object. Its pattern returns one trial later.');
+
+function startGuide() {
+  inspectState = null;
+  guideHintTrial = -1;
+  warnedLowTrial = -1;
+  if (session?.phase === 'running' && !session.guided) {
+    syncClock();
+    pauseSession(session);
+    persist();
+    returnSession = session;
+  } else if (!session?.guided) {
+    returnSession = null;
+  }
+  session = createSession({ ...DEFAULT_SETTINGS, n: 1, level: 1, horizon: 2, seconds: 12, trials: 8, adaptive: false, motion: settings.motion }, 72819, { guided: true });
+  lastTime = performance.now();
+  resetFeedback();
+  unlockSound();
+  render();
+  bell();
+  announce('Guided stream started. Follow the changing flow through the object; its pattern returns one trial later.');
 }
-function playAgain(){
-  if(session?.guided&&returnSession){
-    session=returnSession;returnSession=null;
-    lastTime=performance.now();resetFeedback();render();persist();return;
+
+function playAgain() {
+  inspectState = null;
+  if (session?.guided && returnSession) {
+    session = returnSession;
+    returnSession = null;
+    lastTime = performance.now();
+    resetFeedback();
+    render();
+    persist();
+    return;
   }
   startSession();
 }
-function recordCompletion(){
-  if(!session||session.phase!=='results'||session.guided)return;
-  if(results.some(item=>item.seed===session.seed))return;
-  const summary=summarize(session);
-  results.push({seed:session.seed,at:new Date().toISOString(),n:session.settings.n,level:session.settings.level,horizon:session.settings.horizon,seconds:session.settings.seconds,focus:practiceFocus?.focus||null,...summary});
-  results=results.slice(-50);save(KEYS.stats,results);
-  if(summary.completed&&session.settings.adaptive){
-    settings=normalizeSettings({...settings,n:summary.nextN});save(KEYS.prefs,settings);
+
+function recordCompletion() {
+  if (!session || session.phase !== 'results' || session.guided) return;
+  if (results.some(item => item.seed === session.seed)) return;
+  const summary = summarize(session);
+  results.push({
+    seed: session.seed,
+    at: new Date().toISOString(),
+    n: session.settings.n,
+    level: session.settings.level,
+    horizon: session.settings.horizon,
+    seconds: session.settings.seconds,
+    focus: practiceFocus?.focus || null,
+    ...summary,
+  });
+  results = results.slice(-50);
+  save(KEYS.stats, results);
+  if (summary.completed && session.settings.adaptive) {
+    settings = normalizeSettings({ ...settings, n: summary.nextN });
+    dimensions = normalizeDimensions({ ...dimensions, temporalMemory: settings.n }, settings);
+    save(KEYS.prefs, settings);
+    save(KEYS.dims, dimensions);
   }
 }
-function transitionFeedback(record){
-  if(!record)return '';
-  if(record.warmup)return 'Sequence stored. Keep watching the next transformation.';
-  const decision=record.omission?'No response. Choose Hold to wait deliberately.':record.blocked?'Your selected send was blocked at the pulse.':record.assisted?'Assisted choice recorded.':record.correct?'Strong decision.':'A better continuation was available.';
-  const goal=record.goalResult?(record.goalResult.met?' Target reached.':' Target missed; the world carries on.'):'';
-  return decision+goal;
+
+function transitionFeedback(record) {
+  if (!record) return '';
+  if (record.warmup) return 'Pattern stored. Watch the next transformation.';
+  const decision = record.omission
+    ? 'No response recorded. Use Hold (Space) to wait deliberately.'
+    : record.blocked
+      ? 'Send was blocked at the pulse.'
+      : record.assisted
+        ? 'Assisted choice recorded.'
+        : record.correct
+          ? 'Strong continuation.'
+          : 'A stronger continuation was available.';
+  const goal = record.goalResult ? (record.goalResult.met ? ' Target reached.' : ' Target missed; world carries on.') : '';
+  return decision + goal;
 }
-function resetFeedback(){
-  feedbackUntil=0;
-  $('status-message').dataset.outcome='';
-  const trial=currentTrial(session);
-  setText('status-message',session?.phase==='results'?'The stream is complete. Review your decisions.':trial?.warmup?'Watch the changes. Remember their order.':practiceFocus?.focus?'Practice focus: '+familyNames[practiceFocus.focus]+'.':'Watch the whole transformation. Plan for its return.');
-  if(session?.guided)renderCoach(trial);
-}
-function onBoundary(){
-  const record=session.lastResult;
-  if(session.phase==='results')recordCompletion();
-  render();
-  if(record)scene.settle({before:record.before,after:record.after,afterIntervention:record.afterIntervention,transfers:record.flows,channel:'echo'});
-  setText('status-message',transitionFeedback(record));
-  $('status-message').dataset.outcome=record?.warmup?'warmup':record?.independent?'success':record?.assisted?'assisted':'miss';
-  feedbackUntil=performance.now()+1500;
-  bell(record?.warmup?null:record?.correct);
-  persist();
-  // Preparing the next objective must never consume its observation window.
-  lastTime=performance.now();
-}
-function syncClock(now=performance.now()){
-  const elapsed=Math.max(0,now-lastTime);lastTime=now;
-  if(!session||activeDialog||session.paused||session.phase!=='running')return false;
-  if(tick(session,elapsed)){onBoundary();return true;}
-  return false;
-}
-function selectAction(action){
-  if(syncClock()||activeDialog||!session||session.paused||session.phase!=='running')return;
-  if(!chooseAction(session,action)){
-    announce('Choose a reservoir or Hold while the stream is running.');return;
-  }
-  unlockSound();renderSelection();renderScene();persist();
-  announce(actionLabel(action)+' selected for the pulse. You can change it while the system evolves.');
-}
-function togglePause(){
-  if(activeDialog)return;
-  if(!session){startSession();return;}
-  if(session.phase==='results'){playAgain();return;}
-  syncClock();
-  if(session.phase!=='running')return;
-  if(session.paused)resumeSession(session);else pauseSession(session);
-  lastTime=performance.now();render();persist();
-}
-function endCurrent(){
-  if(!session)return;
-  endSession(session);recordCompletion();render();persist();
-}
-function fieldDetails(cards,ordered=false){
-  const rows=describeForecastDetails(cards,{ordered});
-  return '<details class="field-rules"><summary>All connections and rules</summary><dl>'+rows.map(row=>'<dt>'+esc(row.label.replace('Interior','Pattern'))+'</dt><dd>'+esc(row.text)+'</dd>').join('')+'</dl></details>';
-}
-function renderForecast(trial){
-  const host=$('forecast-list');
-  host.replaceChildren();
-  const assisted=!!trial&&!trial.warmup&&(session.guided||session.assisted);
-  show('echo-assist',assisted);
-  $('echo-assist').innerHTML=assisted?'<p><strong>Remembered motion:</strong> '+esc(describeCard(trial.activeCard))+' '+esc(describeModifier(trial.modifier))+'.</p>'+fieldDetails(trial.activeCard,true):'';
-  if(!trial||trial.warmup){
-    setText('forecast-note','The first '+(session?.settings.n||settings.n)+' trials build the memory stream. Each evolving pattern returns N trials later.');
+
+function resetFeedback() {
+  feedbackUntil = 0;
+  const el = $('status-message');
+  if (el) el.dataset.outcome = '';
+  if (!session || session.phase !== 'running') {
+    setText('status-message', '');
     return;
   }
-  for(const [offset,slot] of trial.forecast.entries()){
-    if(offset===0)continue;
-    const row=document.createElement('div');row.className='forecast-item';
-    const label='Trial '+(slot.index+1)+' · returns from trial '+(slot.sourceIndex+1);
-    row.innerHTML='<span class="forecast-when">+'+offset+'</span><div class="forecast-description"><strong>'+esc(label)+'</strong><small>'+esc(describeModifier(slot.modifier))+'.</small><span class="future-order">'+esc(describeForecast(slot.liveCards))+'</span>'+fieldDetails(slot.liveCards)+'</div>';
+  const trial = currentTrial(session, { forecast: false });
+  if (session.guided) {
+    renderCoach(trial);
+  } else {
+    setText('status-message', '');
+  }
+}
+
+function onBoundary() {
+  const record = session.lastResult;
+  warnedLowTrial = -1;
+  if (session.phase === 'results') recordCompletion();
+  render();
+  if (record) {
+    scene.settle({
+      before: record.before,
+      after: record.after,
+      afterIntervention: record.afterIntervention,
+      transfers: record.flows,
+      channel: 'echo',
+    });
+  }
+  setText('status-message', transitionFeedback(record));
+  const el = $('status-message');
+  if (el) el.dataset.outcome = record?.warmup ? 'warmup' : record?.independent ? 'success' : record?.assisted ? 'assisted' : 'miss';
+  feedbackUntil = performance.now() + 1800;
+  bell(record?.warmup ? null : record?.correct, Boolean(record?.goalResult?.met));
+  persist();
+  lastTime = performance.now();
+}
+
+function syncClock(now = performance.now()) {
+  const elapsed = Math.max(0, now - lastTime);
+  lastTime = now;
+  if (!session || activeDialog || session.paused || session.phase !== 'running') return false;
+  if (tick(session, elapsed)) {
+    onBoundary();
+    return true;
+  }
+  return false;
+}
+
+function selectAction(action) {
+  if (syncClock() || activeDialog || !session || session.paused || session.phase !== 'running') return;
+  if (!chooseAction(session, action)) {
+    announce('Choose a reservoir or Hold while the stream is running.');
+    return;
+  }
+  unlockSound();
+  selectTap();
+  renderSelection();
+  renderScene();
+  persist();
+  announce(actionLabel(action) + ' selected for this pulse.');
+}
+
+function togglePause() {
+  if (activeDialog) return;
+  if (inspectState) { exitInspect(); return; }
+  if (!session) { startSession(); return; }
+  if (session.phase === 'results') { playAgain(); return; }
+  syncClock();
+  if (session.phase !== 'running') return;
+  if (session.paused) resumeSession(session);
+  else pauseSession(session);
+  lastTime = performance.now();
+  render();
+  persist();
+}
+
+function endCurrent() {
+  if (!session) return;
+  endSession(session);
+  recordCompletion();
+  render();
+  persist();
+}
+
+function rateMatrixHtml(cards, ordered = false) {
+  const field = Array.isArray(cards) ? cards[0] : cards;
+  if (field?.kind !== 'field') return '';
+  const fmt = v => (v >= 0 ? '+' : '') + Number(v).toFixed(1);
+  const k0 = field.knots[0].rates, k3 = field.knots.at(-1).rates;
+  const interior = [field.knots[1].rates, field.knots[2].rates];
+  if (!ordered) {
+    const key = rates => rates.map(r => (r >= 0 ? '+' : '') + Number(r).toFixed(1)).join(',');
+    interior.sort((a, b) => key(a).localeCompare(key(b)));
+  }
+  const head = ordered ? ['Route', 'Open', 'Early', 'Late', 'Close'] : ['Route', 'Open', 'Alt A', 'Alt B', 'Close'];
+  const rows = field.channels.map((c, i) => {
+    const tag = c.controller !== undefined ? ` (${c.kind === 'inhibitor' ? '⊘' : c.kind === 'gate' ? 'open' : c.kind === 'feedback' ? '↻' : '⇄'}${c.metaController !== undefined ? '+meta' : ''})` : '';
+    return `<tr><td>${esc(names[c.a])}–${esc(names[c.b])}${esc(tag)}</td><td>${fmt(k0[i])}</td><td>${fmt(interior[0][i])}</td><td>${fmt(interior[1][i])}</td><td>${fmt(k3[i])}</td></tr>`;
+  }).join('');
+  return `<table class="rate-matrix"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function fieldDetails(cards, ordered = false) {
+  const rows = describeForecastDetails(cards, { ordered });
+  const ruleRows = rows.filter(r => !['How to read', 'Opening', 'Interior A', 'Interior B', 'Early pattern', 'Late pattern', 'Closing'].includes(r.label));
+  return '<details class="field-rules"><summary>Exact rates &amp; rules</summary>'
+    + rateMatrixHtml(cards, ordered)
+    + '<dl>' + ruleRows.map(row => '<dt>' + esc(row.label) + '</dt><dd>' + esc(row.text) + '</dd>').join('') + '</dl></details>';
+}
+
+function renderForecast(trial) {
+  const host = $('forecast-list');
+  host.replaceChildren();
+  const assisted = !!trial && !trial.warmup && (session.guided || session.assisted);
+  show('echo-assist', assisted);
+  $('echo-assist').innerHTML = assisted
+    ? '<p><strong>Remembered pattern (Trial ' + (trial.sourceIndex + 1) + '):</strong> ' + esc(describeCard(trial.activeCard)) + ' ' + esc(describeModifier(trial.modifier)) + '.</p>' + fieldDetails(trial.activeCard, true)
+    : '';
+  if (!trial || trial.warmup) {
+    setText('forecast-note', 'The first ' + (session?.settings.n || settings.n) + ' trial(s) build your memory stream. Each evolving pattern returns N trials later.');
+    return;
+  }
+  for (const [offset, slot] of trial.forecast.entries()) {
+    if (offset === 0) continue;
+    const row = document.createElement('div');
+    row.className = 'forecast-item';
+    const label = 'Trial ' + (slot.index + 1) + ' · echo from trial ' + (slot.sourceIndex + 1);
+    const definite = slot.liveCards.length === 1;
+    const summary = definite ? describeCard(slot.liveCards[0]) : describeForecast(slot.liveCards);
+    row.innerHTML = '<span class="forecast-when">+' + offset + '</span><div class="forecast-description"><strong>' + esc(label) + '</strong><small>' + esc(describeModifier(slot.modifier)) + '.</small><span class="future-order">' + esc(summary) + '</span>' + fieldDetails(slot.liveCards, definite) + '</div>';
     host.append(row);
   }
-  setText('forecast-note',trial.forecast.length===1?'Target due this trial: the live flow continues, then your move and the remembered pattern act.':'Future patterns have two disclosed possible evolutions. Their actual motion becomes observable during that trial. Planning considers both possibilities.');
+  setText('forecast-note', trial.forecast.length === 1
+    ? 'Target due after this trial: live flow finishes, then your move and the remembered echo act.'
+    : 'Future patterns disclose both possible interior orders without revealing which will happen first. Planning accounts for both.');
 }
-function renderScene(){
-  const trial=currentTrial(session,{forecast:false});
-  const idle=!session||session.phase==='results';
-  const state=session?.world||initialWorld(72819);
-  const field=trial?.field||sampleField(state,cardAt(72819,0,settings.level),0);
-  sceneSnapshot={
-    state,field,
-    modifier:trial?.modifier||{type:'normal'},
-    selected:session?.selected??null,goal:trial?.goal,
-    goalNodes:trial?.goal?.conditions.map(condition=>condition.node)||[],
-    active:!idle&&!session.paused&&!activeDialog,
-    motion:settings.motion&&!reducedMotion,
-    paused:!!session?.paused||!!activeDialog,
-    progress:trial?.progress||0,
-    trial:trial?.pulse||0
+
+function renderMemoryStream(trial) {
+  const host = $('memory-stream');
+  if (!host || !session || !trial) return;
+  const n = session.settings.n;
+  const slots = [];
+  const start = Math.max(0, trial.index - n);
+  for (let i = start; i <= trial.index; i++) {
+    const isEcho = !trial.warmup && i === trial.sourceIndex;
+    const isCurrent = i === trial.index;
+    const cls = isEcho ? 'stream-slot is-echo' : isCurrent ? 'stream-slot is-current' : 'stream-slot';
+    const label = isEcho ? `T${i + 1} ↺` : `T${i + 1}`;
+    slots.push(`<span class="${cls}" title="${isEcho ? 'Returns after your move' : isCurrent ? 'Current evolving trial' : 'In memory buffer'}">${label}</span>`);
+  }
+  host.innerHTML = slots.join('<span class="stream-arrow" aria-hidden="true">→</span>');
+}
+
+function phaseName(progress) {
+  if (progress < 0.18) return 'Opening';
+  if (progress < 0.44) return 'Early peak';
+  if (progress < 0.62) return 'Shifting';
+  if (progress < 0.86) return 'Late peak';
+  return 'Closing';
+}
+
+function renderScene() {
+  if (inspectState) {
+    const { record, stage } = inspectState;
+    const state = stage === 'start' ? record.liveBefore : stage === 'live' ? record.liveAfter : record.after;
+    const progress = stage === 'start' ? 0.26 : stage === 'live' ? 0.74 : 0.5;
+    const card = stage === 'after' ? record.card : record.newCard;
+    const mod = stage === 'after' ? record.modifier : { type: 'normal' };
+    const field = card ? sampleField(state, card, progress, mod) : sampleField(state, record.newCard, progress);
+    scene.setWorld({
+      state,
+      field,
+      modifier: mod,
+      selected: stage === 'live' ? record.action : null,
+      goal: record.goal,
+      goalNodes: record.goal?.conditions.map(c => c.node) || [],
+      active: false,
+      motion: false,
+      paused: true,
+      progress,
+      trial: record.pulse,
+    });
+    return;
+  }
+
+  const trial = currentTrial(session, { forecast: false });
+  const idle = !session || session.phase === 'results';
+  const state = session?.world || idlePreview.world;
+  const field = trial?.field || sampleField(idlePreview.world, idlePreview.card, idlePreview.elapsedMs / idlePreview.durationMs);
+  sceneSnapshot = {
+    state,
+    field,
+    modifier: trial?.modifier || { type: 'normal' },
+    selected: session?.selected ?? null,
+    goal: trial?.goal || null,
+    goalNodes: trial?.goal?.conditions.map(condition => condition.node) || [],
+    active: !idle && !session.paused && !activeDialog,
+    motion: settings.motion && !reducedMotion,
+    paused: !!session?.paused || !!activeDialog,
+    progress: trial?.progress ?? (idlePreview.elapsedMs / idlePreview.durationMs),
+    trial: trial?.pulse || 0,
   };
   scene.setWorld(sceneSnapshot);
 }
-function goalConditionLabel(condition){
-  if(condition.op==='band')return quantity(condition.low)+'–'+quantity(condition.high);
-  return (condition.op==='min'?'≥ ':condition.op==='max'?'≤ ':'')+quantity(condition.value);
+
+function goalConditionLabel(condition) {
+  if (condition.op === 'band') return quantity(condition.low) + '–' + quantity(condition.high);
+  return (condition.op === 'min' ? '≥ ' : condition.op === 'max' ? '≤ ' : '') + quantity(condition.value);
 }
-function renderGoalProgress(){
-  const conditions=session?.goal?.conditions||[];
-  const host=$('goal-progress');
-  if(!conditions.length){if(host.childElementCount)host.replaceChildren();return;}
-  if(host.children.length!==conditions.length){
-    host.innerHTML=conditions.map(condition=>'<span class="goal-condition"><strong>'+esc(names[condition.node])+'</strong> <span class="goal-current"></span><small> / '+esc(goalConditionLabel(condition))+'</small></span>').join('');
+
+function isConditionMet(value, cond) {
+  const low = cond.low ?? (cond.op === 'min' ? cond.value : cond.op === 'max' ? 0 : cond.value);
+  const high = cond.high ?? (cond.op === 'max' ? cond.value : cond.op === 'min' ? CAPACITY : cond.value);
+  return value >= low - GOAL_TOLERANCE && value <= high + GOAL_TOLERANCE;
+}
+
+function renderGoalProgress() {
+  const conditions = session?.goal?.conditions || [];
+  const host = $('goal-progress');
+  if (!conditions.length) { if (host.childElementCount) host.replaceChildren(); return; }
+  if (host.children.length !== conditions.length) {
+    host.innerHTML = conditions.map(condition => '<span class="goal-condition"><strong>' + esc(names[condition.node]) + '</strong> <span class="goal-current"></span><small> / ' + esc(goalConditionLabel(condition)) + '</small><span class="goal-check" aria-hidden="true"></span></span>').join('');
   }
-  conditions.forEach((condition,index)=>{
-    const value=quantity(session.world[condition.node]);
-    const target=host.children[index].querySelector('.goal-current');
-    if(target.textContent!==value)target.textContent=value;
+  conditions.forEach((condition, index) => {
+    const val = session.world[condition.node];
+    const value = quantity(val);
+    const el = host.children[index];
+    const target = el.querySelector('.goal-current');
+    if (target.textContent !== value) target.textContent = value;
+    const check = el.querySelector('.goal-check');
+    const met = isConditionMet(val, condition);
+    if (check.textContent !== (met ? '✓' : '')) check.textContent = met ? '✓' : '';
   });
 }
-function updateLiveView(now){
-  if(!session||session.phase!=='running'||session.paused||activeDialog)return;
-  const progress=1-session.remainingMs/(session.settings.seconds*1000);
-  const field=sampleField(session.world,session.liveProgramme,progress);
-  scene.updateFrame({state:session.world,field,progress});
-  if(now-lastLiveHud>160){
-    lastLiveHud=now;
-    renderGoalProgress();renderSelection();
-    setText('cue-link',describeFieldSample(field));
-    if(session.guided&&!feedbackUntil){
-      const trial=currentTrial(session,{forecast:false,analysis:progress>=.9});
+
+function stepIdlePreview(dt) {
+  if (session || activeDialog || reducedMotion || !settings.motion) return;
+  idlePreview.elapsedMs += dt;
+  if (idlePreview.elapsedMs >= idlePreview.durationMs) {
+    // Smoothly carry into the next continuous field at the shared boundary
+    const remaining = advanceField(idlePreview.world, idlePreview.card, idlePreview.step, FIELD_STEPS);
+    idlePreview.world = remaining.world;
+    idlePreview.index = (idlePreview.index + 1) % 24;
+    idlePreview.card = cardAt(idlePreview.seed, idlePreview.index, Math.max(3, settings.level));
+    idlePreview.elapsedMs = 0;
+    idlePreview.step = 0;
+  }
+  const progress = Math.min(1, idlePreview.elapsedMs / idlePreview.durationMs);
+  const targetStep = Math.min(FIELD_STEPS, Math.floor(progress * FIELD_STEPS));
+  if (targetStep > idlePreview.step) {
+    const res = advanceField(idlePreview.world, idlePreview.card, idlePreview.step, targetStep);
+    idlePreview.world = res.world;
+    idlePreview.step = targetStep;
+  }
+  const field = sampleField(idlePreview.world, idlePreview.card, progress);
+  scene.updateFrame({ state: idlePreview.world, field, progress });
+}
+
+function updateLiveView(now) {
+  if (!session || session.phase !== 'running' || session.paused || activeDialog) return;
+  const progress = 1 - session.remainingMs / (session.settings.seconds * 1000);
+  const field = sampleField(session.world, session.liveProgramme, progress);
+  scene.updateFrame({ state: session.world, field, progress });
+
+  // Gentle low-time nudge at 2.0s remaining if no decision is chosen yet on a scored trial
+  if (session.remainingMs <= 2000 && session.selected === null && session.index >= session.settings.n && warnedLowTrial !== session.index) {
+    warnedLowTrial = session.index;
+    lowTimeNudge();
+  }
+
+  if (now - lastLiveHud > 150) {
+    lastLiveHud = now;
+    setText('phase-label', phaseName(progress));
+    renderGoalProgress();
+    renderSelection();
+    setText('cue-link', describeFieldSample(field));
+    if (session.guided && !feedbackUntil) {
+      const trial = currentTrial(session, { forecast: false, analysis: progress >= .88 });
       renderCoach(trial);
     }
   }
 }
-function renderSelection(){
-  const active=!!session&&session.phase==='running'&&!session.paused&&!activeDialog;
-  for(let action=0;action<4;action++){
-    const button=$('action-'+action);
-    button.disabled=!active;
-    button.classList.toggle('is-blocked-now',active&&!legalAction(session.world,action));
-    button.setAttribute('aria-pressed',String(session?.selected===action));
-    button.setAttribute('aria-label',actionLabel(action)+', key '+['A','F','J','L'][action]+(active&&!legalAction(session.world,action)?'. Blocked now; later live changes may make it possible.':''));
-    button.title=actionLabel(action);
+
+function renderSelection() {
+  const active = !!session && session.phase === 'running' && !session.paused && !activeDialog;
+  for (let action = 0; action < 4; action++) {
+    const button = $('action-' + action);
+    button.disabled = !active;
+    button.classList.toggle('is-blocked-now', active && !legalAction(session.world, action));
+    button.setAttribute('aria-pressed', String(session?.selected === action));
+    button.setAttribute('aria-label', actionLabel(action) + ', key ' + ['A', 'F', 'J', 'L'][action] + (active && !legalAction(session.world, action) ? '. Blocked now; live changes may open it.' : ''));
+    button.title = actionLabel(action);
   }
-  $('hold-btn').disabled=!active;
-  $('hold-btn').setAttribute('aria-pressed',String(session?.selected===HOLD));
-  $('primary-btn').disabled=!!activeDialog;
-  setText('primary-btn',!session?'Play':session.phase==='results'?(session.guided&&returnSession?'Return':'Again'):session.paused?'Resume':'Pause');
-  const blocked=active&&session.selected!==null&&!legalAction(session.world,session.selected);
-  setText('selection-text',!session?'Watch the connections. Choose one move.':session.phase==='results'?'The stream is complete.':session.paused?'Your world and remaining time are kept.':session.selected===null?'Choose before the echo · Space to hold':actionLabel(session.selected)+(blocked?' · blocked now; still selected':' · selected for the pulse'));
+  $('hold-btn').disabled = !active;
+  $('hold-btn').setAttribute('aria-pressed', String(session?.selected === HOLD));
+  $('primary-btn').disabled = !!activeDialog;
+  setText('primary-btn', !session ? 'Play' : session.phase === 'results' ? (session.guided && returnSession ? 'Return' : 'Again') : session.paused ? 'Resume' : 'Pause');
+  const blocked = active && session.selected !== null && !legalAction(session.world, session.selected);
+  setText('selection-text', !session
+    ? ''
+    : session.phase === 'results'
+      ? 'Stream complete.'
+      : session.paused
+        ? 'Paused · state and clock preserved.'
+        : session.selected === null
+          ? 'Select a clockwise send or Hold before the echo'
+          : actionLabel(session.selected) + (blocked ? ' · blocked now (may open before pulse)' : ' · queued for the pulse'));
 }
-function renderTimer(){
-  const active=!!session&&session.phase==='running';
-  setText('timer-text',!session?'Ready':session.phase==='results'?'Complete':session.paused?'Paused':(session.remainingMs/1000).toFixed(1)+'s');
-  const progress=$('timer-progress');
-  progress.max=1;progress.value=active?Math.max(0,session.remainingMs/(session.settings.seconds*1000)):1;
+
+function renderTimer() {
+  const active = !!session && session.phase === 'running';
+  const timerEl = $('timer-text');
+  setText('timer-text', !session ? 'Ready' : session.phase === 'results' ? 'Complete' : session.paused ? 'Paused' : (session.remainingMs / 1000).toFixed(1) + 's');
+  if (timerEl) timerEl.classList.toggle('is-low', active && !session.paused && session.remainingMs <= 2500 && session.selected === null);
+  const progress = $('timer-progress');
+  progress.max = 1;
+  progress.value = active ? Math.max(0, 1 - session.remainingMs / (session.settings.seconds * 1000)) : 0;
 }
-function renderCoach(trial){
-  if(!session?.guided||!trial)return;
-  if(trial.warmup){
-    setText('status-message',trial.progress<.45?'Follow several flows at once. Wider ribbons have more influence.':'Notice which routes strengthen, weaken, and reverse. Remember how the whole pattern changes.');
-  }else if(trial.liveObservationComplete&&trial.analysis){
-    const move=trial.analysis.bestActions[0];
-    setText('status-message','Try '+actionLabel(move)+'. The changing pattern from trial '+(trial.sourceIndex+1)+' returns after your move.');
-    guideHintTrial=trial.index;
-  }else if(guideHintTrial!==trial.index){
-    setText('status-message','Watch the changing balance. Your move happens at the bell, just before the remembered pattern returns.');
+
+function renderCoach(trial) {
+  if (!session?.guided || !trial) return;
+  if (trial.warmup) {
+    setText('status-message', trial.progress < .48 ? 'Watch several channels evolve at once. Wider ribbons exert stronger influence.' : 'Track which channel peaks early versus late. This full pattern returns one trial later.');
+  } else if (trial.liveObservationComplete && trial.analysis) {
+    const move = trial.analysis.bestActions[0];
+    setText('status-message', 'Suggestion: ' + actionLabel(move) + '. Trial ' + (trial.sourceIndex + 1) + ' returns right after your move.');
+    guideHintTrial = trial.index;
+  } else if (guideHintTrial !== trial.index) {
+    setText('status-message', 'Follow the live transformation. Your chosen send commits at the bell, then the echo runs.');
   }
 }
-function render(){
-  const p=!session?'idle':session.phase==='results'?'results':session.paused?'paused':'running';
-  document.body.dataset.phase=p;
-  document.body.classList.toggle('is-guided',!!session?.guided);
-  show('welcome-overlay',!session);
-  show('pause-overlay',p==='paused');
-  show('result-overlay',p==='results');
-  const chosen=session?.settings||settings;
-  setText('header-n','N = '+chosen.n);
-  setText('header-level',(session?.guided?'Guided · ':'')+(LEVELS.find(level=>level.id===chosen.level)?.name||'Flow')+' · plan '+chosen.horizon+' ahead');
-  setText('trial-count',(!session?0:session.phase==='results'?session.history.length:session.index+1)+' / '+chosen.trials);
-  const summary=session?summarize(session):null;
-  setText('score-text',summary?.total?(session.guided?summary.correct+' / '+summary.total+' guided choices':summary.accuracy+'% strong choices'):'—');
-  const trial=currentTrial(session);
-  if(trial){
-    setText('cue-title','Trial '+trial.pulse+' · continuous flow');
-    setText('cue-link',describeFieldSample(trial.field));
-    setText('cue-detail','Returns at trial '+(trial.pulse+chosen.n));
-    setText('memory-label',trial.warmup?'Warm-up '+trial.pulse+' / '+chosen.n:'Echo '+chosen.n+'-back · trial '+(trial.sourceIndex+1));
-    setText('modifier-text',trial.warmup?'Remember the motion':trial.modifier.type==='reverse'?'Reverse time & direction':trial.modifier.type==='double'?'Stronger echo':'Original motion');
-    setText('modifier-detail',trial.warmup?'Your move follows the live sequence. Scoring starts at trial '+(chosen.n+1)+'.':'Your move follows the live sequence, then the remembered sequence returns.');
-    setText('goal-text',trial.goal?describeGoal(trial.goal):'Remember how it changes.');
-    setText('goal-deadline',trial.goal?'After trial '+(trial.goalEnd+1)+' · '+trial.goalRemaining+' left':'Warm-up · not scored');
-    $('goal-progress').replaceChildren();renderGoalProgress();
-    setText('world-caption','Connections act while you watch');
-    show('reveal-btn',!trial.warmup&&!session.assisted&&!session.guided);
+
+function openInspect(recordIndex, stage = 'start') {
+  const record = session?.history?.find(r => r.index === recordIndex);
+  if (!record) return;
+  inspectState = { record, stage };
+  render();
+}
+
+function exitInspect() {
+  inspectState = null;
+  render();
+}
+
+function renderInspectBanner() {
+  show('inspect-banner', Boolean(inspectState));
+  if (!inspectState) return;
+  const { record, stage } = inspectState;
+  setText('inspect-label', 'Trial ' + record.pulse + ' · ' + (record.action === null ? 'No response' : actionLabel(record.action)));
+  $('inspect-start').classList.toggle('is-active', stage === 'start');
+  $('inspect-live').classList.toggle('is-active', stage === 'live');
+  $('inspect-after').classList.toggle('is-active', stage === 'after');
+}
+
+function render() {
+  const p = !session ? 'idle' : session.phase === 'results' ? 'results' : session.paused ? 'paused' : 'running';
+  document.body.dataset.phase = p;
+  document.body.classList.toggle('is-guided', !!session?.guided);
+  show('pause-overlay', p === 'paused');
+  show('result-overlay', p === 'results' && !inspectState);
+  renderInspectBanner();
+
+  const chosen = session?.settings || settings;
+  const activeDims = session?.dimensions || dimensions;
+  setText('header-n', 'N = ' + chosen.n);
+  setText('header-level', (session?.guided ? 'Guided · ' : '') + (LEVELS.find(level => level.id === activeDims.relationalDepth)?.name || 'Flow') + ' · ' + chosen.horizon + ' ahead');
+  setText('trial-count', (!session ? 0 : session.phase === 'results' ? session.history.length : session.index + 1) + ' / ' + chosen.trials);
+  const summary = session ? summarize(session) : null;
+  setText('score-text', summary?.total ? (session.guided ? summary.correct + ' / ' + summary.total + ' guided' : summary.accuracy + '%') : '—');
+
+  const trial = currentTrial(session);
+  if (trial) {
+    setText('cue-title', 'Trial ' + trial.pulse);
+    setText('cue-link', describeFieldSample(trial.field));
+    setText('cue-detail', 'Returns at T' + (trial.pulse + chosen.n));
+    setText('memory-label', trial.warmup ? 'Warm-up ' + trial.pulse + ' / ' + chosen.n : 'Echo · Trial ' + (trial.sourceIndex + 1));
+    setText('modifier-text', trial.warmup ? 'Observe & remember' : trial.modifier.type === 'reverse' ? 'Reverse time & flow' : trial.modifier.type === 'double' ? 'Double strength echo' : 'Original motion');
+    setText('modifier-detail', trial.warmup ? 'Scoring begins at trial ' + (chosen.n + 1) + '.' : 'Your move commits, then the remembered sequence runs.');
+    setText('phase-label', phaseName(trial.progress));
+    setText('goal-text', trial.goal ? describeGoal(trial.goal) : 'Remember the evolution.');
+    setText('goal-deadline', trial.goal ? 'Due after T' + (trial.goalEnd + 1) + ' · ' + trial.goalRemaining + ' left' : 'Warm-up');
+    $('goal-progress').replaceChildren();
+    renderGoalProgress();
+    renderMemoryStream(trial);
+    show('reveal-btn', !trial.warmup && !session.assisted && !session.guided);
     renderForecast(trial);
     renderCoach(trial);
-  }else{
-    show('reveal-btn',false);
-    setText('cue-title','Observe a living network');
-    setText('cue-link','Watch the relationships continuously strengthen, weaken, and reverse. Remember their evolving pattern.');
-    setText('cue-detail','The whole sequence returns N trials later');
-    setText('memory-label','Past · present · future');
-    setText('modifier-text','One move before the echo');
-    setText('modifier-detail','The world changes within each trial and continues into the next.');
-    setText('goal-text','Shape what happens next.');
-    setText('goal-deadline','Plan '+chosen.horizon+' trials ahead');
+  } else {
+    show('reveal-btn', false);
     $('goal-progress').replaceChildren();
     renderForecast(null);
   }
-  if(!session){
-    $('quick-n').value=String(settings.n);$('quick-level').value=String(settings.level);$('quick-horizon').value=String(settings.horizon);
-  }
-  renderScene();renderSelection();renderTimer();
-  if(session?.phase==='results')renderResults();
-}
-function renderResults(){
-  const summary=summarize(session);
-  setText('result-score',summary.accuracy+'%');
-  if(session.guided){
-    setText('result-score',summary.correct+' / '+summary.total);
-    document.querySelector('.score-caption').textContent='guided decisions';
-    setText('result-title','The stream keeps moving.');
-    $('result-details').innerHTML='<p>You watched '+session.history.length+' live sequences. Their connections changed within every response window.</p><p>The guide suggested a move near the end of each observation window. It does not affect your records or N level.</p>';
-    setText('again-btn',returnSession?'Return to your session':'Start a regular session');
-  }else{
-    document.querySelector('.score-caption').textContent='strong independent decisions';
-    setText('result-title','The choices that changed things.');
-    const progression=summary.completed&&session.settings.adaptive?'Next session: '+summary.nextN+'-back.':summary.completed?'Automatic N adjustment is off.':'Ended early. Your N level is unchanged.';
-    $('result-details').innerHTML='<p><strong>'+summary.hits+' / '+summary.total+'</strong> strong independent decisions · <strong>'+summary.goalsMet+' / '+summary.goals+'</strong> targets reached.</p><p>'+summary.assisted+' assisted choices · '+summary.omissions+' unanswered pulses.</p><p>'+progression+'</p><p class="result-note">A strong choice preserves the best achievable final balance, then the closest balance along the way. All equally good choices count.</p>';
-    setText('again-btn','Play again · '+settings.n+'-back');
-  }
-  const reviewed=session.history.filter(record=>!record.warmup);
-  $('result-review').innerHTML='<h3>Review after the stream</h3>'+reviewed.map(record=>{
-    const chosen=record.action===null?'No response':actionLabel(record.action);
-    const alternatives=record.bestActions.map(actionLabel).join(' or ');
-    const label=record.omission?'No response':record.blocked?'Send blocked at the pulse':record.assisted?'Assisted':record.correct?'Strong choice':'Better continuation available';
-    const worldLine=world=>world.map((value,index)=>names[index]+' '+quantity(value)).join(' · ');
-    return '<details><summary>Trial '+record.pulse+' · '+label+'</summary><p><strong>Live sequence:</strong> '+esc(describeCard(record.newCard))+'</p><p><strong>Remembered echo:</strong> '+esc(describeCard(record.card))+' '+esc(describeModifier(record.modifier))+'.</p><p><strong>Target:</strong> '+esc(describeGoal(record.goal))+' after trial '+(record.goalEnd+1)+'.</p><p><strong>Your choice:</strong> '+esc(chosen)+'. <strong>Best continuations:</strong> '+esc(alternatives)+'.</p><p><strong>Trial began:</strong> '+worldLine(record.liveBefore)+'<br><strong>After live changes:</strong> '+worldLine(record.liveAfter)+'<br><strong>After your move and echo:</strong> '+worldLine(record.after)+'</p><ul>'+record.events.map(event=>'<li>'+esc(event)+'</li>').join('')+'</ul>'+(record.reachableBefore===false?'<p>The previous choices had made this target unreachable. This pulse was graded on the best repair still possible.</p>':'')+'</details>';
-  }).join('');
-}
-function renderStats(){
-  const recent=[...results].reverse().slice(0,20);
-  $('stats-content').innerHTML=recent.length?recent.map(result=>'<article class="history-row"><span>'+esc(new Date(result.at).toLocaleDateString(undefined,{month:'short',day:'numeric'}))+' · '+result.n+'-back · '+result.horizon+'-pulse horizon<small>'+result.goalsMet+'/'+result.goals+' targets · '+result.omissions+' unanswered'+(result.focus?' · more '+esc(familyNames[result.focus]):'')+'</small></span><strong>'+result.accuracy+'%</strong></article>').join(''):'<p>Your completed sessions will appear here.</p>';
-  $('stats-content').insertAdjacentHTML('beforeend','<p>Practice focus uses explicit unassisted choices, with at least six observations in a relationship family. It changes the next session’s mix; it does not diagnose the cause of an error. Records remain in this browser.</p>');
-}
-function settingsToForm(value=settings){
-  for(const key of ['n','level','horizon','seconds','trials','volume'])$('set-'+key).value=String(value[key]);
-  for(const key of ['sound','motion','adaptive','practice'])$('set-'+key).checked=value[key];
-  setText('set-volume-value',value.volume+'%');
-}
-function openDialog(id){
-  syncClock();
-  if(session?.phase==='running')pauseSession(session);
-  persist();previousFocus=document.activeElement;activeDialog=id;
-  if(id==='settings-dialog')settingsToForm();
-  if(id==='stats-dialog')renderStats();
-  render();$(id).showModal();
-}
-function closeDialog(id){
-  if($(id).open)$(id).close();
-  activeDialog=null;lastTime=performance.now();render();
-  if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
-}
-function buildHelp(){
-  $('help-content').innerHTML=`
-    <p class="help-intro"><strong>Study the moving relationships. Remember their pattern. Choose how to change what comes next.</strong> Every trial is one continuous response window.</p>
-    <h3>A system that keeps changing</h3>
-    <p>The four reservoirs share six units of charge. Six connections form one living network. Several carry charge at the same time. Their influence gradually increases, decreases, or crosses through zero and reverses. The amounts in the reservoirs change as these flows act. A nearly empty source supplies less; a nearly full destination accepts less. Outgoing routes compete for the same available charge.</p>
-    <p><strong>Follow the whole movement.</strong> A route that strengthens early can fill a reservoir before another route opens. The same routes strengthening in a different order can leave a different balance. The opening and closing appearance alone do not identify a pattern.</p>
-    <h3>Read the moving object</h3>
-    <ul><li><strong>Ribbon width:</strong> the current strength of a relationship. A broad route has more influence than a narrow one.</li><li><strong>Moving arrows:</strong> the direction of actual flow. They slow when little charge can pass. A narrowing route can stop and reverse.</li><li><strong>Reservoir fill:</strong> the current amount, from zero to four. The label shows one decimal place.</li><li><strong>A tether to a control point:</strong> another reservoir changes this relationship. At higher levels it can gradually open a gate or reverse a flow.</li><li><strong>The highlighted band on a reservoir:</strong> the balance you are trying to reach at the deadline.</li><li><strong>A gold selected path:</strong> your planned intervention. It has not happened yet.</li></ul>
-    <h3>Your intervention</h3>
-    <p>Tap a reservoir or its matching control to select a send of up to one unit clockwise: <strong>Sun to Moon, Moon to Leaf, Leaf to Wave, Wave to Sun.</strong> At the bell, that send happens once. Then the changing pattern from N trials ago acts again as an <strong>echo</strong>. The resulting world continues into the next trial.</p>
-    <p>You may change your selection until the bell. A reservoir can fill while you watch, so a currently blocked send can become possible. <strong>Hold</strong> deliberately makes no send. An unanswered trial does not count as a correct Hold.</p>
-    <h3>Use the past to plan</h3>
-    <p>At 1-back, trial 1's whole pattern returns at the end of trial 2. At 2-back, it returns at the end of trial 3. You observe a new pattern while preparing for the earlier one. The first N trials fill that memory stream and are unscored.</p>
-    <p><strong>Original motion</strong> replays the remembered evolution. <strong>Reverse time &amp; direction</strong> runs the remembered motion backwards and reverses its flow directions. <strong>Stronger echo</strong> increases its influence. The modifier applies to the returning pattern; the current object always shows its own live behaviour.</p>
-    <div class="worked-plan"><p><strong>Example:</strong> you saw Sun feeding Moon strongly early in a trial, followed by Moon feeding Leaf more strongly later. When that pattern returns, sending charge into Moon before its later outgoing flow can help fill Leaf. If Moon's outgoing flow happened early instead, the same intervention can have a different effect. Gates and competing routes can change that conclusion again.</p></div>
-    <h3>Targets that allow planning</h3>
-    <p>Reach the displayed band at its deadline, usually two to four trials ahead. The target persists while you make one decision on each ordinary trial. Keep track of how today's move changes the options you will have next. Mistakes remain part of the world.</p>
-    <p><strong>Look ahead</strong> shows the disclosed possibilities for future patterns without stopping the clock. Their exact temporal evolution becomes known by observing that future trial. Your choice is graded against those public possibilities, using the same dynamics as the visible object.</p>
-    <p>A strong choice preserves the best attainable final balance, then favours staying closer to the target along the way. Equivalent choices count. Targets include a small numerical tolerance. If an earlier mistake has made a target unreachable, the best remaining repair still counts.</p>
-    <h3>Learn at your own pace</h3>
-    <p>Use <strong>Try a guided stream</strong> for simple continuous flows and late-trial suggestions. <strong>Memory help</strong> reveals the returning pattern and marks that trial assisted. Guided and assisted decisions do not raise your independent score.</p>
-    <p>The normal starting level includes conditional relationships. Flow uses simple simultaneous routes; Chains adds stronger competition and circulation; Conditions lets one reservoir control another connection; Feedback combines several interacting controls. Memory distance, reasoning level, planning horizon, and trial duration can be adjusted separately.</p>
-    <h3>Controls</h3>
-    <p><strong>A, F, J, L</strong> or <strong>1–4</strong>: select Sun, Moon, Leaf, or Wave. <strong>Space</strong>: Hold. <strong>Backspace</strong>: clear a choice. <strong>P</strong>: pause. Help and settings pause the stream. Returning after switching tabs restores it paused.</p>
-    <p>Motion settings reduce optional movement while retaining the changing relationships and their real effects. After a completed session, at least 75% strong independent choices raises N by one; below 35% lowers it. Practice focus can favour relationship families that were harder in your recent sessions.</p>
-    <button id="help-guide-btn" class="secondary-button" type="button">Try the guided stream</button>`;
-  $('help-guide-btn').addEventListener('click',()=>{closeDialog('help-dialog');startGuide();});
+  renderScene();
+  renderSelection();
+  renderTimer();
+  if (session?.phase === 'results' && !inspectState) renderResults();
 }
 
-$('start-btn').addEventListener('click',startSession);
-$('tutorial-btn').addEventListener('click',startGuide);
-$('again-btn').addEventListener('click',playAgain);
-$('primary-btn').addEventListener('click',togglePause);
-$('resume-btn').addEventListener('click',togglePause);
-$('end-btn').addEventListener('click',endCurrent);
-$('hold-btn').addEventListener('click',()=>selectAction(HOLD));
-for(let action=0;action<4;action++)$('action-'+action).addEventListener('click',()=>selectAction(action));
-$('reveal-btn').addEventListener('click',()=>{
-  if(syncClock()||activeDialog)return;
-  if(revealMemory(session)){
-    render();persist();show('forecast-panel',true);
-    $('forecast-toggle')?.setAttribute('aria-expanded','true');
-    announce('Remembered sequence revealed. This trial is assisted.');
+function renderResults() {
+  const summary = summarize(session);
+  const caption = document.querySelector('.score-caption');
+  if (session.guided) {
+    setText('result-score', summary.correct + ' / ' + summary.total);
+    if (caption) caption.textContent = 'guided decisions';
+    setText('result-title', 'Guided stream complete.');
+    $('result-details').innerHTML = '<p>You observed ' + session.history.length + ' continuously evolving trials. Guided suggestions do not count toward independent scores or adaptive N progression.</p>';
+    $('result-diagnostics').innerHTML = '';
+    setText('again-btn', returnSession ? 'Return to session' : 'Start independent session');
+  } else {
+    setText('result-score', summary.accuracy + '%');
+    if (caption) caption.textContent = 'strong independent decisions';
+    setText('result-title', 'The choices that changed things.');
+    const progression = summary.completed && session.settings.adaptive
+      ? 'Next session memory: ' + summary.nextN + '-back.'
+      : summary.completed
+        ? 'Automatic N adjustment is off.'
+        : 'Ended early; memory distance unchanged.';
+    $('result-details').innerHTML = '<p><strong>' + summary.hits + ' / ' + summary.total + '</strong> strong independent decisions · <strong>' + summary.goalsMet + ' / ' + summary.goals + '</strong> targets reached · ' + summary.assisted + ' assisted · ' + summary.omissions + ' unanswered.</p><p>' + esc(progression) + '</p><p class="result-note">Scoring rewards any move preserving the best attainable future balance under disclosed possibilities. Session metrics measure performance inside this task, not general intelligence.</p>';
+
+    const dims = summary.dimensions;
+    const activeErrors = Object.entries(summary.diagnostics || {}).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1]);
+    const familyCells = Object.entries(summary.families || {})
+      .filter(([, f]) => f.attempted > 0)
+      .map(([k, f]) => `<div class="diag-cell"><strong>${esc(familyNames[k] || k)}</strong><span>${f.attemptedCorrect}/${f.attempted} unassisted (${Math.round(100 * f.attemptedCorrect / f.attempted)}%)</span></div>`)
+      .join('');
+    const errorCells = activeErrors.length
+      ? activeErrors.slice(0, 4).map(([k, count]) => `<div class="diag-cell"><strong>${esc(diagnosticLabels[k] || k)}</strong><span>Observed on ${count} trial${count === 1 ? '' : 's'}</span></div>`).join('')
+      : '<div class="diag-cell"><strong>Observed error patterns</strong><span>No recurring error bias detected this session.</span></div>';
+
+    $('result-diagnostics').innerHTML =
+      '<div class="diag-grid">'
+      + `<div class="diag-cell"><strong>6-dimension settings</strong><span>${dims.temporalMemory}-back · Depth ${dims.relationalDepth} · Breadth ${dims.relationalBreadth} · Plan ${dims.planningHorizon} · Flex ${dims.strategicFlexibility} · Unc ${dims.uncertaintyManagement}</span></div>`
+      + errorCells
+      + familyCells
+      + '</div>';
+    setText('again-btn', 'Play again · ' + settings.n + '-back');
+  }
+
+  const reviewed = session.history.filter(record => !record.warmup);
+  $('result-review').innerHTML = '<h3>Trial-by-trial review</h3>' + reviewed.map(record => {
+    const chosen = record.action === null ? 'No response' : actionLabel(record.action);
+    const alternatives = record.bestActions.map(actionLabel).join(' or ');
+    const label = record.omission ? 'No response' : record.blocked ? 'Blocked at pulse' : record.assisted ? 'Assisted' : record.correct ? 'Strong choice' : 'Stronger continuation available';
+    const worldLine = world => world.map((value, index) => names[index] + ' ' + quantity(value)).join(' · ');
+    const diagTags = (record.diagnosis?.tags || []).filter(t => t !== 'omission' && t !== 'blocked').map(t => diagnosticLabels[t] || t);
+    const diagLine = diagTags.length ? '<p><strong>Counterfactual evidence:</strong> ' + esc(diagTags.join('; ')) + '.</p>' : '';
+    return '<details><summary><span>Trial ' + record.pulse + ' · ' + esc(label) + '</span><span class="eyebrow">' + esc(chosen) + '</span></summary>'
+      + '<p><strong>Live sequence:</strong> ' + esc(describeCard(record.newCard)) + '</p>'
+      + '<p><strong>Remembered echo:</strong> ' + esc(describeCard(record.card)) + ' ' + esc(describeModifier(record.modifier)) + '.</p>'
+      + '<p><strong>Target:</strong> ' + esc(describeGoal(record.goal)) + ' after trial ' + (record.goalEnd + 1) + '.</p>'
+      + '<p><strong>Your choice:</strong> ' + esc(chosen) + '. <strong>Best continuations:</strong> ' + esc(alternatives) + '.</p>'
+      + diagLine
+      + '<p><strong>Start:</strong> ' + worldLine(record.liveBefore) + '<br><strong>After live:</strong> ' + worldLine(record.liveAfter) + '<br><strong>After move &amp; echo:</strong> ' + worldLine(record.after) + '</p>'
+      + '<ul>' + record.events.map(event => '<li>' + esc(event) + '</li>').join('') + '</ul>'
+      + (record.reachableBefore === false ? '<p>Earlier moves had made this target unreachable; graded on the best remaining repair.</p>' : '')
+      + '<div class="review-actions"><button class="quiet-button inspect-trigger" type="button" data-inspect="' + record.index + '">Inspect on board</button></div>'
+      + '</details>';
+  }).join('');
+
+  $('result-review').querySelectorAll('.inspect-trigger').forEach(btn => {
+    btn.addEventListener('click', () => openInspect(Number(btn.dataset.inspect), 'start'));
+  });
+}
+
+function renderStats() {
+  const rec = recommendPractice(results, settings, dimensions);
+  const recent = [...results].reverse().slice(0, 20);
+  let headerHtml = '';
+  if (rec.sessionsAnalyzed > 0) {
+    const focusLine = rec.focusFamily
+      ? 'Next practice focus: <strong>' + esc(familyNames[rec.focusFamily] || rec.focusFamily) + '</strong> (' + rec.focusEvidence.correct + '/' + rec.focusEvidence.attempted + ' unassisted).'
+      : 'No single relationship family currently below 80% with ≥ 6 attempts.';
+    const patternLine = rec.primaryPattern
+      ? '<br>Most frequent error evidence: <strong>' + esc(rec.primaryPattern.label) + '</strong> (' + rec.primaryPattern.count + '×) — ' + esc(rec.primaryPattern.advice)
+      : '';
+    headerHtml = '<div class="stats-summary">' + focusLine + patternLine + '</div>';
+  }
+  const rowsHtml = recent.length
+    ? recent.map(result => '<article class="history-row"><span>'
+      + esc(new Date(result.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))
+      + ' · ' + result.n + '-back · Depth ' + (result.dimensions?.relationalDepth ?? result.level)
+      + ' · ' + result.horizon + '-ahead<small>'
+      + result.goalsMet + '/' + result.goals + ' targets · ' + result.omissions + ' unanswered'
+      + (result.focus ? ' · focus: ' + esc(familyNames[result.focus] || result.focus) : '')
+      + '</small></span><strong>' + result.accuracy + '%</strong></article>').join('')
+    : '<p>Completed independent sessions will appear here.</p>';
+  $('stats-content').innerHTML = headerHtml + rowsHtml + '<p class="result-note">Practice focus uses only unassisted explicit choices (never guided or assisted trials). All data stays in this browser.</p>';
+}
+
+function settingsToForm(value = settings, dims = dimensions) {
+  for (const key of ['n', 'level', 'horizon', 'seconds', 'trials', 'volume']) $('set-' + key).value = String(value[key]);
+  $('set-breadth').value = String(dims.relationalBreadth);
+  $('set-flexibility').value = String(dims.strategicFlexibility);
+  $('set-uncertainty').value = String(dims.uncertaintyManagement);
+  for (const key of ['sound', 'motion', 'adaptive', 'practice']) $('set-' + key).checked = value[key];
+  setText('set-volume-value', value.volume + '%');
+}
+
+function openDialog(id) {
+  syncClock();
+  if (session?.phase === 'running') pauseSession(session);
+  persist();
+  previousFocus = document.activeElement;
+  activeDialog = id;
+  if (id === 'settings-dialog') settingsToForm();
+  if (id === 'stats-dialog') renderStats();
+  render();
+  $(id).showModal();
+}
+
+function closeDialog(id) {
+  if ($(id).open) $(id).close();
+  activeDialog = null;
+  lastTime = performance.now();
+  render();
+  if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+}
+
+function buildHelp() {
+  $('help-content').innerHTML = `
+    <p class="help-intro"><strong>Observe the evolving relationships. Remember their temporal order. Intervene to shape the future.</strong> Every trial is one continuous response window combining past, present, and future.</p>
+    <h3>Reading the living object</h3>
+    <div class="glyph-grid">
+      <div class="glyph-item"><svg viewBox="0 0 36 24" aria-hidden="true"><path d="M2 12 Q18 4 34 12 Q18 20 2 12 Z" fill="rgba(180,138,69,.32)" stroke="#b48a45" stroke-width="1.4"/><path d="M16 9 L22 12 L16 15" fill="none" stroke="#1c1915" stroke-width="1.6"/></svg><div><strong>Ribbon &amp; arrows</strong><small>Width = influence strength; moving arrows = live flow.</small></div></div>
+      <div class="glyph-item"><svg viewBox="0 0 36 24" aria-hidden="true"><line x1="2" y1="12" x2="34" y2="12" stroke="#8585ac" stroke-width="2"/><circle cx="18" cy="12" r="7" fill="none" stroke="#9a7538" stroke-width="1.4" stroke-dasharray="3 2"/></svg><div><strong>Reversal</strong><small>Channel narrows through zero and reverses direction.</small></div></div>
+      <div class="glyph-item"><svg viewBox="0 0 36 24" aria-hidden="true"><line x1="2" y1="12" x2="34" y2="12" stroke="#568c6d" stroke-width="3"/><line x1="18" y1="4" x2="18" y2="20" stroke="#1c1915" stroke-width="2"/><path d="M18 7 L23 12 L18 17 L13 12 Z" fill="#fcfaf4" stroke="#1c1915" stroke-width="1.4"/></svg><div><strong>Gate (open %)</strong><small>Opens smoothly as its controller reservoir rises.</small></div></div>
+      <div class="glyph-item"><svg viewBox="0 0 36 24" aria-hidden="true"><line x1="2" y1="12" x2="34" y2="12" stroke="#4c869c" stroke-width="3"/><line x1="15" y1="4" x2="15" y2="20" stroke="#9e3546" stroke-width="2.2"/><line x1="21" y1="4" x2="21" y2="20" stroke="#9e3546" stroke-width="2.2"/></svg><div><strong>Inhibitor (⊘)</strong><small>Clamps shut as its controller reservoir rises.</small></div></div>
+      <div class="glyph-item"><svg viewBox="0 0 36 24" aria-hidden="true"><line x1="2" y1="12" x2="34" y2="12" stroke="#b48a45" stroke-width="2.5"/><path d="M18 5 L25 12 L18 19 L11 12 Z" fill="#fcfaf4" stroke="#9a7538" stroke-width="1.6"/><circle cx="18" cy="12" r="9" fill="none" stroke="#9a7538" stroke-width="1.4" stroke-dasharray="2 2.5"/></svg><div><strong>Switch &amp; Meta-rule</strong><small>Switch flips polarity (⇄); dotted gold ring (inv / ovr) changes another rule.</small></div></div>
+      <div class="glyph-item"><svg viewBox="0 0 36 24" aria-hidden="true"><path d="M4 18 Q18 2 32 18" fill="none" stroke="#b07d24" stroke-width="2.4" stroke-dasharray="5 3"/><path d="M30 14 L34 19 L27 19 Z" fill="#b07d24"/></svg><div><strong>Gold arc (Your send)</strong><small>Planned clockwise send of up to 1.0 unit at the bell.</small></div></div>
+    </div>
+    <h3>One continuous trial</h3>
+    <p>Four reservoirs share six conserved units of charge (0 to 4 each). All six channels act together while smoothly shifting through Opening → Early peak (26%) → Late peak (74%) → Closing. Tap a reservoir (or press <strong>A, F, J, L</strong>) to queue a clockwise send of up to 1 unit: <strong>Sun → Moon → Leaf → Wave → Sun</strong>. Press <strong>Space</strong> to Hold deliberately.</p>
+    <p>At the end of the trial, your chosen move commits once, and the <strong>complete evolving pattern from N trials ago</strong> returns as an echo (possibly reversed in time/direction or doubled in strength). The resulting world immediately continues into the next trial.</p>
+    <div class="worked-plan"><p><strong>Why order matters:</strong> If Sun fills Moon early while Moon inhibits Leaf–Wave, the late flow behaves completely differently than if Leaf–Wave peaked before Moon filled. Watching the whole evolution—not just the ending—changes which move prepares the future.</p></div>
+    <h3>Planning ahead</h3>
+    <p>Targets persist across 2–4 trials, shown as hatched bands on the target reservoir(s). Press <strong>Look ahead (R)</strong> to inspect disclosed future alternatives without pausing. If you want to practice first, try a short guided stream—guided and assisted trials never affect your independent score or adaptive N.</p>
+    <h3>Shortcuts</h3>
+    <p><strong>A / F / J / L</strong> or <strong>1–4</strong>: select send · <strong>Space</strong>: Hold · <strong>Backspace</strong>: clear · <strong>R</strong>: Look ahead · <strong>P / Esc</strong>: pause · <strong>?</strong>: Help.</p>
+    <button id="help-guide-btn" class="primary-button" type="button">Try a guided stream</button>`;
+  $('help-guide-btn').addEventListener('click', () => { closeDialog('help-dialog'); startGuide(); });
+}
+
+// Event Wiring (zero dead references to deleted welcome overlay!)
+$('again-btn').addEventListener('click', playAgain);
+$('primary-btn').addEventListener('click', togglePause);
+$('resume-btn').addEventListener('click', togglePause);
+$('end-btn').addEventListener('click', endCurrent);
+$('hold-btn').addEventListener('click', () => selectAction(HOLD));
+for (let action = 0; action < 4; action++) $('action-' + action).addEventListener('click', () => selectAction(action));
+
+$('reveal-btn').addEventListener('click', () => {
+  if (syncClock() || activeDialog) return;
+  if (revealMemory(session)) {
+    render();
+    persist();
+    show('forecast-panel', true);
+    $('forecast-toggle')?.setAttribute('aria-expanded', 'true');
+    announce('Remembered sequence revealed. This trial is marked assisted.');
   }
 });
-$('forecast-toggle')?.addEventListener('click',()=>{
-  const open=$('forecast-panel').hidden;
-  show('forecast-panel',open);
-  $('forecast-toggle').setAttribute('aria-expanded',String(open));
+
+function toggleForecast(forceState = null) {
+  const panel = $('forecast-panel');
+  if (!panel) return;
+  const open = forceState === null ? panel.hidden : Boolean(forceState);
+  show('forecast-panel', open);
+  $('forecast-toggle')?.setAttribute('aria-expanded', String(open));
+}
+$('forecast-toggle')?.addEventListener('click', () => toggleForecast());
+$('forecast-close')?.addEventListener('click', () => toggleForecast(false));
+
+$('inspect-start')?.addEventListener('click', () => inspectState && openInspect(inspectState.record.index, 'start'));
+$('inspect-live')?.addEventListener('click', () => inspectState && openInspect(inspectState.record.index, 'live'));
+$('inspect-after')?.addEventListener('click', () => inspectState && openInspect(inspectState.record.index, 'after'));
+$('inspect-exit')?.addEventListener('click', exitInspect);
+
+for (const [button, id] of [['settings-btn', 'settings-dialog'], ['result-settings-btn', 'settings-dialog'], ['help-btn', 'help-dialog'], ['stats-btn', 'stats-dialog']]) {
+  $(button).addEventListener('click', () => openDialog(id));
+}
+for (const [button, id] of [['settings-cancel', 'settings-dialog'], ['help-close', 'help-dialog'], ['stats-close', 'stats-dialog']]) {
+  $(button).addEventListener('click', () => closeDialog(id));
+}
+for (const id of ['settings-dialog', 'help-dialog', 'stats-dialog']) {
+  $(id).addEventListener('cancel', event => { event.preventDefault(); closeDialog(id); });
+}
+
+$('settings-guide').addEventListener('click', () => { closeDialog('settings-dialog'); startGuide(); });
+$('settings-default').addEventListener('click', () => settingsToForm(DEFAULT_SETTINGS, normalizeDimensions(null, DEFAULT_SETTINGS)));
+$('set-level').addEventListener('change', () => {
+  // Convenience sync when user changes overall relational depth, while keeping breadth/flexibility editable
+  const lvl = Number($('set-level').value);
+  $('set-breadth').value = String(lvl);
+  $('set-flexibility').value = String(lvl >= 3 ? 2 : 1);
 });
-for(const [button,id] of [['settings-btn','settings-dialog'],['result-settings-btn','settings-dialog'],['help-btn','help-dialog'],['stats-btn','stats-dialog']])$(button).addEventListener('click',()=>openDialog(id));
-for(const [button,id] of [['settings-cancel','settings-dialog'],['help-close','help-dialog'],['stats-close','stats-dialog']])$(button).addEventListener('click',()=>closeDialog(id));
-for(const id of ['settings-dialog','help-dialog','stats-dialog'])$(id).addEventListener('cancel',event=>{event.preventDefault();closeDialog(id);});
-$('settings-default').addEventListener('click',()=>settingsToForm(DEFAULT_SETTINGS));
-$('set-volume').addEventListener('input',()=>setText('set-volume-value',$('set-volume').value+'%'));
-$('settings-save').addEventListener('click',()=>{
-  const next={};
-  for(const key of ['n','level','horizon','seconds','trials','volume'])next[key]=Number($('set-'+key).value);
-  for(const key of ['sound','motion','adaptive','practice'])next[key]=$('set-'+key).checked;
-  settings=normalizeSettings(next);closeDialog('settings-dialog');startSession();
+$('set-volume').addEventListener('input', () => setText('set-volume-value', $('set-volume').value + '%'));
+$('settings-save').addEventListener('click', () => {
+  const next = {};
+  for (const key of ['n', 'level', 'horizon', 'seconds', 'trials', 'volume']) next[key] = Number($('set-' + key).value);
+  for (const key of ['sound', 'motion', 'adaptive', 'practice']) next[key] = $('set-' + key).checked;
+  settings = normalizeSettings(next);
+  dimensions = normalizeDimensions({
+    temporalMemory: settings.n,
+    relationalDepth: settings.level,
+    relationalBreadth: Number($('set-breadth').value),
+    planningHorizon: settings.horizon,
+    strategicFlexibility: Number($('set-flexibility').value),
+    uncertaintyManagement: Number($('set-uncertainty').value),
+  }, settings);
+  idlePreview.card = cardAt(idlePreview.seed, idlePreview.index, Math.max(3, settings.level));
+  closeDialog('settings-dialog');
+  startSession();
 });
-for(const key of ['n','level','horizon'])$('quick-'+key).addEventListener('change',()=>{
-  settings=normalizeSettings({...settings,[key]:Number($('quick-'+key).value)});persist();render();
+
+$('theme-btn').addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  save(KEYS.theme, theme);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#11131a' : '#f8f5ee');
+  $('theme-btn').setAttribute('aria-label', theme === 'dark' ? 'Use light theme' : 'Use dark theme');
 });
-$('theme-btn').addEventListener('click',()=>{
-  const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
-  document.documentElement.dataset.theme=theme;save(KEYS.theme,theme);
-  $('theme-btn').setAttribute('aria-label',theme==='dark'?'Use light theme':'Use dark theme');
-});
-document.addEventListener('keydown',event=>{
-  if(event.ctrlKey||event.metaKey||event.altKey||event.repeat||activeDialog||event.target.closest('input,select,textarea,[contenteditable="true"]'))return;
-  const key=event.key.toLowerCase();
-  if(key==='escape'&&$('forecast-panel')&&!$('forecast-panel').hidden){
-    event.preventDefault();show('forecast-panel',false);$('forecast-toggle').setAttribute('aria-expanded','false');return;
+
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || activeDialog || event.target.closest('input,select,textarea,[contenteditable="true"]')) return;
+  const key = event.key.toLowerCase();
+  if (key === '?' || (event.key === '/' && event.shiftKey)) { event.preventDefault(); openDialog('help-dialog'); return; }
+  if (key === 'escape' && inspectState) { event.preventDefault(); exitInspect(); return; }
+  if (key === 'escape' && $('forecast-panel') && !$('forecast-panel').hidden) { event.preventDefault(); toggleForecast(false); return; }
+  if (key === 'r' && session?.phase === 'running' && !session.paused) { event.preventDefault(); toggleForecast(); return; }
+  if (key === 'enter' && event.target.closest('button,a,summary')) return;
+  const keyMap = { a: 0, f: 1, j: 2, l: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+  if (Object.hasOwn(keyMap, key)) { event.preventDefault(); selectAction(keyMap[key]); }
+  else if (key === ' ' && session?.phase === 'running' && !session.paused) { event.preventDefault(); selectAction(HOLD); }
+  else if (key === 'p' || key === 'escape') { event.preventDefault(); togglePause(); }
+  else if (key === 'enter') { event.preventDefault(); togglePause(); }
+  else if (key === 'backspace') {
+    event.preventDefault();
+    if (!syncClock() && clearAction(session)) { renderSelection(); renderScene(); persist(); }
   }
-  if(key==='enter'&&event.target.closest('button,a,summary'))return;
-  const keyMap={a:0,f:1,j:2,l:3,'1':0,'2':1,'3':2,'4':3};
-  if(Object.hasOwn(keyMap,key)){event.preventDefault();selectAction(keyMap[key]);}
-  else if(key===' '&&session?.phase==='running'&&!session.paused){event.preventDefault();selectAction(HOLD);}
-  else if(key==='p'||key==='escape'){event.preventDefault();togglePause();}
-  else if(key==='enter'){event.preventDefault();togglePause();}
-  else if(key==='backspace'){event.preventDefault();if(!syncClock()&&clearAction(session)){renderSelection();renderScene();persist();}}
 });
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&session?.phase==='running'){syncClock();pauseSession(session);render();persist();}
-  lastTime=performance.now();
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && session?.phase === 'running') { syncClock(); pauseSession(session); render(); persist(); }
+  lastTime = performance.now();
 });
-window.addEventListener('pagehide',()=>{
-  if(session?.phase==='running')pauseSession(session);
+window.addEventListener('pagehide', () => {
+  if (session?.phase === 'running') pauseSession(session);
   persist();
 });
-function frame(now){
-  syncClock(now);renderTimer();
-  updateLiveView(now);
-  scene.frame(now);
-  if(feedbackUntil&&now>feedbackUntil){
-    resetFeedback();
+
+function frame(now) {
+  const dt = Math.min(80, Math.max(0, now - lastTime));
+  if (session) {
+    syncClock(now);
+    renderTimer();
+    updateLiveView(now);
+  } else {
+    lastTime = now;
+    stepIdlePreview(dt);
   }
-  if(session?.phase==='running'&&!session.paused&&!session.guided&&now-lastSave>1500)persist();
+  scene.frame(now);
+  if (feedbackUntil && now > feedbackUntil) resetFeedback();
+  if (session?.phase === 'running' && !session.paused && !session.guided && now - lastSave > 1500) persist();
   requestAnimationFrame(frame);
 }
-document.documentElement.dataset.theme=read(KEYS.theme,'light')==='dark'?'dark':'light';
-$('theme-btn').setAttribute('aria-label',document.documentElement.dataset.theme==='dark'?'Use light theme':'Use dark theme');
+
+const initialTheme = read(KEYS.theme, 'light') === 'dark' ? 'dark' : 'light';
+document.documentElement.dataset.theme = initialTheme;
+const metaTheme = document.querySelector('meta[name="theme-color"]');
+if (metaTheme) metaTheme.setAttribute('content', initialTheme === 'dark' ? '#11131a' : '#f8f5ee');
+$('theme-btn').setAttribute('aria-label', initialTheme === 'dark' ? 'Use light theme' : 'Use dark theme');
 buildHelp();
-if(session?.phase==='results')recordCompletion();
+if (session?.phase === 'results') recordCompletion();
 render();
 requestAnimationFrame(frame);

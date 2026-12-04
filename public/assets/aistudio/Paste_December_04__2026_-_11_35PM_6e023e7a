@@ -1,0 +1,798 @@
+Implement all advancements and improvements you can come up with that genuinely advance and improve the game "Xyintelligence" found in https://www.philosophyofintelligence.life/xyintelligence/ relative to my goals and objectives as they're stated below - implement as incredibly accurately, extremely creatively, and thoroughly and deeply as possible:
+
+
+Xytelligence: 
+
+1. Your responsibility as the incoming project manager
+
+You are taking over the design and development of Xytelligence, an experimental game within the wider Philosophy of Intelligence project.
+
+Your responsibility is to make the game embody the user’s intended cognitive experience. Assess the existing implementation against that objective before treating its mechanics as settled.
+
+The user has repeatedly rejected implementations because they were:
+
+- Insufficiently dynamic within a trial.
+- Too close to static puzzles with animation added.
+- Poorly integrated with the fluid rhythm of n-back.
+- Too small relative to the surrounding interface.
+- Insufficiently demanding of planning and relational reasoning.
+- Visually cluttered, particularly on the opening screen.
+
+The latest complaint about the opening interface is not approval of the underlying game mechanics.
+
+The current reservoir system, flow rules, action timing, and visual representation remain design choices to evaluate.
+
+Project identity
+
+Item	Details
+
+Current display name	Xytelligence
+Exact requested route	/xyintelligence/
+Live page	https://www.philosophyofintelligence.life/xyintelligence/
+Repository	https://github.com/dream-unity/Philosophy-of-intelligence
+Intended eventual position	CogniVision module 3
+Preparatory modules	MazeVision and NumberVision
+Current visibility requirement	Keep it unlisted from the homepage and public game/module listings during development.
+
+
+Earlier names such as StrategyVision were working suggestions. Dynamic Relational Intelligence was a proposed description of the underlying methodology.
+
+
+---
+
+2. The central vision
+
+Create a dynamic, domain-independent reasoning environment in which the player must continually reconstruct their understanding of an evolving system to act intelligently within it.
+
+The player should study a large, coherent live object whose relationships themselves change during a trial.
+
+Understanding that object should require the player to:
+
+1. Observe relationships.
+2. Infer consequences and dependencies.
+3. Track how those relationships evolve.
+4. Retrieve relevant relationships from the past.
+5. Anticipate possible future states.
+6. Compare interventions.
+7. Choose how to influence the future.
+8. Revise their strategy as the environment changes.
+
+These processes should work together within an ordinary, fluid n-back stream.
+
+The central design problem is to make observation, memory, relational reasoning, and planning necessary parts of the same decision.
+
+The user wants planning to give relational reasoning a purpose: bringing about a desired future state.
+
+
+---
+
+3. The non-negotiable objectives
+
+3.1. Relationships must evolve during each trial
+
+The game’s relationships must meaningfully morph while the player observes them.
+
+Changing the relationship only when the next trial begins is insufficient. Presenting a few separate relationship diagrams during a trial can also remain too discrete.
+
+The intended experience is continuous enough that the player studies an unfolding transformation.
+
+3.2. Visual transformation must correspond to real relational change
+
+The animation must express changes in the system’s rules or behaviour.
+
+Depending on the eventual design, those changes could include:
+
+- Direction of influence.
+- Strength of influence.
+- Dependencies.
+- Conditional relationships.
+- Inhibition.
+- Feedback.
+- Which relationship controls another.
+- Which actions are currently possible.
+- How the consequences of an intervention evolve.
+
+Moving particles, drifting nodes, or a deforming background do not establish this by themselves.
+
+3.3. Studying the transformation must matter
+
+The player should need information obtained by following the object through time.
+
+A final snapshot, static label, or single conspicuous cue should not routinely provide everything necessary.
+
+The order, development, interaction, or timing of relationships should affect what can be inferred and which intervention is appropriate.
+
+3.4. Preserve fluid trial-to-trial n-back operation
+
+The user explicitly rejected a version for “running over two trials.”
+
+Do not divide ordinary play into alternating observation and response trials. Each trial should contain meaningful observation, memory use, and a decision opportunity.
+
+A future planning horizon must not become an excuse for disrupting that rhythm.
+
+3.5. Require strategic reevaluation every trial
+
+Every trial should require the player to reconsider their approach.
+
+Previously successful strategies should become insufficient without checking the current relationships and conditions.
+
+This does not mean forcing a different button every trial. It means requiring renewed reasoning rather than blind repetition.
+
+3.6. Place exceptionally high demands on relational integration
+
+The user wants a demanding reasoning task.
+
+Difficulty should arise from integrating interacting relationships, tracing indirect consequences, and understanding changing constraints.
+
+Increasing visual clutter, object count, or speed is not an adequate substitute.
+
+3.7. Make planning a central ingredient
+
+The player must sometimes need to reason through intermediate states and later consequences.
+
+The immediately attractive move should not always be the best move.
+
+3.8. Make memory useful for action
+
+The n-back component must have practical value.
+
+Remembered relationships should affect predictions, present decisions, or preparation for future events. Memory should not be an unrelated matching task beside the main game.
+
+3.9. Include relationships that change other relationships
+
+The intended reasoning includes higher-order interactions.
+
+Examples include:
+
+- One condition changing whether another relationship operates.
+- One object reversing an influence between two others.
+- Feedback altering the effect of a relationship.
+- A higher-level rule governing a lower-level transformation.
+
+3.10. Require active intervention
+
+The player should use their understanding to transform the system toward a desired outcome.
+
+Correctly recognising a pattern is only part of the intended task.
+
+3.11. Generate complexity through combinations
+
+A few objects with deeply interdependent relationships should support substantial difficulty.
+
+The primary development strategy should be to combine relational operations, rather than continually add objects.
+
+3.12. Generate diverse and unfamiliar problems
+
+Avoid a small set of memorisable templates.
+
+The player should encounter unfamiliar configurations that require structural reasoning, even when the basic visual language remains familiar.
+
+3.13. Adapt across distinct dimensions
+
+Memory distance, relational complexity, planning depth, strategic flexibility, and uncertainty should not all be collapsed into a single difficulty setting.
+
+3.14. Make the actual object large
+
+The meaningful structure must dominate the play area, comparable in prominence to the large morphing object in the supplied N-tropy screenshots.
+
+Increasing the empty distance between small nodes does not necessarily satisfy this requirement.
+
+3.15. Keep the interface straightforward
+
+The user wants high cognitive complexity with low interface complexity.
+
+Controls, instructions, settings, and feedback should make the game understandable without competing visually with the object being studied.
+
+3.16. Minimise dependence on specialised factual knowledge
+
+The challenge should mainly involve reasoning with the system presented.
+
+It should not depend heavily on remembering academic formulas, technical vocabulary, or subject-specific facts.
+
+3.17. Aim for broader application and investigate it honestly
+
+The intended benefits include stronger reasoning in difficult study and everyday planning.
+
+These are objectives to investigate. They are not outcomes already demonstrated by the implementation.
+
+
+---
+
+4. How to interpret the N-tropy analogy
+
+N-tropy is a reference for:
+
+- Continuous visual transformation.
+- A coherent object that holds the player’s attention.
+- Large use of the available screen.
+- Compact, intuitive controls.
+- Fluid trial pacing.
+- An uncluttered presentation.
+
+The user explicitly considers its relational reasoning load too low for this project.
+
+Therefore, reproducing its grid or matching mechanics would miss the purpose. Xytelligence should preserve the qualities of its presentation and continuity while creating a substantially richer reasoning problem.
+
+The analogy concerns how the player studies an evolving object, rather than a requirement to use the same geometry.
+
+
+---
+
+5. The cognitive abilities the game should integrate
+
+The intended demands include:
+
+Ability	What the player should need to do
+
+Relational integration	Combine several relationships into one useful understanding.
+Working memory and contextual retrieval	Retain and recover the past information relevant to the present decision.
+Causal reasoning	Trace direct and indirect consequences.
+Cognitive flexibility	Revise an interpretation or strategy when conditions change.
+Counterfactual thinking	Compare what would happen under different interventions.
+Inhibition	Resist a formerly successful response when it no longer fits.
+Prospective reasoning	Represent and evaluate future states.
+Abstraction and generalisation	Recognise useful structure across unfamiliar appearances.
+Decision-making under competing constraints	Coordinate requirements that interact or conflict.
+
+
+The phrase “extremely high stress” should be understood here as high cognitive demand on relational reasoning. Confusing instructions, unreadable information, or intense time pressure should not become substitutes for that demand.
+
+Four connected levels of reasoning
+
+Level	Core question
+
+Recognition	What relationships operate now?
+Inference	What else follows from those relationships?
+Projection	How will the system and its relationships develop?
+Intervention	How can I influence that development to achieve a desired future?
+
+
+Planning should bring all four together.
+
+
+---
+
+6. Integrating past, present, and future
+
+The intended temporal architecture is:
+
+Time dimension	Cognitive role
+
+Past	Remember relevant relationships and transformations.
+Present	Integrate current observations and changes.
+Future	Simulate consequences and possible continuations.
+
+
+The n-back component supplies the past. The evolving environment supplies the present. Planning supplies the future.
+
+These should be interdependent.
+
+For example, remembering an earlier transformation should change what the player expects to happen now, which should change how they prepare for a later objective.
+
+A useful design question is:
+
+> If the player ignored the earlier relationships, would their planning become materially worse?
+
+
+
+Another is:
+
+> If the player ignored the object’s within-trial evolution and looked only at its final state, would they lose information they need?
+
+
+
+These questions help determine whether the intended integration exists.
+
+
+---
+
+7. The complete relational vocabulary
+
+The following 20 operations are part of the development scope. Their inclusion in this brief does not mean the current version implements them all.
+
+Operation	Intended reasoning demand
+
+Dependency	Determine what requires what, including prerequisites.
+Causality	Infer what produces a change and how effects propagate.
+Conditionality	Determine when a relationship applies or changes.
+Inhibition	Identify what blocks, prevents, or suppresses an effect.
+Proportionality	Reason about how much one change alters another.
+Reciprocity	Understand mutual or two-way influence.
+Transitivity	Derive indirect relationships from connected direct ones.
+Transformation	Follow how one state or structure becomes another.
+Hierarchy	Understand which rules govern other rules.
+Equivalence	Recognise different-looking structures that perform the same function.
+Conservation	Track what must remain constant through change.
+Feedback	Understand how an effect influences its own cause or input.
+Competition	Resolve objectives or processes that interfere with one another.
+Complementarity	Identify relationships that reinforce or enable each other.
+Temporal ordering	Determine why the order of changes affects an outcome.
+Emergence	Infer collective behaviour from interacting components.
+Counterfactuality	Compare outcomes if a relationship or action were different.
+Optimisation	Choose the best attainable arrangement or intervention.
+Uncertainty	Plan with incomplete information and multiple possible futures.
+Recursion	Reason about a rule acting on itself or another application of a rule.
+
+
+The goal is to create meaningful combinations.
+
+For example, a conditional inhibitor could affect a feedback process whose timing determines whether a later action remains available.
+
+Simply displaying many types of arrow would not establish this depth. Every operation needs understandable semantics, a readable representation, and a reason for the player to use it.
+
+Introducing all 20 simultaneously is not a requirement.
+
+
+---
+
+8. The A-level objective
+
+The user wants to capture the underlying reasoning mechanics of demanding A-level work, rather than teach the subject content through the game.
+
+Mathematics, Chemistry, and Biology supplied the initial examples. The broader ambition has not yet been supported by an exhaustive analysis of every A-level subject.
+
+The initial mapping is:
+
+Academic example	Underlying operation	Possible game demand
+
+Algebra	Manipulating interdependent variables	Alter one part to achieve a desired system state.
+Calculus	Reasoning about changing relationships	Anticipate how evolving conditions change outcomes.
+Functions	Composing transformations	Reason through successive transformations.
+Probability	Reasoning under uncertainty	Prepare for several possible continuations.
+Chemical equilibrium	Balancing competing processes	Restore or maintain balance after a disturbance.
+Reaction mechanisms	Sequential transformation	Plan through necessary intermediate states.
+Stoichiometry	Proportional reasoning	Allocate interdependent quantities or resources.
+Genetics	Combinatorial reasoning	Predict outcomes from interacting rules.
+Homeostasis	Feedback reasoning	Maintain a viable state as conditions change.
+Physiology	Multisystem causal integration	Coordinate several connected processes.
+Experimental design	Hypothesis testing and variable isolation	Select an intervention that distinguishes explanations.
+Scientific evaluation	Comparing explanations and limitations	Revise a strategy when observations contradict expectations.
+
+
+The player should be able to exercise these operations without needing to know a chemical formula or biological term.
+
+Do not claim that implementing this table amounts to covering “all A-level reasoning.” Broader coverage requires systematic analysis, and transfer to actual study requires separate evaluation.
+
+
+---
+
+9. What planning and strategy must require
+
+Planning should sometimes require the player to:
+
+- Create an intermediate state that enables a later action.
+- Preserve a resource, route, or opportunity.
+- Accept a temporary move away from the target.
+- Coordinate competing objectives.
+- Anticipate a dependency, inhibitor, reversal, or feedback effect.
+- Compare different intervention sequences.
+- Revise a plan as new information becomes observable.
+- Recover intelligently from an earlier mistake.
+- Choose an informative action when uncertainty is part of the task.
+
+A changing picture alone does not establish strategy. If a simple repeated policy works across most trials, the intended demand has not been achieved.
+
+Conversely, random changes that erase the value of preparation would undermine planning. Evolution must remain interpretable enough to support anticipation.
+
+The original four-object example
+
+The earlier example included:
+
+- Conditional activation.
+- An object reversing another relationship.
+- A state that must persist for several turns.
+- An effect that expires.
+- An action that can be used only once.
+
+Its purpose was to illustrate the desired richness of temporal dependencies. Those exact objects and rules are examples, not mandatory mechanics.
+
+Planning horizons and ordinary trials
+
+A goal may extend into the future, but the player should still observe, remember, reconsider, and decide on each ordinary trial.
+
+Do not confuse planning several trials ahead with making the task operate only once every several trials.
+
+The specific timing and number of interventions remain design choices to assess against the intended experience.
+
+
+---
+
+10. The intended adaptive learning algorithm
+
+The user wants procedural generation that adjusts practice to observed difficulty.
+
+Six independently meaningful dimensions
+
+Dimension	What changes
+
+Relational breadth	How many relationships must be integrated simultaneously.
+Relational depth	How many layers of relationships govern other relationships.
+Planning horizon	How far ahead consequences must be anticipated.
+Temporal memory	How far back relevant information must be retrieved.
+Strategic flexibility	How substantially an existing strategy must be revised.
+Uncertainty management	How many plausible futures or unknown relationships must be considered.
+
+
+Intended responses to observed difficulty
+
+Observed difficulty	Intended practice adjustment
+
+Missing indirect consequences	Increase practice with causal chains.
+Persisting with an outdated strategy	Introduce meaningful reversals requiring reevaluation.
+Handling competing goals poorly	Increase practice with interdependent objectives.
+Planning too shallowly	Adjust the required planning depth.
+Missing rules that govern other rules	Increase higher-order relational practice.
+Misunderstanding feedback	Increase practice with interacting feedback processes.
+Failing to retrieve earlier relationships	Adjust memory distance or memory support.
+
+
+Adaptation must not assume every incorrect answer reflects weak reasoning.
+
+Possible causes include:
+
+- A memory failure.
+- A mistaken understanding of a rule.
+- A control or interface error.
+- Unreadable information.
+- Insufficient observation time.
+- A planning error.
+- A failure to integrate relationships.
+
+Use evidence appropriate to the adjustment. Keep assisted practice distinguishable from independent performance.
+
+The current automatic N adjustment and practice-exposure heuristic do not complete this multidimensional adaptive objective.
+
+
+---
+
+11. Interface, scale, and usability
+
+The user wants the game’s difficulty to reside in the relationships.
+
+Main play screen requirements
+
+- The evolving object should occupy the main visual space.
+- Its actual structure should be large, not merely the distance between scattered objects.
+- Controls should remain compact, predictable, and easy to identify.
+- Explanatory text should not compete with the object.
+- Conditions and influences should be readable where they matter.
+- Object identity should remain stable enough to follow change.
+- Current state, future target, and selected intervention should be distinguishable.
+- Mouse, touch, and keyboard interaction should work.
+- Tablet/landscape proportions and smaller portrait screens should be checked.
+- Rules should be learnable without hidden conventions.
+
+The reference screenshots establish a restrained aesthetic: a cream-toned screen, a dominant central object, clear typography, compact bottom controls, and limited peripheral information.
+
+Latest outstanding interface complaint
+
+The user rejected an opening screen containing:
+
+- A large promotional headline.
+- Explanatory text over the game.
+- A faded game behind that text.
+- Inline setup cards.
+- Both “Start flowing” and “Play.”
+- Gameplay labels and counters before a session begins.
+
+The user’s description was:
+
+> “this looks just way too messy as the starting interface”
+
+
+
+The next implementation should remove overlap and duplication and establish a clear visual hierarchy.
+
+A suitable direction is a large unobstructed object, one obvious Play action, settings in Settings, and instructions or guided practice in Help.
+
+That direction is a proposed response to the complaint, not a final layout already approved by the user.
+
+At handover, that cleanup had been investigated but not implemented or published.
+
+
+---
+
+12. Previous approaches that must not be repeated
+
+Approach	Why it misses the objective
+
+A static resource puzzle beside an n-back task	Memory, observation, and strategy can remain separate.
+Alternating study and response trials	Breaks the intended fluid n-back rhythm.
+Relationships changing only between trials	Removes the within-trial live-object problem.
+A few discrete diagrams inside each trial	Can still feel like a slideshow.
+Decorative movement around unchanged rules	Adds motion without a corresponding reasoning demand.
+A small game surrounded by large panels	Reverses the intended visual hierarchy.
+Enlarging empty space between sparse nodes	Does not necessarily enlarge the meaningful object.
+More objects or faster timing as the main difficulty	Can increase tracking burden without deeper integration.
+Promotional text over faded gameplay	Creates the latest opening-screen clutter.
+Declaring success because tests pass	Tests can verify an unsuitable design faithfully.
+
+
+Do not defend a rejected experience by pointing to terms such as “continuous,” “adaptive,” or “relational.” Actual gameplay must substantiate those descriptions.
+
+
+---
+
+13. Current implementation: context, not a fixed design
+
+The last deployed revision is commit ff7b30a173779a1843c2ae2b32fc84a107c5eb41.
+
+The available checkout was clean and pointed to that revision when this handover was prepared. Fetch the remote again before editing because other work on the wider site may occur.
+
+Existing mechanics
+
+Area	Current implementation
+
+Objects	Four reservoirs: Sun, Moon, Leaf, and Wave.
+State	Six conserved units of fractional charge; capacity four per reservoir.
+Connections	Six persistent pairwise channels.
+Evolution	Signed strengths interpolate through opening, two interior configurations, and closing.
+Interactions	Simultaneous flow, reversals, gates, conditional direction changes, and feedback.
+Intervention	Select a clockwise send of up to one unit, or Hold.
+Timing	The current field evolves; the selection commits at the boundary; an earlier field is applied as an echo.
+N-back	The earlier temporal field returns exactly N trials later.
+Targets	Bands or bounds on future reservoir amounts.
+Forecast	Public future alternatives, with optional complete numerical details.
+Presentation	A connected ribbon mesh tied to the physical rules.
+Defaults	1-back, Conditions difficulty, two-trial planning horizon, 12 seconds per trial, 35 trials.
+
+
+These are assistant-selected mechanics.
+
+The user did not mandate:
+
+- Four reservoirs.
+- Their names.
+- Six conserved units.
+- Capacity four.
+- Clockwise sends.
+- Ribbon meshes.
+- Numerical target bands.
+- An echo at the deadline.
+- The current physical formula.
+
+Retain or replace these according to how well they serve the brief.
+
+Current technical model
+
+The engine uses 120 fixed integration steps per normalised trial. Channel flows are computed from the same pre-step state and applied together.
+
+Its current flow law is:
+
+effective signed strength × source charge × free destination space ÷ 12
+
+Rate configurations occur at progress 0, 0.26, 0.74, and 1, with smooth interpolation. Controller influence fades to zero at boundaries. Adjacent trials share their boundary base rates.
+
+Future alternatives can share opening and closing configurations while swapping their interior order.
+
+Shared endpoints alone do not prove that a final snapshot cannot provide a shortcut. That still needs assessment.
+
+The planner considers disclosed possibilities and keeps a field’s identity consistent across its live appearance and later echo. Target generation checks reachability and prefers planning or memory relevance when available.
+
+An earlier flow rate erased intervention effects too quickly. It was reduced to preserve the value of preparation. Regression examples now demonstrate cases where forward planning rejects an immediate greedy move.
+
+Those examples do not establish that every generated trial consistently requires deep planning.
+
+
+---
+
+14. Outstanding design questions
+
+The incoming AI should explicitly investigate:
+
+1. Is the continuous flow model the right foundation?
+   It supports coupled change but may cover a narrower reasoning family than the overall brief requires.
+
+2. Does every trial require renewed strategy?
+   Changed rates are insufficient if a repeated simple policy remains effective.
+
+3. Does within-trial observation matter?
+   Look for shortcuts based on endpoint values, labels, late inspection, or one conspicuous relationship.
+
+4. Is n-back memory indispensable?
+   Correctly remembered relationships should materially improve decisions.
+
+5. Is planning consistently deeper than immediate correction?
+   Avoid systems where earlier mistakes can almost always be repaired cheaply at the last moment.
+
+6. Does the boundary echo fit the intended experience?
+   The current complete echo is computed at the boundary. That timing architecture was not prescribed by the user.
+
+7. Does numerical resource manipulation dominate too much?
+   The intended scope extends beyond arithmetic about quantities.
+
+8. How should the relational vocabulary expand coherently?
+   The current field does not demonstrate coverage of all 20 operations.
+
+9. How should adaptation become multidimensional?
+   Current progression and exposure preferences are partial implementations.
+
+10. How should the opening screen be simplified?
+    This is the most recent concrete complaint.
+
+11. How should learning and testing differ?
+    Guidance should support learning without contaminating independent assessment.
+
+12. What benefits extend beyond the game?
+    Academic transfer, general reasoning, and everyday planning need separate evaluation.
+
+
+---
+
+15. Acceptance criteria
+
+These are proposed ways to test the user’s objectives, not claims that the current build passes them all.
+
+Requirement	Evidence to seek
+
+Meaningful within-trial morphing	Relationships and consequences change repeatedly while the same trial remains active.
+Necessary observation	Full temporal observation provides information a routine final-frame strategy misses.
+Useful n-back memory	Correctly recalling the earlier transformation changes predictions or good decisions across varied cases.
+Fresh strategy	Simple repeated policies cannot replace reconsidering the current structure.
+Real planning	Some good choices sacrifice immediate proximity to enable better later outcomes.
+Higher-order reasoning	Changes to one relationship alter another in a way the player must integrate.
+Fair decisions	The player can obtain the information used by the scoring model through observation, memory, or disclosed uncertainty.
+Playability	The player can explain what changes, what they can do, and what outcome they seek.
+Strong visual hierarchy	The object dominates while controls and explanations support it.
+Independent adaptation	Different difficulty dimensions can change without being conflated.
+Procedural variety	New problems require reasoning rather than recognition of a small solution set.
+Valid assessment claims	Game performance is not presented as a validated IQ score or proof of general transfer.
+
+
+Useful diagnostic comparisons include:
+
+- Full-history decisions versus current-state-only decisions.
+- Forward planning versus immediate greedy choices.
+- Correct remembered transformations versus incorrect ones.
+- Full observation versus late-only observation.
+- Flexible play versus a repeated fixed policy.
+
+These are ways to investigate whether the intended cognitive work matters. They are not psychometric validation by themselves.
+
+
+---
+
+16. Technical handover
+
+Source locations
+
+The available workspace checkout is:
+
+/workspace/scratch/96e853dcdb91/xytelligence-site
+
+This path is environment-specific. Another AI may need to clone the repository.
+
+File	Responsibility
+
+xyintelligence/index.html	Page structure, controls, dialogs, and current welcome overlay.
+xyintelligence/style.css	Layout, responsive rules, and visual presentation.
+xyintelligence/app.mjs	UI lifecycle, controls, settings, help, persistence, and rendering coordination.
+xyintelligence/scene.mjs	Connected geometry, channel rendering, and interaction targets.
+xyintelligence/session.mjs	Clock, n-back indexing, carried state, goals, scoring records, and restoration.
+xyintelligence/engine.mjs	Physics, generation, relational controls, planning, and goal verification.
+xyintelligence/README.md	Implementation documentation; not evidence of user approval.
+tests/xytelligence-engine.test.cjs	Engine and planning checks.
+tests/xytelligence-session.test.cjs	Timing, memory, state, scoring, and restoration checks.
+
+
+Important engine functions include sampleField, advanceField, applyProgramme, stepWorld, evaluateChoices, chooseGoal, and describeForecastDetails.
+
+Known validation state
+
+The last deployed revision passed 50 focused engine and session tests, source checks, and targeted browser checks.
+
+The wider Check FORM workflow reported 31 failures, with the same failing test names as the preceding revision. Those were in Common Earth and N-tropy tests. The GitHub Pages deployment succeeded.
+
+Recheck current results when making new changes. Do not describe the whole repository as passing.
+
+Relevant commands:
+
+node --test tests/xytelligence-engine.test.cjs tests/xytelligence-session.test.cjs
+node --check xyintelligence/app.mjs
+node --check xyintelligence/scene.mjs
+npm run check
+git diff --check
+
+Use verification appropriate to the change. A layout edit needs startup and browser checks; a new physical or planning rule needs meaningful behavioural tests.
+
+Opening-screen cleanup integration notes
+
+Removing the welcome HTML also requires removing or updating its JavaScript references.
+
+The current app:
+
+- Assigns values to quick-n, quick-level, and quick-horizon.
+- Attaches listeners to start-btn and tutorial-btn.
+- Binds quick-setting change handlers.
+
+Removing only the HTML would break startup.
+
+The existing main Play button already starts a session. Guided practice is also available through Help.
+
+Preserve shared dialog and result styles when deleting welcome-specific CSS. Explicitly centre an idle dock after hiding its score/counter siblings, because responsive rules currently add offsets.
+
+Portrait layout reserves space for active gameplay information. Reclaim that space deliberately when simplifying the opening screen.
+
+Saved settings and sessions use v4 storage keys. Do not discard progress merely to simplify the opening interface.
+
+
+---
+
+17. Deployment and CogniVision integration
+
+Keep the route unlisted during development unless the user changes that instruction.
+
+It is currently omitted from the homepage, Games catalogue, and CogniVision selector, and carries noindex,nofollow.
+
+Unlisted does not mean password-protected or private.
+
+The intended eventual progression is:
+
+Module	Role
+
+MazeVision	Perceive structural and spatial relationships.
+NumberVision	Infer abstract patterns and governing rules.
+Xytelligence	Use structures and rules to plan, intervene, and adapt within an evolving system.
+
+
+The eventual module 3 integration remains a future step. Do not add it to the homepage or replace the “coming soon” stage merely because a prototype exists.
+
+The original request to wait before building was followed by implementation requests and a deployed game. Historical quoted statements that nothing has been built are no longer accurate status descriptions.
+
+For this handover request, no new website changes were made.
+
+
+---
+
+18. Immediate priorities for the incoming AI
+
+1. Adopt the user’s objectives before optimising inherited mechanics.
+   Understand the intended experience and which design choices remain open.
+
+2. Inspect and play the actual build.
+   Examine its opening screen, trial rhythm, observation demands, memory demands, and planning behaviour.
+
+3. Address the opening-screen complaint.
+   Establish a clean hierarchy, a large unobstructed object, a clear start path, and accessible settings/help.
+
+4. Audit the core mechanic against the acceptance criteria.
+   Identify where observation, memory, or planning can be bypassed.
+
+5. Repair the most important reasoning gaps.
+   Make evolving relationships, remembered structure, and future consequences materially influence decisions.
+
+6. Expand relational richness coherently.
+   Add useful combinations and higher-order interactions while preserving understandable rules.
+
+7. Develop adaptation from evidence.
+   Keep the six dimensions meaningful and distinguish likely sources of difficulty.
+
+8. Validate presentation and behaviour together.
+   Tests, screenshots, and actual play answer different questions.
+
+9. Report honestly.
+   State what changed, what was verified, what remains uncertain, and which objectives remain unmet.
+
+10. Prepare module 3 integration when appropriate.
+    Preserve the unlisted development route in the meantime.
+
+The user values ambitious reasoning depth, intuitive interaction, clear language, concrete progress, and strong use of screen space.
+
+They are dissatisfied with explanations that describe the intended concept more successfully than the delivered game embodies it.
+
+Your responsibility is to close that gap.
+
+
+---
+
+19. Scientific scope and the definition of success
+
+The user’s goal is to train and test observational fluid reasoning, with potential benefits for difficult study and everyday planning.
+
+The current implementation does not demonstrate an increase in general intelligence, academic transfer, or clinical benefit. Earlier assistant research claims should not be carried forward as verified evidence without checking them.
+
+The relevant success criterion for the design is:
+
+> The player studies a large, readable system whose relationships meaningfully evolve within each trial; combines remembered structure, current observations, and possible futures; and continually revises how to intervene. The reasoning is demanding because of the relationships, while the interface remains straightforward enough for those relationships to be the focus.
+
+ 
