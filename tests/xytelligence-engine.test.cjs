@@ -2,10 +2,15 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 let E;
 test.before(async()=>{E=await import('../xyintelligence/engine.mjs');});
-const card=(kind='transfer',extra={})=>({id:'test',kind,from:0,to:3,via:1,amount:1,gate:{node:2,threshold:2},...extra});
-const slot=(c,modifier='normal',revealAt=0)=>({cards:Array.isArray(c)?c:[c],modifier:{type:modifier},revealAt});
-const objective=(node,value)=>({conditions:[{node,op:'eq',value}],horizon:2});
-const sum=world=>world.reduce((a,b)=>a+b,0);
+const near=(actual,expected,eps=1e-8)=>assert.ok(Math.abs(actual-expected)<=eps,`${actual} != ${expected}`);
+const nearWorld=(a,b,eps=1e-8)=>a.forEach((x,i)=>near(x,b[i],eps));
+const sum=w=>w.reduce((a,b)=>a+b,0);
+const pairs=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]];
+function fixedField(rates=[1,0,0,0,0,0],controls={}) {
+ return {kind:'field',id:'fixture',level:4,channels:pairs.map(([a,b],i)=>({id:`${a}-${b}`,a,b,kind:'flow',...controls[i]})),knots:[{at:0,rates},{at:.26,rates},{at:.74,rates},{at:1,rates}],families:['flow']};
+}
+const slot=(field,modifier='normal')=>({cards:[field],modifier:{type:modifier}});
+const goal=(node,low,high=low+.5)=>({conditions:[{node,op:'band',low,high,value:(low+high)/2}],horizon:2,tolerance:.05});
 function forecast(seed,index,n,horizon,level){
  return Array.from({length:horizon},(_,j)=>{
   const liveIndex=index+j,sourceIndex=liveIndex-n;
@@ -14,269 +19,288 @@ function forecast(seed,index,n,horizon,level){
    modifier:E.modifierAt(seed,liveIndex,level),revealAt:Math.max(0,sourceIndex-index)};
  });
 }
-const programme=stages=>({kind:'programme',stages});
-const transfer=(from,to,amount=1)=>card('transfer',{from,to,amount});
+const cmp=(a,b)=>a.terminal<b.terminal-1e-8?-1:a.terminal>b.terminal+1e-8?1:a.running<b.running-1e-8?-1:a.running>b.running+1e-8?1:0;
+const infinity={terminal:Infinity,running:Infinity};
 
 
-test('a pulse applies one clockwise intervention before the remembered automatic flow',()=>{
- const result=E.stepWorld([2,1,1,2],0,card());
- assert.deepEqual(result.afterIntervention,[1,2,1,2]);
- assert.deepEqual(result.world,[0,2,1,3]);
- assert.deepEqual(result.flows.map(f=>f.kind),['action','relation']);
- assert.equal(result.valid,true);
- const held=E.stepWorld([2,1,1,2],E.HOLD,card());
- assert.deepEqual(held.world,[1,1,1,3]);
- assert.equal(held.moved,0);
- assert.equal(held.valid,true);
+test('fractional worlds conserve six units and retain their capacity bounds',()=>{
+ assert.equal(E.ENGINE_VERSION,4);assert.equal(E.FIELD_STEPS,120);
+ assert.equal(E.isValidWorld([1.2,1.8,1.1,1.9]),true);
+ for(const invalid of [[4,4,4,4],[-.1,2,2,2.1],[NaN,2,2,2],[4.1,.9,1,0]])assert.equal(E.isValidWorld(invalid),false);
+ for(let seed=1;seed<=12;seed++)assert.ok(E.isValidWorld(E.initialWorld(seed)));
 });
 
-test('empty and full sends remain invalid, while Hold is an explicit valid action',()=>{
- const world=[0,4,1,1],c=card('transfer',{from:1,to:2});
- assert.equal(E.legalAction(world,0),false);
- assert.equal(E.legalAction(world,3),true);
+test('a chosen intervention sends up to one unit before the remembered field',()=>{
+ const world=[.4,1.6,2,2],field=fixedField();
+ const result=E.stepWorld(world,0,field);
+ nearWorld(result.afterIntervention,[0,2,2,2]);near(result.moved,.4);assert.equal(result.valid,true);
+ nearWorld(result.world,E.applyProgramme(result.afterIntervention,field).world);
+ assert.equal(result.flows.filter(flow=>flow.kind==='action').length,1);
+ assert.deepEqual(world,[.4,1.6,2,2]);
+ assert.equal(E.legalAction([0,4,1,1],0),false);
+ assert.equal(E.legalAction([1,4,0,1],0),false);
  assert.equal(E.legalAction(world,E.HOLD),true);
- const bad=E.stepWorld(world,0,c);
- assert.equal(bad.valid,false);
- assert.deepEqual(bad.afterIntervention,world);
- assert.deepEqual(bad.world,[0,3,2,1]);
- const analysis=E.evaluateChoices(world,[slot(c)],objective(2,2));
- assert.equal(analysis.choices.find(c=>c.action===0).cost,Infinity);
- assert.ok(!analysis.bestActions.includes(0));
 });
 
-test('transfers respect capacity without destroying charge or changing their input',()=>{
- const world=[3,0,0,3],c=card('transfer',{amount:2});
- const snapshot=JSON.stringify([world,c]);
- const result=E.stepWorld(world,E.HOLD,c,{type:'double'});
- assert.deepEqual(result.world,[2,0,0,4]);
- assert.equal(result.flows[0].amount,1);
- assert.equal(sum(result.world),6);
- assert.equal(JSON.stringify([world,c]),snapshot);
- assert.throws(()=>E.stepWorld([4,4,4,4],0,c),/six units/);
+test('the simulation evolves between former discrete event times',()=>{
+ const field=E.cardAt(72819,0,3),start=E.initialWorld(72819);
+ const a=E.advanceField(start,field,0,9),b=E.advanceField(a.world,field,9,10),c=E.advanceField(b.world,field,10,11);
+ assert.ok(a.world.some((value,i)=>Math.abs(value-start[i])>.005));
+ assert.ok(b.world.some((value,i)=>Math.abs(value-a.world[i])>1e-5));
+ assert.ok(c.world.some((value,i)=>Math.abs(value-b.world[i])>1e-5));
+ const s1=E.sampleField(a.world,field,9/120),s2=E.sampleField(a.world,field,10/120);
+ assert.ok(s1.links.some((link,i)=>Math.abs(link.signedStrength-s2.links[i].signedStrength)>1e-4));
 });
 
-test('gates and higher-order switches are evaluated after the chosen intervention',()=>{
- const world=[2,1,1,2];
- assert.deepEqual(E.stepWorld(world,E.HOLD,card('gate')).world,world);
- assert.deepEqual(E.stepWorld(world,1,card('gate')).world,[1,0,2,3]);
- assert.deepEqual(E.stepWorld(world,1,card('switch')).world,[3,0,2,1]);
- assert.deepEqual(E.stepWorld(world,1,card('switch'),{type:'reverse'}).world,[1,0,2,3]);
+test('fixed-step chunking and remaining-field replay are exactly deterministic',()=>{
+ for(let level=1;level<=4;level++)for(const type of ['normal','reverse','double']){
+  const start=E.initialWorld(51),field=E.cardAt(912,3,level),full=E.advanceField(start,field,0,120,{type});
+  let current=start;
+  for(let step=0;step<120;step++)current=E.advanceField(current,field,step,step+1,{type}).world;
+  assert.deepEqual(current,full.world);
+  const partial=E.advanceField(start,field,0,49,{type});
+  assert.deepEqual(E.applyProgramme(partial.world,{...field,startStep:49},{type}).world,full.world);
+  assert.ok(E.isValidWorld(full.world));near(sum(full.world),6);
+ }
 });
 
-test('relays, splits and feedback execute in the stated order and conserve resources',()=>{
- const world=[2,0,2,2];
- assert.deepEqual(E.stepWorld(world,E.HOLD,card('relay',{to:2})).world,[1,0,3,2]);
- assert.deepEqual(E.stepWorld(world,E.HOLD,card('relay',{to:2}),{type:'reverse'}).world,[3,0,1,2]);
- assert.deepEqual(E.stepWorld(world,E.HOLD,card('split',{to:1,via:2})).world,[0,1,3,2]);
- const feedback=E.stepWorld(world,E.HOLD,card('feedback'));
- assert.deepEqual(feedback.world,world);
- assert.deepEqual(feedback.flows.map(f=>f.kind),['relation','feedback']);
+test('all channels act simultaneously using the same opening state',()=>{
+ const field=fixedField([2,1,0,2,0,1]),world=[2,1.5,1.5,1];
+ const sample=E.sampleField(world,field,.5/120),one=E.advanceField(world,field,0,1);
+ nearWorld(one.world,world.map((value,i)=>value+sample.velocity[i]/120),1e-12);
+ assert.ok(sample.links.filter(link=>Math.abs(link.flux)>.05).length>=3);
+ const permuted={...field,channels:[...field.channels].reverse(),knots:field.knots.map(k=>({...k,rates:[...k.rates].reverse()}))};
+ nearWorld(E.applyProgramme(world,field).world,E.applyProgramme(world,permuted).world,1e-12);
 });
 
-test('thousands of dynamic pulses preserve the finite world through arbitrary choices',()=>{
- for(let level=1;level<=4;level++)for(let seed=1;seed<=20;seed++){
+test('the world remains valid through repeated arbitrary field interventions',()=>{
+ for(let level=1;level<=4;level++)for(let seed=1;seed<=8;seed++){
   let world=E.initialWorld(seed);
-  for(let t=0;t<35;t++){
-   const c=E.cardAt(seed,t,level),m=E.modifierAt(seed,t,level),action=E.ACTIONS[(seed+t)%5];
-   const result=E.stepWorld(world,action,c,m);
-   assert.ok(E.isValidWorld(result.world));
-   assert.equal(sum(result.world),6);
-   world=result.world;
+  for(let index=0;index<25;index++){
+   const field=E.cardAt(seed,index,level),before=JSON.stringify([world,field]);
+   const live=E.applyProgramme(world,field),result=E.stepWorld(live.world,E.ACTIONS[(seed+index)%5],field,E.modifierAt(seed,index,level));
+   assert.ok(E.isValidWorld(result.world));near(sum(result.world),6);
+   assert.equal(JSON.stringify([world,field]),before);world=result.world;
   }
  }
 });
 
-test('announced cards are deterministic, vary structurally, and belong to their public forecast envelope',()=>{
- const kinds=new Set(),structures=new Set(),worlds=new Set();
- for(let level=1;level<=4;level++)for(let seed=1;seed<=12;seed++){
-  let previous=null;
-  worlds.add(JSON.stringify(E.initialWorld(seed)));
-  for(let index=0;index<30;index++){
-   const c=E.cardAt(seed,index,level),signature=E.cardFingerprint(c);
-   assert.deepEqual(c,E.cardAt(seed,index,level));
-   assert.ok(E.forecastCards(seed,index,level).some(p=>E.cardFingerprint(p)===signature));
-   assert.notEqual(signature,previous);
-   assert.notEqual(E.describeCard(c),index?E.describeCard(E.cardAt(seed,index-1,level)):null);
-   previous=signature;c.stages.forEach(stage=>kinds.add(stage.kind));structures.add(signature);
-   assert.equal(c.stages.length,3);
-   const pair=E.forecastCards(seed,index,level);
-   assert.deepEqual(pair[0].stages[2],pair[1].stages[2]);
-   assert.deepEqual(pair[0].stages[0],pair[1].stages[1]);
-   assert.deepEqual(pair[0].stages[1],pair[1].stages[0]);
-  }
- }
- assert.equal(kinds.size,6);
- assert.ok(structures.size>160);
- assert.ok(worlds.size>6);
+test('capacity limiting also protects extreme custom fields',()=>{
+ const extreme=fixedField([900,900,-900,900,900,-900]);
+ const result=E.advanceField([.01,3.99,1,1],extreme,0,120);
+ assert.ok(E.isValidWorld(result.world));near(sum(result.world),6);
 });
 
-test('known-future planning matches exhaustive two-pulse search and accepts all tied best actions',()=>{
- for(let seed=1;seed<=35;seed++){
-  const world=E.initialWorld(seed),cards=[E.cardAt(seed,1,3),E.cardAt(seed,2,3)];
-  const f=cards.map(c=>slot(c)),goal=objective(seed%4,seed%5);
-  const result=E.evaluateChoices(world,f,goal),costs=[];
-  for(const first of E.ACTIONS){
-   if(!E.legalAction(world,first)){costs.push(Infinity);continue;}
-   const middle=E.stepWorld(world,first,cards[0]).world;
-   let best=Infinity;
+test('a controller continuously opens a route and reverses another through zero',()=>{
+ const gate=fixedField([2,0,0,0,0,0],{0:{kind:'gate',controller:2,threshold:1.5,width:.5}});
+ const low=[1.5,1.5,1,2],middle=[1.5,1.5,1.5,1.5],high=[1.5,1.5,2,1];
+ const gains=[low,middle,high].map(w=>E.sampleField(w,gate,.5).links[0]);
+ near(gains[0].gate,0);near(gains[1].gate,.5);near(gains[2].gate,1);
+ assert.ok(gains[0].flux<gains[1].flux&&gains[1].flux<gains[2].flux);
+ const reverse=fixedField([2,0,0,0,0,0],{0:{kind:'switch',controller:2,threshold:1.5,width:.5}});
+ const signs=[low,middle,high].map(w=>E.sampleField(w,reverse,.5).links[0].signedStrength);
+ assert.ok(signs[0]>0);near(signs[1],0);assert.ok(signs[2]<0);
+});
+
+test('feedback responds to its changing receiver during integration',()=>{
+ const field=fixedField([3,0,0,0,0,0],{0:{kind:'feedback',controller:1,threshold:1.5,width:.7}});
+ let world=[3,.8,1,1.2];
+ const before=E.sampleField(world,field,.4).links[0].controlStrength;
+ world=E.advanceField(world,field,0,60).world;
+ const after=E.sampleField(world,field,.5).links[0].controlStrength;
+ assert.ok(world[1]>.8);assert.ok(after<before);assert.ok(E.isValidWorld(world));
+});
+
+test('field generation has six stable channels and several substantial simultaneous relationships',()=>{
+ const signatures=new Set(),families=new Set();let multiple=0,total=0;
+ for(let level=1;level<=4;level++)for(let seed=1;seed<=10;seed++)for(let index=0;index<8;index++){
+  const field=E.cardAt(seed,index,level),signature=E.cardFingerprint(field);
+  assert.deepEqual(field,E.cardAt(seed,index,level));assert.equal(field.channels.length,6);
+  assert.ok(E.forecastCards(seed,index,level).some(f=>E.cardFingerprint(f)===signature));
+  signatures.add(signature);field.families.forEach(f=>families.add(f));
+  for(const progress of [.15,.4,.6,.85]){const sample=E.sampleField([1.5,1.5,1.5,1.5],field,progress);multiple+=sample.links.filter(l=>Math.abs(l.signedStrength)>.3).length>=3?1:0;total++;}
+ }
+ assert.ok(signatures.size>200);assert.ok(multiple/total>.85,`${multiple}/${total}`);
+ for(const family of ['flow','reversal','gate','switch','feedback'])assert.ok(families.has(family));
+ const exposure=Array.from({length:30},(_,i)=>E.cardAt(11,i,4).families.includes('feedback'));
+ assert.ok(exposure.some(Boolean)&&exposure.some(v=>!v));
+});
+
+test('adjacent trials join at the same physical channel rates with controller influence faded',()=>{
+ const world=[.7,2.5,1.8,1];
+ for(let level=1;level<=4;level++)for(let index=0;index<10;index++){
+  const previous=E.sampleField(world,E.cardAt(72,index,level),1),next=E.sampleField(world,E.cardAt(72,index+1,level),0);
+  assert.deepEqual(previous.links.map(l=>l.signedStrength),next.links.map(l=>l.signedStrength));
+  nearWorld(previous.velocity,next.velocity);
+  assert.ok(previous.links.every(l=>l.controlAmount===0));assert.ok(next.links.every(l=>l.controlAmount===0));
+ }
+});
+
+test('same opening and closing configuration does not determine the trajectory',()=>{
+ let different=0,maxDifference=0;
+ for(let seed=1;seed<=20;seed++){
+  const [a,b]=E.forecastCards(seed,2,3),world=E.initialWorld(seed);
+  assert.deepEqual(a.knots[0],b.knots[0]);assert.deepEqual(a.knots.at(-1),b.knots.at(-1));
+  assert.deepEqual(a.knots[1].rates,b.knots[2].rates);assert.deepEqual(a.knots[2].rates,b.knots[1].rates);
+  const x=E.applyProgramme(world,a).world,y=E.applyProgramme(world,b).world;
+  const difference=x.reduce((total,value,i)=>total+Math.abs(value-y[i]),0);
+  different+=difference>.03?1:0;maxDifference=Math.max(maxDifference,difference);
+ }
+ assert.ok(different>=18,`only ${different} temporal differences`);assert.ok(maxDifference>.15);
+});
+
+test('reverse replays time backward and every signed rate backward; double scales strength',()=>{
+ const field=E.cardAt(53,1,2),world=[2,1,1,2];
+ for(const progress of [.1,.4,.8]){
+  const forward=E.sampleField(world,field,1-progress),reverse=E.sampleField(world,field,progress,{type:'reverse'}),normal=E.sampleField(world,field,progress),double=E.sampleField(world,field,progress,{type:'double'});
+  forward.links.forEach((link,i)=>near(reverse.links[i].signedStrength,-link.signedStrength,1e-12));
+  normal.links.forEach((link,i)=>near(double.links[i].signedStrength,2*link.signedStrength,1e-12));
+ }
+});
+
+test('target bands and comparison limits use explicit observable tolerance',()=>{
+ const target=goal(0,1.2,1.6);
+ assert.equal(E.scoreGoal([1.65,1.35,1,2],target).met,true);
+ assert.equal(E.scoreGoal([1.66,1.34,1,2],target).met,false);
+ near(E.scoreGoal([1.8,1.2,1,2],target).cost,.15);
+ assert.match(E.describeGoal(target),/Sun 1.2–1.6/);
+ assert.equal(E.scoreGoal([2,1,1,2],{conditions:[{node:0,op:'min',value:2.04}]}).met,true);
+});
+
+test('known-future planning matches independent exhaustive fractional search',()=>{
+ for(let seed=1;seed<=8;seed++){
+  const world=E.initialWorld(seed),fields=[E.cardAt(seed,1,3),E.cardAt(seed,2,3)],f=fields.map(c=>slot(c)),target=goal(seed%4,.6+(seed%4)*.4);
+  const result=E.evaluateChoices(world,f,target);
+  const exact=E.ACTIONS.map(first=>{
+   if(!E.legalAction(world,first))return infinity;
+   const middle=E.stepWorld(world,first,fields[0]).world;let best=infinity;
    for(const second of E.ACTIONS){
     if(!E.legalAction(middle,second))continue;
-    const final=E.stepWorld(middle,second,cards[1]).world;
-    const finalDistance=E.scoreGoal(final,goal).cost;
-    const score=finalDistance*1000+E.scoreGoal(middle,goal).cost+finalDistance;
-    best=Math.min(best,score);
+    const final=E.stepWorld(middle,second,fields[1]).world,distance=E.scoreGoal(final,target).cost;
+    const value={terminal:distance,running:E.scoreGoal(middle,target).cost+distance};
+    if(cmp(value,best)<0)best=value;
    }
-   costs.push(best);
-  }
-  assert.deepEqual(result.choices.map(c=>c.cost),costs);
-  const best=Math.min(...costs);
-  assert.deepEqual(result.bestActions,E.ACTIONS.filter((a,i)=>costs[i]===best));
-  assert.equal(result.reachable,Math.floor(best/1000)===0);
- }
-});
-
-test('temporal order has consequences even when the last visible relationship is identical',()=>{
- const stages=[transfer(0,1,2),transfer(1,2,2),transfer(3,0)];
- const first=programme(stages),second=programme([stages[1],stages[0],stages[2]]),world=[2,0,1,3];
- const observed=E.applyProgramme(world,first);
- assert.deepEqual(observed.stages.map(stage=>stage.after),[[0,2,1,3],[0,0,3,3],[1,0,3,2]]);
- assert.deepEqual(E.applyProgramme(world,second).world,[1,2,1,2]);
- assert.deepEqual(first.stages.at(-1),second.stages.at(-1));
- const goal=objective(2,2);
- assert.deepEqual(E.evaluateChoices(world,[slot(first)],goal).bestActions,[2]);
- assert.deepEqual(E.evaluateChoices(world,[slot(second)],goal).bestActions,[0]);
-});
-
-test('programme modifiers reverse both order and directions and never repeat the intervention',()=>{
- const world=[2,0,1,3],p=programme([transfer(0,1,2),card('gate',{from:1,to:3,gate:{node:2,threshold:1}}),transfer(3,2)]);
- let expected=E.stepWorld(world,0,null).world;
- for(const stage of [...p.stages].reverse())expected=E.applyProgramme(expected,stage,{type:'reverse'}).world;
- const actual=E.stepWorld(world,0,p,{type:'reverse'});
- assert.deepEqual(actual.world,expected);
- assert.equal(actual.flows.filter(flow=>flow.kind==='action').length,1);
- assert.equal(E.isValidWorld(actual.world),true);
- assert.deepEqual(E.applyProgramme(world,programme([])).world,world);
-});
-
-test('remaining live changes occur before action legality and exact future planning',()=>{
- const world=[0,2,1,3],live=programme([transfer(3,0)]),echo=programme([transfer(2,3)]);
- const goal=objective(1,3),f=[{liveCards:[live],liveId:4,cards:[echo],echoId:3}];
- const result=E.evaluateChoices(world,f,goal);
- assert.equal(E.legalAction(world,0),false);
- assert.deepEqual(result.decisionWorld,[1,2,1,2]);
- assert.equal(result.choices.find(choice=>choice.action===0).valid,true);
- assert.deepEqual(result.bestActions,[0]);
- for(const choice of result.choices){
-  if(!choice.valid)continue;
-  const after=E.stepWorld(result.decisionWorld,choice.action,echo).world;
-  assert.equal(choice.cost,E.scoreGoal(after,goal).cost*1001);
- }
-});
-
-test('one unknown programme uses the same order when it acts live and when it echoes',()=>{
- for(let seed=1;seed<=12;seed++){
-  const world=E.initialWorld(seed),first=E.cardAt(seed,0,2),second=E.cardAt(seed,1,2);
-  const alternatives=E.forecastCards(seed,2,3),lastLive=E.cardAt(seed,3,2);
-  const f=[slot(first),{liveCards:alternatives,liveId:2,cards:[second]},
-   {liveCards:[lastLive],liveId:3,cards:alternatives,echoId:2,revealAt:1}];
-  const goal={conditions:[{node:seed%4,op:'eq',value:seed%5},{node:(seed+1)%4,op:'max',value:2}],horizon:3};
-  const actual=E.evaluateChoices(world,f,goal);
-  const costs=E.ACTIONS.map(firstAction=>{
-   if(!E.legalAction(world,firstAction))return Infinity;
-   const middle=E.stepWorld(world,firstAction,first).world;
-   let worst=-Infinity;
-   for(const observed of alternatives){
-    const afterLive=E.applyProgramme(middle,observed).world;
-    let bestSecond=Infinity;
-    for(const secondAction of E.ACTIONS){
-     if(!E.legalAction(afterLive,secondAction))continue;
-     const secondWorld=E.stepWorld(afterLive,secondAction,second).world;
-     const beforeThird=E.applyProgramme(secondWorld,lastLive).world;
-     let bestThird=Infinity;
-     for(const thirdAction of E.ACTIONS){
-      if(!E.legalAction(beforeThird,thirdAction))continue;
-      const final=E.stepWorld(beforeThird,thirdAction,observed).world;
-      const distance=E.scoreGoal(final,goal).cost;
-      bestThird=Math.min(bestThird,distance*1001);
-     }
-     bestSecond=Math.min(bestSecond,E.scoreGoal(secondWorld,goal).cost+bestThird);
-    }
-    worst=Math.max(worst,bestSecond);
-   }
-   return E.scoreGoal(middle,goal).cost+worst;
+   return best;
   });
-  assert.deepEqual(actual.choices.map(choice=>choice.cost),costs);
-  const reordered=[f[0],{...f[1],liveCards:[...alternatives].reverse()},f[2]];
-  assert.deepEqual(E.evaluateChoices(world,reordered,goal).choices,actual.choices);
+  result.choices.forEach((choice,i)=>{near(choice.terminalCost,exact[i].terminal);near(choice.runningCost,exact[i].running);});
+  let best=infinity;for(const value of exact)if(cmp(value,best)<0)best=value;
+  near(result.terminalCost,best.terminal);near(result.runningCost,best.running);
+  assert.deepEqual(result.bestActions,E.ACTIONS.filter((_,i)=>exact[i].terminal<=(best.terminal<=1e-8?1e-8:best.terminal+E.ACTION_TOLERANCE)&&exact[i].running<=best.running+E.ACTION_TOLERANCE*2));
  }
 });
 
-test('shared identities reject incompatible public alternatives',()=>{
- const known=E.cardAt(1,0,2),one=E.forecastCards(1,1,2),other=E.forecastCards(1,2,2);
- assert.throws(()=>E.evaluateChoices(E.initialWorld(1),[slot(known),{liveCards:one,liveId:5,cards:[known]},
-  {liveCards:[known],cards:other,echoId:5,revealAt:1}],objective(0,2)),/shared programme identity/);
+test('one unknown trajectory has one identity across its live appearance and echo',()=>{
+ const world=E.initialWorld(4),first=E.cardAt(17,0,3),second=E.cardAt(17,1,3),alternatives=E.forecastCards(17,2,3),last=E.cardAt(17,3,3);
+ const f=[slot(first),{liveCards:alternatives,liveId:2,cards:[second]}, {liveCards:[last],cards:alternatives,echoId:2,revealAt:1}],target=goal(2,1.1,1.6);
+ const actual=E.evaluateChoices(world,f,target);
+ const costs=E.ACTIONS.map(action=>{
+  const initial=E.stepWorld(world,action,first).world;let worst={terminal:-Infinity,running:-Infinity};
+  for(const observed of alternatives){
+   const ready=E.applyProgramme(initial,observed).world;let best=infinity;
+   for(const a of E.ACTIONS){
+    if(!E.legalAction(ready,a))continue;
+    const middle=E.stepWorld(ready,a,second).world,beforeLast=E.applyProgramme(middle,last).world;let bestLast=infinity;
+    for(const b of E.ACTIONS){
+     if(!E.legalAction(beforeLast,b))continue;
+     const final=E.stepWorld(beforeLast,b,observed).world,cost=E.scoreGoal(final,target).cost,value={terminal:cost,running:cost};if(cmp(value,bestLast)<0)bestLast=value;
+    }
+    const value={terminal:bestLast.terminal,running:E.scoreGoal(middle,target).cost+bestLast.running};if(cmp(value,best)<0)best=value;
+   }
+   if(cmp(best,worst)>0)worst=best;
+  }
+  return {terminal:worst.terminal,running:E.scoreGoal(initial,target).cost+worst.running};
+ });
+ actual.choices.forEach((choice,i)=>{near(choice.terminalCost,costs[i].terminal);near(choice.runningCost,costs[i].running);});
+ const reordered=[f[0],{...f[1],liveCards:[...alternatives].reverse()},f[2]];
+ assert.deepEqual(E.evaluateChoices(world,reordered,target).choices,actual.choices);
 });
 
-test('uncertain planning uses only the disclosed alternatives, never their hidden actual branch',()=>{
- const world=E.initialWorld(29),f=forecast(29,2,1,4,4),goal=objective(2,2);
- const original=E.evaluateChoices(world,f,goal);
- const reversed=f.map(s=>({...s,cards:[...s.cards].reverse(),actualCard:s.cards[0],secretActual:999}));
- assert.deepEqual(E.evaluateChoices(world,reversed,goal),original);
- assert.throws(()=>E.evaluateChoices(world,[{cards:E.forecastCards(1,0,1)}],goal),/current remembered relation/);
- assert.throws(()=>E.evaluateChoices(world,[slot(card()),{cards:E.forecastCards(1,1,1),revealAt:0}],goal),/Resolve relations announced now/);
+test('the planner rejects inconsistent identities and does not use hidden future data',()=>{
+ const known=E.cardAt(1,0,2),one=E.forecastCards(1,1,2),other=E.forecastCards(1,2,2),target=goal(0,1,1.5);
+ assert.throws(()=>E.evaluateChoices(E.initialWorld(1),[slot(known),{liveCards:one,liveId:5,cards:[known]},{liveCards:[known],cards:other,echoId:5,revealAt:1}],target),/shared programme identity/);
+ const f=forecast(29,2,1,3,4),original=E.evaluateChoices(E.initialWorld(29),f,target);
+ const changed=f.map(s=>({...s,cards:[...s.cards].reverse(),secretActual:1,actualCard:s.cards[0]}));
+ assert.deepEqual(E.evaluateChoices(E.initialWorld(29),changed,target),original);
+ assert.throws(()=>E.evaluateChoices(E.initialWorld(1),[{cards:one}],target),/current remembered relation/);
 });
 
-test('goal generation uses actual carried states and yields meaningful reachable objectives under declared uncertainty',()=>{
- let memoryRelevant=0,goals=0;
- for(let level=1;level<=4;level++)for(let seed=1;seed<=4;seed++)for(const n of [1,3]){
-  const world=E.initialWorld(seed+9),f=forecast(seed+19,n,n,2+seed%3,level);
-  const selected=E.chooseGoal(world,f,seed,{level});
-  const actualForecast=f.slice(0,selected.goal.horizon);
-  const result=E.evaluateChoices(world,actualForecast,selected.goal);
-  assert.equal(result.reachable,true);
-  assert.ok(selected.goal.conditions.length>0);
-  assert.ok(selected.goal.conditions.every(c=>!(c.op==='min'&&c.value===0)&&!(c.op==='max'&&c.value===4)));
-  assert.ok(selected.goal.horizon>=1&&selected.goal.horizon<=f.length);
-  assert.equal(E.isValidWorld(world),true);
-  memoryRelevant+=selected.memoryRelevant?1:0;goals++;
+test('remaining live evolution reaches the same decision and grading at every sampled instant',()=>{
+ const seed=18,world=E.initialWorld(seed),f=forecast(seed,2,1,3,3),target=goal(3,1.2,1.8),full=E.evaluateChoices(world,f,target),live=f[0].liveCards[0];
+ for(const step of [1,37,70,110,120]){
+  const partial=E.advanceField(world,live,0,step).world,remaining=[{...f[0],liveCards:[{...live,startStep:step}]},...f.slice(1)],actual=E.evaluateChoices(partial,remaining,target);
+  assert.deepEqual(actual.decisionWorld,full.decisionWorld);assert.deepEqual(actual.bestActions,full.bestActions);near(actual.bestCost,full.bestCost);
  }
- assert.ok(memoryRelevant/goals>0.4,`expected a meaningful order-sensitive memory demand; got ${memoryRelevant}/${goals}`);
 });
 
-test('a wrong earlier intervention is retained, while an unreachable old objective still has a graded best repair',()=>{
- const original=[2,1,1,2],c=card('transfer',{from:2,to:3});
- const wrong=E.stepWorld(original,0,c).world;
- assert.notDeepEqual(wrong,original);
- const impossible={conditions:[{node:0,op:'eq',value:4},{node:1,op:'eq',value:4}],horizon:2};
- const analysis=E.evaluateChoices(wrong,[slot(c),slot(c)],impossible);
- assert.equal(analysis.reachable,false);
- assert.ok(Number.isFinite(analysis.bestCost));
- assert.ok(analysis.bestActions.length>0);
- assert.deepEqual(wrong,E.stepWorld(original,0,c).world);
- const repair=E.chooseGoal(wrong,[slot(c),slot(c)],88,{level:4});
- assert.equal(repair.analysis.reachable,true);
+test('generated target bands are reachable and align with the one-decimal display',()=>{
+ let memoryRelevant=0,restrictive=0,total=0;
+ for(let level=1;level<=4;level++)for(let seed=1;seed<=4;seed++){
+  const world=E.initialWorld(seed+9),f=forecast(seed+19,2,2,seed===4?4:2,level),selected=E.chooseGoal(world,f,seed,{level});
+  const verified=E.evaluateChoices(world,f,selected.goal);
+  assert.equal(verified.reachable,true);assert.equal(selected.goal.horizon,f.length);
+  assert.equal(selected.goal.tolerance,.05);assert.ok(selected.goal.conditions.length>0);
+  for(const c of selected.goal.conditions)if(c.op==='band'){near(c.low*10,Math.round(c.low*10));near(c.high*10,Math.round(c.high*10));assert.ok(c.high>c.low);}
+  memoryRelevant+=selected.memoryRelevant?1:0;restrictive+=verified.choices.some(c=>c.valid&&!c.reachable)?1:0;total++;
+ }
+ assert.ok(memoryRelevant/total>=.4,`${memoryRelevant}/${total} memory-sensitive targets`);
+ assert.ok(restrictive>0,'some targets must make a current mistake unrecoverable');
 });
 
-test('rule descriptions state conditional and ordered effects rather than hiding them in animation',()=>{
- assert.match(E.describeCard(card('gate')),/only if Leaf has at least 2/);
- assert.match(E.describeCard(card('switch')),/reverse it/);
- assert.match(E.describeCard(card('relay')),/then/);
- assert.match(E.describeCard(card('feedback')),/gives 1 back/);
- assert.match(E.describeCard(card('split')),/then gives/);
+test('an unreachable objective grades the best repair without resetting the carried world',()=>{
+ const field=E.cardAt(9,0,4),world=E.stepWorld([2,1,1,2],0,field).world,saved=[...world];
+ const impossible={conditions:[{node:0,op:'min',value:3.5},{node:1,op:'min',value:3.5}],horizon:2,tolerance:.05};
+ const analysis=E.evaluateChoices(world,[slot(field),slot(field)],impossible);
+ assert.equal(analysis.reachable,false);assert.ok(Number.isFinite(analysis.bestCost));assert.ok(analysis.bestActions.length>0);assert.deepEqual(world,saved);
+});
+
+test('public forecasts never disclose which of the two interior orders will occur',()=>{
+ for(let seed=1;seed<=10;seed++){
+  const pair=E.forecastCards(seed,2,4);
+  assert.equal(E.describeForecast(pair),E.describeForecast([...pair].reverse()));
+  assert.equal(E.describeForecast(pair[0]),E.describeForecast(pair[1]));
+  assert.ok(E.describeCard(pair[0]).includes('First strongest'));
+ }
+ assert.match(E.describeModifier({type:'reverse'}),/backward/);
  assert.equal(E.actionLabel(E.HOLD),'Hold');
- assert.match(E.describeModifier({type:'reverse'}),/Reverse/);
- assert.match(E.describeGoal(objective(2,3)),/Leaf exactly 3/);
 });
 
 
-test('rendered structural links agree with physical changes and retain blocked conditions',()=>{
- const world=[2,1,1,2],gated=card('gate');
- const closed=E.stageLinks(world,gated);
- assert.equal(closed.length,1);assert.equal(closed[0].enabled,false);assert.equal(closed[0].controller,2);
- assert.equal(closed[0].blockedReason,'condition');
- for(const kind of ['transfer','relay','gate','switch','feedback','split'])for(const type of ['normal','reverse','double']){
-  const c=card(kind),links=E.stageLinks(world,c,{type}),result=E.applyProgramme(world,c,{type});
-  assert.deepEqual(links.filter(link=>link.actual>0).map(link=>({from:link.from,to:link.to,amount:link.actual,kind:link.kind})),result.flows);
-  assert.equal(E.isValidWorld(result.world),true);
+test('verified future planning rejects a greedy move on temporal field fixtures',()=>{
+ let rejected=0,disjoint=0,total=0;
+ for(let seed=1;seed<=12;seed++)for(const horizon of [2,3]){
+  const world=E.initialWorld(seed),f=forecast(seed,1,1,horizon,3),chosen=E.chooseGoal(world,f,seed,{level:3}),myopic=E.evaluateChoices(world,f.slice(0,1),chosen.goal);
+  const exactGreedy=myopic.choices.filter(c=>c.valid&&Math.abs(c.terminalCost-myopic.terminalCost)<1e-8&&Math.abs(c.runningCost-myopic.runningCost)<1e-8).map(c=>c.action);
+  rejected+=exactGreedy.every(action=>!chosen.analysis.bestActions.includes(action));
+  disjoint+=chosen.analysis.bestActions.every(action=>!myopic.bestActions.includes(action));total++;
  }
+ assert.ok(rejected>=6,`${rejected}/${total} reject an exact greedy move`);
+ assert.ok(disjoint>=4,`${disjoint}/${total} disjoint future and immediate choices`);
+});
+
+test('forecast details disclose every numerical possibility without leaking its order',()=>{
+ const pair=E.forecastCards(18,2,4);
+ assert.deepEqual(E.describeForecastDetails(pair[0]),E.describeForecastDetails(pair[1]));
+ const unordered=E.describeForecastDetails(pair),ordered=E.describeForecastDetails(pair[0],{ordered:true});
+ assert.ok(unordered.some(row=>row.label==='Interior A'));assert.ok(ordered.some(row=>row.label==='Early pattern'));
+ assert.match(ordered.find(row=>row.label==='Timing').text,/remembered early pattern/);
+ assert.ok(!ordered.find(row=>row.label==='Timing').text.includes('Either'));
+ for(const row of unordered.filter(row=>['Opening','Interior A','Interior B','Closing'].includes(row.label)))assert.equal(row.text.split(';').length,6);
+ assert.match(unordered.find(row=>row.label==='Flow rule').text,/÷ 12/);
+ for(const field of pair)for(const knot of field.knots)for(const rate of knot.rates)near(rate*10,Math.round(rate*10));
+});
+
+
+test('an accepted action must reach an achievable band, while unreachable repairs retain tolerance',()=>{
+ const world=[.08,1.92,2,2],target={conditions:[{node:0,op:'min',value:.1}],tolerance:.05};
+ const result=E.evaluateChoices(world,[slot(null)],target);
+ const missed=result.choices.find(choice=>choice.action===0);
+ near(result.terminalCost,0);near(missed.terminalCost,.05);assert.equal(missed.reachable,false);
+ assert.ok(!result.bestActions.includes(0),'a missed achievable target must not be marked strong');
+ assert.ok(result.bestActions.every(action=>result.choices.find(choice=>choice.action===action).reachable));
+ const repairWorld=[3.95,.02,2,.03],impossible={conditions:[{node:0,op:'min',value:4.2}],tolerance:.05};
+ const repair=E.evaluateChoices(repairWorld,[slot(null)],impossible);
+ assert.equal(repair.reachable,false);assert.ok(repair.bestActions.includes(E.HOLD));
+ const held=repair.choices.find(choice=>choice.action===E.HOLD);
+ assert.ok(held.terminalCost>repair.terminalCost);
+ assert.ok(held.terminalCost<=repair.terminalCost+E.ACTION_TOLERANCE);
 });

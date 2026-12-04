@@ -1,19 +1,18 @@
 import {
   HOLD, initialWorld, cardAt, forecastCards, modifierAt, legalAction,
-  stepWorld, applyProgramme, evaluateChoices, chooseGoal, scoreGoal, seedNumber,
-} from './engine.mjs?v=live3';
+  stepWorld, applyProgramme, advanceField, sampleField, FIELD_STEPS,
+  evaluateChoices, chooseGoal, scoreGoal, seedNumber,
+} from './engine.mjs?v=field4';
 
-export const SESSION_VERSION = 3;
-export const LIVE_PHASE_STARTS = Object.freeze([0, 0.32, 0.64]);
-export const LIVE_EXECUTION_TIMES = Object.freeze([0.24, 0.56, 0.88]);
+export const SESSION_VERSION = 4;
+export { FIELD_STEPS };
 export const DEFAULT_SETTINGS = Object.freeze({
-  n: 1, level: 2, horizon: 2, seconds: 9, trials: 35,
+  n: 1, level: 3, horizon: 2, seconds: 12, trials: 35,
   sound: true, volume: 45, motion: true, adaptive: true, practice: true,
 });
 
 const sessionCaches = new WeakMap();
 const validAction = action => action === HOLD || (Number.isInteger(action) && action >= 0 && action < 4);
-const clone = value => JSON.parse(JSON.stringify(value));
 
 function bounded(value, fallback, min, max, step = 1) {
   if (value === null || value === '' || typeof value === 'boolean') return fallback;
@@ -59,14 +58,14 @@ export function relationAt(session, index) {
  * One future slot = live evolution, one intervention, then the N-back echo.
  * Unknown programmes share an identity between their first live appearance
  * and later echo, so the planner cannot combine incompatible future orders.
- * The current live programme is fully observed before the current action
- * commits. Earlier stages already applied to the world are not replayed.
+ * The current live field is fully observed before the current action commits.
+ * Already integrated time is excluded from its remaining simulation.
  */
 export function getForecast(session, length) {
   if (!session || session.phase !== 'running' || session.index < session.settings.n) return [];
   const count = Math.max(1, Math.min(4, length ?? (session.goalEnd - session.index + 1), session.settings.trials - session.index));
   const cache = cacheFor(session);
-  const key = `${session.index}:${session.liveExecuted}:${count}`;
+  const key = `${session.index}:${session.liveStep}:${count}`;
   if (cache.forecastKey === key) return cache.forecast;
   const forecast = [];
   for (let offset = 0; offset < count; offset++) {
@@ -74,7 +73,7 @@ export function getForecast(session, length) {
     const sourceIndex = pulseIndex - session.settings.n;
     const known = sourceIndex <= session.index;
     const programme = offset === 0 ? relationAt(session, pulseIndex) : null;
-    const remaining = programme ? { ...programme, stages: programme.stages.slice(session.liveExecuted) } : null;
+    const remaining = programme ? { ...programme, startStep: session.liveStep } : null;
     forecast.push({
       liveCards: offset === 0 ? [remaining] : forecastCards(session.seed, pulseIndex, session.settings.level),
       liveId: pulseIndex, echoId: sourceIndex,
@@ -93,7 +92,10 @@ export function getForecast(session, length) {
 
 function analysisFor(session) {
   if (!session.goal || session.index < session.settings.n || session.phase !== 'running') return null;
-  const key = `${session.index}:${session.liveExecuted}:${session.goalStart}:${session.world.join(',')}`;
+  // The field unfolds deterministically before the selected action commits.
+  // Observing more of that same field does not change its final decision world.
+  // Cache the exact plan for this trial instead of solving it on every frame.
+  const key = `${session.index}:${session.goalStart}`;
   const cache = cacheFor(session);
   if (cache.analysisKey !== key) {
     cache.analysis = evaluateChoices(session.world, getForecast(session), session.goal);
@@ -121,7 +123,7 @@ function prepareGoal(session) {
   session.goalStrictMemoryRelevant = result.strictMemoryRelevant;
   session.goalAudit = result.audit;
   const cache = cacheFor(session);
-  cache.analysisKey = `${session.index}:${session.liveExecuted}:${session.goalStart}:${session.world.join(',')}`;
+  cache.analysisKey = `${session.index}:${session.goalStart}`;
   cache.analysis = result.analysis;
 }
 
@@ -135,7 +137,7 @@ export function createSession(settings = {}, seed = Date.now(), options = {}) {
     remainingMs: 0, assisted: false,
     history: [], goals: [], goal: null, goalStart: null, goalEnd: null,
     completed: false, lastResult: null, endedRemainingMs: null,
-    liveExecuted: 0, livePhase: 0, liveRevision: 0,
+    liveStep: 0, liveRevision: 0,
     liveStartWorld: [], liveFlows: [], liveEvents: [], lastLiveEvents: [],
   };
   beginLiveTrial(session);
@@ -144,9 +146,9 @@ export function createSession(settings = {}, seed = Date.now(), options = {}) {
 
 function beginLiveTrial(session) {
   session.remainingMs = session.settings.seconds * 1000;
-  session.liveExecuted = 0;
-  session.livePhase = 0;
+  session.liveStep = 0;
   session.liveStartWorld = [...session.world];
+  session.liveProgramme = relationAt(session, session.index);
   session.liveFlows = [];
   session.liveEvents = [];
 }
@@ -155,55 +157,38 @@ function progressFor(session) {
   return Math.max(0, Math.min(1, 1 - session.remainingMs / (session.settings.seconds * 1000)));
 }
 
-/** Advance causal events within a trial; this never opens another input round. */
+/** Integrate the changing field on one canonical clock, independent of frames. */
 function evolveLive(session, progress) {
   const programme = relationAt(session, session.index);
-  while (session.liveExecuted < programme.stages.length && progress + 1e-10 >= LIVE_EXECUTION_TIMES[session.liveExecuted]) {
-    const stage = session.liveExecuted;
-    const card = programme.stages[stage];
-    const result = applyProgramme(session.world, card, { type: 'normal' });
-    const event = {
-      stage, pulse: session.index + 1, card,
-      progress: LIVE_EXECUTION_TIMES[stage],
-      before: [...session.world], after: [...result.world],
-      flows: result.flows.map(flow => ({ ...flow })), events: [...result.events],
-    };
-    session.world = [...result.world];
-    session.liveExecuted += 1;
-    session.liveRevision += 1;
-    session.liveEvents.push(event);
-    session.lastLiveEvents.push(event);
-    session.liveFlows.push(...event.flows);
-  }
-  const phase = progress + 1e-10 >= LIVE_PHASE_STARTS[2] ? 2 : progress + 1e-10 >= LIVE_PHASE_STARTS[1] ? 1 : 0;
-  if (phase !== session.livePhase) {
-    session.livePhase = phase;
-    session.liveRevision += 1;
-  }
+  const target = Math.min(FIELD_STEPS, Math.floor(progress * FIELD_STEPS + 1e-8));
+  if (target <= session.liveStep) return;
+  const result = advanceField(session.world, programme, session.liveStep, target, { type: 'normal' });
+  session.world = [...result.world];
+  session.liveRevision += target - session.liveStep;
+  session.liveStep = target;
 }
 
-export function currentTrial(session) {
+/** A cheap rendering snapshot; exact decision analysis is an explicit request. */
+export function currentTrial(session, { analysis = false, forecast = true } = {}) {
   if (!session || session.phase !== 'running') return null;
   const warmup = session.index < session.settings.n;
   const newCard = relationAt(session, session.index);
   const progress = progressFor(session);
-  const phaseEnd = LIVE_PHASE_STARTS[session.livePhase + 1] ?? 1;
-  const phaseStart = LIVE_PHASE_STARTS[session.livePhase];
   return {
     index: session.index, pulse: session.index + 1, warmup,
     world: [...session.world], newCard, liveProgramme: newCard,
-    liveCard: newCard.stages[session.livePhase], livePhase: session.livePhase,
-    livePhaseProgress: Math.max(0, Math.min(1, (progress - phaseStart) / (phaseEnd - phaseStart))),
-    liveExecuted: session.liveExecuted, liveObservationComplete: session.liveExecuted === newCard.stages.length,
+    liveCard: newCard, liveStep: session.liveStep,
+    field: sampleField(session.world, newCard, progress, { type: 'normal' }),
+    liveProgress: progress, liveObservationComplete: progress >= 0.9,
     progress, liveStartWorld: [...session.liveStartWorld],
-    liveBefore: [...(session.liveEvents.find(event => event.stage === session.livePhase)?.before || session.world)],
+    liveBefore: [...session.world],
     activeCard: warmup ? null : relationAt(session, session.index - session.settings.n),
     sourceIndex: warmup ? null : session.index - session.settings.n,
     modifier: modifierAt(session.seed, session.index, session.settings.level),
     goal: session.goal, goalRemaining: warmup ? 0 : session.goalEnd - session.index + 1,
     goalStart: session.goalStart, goalEnd: session.goalEnd,
-    forecast: warmup ? [] : getForecast(session),
-    analysis: warmup ? null : analysisFor(session),
+    forecast: warmup || !forecast ? [] : getForecast(session),
+    analysis: warmup || !analysis ? null : analysisFor(session),
     selected: session.selected, selectedBlockedNow: session.selected !== null && !legalAction(session.world, session.selected),
     remainingMs: session.remainingMs,
   };
@@ -235,8 +220,8 @@ function finish(session, completed) {
 }
 
 /**
- * Finish any remaining live stages, then commit one intervention and the
- * complete remembered programme atomically. Immediately
+ * Finish the remaining integration, then commit one intervention and the
+ * complete remembered field atomically. Immediately
  * open the next response window. No intermediate feedback/study/plan phase.
  */
 export function settleTrial(session, { reason = 'advance', preserveLiveEvents = false } = {}) {
@@ -244,7 +229,12 @@ export function settleTrial(session, { reason = 'advance', preserveLiveEvents = 
   if (!preserveLiveEvents) session.lastLiveEvents = [];
   session.remainingMs = 0;
   evolveLive(session, 1);
-  const trial = currentTrial(session);
+  const trial = currentTrial(session, { analysis: true });
+  // History is computed from canonical trial inputs, so the recorded flow
+  // totals do not depend on browser frame rate or how elapsed time was batched.
+  const live = applyProgramme(session.liveStartWorld, trial.newCard, { type: 'normal' });
+  session.liveFlows = live.flows.map(flow => ({ ...flow }));
+  session.liveEvents = [...live.events];
   const action = session.selected;
   const omission = action === null;
   const appliedAction = omission ? HOLD : action;
@@ -262,7 +252,7 @@ export function settleTrial(session, { reason = 'advance', preserveLiveEvents = 
     flows: result.flows, events: result.events, valid: result.valid,
     blocked: !omission && !result.valid,
     liveBefore: [...session.liveStartWorld], liveAfter: [...result.before],
-    liveFlows: session.liveFlows.map(flow => ({ ...flow })), liveEvents: clone(session.liveEvents),
+    liveFlows: session.liveFlows.map(flow => ({ ...flow })), liveEvents: [...session.liveEvents],
     bestActions: analysis ? [...analysis.bestActions] : [],
     bestCost: analysis?.bestCost ?? null, chosenCost: chosen?.cost ?? null,
     terminalCost: chosen?.terminalCost ?? null, runningCost: chosen?.runningCost ?? null,
@@ -341,7 +331,7 @@ export function summarize(session) {
   }
   const families = {};
   for (const record of records) {
-    const kinds = [...new Set(record.card?.stages?.map(stage => stage.kind) || [record.card?.kind || 'transfer'])];
+    const kinds = [...new Set(record.card?.families || record.card?.channels?.map(channel => channel.kind) || [record.card?.kind || 'transfer'])];
     for (const kind of kinds) {
       families[kind] ||= { total: 0, correct: 0, assisted: 0, omissions: 0, attempted: 0, attemptedCorrect: 0 };
       families[kind].total += 1;

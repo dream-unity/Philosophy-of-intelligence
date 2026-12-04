@@ -1,11 +1,12 @@
-import { NODE_STYLES, LEVELS, HOLD, cardAt, initialWorld, describeCard, describeModifier, describeGoal, shortCard, actionLabel, legalAction } from './engine.mjs?v=live3';
-import { DEFAULT_SETTINGS, LIVE_PHASE_STARTS, normalizeSettings, createSession, currentTrial, chooseAction, clearAction, revealMemory, tick, pauseSession, resumeSession, endSession, summarize, serializeSession, restoreSession } from './session.mjs?v=live3';
-import { FlowScene } from './scene.mjs?v=live3';
+import { NODE_STYLES, LEVELS, HOLD, cardAt, initialWorld, sampleField, describeCard, describeModifier, describeGoal, describeForecast, describeForecastDetails, describeFieldSample, actionLabel, legalAction } from './engine.mjs?v=field4';
+import { DEFAULT_SETTINGS, normalizeSettings, createSession, currentTrial, chooseAction, clearAction, revealMemory, tick, pauseSession, resumeSession, endSession, summarize, serializeSession, restoreSession } from './session.mjs?v=field4';
+import { FlowScene } from './scene.mjs?v=field4';
 
 const $ = id => document.getElementById(id);
-const KEYS = { prefs:'poi.xytelligence.settings.v3', save:'poi.xytelligence.session.v3', stats:'poi.xytelligence.results.v3', theme:'poi.xytelligence.theme.v1', context:'poi.xytelligence.context.v3' };
+const KEYS = { prefs:'poi.xytelligence.settings.v4', save:'poi.xytelligence.session.v4', stats:'poi.xytelligence.results.v4', theme:'poi.xytelligence.theme.v1', context:'poi.xytelligence.context.v4' };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const setText = (id,value) => { if($(id))$(id).textContent = value; };
+const setText = (id,value) => { const element=$(id); if(element&&element.textContent!==String(value))element.textContent = value; };
+const quantity = value => Number(value).toFixed(1);
 const show = (id,visible) => { if($(id))$(id).hidden = !visible; };
 const read = (key,fallback) => {try {const raw=localStorage.getItem(key);return raw ? JSON.parse(raw) : fallback;}catch{return fallback;}};
 function save(key,value) {
@@ -14,7 +15,7 @@ function save(key,value) {
 }
 function announce(message){setText('announcement',message);}
 const names = NODE_STYLES.map(node=>node.name);
-const familyNames = {transfer:'direct flows',relay:'chains',gate:'gated flows',switch:'conditional reversals',feedback:'feedback',split:'competing flows'};
+const familyNames = {flow:'simultaneous flows',reversal:'flow reversals',gate:'gated flows',switch:'conditional reversals',feedback:'feedback'};
 let settings = normalizeSettings(read(KEYS.prefs,DEFAULT_SETTINGS));
 let results = read(KEYS.stats,[]);
 if(!Array.isArray(results))results=[];
@@ -31,6 +32,8 @@ let lastSave = lastTime;
 let audioContext = null;
 let feedbackUntil = 0;
 let sceneSnapshot = null;
+let lastLiveHud = 0;
+let guideHintTrial = -1;
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const scene = new FlowScene($('scene-mount'),action=>selectAction(action));
 
@@ -76,10 +79,9 @@ function randomSeed(){
 // happened. Only the next session's stream is selected; no announced cue or
 // declared future possibility is ever changed to fit an answer.
 function selectPracticeSeed(baseSeed){
-  if(!settings.practice||settings.level===1)return {seed:baseSeed,focus:null};
-  // Every generated sequence already includes a direct transfer. Focus only
-  // on families whose exposure can actually vary between candidate streams.
-  const available=settings.level===2?['relay']:settings.level===3?['relay','gate','switch','feedback']:['relay','gate','switch','feedback','split'];
+  if(!settings.practice||settings.level<3)return {seed:baseSeed,focus:null};
+  // All fields carry simultaneous flow. Practice can vary their control rules.
+  const available=settings.level===3?['gate','switch']:['gate','switch','feedback'];
   const evidence={};
   for(const result of results.slice(-20)){
     if(!result.completed||result.guided)continue;
@@ -97,13 +99,14 @@ function selectPracticeSeed(baseSeed){
   for(let variant=0;variant<16;variant++){
     const seed=(baseSeed+Math.imul(variant,0x9e3779b9))>>>0;
     let count=0;
-    for(let index=0;index<settings.trials-settings.n;index++)count+=Number(cardAt(seed,index,settings.level).stages.some(stage=>stage.kind===focus));
+    for(let index=0;index<settings.trials-settings.n;index++)count+=cardAt(seed,index,settings.level).channels.filter(channel=>channel.kind===focus).length;
     if(count>bestCount){bestCount=count;bestSeed=seed;}
   }
   return {seed:bestSeed,focus,evidence:evidence[focus]};
 }
 function startSession(){
   unlockSound();
+  guideHintTrial=-1;
   const choice=selectPracticeSeed(randomSeed());
   session=createSession(settings,choice.seed);
   returnSession=null;
@@ -113,16 +116,17 @@ function startSession(){
   render();persist();bell();
   show('forecast-panel',false);
   $('forecast-toggle')?.setAttribute('aria-expanded','false');
-  announce('Watch the connections change. Remember their order and choose one move before the echo.');
+  announce('Watch the connections continuously change strength and direction. Choose one move before the remembered pattern returns.');
 }
 function startGuide(){
+  guideHintTrial=-1;
   if(session?.phase==='running'&&!session.guided){
     syncClock();pauseSession(session);persist();returnSession=session;
   }else if(!session?.guided)returnSession=null;
   session=createSession({...DEFAULT_SETTINGS,n:1,level:1,horizon:2,seconds:12,trials:8,adaptive:false,motion:settings.motion},72819,{guided:true});
   lastTime=performance.now();resetFeedback();
   unlockSound();render();bell();
-  announce('Guided stream. Watch three live changes. The sequence returns one trial later.');
+  announce('Guided stream. Follow the changing flow through the whole object. Its pattern returns one trial later.');
 }
 function playAgain(){
   if(session?.guided&&returnSession){
@@ -159,23 +163,19 @@ function onBoundary(){
   const record=session.lastResult;
   if(session.phase==='results')recordCompletion();
   render();
-  for(const event of session.lastLiveEvents||[])scene.settle({before:event.before,after:event.after,transfers:event.flows,channel:'live'});
   if(record)scene.settle({before:record.before,after:record.after,afterIntervention:record.afterIntervention,transfers:record.flows,channel:'echo'});
   setText('status-message',transitionFeedback(record));
   $('status-message').dataset.outcome=record?.warmup?'warmup':record?.independent?'success':record?.assisted?'assisted':'miss';
   feedbackUntil=performance.now()+1500;
   bell(record?.warmup?null:record?.correct);
   persist();
+  // Preparing the next objective must never consume its observation window.
+  lastTime=performance.now();
 }
 function syncClock(now=performance.now()){
   const elapsed=Math.max(0,now-lastTime);lastTime=now;
   if(!session||activeDialog||session.paused||session.phase!=='running')return false;
-  const revision=session.liveRevision;
   if(tick(session,elapsed)){onBoundary();return true;}
-  if(session.liveRevision!==revision){
-    render();
-    for(const event of session.lastLiveEvents||[])scene.settle({before:event.before,after:event.after,transfers:event.flows,channel:'live'});
-  }
   return false;
 }
 function selectAction(action){
@@ -199,60 +199,78 @@ function endCurrent(){
   if(!session)return;
   endSession(session);recordCompletion();render();persist();
 }
-function miniCard(card){
-  const amount=card.kind==='split'?'1 to each':card.amount+' unit'+(card.amount===1?'':'s');
-  const condition=card.kind==='gate'?' · only if '+names[card.gate.node]+' ≥ '+card.gate.threshold:
-    card.kind==='switch'?' · '+names[card.gate.node]+' ≥ '+card.gate.threshold+' reverses it':
-    card.kind==='feedback'?' · destination ≥ 3 sends 1 back':
-    card.kind==='relay'?' · in that order':'';
-  return amount+condition;
+function fieldDetails(cards,ordered=false){
+  const rows=describeForecastDetails(cards,{ordered});
+  return '<details class="field-rules"><summary>All connections and rules</summary><dl>'+rows.map(row=>'<dt>'+esc(row.label.replace('Interior','Pattern'))+'</dt><dd>'+esc(row.text)+'</dd>').join('')+'</dl></details>';
 }
 function renderForecast(trial){
   const host=$('forecast-list');
   host.replaceChildren();
   const assisted=!!trial&&!trial.warmup&&(session.guided||session.assisted);
   show('echo-assist',assisted);
-  setText('echo-assist',assisted?'Remembered sequence: '+describeCard(trial.activeCard)+' '+describeModifier(trial.modifier)+'.':'');
+  $('echo-assist').innerHTML=assisted?'<p><strong>Remembered motion:</strong> '+esc(describeCard(trial.activeCard))+' '+esc(describeModifier(trial.modifier))+'.</p>'+fieldDetails(trial.activeCard,true):'';
   if(!trial||trial.warmup){
-    setText('forecast-note','The first '+(session?.settings.n||settings.n)+' trials build the memory stream. Each live sequence returns N trials later.');
+    setText('forecast-note','The first '+(session?.settings.n||settings.n)+' trials build the memory stream. Each evolving pattern returns N trials later.');
     return;
   }
   for(const [offset,slot] of trial.forecast.entries()){
     if(offset===0)continue;
     const row=document.createElement('div');row.className='forecast-item';
-    const modifier=slot.modifier.type==='reverse'?'reverse order and direction':slot.modifier.type==='double'?'double transfers':'original order';
-    const label='Trial '+(slot.index+1)+' · echo trial '+(slot.sourceIndex+1);
-    const programme=slot.liveCards?.[0];
-    const stages=programme?.stages||[];
-    const firstPair=stages.slice(0,2).map(describeCard).sort();
-    const possible=firstPair.length===2?'<span class="future-order"><b>First two, either order:</b><br>'+firstPair.map(esc).join('<br>')+'</span><span><b>Then:</b> '+esc(describeCard(stages[2]))+'</span>':'';
-    row.innerHTML='<span class="forecast-when">+'+offset+'</span><span class="forecast-description"><strong>'+esc(label)+'</strong><small>Echo: '+esc(modifier)+'. Recall its sequence.</small>'+possible+'</span>';
+    const label='Trial '+(slot.index+1)+' · returns from trial '+(slot.sourceIndex+1);
+    row.innerHTML='<span class="forecast-when">+'+offset+'</span><div class="forecast-description"><strong>'+esc(label)+'</strong><small>'+esc(describeModifier(slot.modifier))+'.</small><span class="future-order">'+esc(describeForecast(slot.liveCards))+'</span>'+fieldDetails(slot.liveCards)+'</div>';
     host.append(row);
   }
-  setText('forecast-note',trial.forecast.length===1?'Deadline this pulse: finish the live changes, then your move, then the remembered echo.':'Future live changes have two possible orders. Watch each trial unfold to learn which one occurs. Your choice is judged fairly across those possibilities.');
+  setText('forecast-note',trial.forecast.length===1?'Target due this trial: the live flow continues, then your move and the remembered pattern act.':'Future patterns have two disclosed possible evolutions. Their actual motion becomes observable during that trial. Planning considers both possibilities.');
 }
 function renderScene(){
-  const trial=currentTrial(session);
+  const trial=currentTrial(session,{forecast:false});
   const idle=!session||session.phase==='results';
-  const reveal=!!session?.guided||!!session?.assisted;
-  const idleProgramme=cardAt(72819,0,2);
+  const state=session?.world||initialWorld(72819);
+  const field=trial?.field||sampleField(state,cardAt(72819,0,settings.level),0);
   sceneSnapshot={
-    state:session?.world||initialWorld(72819),
-    live:trial?{
-      card:trial.liveCard,before:trial.liveBefore,step:trial.livePhase,steps:3,
-      phaseProgress:trial.livePhaseProgress,progress:trial.progress,
-      executed:trial.liveExecuted>trial.livePhase,
-    }:{card:idleProgramme.stages[0],before:initialWorld(72819),step:0,steps:3,phaseProgress:0,progress:0,executed:false},
+    state,field,
     modifier:trial?.modifier||{type:'normal'},
     selected:session?.selected??null,goal:trial?.goal,
     goalNodes:trial?.goal?.conditions.map(condition=>condition.node)||[],
     active:!idle&&!session.paused&&!activeDialog,
-    showEcho:reveal,echo:trial?.activeCard||null,
     motion:settings.motion&&!reducedMotion,
     paused:!!session?.paused||!!activeDialog,
-    progress:trial?1-session.remainingMs/(session.settings.seconds*1000):0
+    progress:trial?.progress||0,
+    trial:trial?.pulse||0
   };
   scene.setWorld(sceneSnapshot);
+}
+function goalConditionLabel(condition){
+  if(condition.op==='band')return quantity(condition.low)+'–'+quantity(condition.high);
+  return (condition.op==='min'?'≥ ':condition.op==='max'?'≤ ':'')+quantity(condition.value);
+}
+function renderGoalProgress(){
+  const conditions=session?.goal?.conditions||[];
+  const host=$('goal-progress');
+  if(!conditions.length){if(host.childElementCount)host.replaceChildren();return;}
+  if(host.children.length!==conditions.length){
+    host.innerHTML=conditions.map(condition=>'<span class="goal-condition"><strong>'+esc(names[condition.node])+'</strong> <span class="goal-current"></span><small> / '+esc(goalConditionLabel(condition))+'</small></span>').join('');
+  }
+  conditions.forEach((condition,index)=>{
+    const value=quantity(session.world[condition.node]);
+    const target=host.children[index].querySelector('.goal-current');
+    if(target.textContent!==value)target.textContent=value;
+  });
+}
+function updateLiveView(now){
+  if(!session||session.phase!=='running'||session.paused||activeDialog)return;
+  const progress=1-session.remainingMs/(session.settings.seconds*1000);
+  const field=sampleField(session.world,session.liveProgramme,progress);
+  scene.updateFrame({state:session.world,field,progress});
+  if(now-lastLiveHud>160){
+    lastLiveHud=now;
+    renderGoalProgress();renderSelection();
+    setText('cue-link',describeFieldSample(field));
+    if(session.guided&&!feedbackUntil){
+      const trial=currentTrial(session,{forecast:false,analysis:progress>=.9});
+      renderCoach(trial);
+    }
+  }
 }
 function renderSelection(){
   const active=!!session&&session.phase==='running'&&!session.paused&&!activeDialog;
@@ -280,11 +298,14 @@ function renderTimer(){
 function renderCoach(trial){
   if(!session?.guided||!trial)return;
   if(trial.warmup){
-    setText('status-message','Watch change '+(trial.livePhase+1)+' of 3. The moving links transfer real charge. Remember their order.');
-  }else if(trial.livePhase===2){
+    setText('status-message',trial.progress<.45?'Follow several flows at once. Wider ribbons have more influence.':'Notice which routes strengthen, weaken, and reverse. Remember how the whole pattern changes.');
+  }else if(trial.liveObservationComplete&&trial.analysis){
     const move=trial.analysis.bestActions[0];
-    setText('status-message','Try '+actionLabel(move)+'. Then the sequence from trial '+(trial.sourceIndex+1)+' returns.');
-  }else setText('status-message','Watch how this change affects the whole system. Your selected move happens after all three live changes.');
+    setText('status-message','Try '+actionLabel(move)+'. The changing pattern from trial '+(trial.sourceIndex+1)+' returns after your move.');
+    guideHintTrial=trial.index;
+  }else if(guideHintTrial!==trial.index){
+    setText('status-message','Watch the changing balance. Your move happens at the bell, just before the remembered pattern returns.');
+  }
 }
 function render(){
   const p=!session?'idle':session.phase==='results'?'results':session.paused?'paused':'running';
@@ -295,21 +316,21 @@ function render(){
   show('result-overlay',p==='results');
   const chosen=session?.settings||settings;
   setText('header-n','N = '+chosen.n);
-  setText('header-level',(session?.guided?'Guided · ':'')+(LEVELS.find(level=>level.id===chosen.level)?.name||'Flow')+' · '+chosen.horizon+'-pulse horizon');
+  setText('header-level',(session?.guided?'Guided · ':'')+(LEVELS.find(level=>level.id===chosen.level)?.name||'Flow')+' · plan '+chosen.horizon+' ahead');
   setText('trial-count',(!session?0:session.phase==='results'?session.history.length:session.index+1)+' / '+chosen.trials);
   const summary=session?summarize(session):null;
   setText('score-text',summary?.total?(session.guided?summary.correct+' / '+summary.total+' guided choices':summary.accuracy+'% strong choices'):'—');
   const trial=currentTrial(session);
   if(trial){
-    setText('cue-title','Trial '+trial.pulse+' · change '+(trial.livePhase+1)+'/3');
-    setText('cue-link',describeCard(trial.liveCard));
+    setText('cue-title','Trial '+trial.pulse+' · continuous flow');
+    setText('cue-link',describeFieldSample(trial.field));
     setText('cue-detail','Returns at trial '+(trial.pulse+chosen.n));
     setText('memory-label',trial.warmup?'Warm-up '+trial.pulse+' / '+chosen.n:'Echo '+chosen.n+'-back · trial '+(trial.sourceIndex+1));
-    setText('modifier-text',trial.warmup?'Watch the order':trial.modifier.type==='reverse'?'Reverse order & direction':trial.modifier.type==='double'?'Double the echo':'Original order');
+    setText('modifier-text',trial.warmup?'Remember the motion':trial.modifier.type==='reverse'?'Reverse time & direction':trial.modifier.type==='double'?'Stronger echo':'Original motion');
     setText('modifier-detail',trial.warmup?'Your move follows the live sequence. Scoring starts at trial '+(chosen.n+1)+'.':'Your move follows the live sequence, then the remembered sequence returns.');
     setText('goal-text',trial.goal?describeGoal(trial.goal):'Remember how it changes.');
     setText('goal-deadline',trial.goal?'After trial '+(trial.goalEnd+1)+' · '+trial.goalRemaining+' left':'Warm-up · not scored');
-    $('goal-progress').innerHTML=trial.goal?trial.goal.conditions.map(condition=>'<span class="goal-condition"><strong>'+esc(names[condition.node])+'</strong> '+session.world[condition.node]+' / '+esc(condition.op==='min'?'≥ '+condition.value:condition.op==='max'?'≤ '+condition.value:condition.value)+'</span>').join(''):'';
+    $('goal-progress').replaceChildren();renderGoalProgress();
     setText('world-caption','Connections act while you watch');
     show('reveal-btn',!trial.warmup&&!session.assisted&&!session.guided);
     renderForecast(trial);
@@ -317,13 +338,13 @@ function render(){
   }else{
     show('reveal-btn',false);
     setText('cue-title','Observe a living network');
-    setText('cue-link','Watch three changes in each trial. Remember their order.');
+    setText('cue-link','Watch the relationships continuously strengthen, weaken, and reverse. Remember their evolving pattern.');
     setText('cue-detail','The whole sequence returns N trials later');
     setText('memory-label','Past · present · future');
     setText('modifier-text','One move before the echo');
     setText('modifier-detail','The world changes within each trial and continues into the next.');
     setText('goal-text','Shape what happens next.');
-    setText('goal-deadline','Plan '+chosen.horizon+' pulses ahead');
+    setText('goal-deadline','Plan '+chosen.horizon+' trials ahead');
     $('goal-progress').replaceChildren();
     renderForecast(null);
   }
@@ -340,7 +361,7 @@ function renderResults(){
     setText('result-score',summary.correct+' / '+summary.total);
     document.querySelector('.score-caption').textContent='guided decisions';
     setText('result-title','The stream keeps moving.');
-    $('result-details').innerHTML='<p>You watched '+session.history.length+' live sequences. Their connections changed within every response window.</p><p>The guide suggested a move once all three live connections had appeared. It does not affect your records or N level.</p>';
+    $('result-details').innerHTML='<p>You watched '+session.history.length+' live sequences. Their connections changed within every response window.</p><p>The guide suggested a move near the end of each observation window. It does not affect your records or N level.</p>';
     setText('again-btn',returnSession?'Return to your session':'Start a regular session');
   }else{
     document.querySelector('.score-caption').textContent='strong independent decisions';
@@ -354,7 +375,7 @@ function renderResults(){
     const chosen=record.action===null?'No response':actionLabel(record.action);
     const alternatives=record.bestActions.map(actionLabel).join(' or ');
     const label=record.omission?'No response':record.blocked?'Send blocked at the pulse':record.assisted?'Assisted':record.correct?'Strong choice':'Better continuation available';
-    const worldLine=world=>world.map((value,index)=>names[index]+' '+value).join(' · ');
+    const worldLine=world=>world.map((value,index)=>names[index]+' '+quantity(value)).join(' · ');
     return '<details><summary>Trial '+record.pulse+' · '+label+'</summary><p><strong>Live sequence:</strong> '+esc(describeCard(record.newCard))+'</p><p><strong>Remembered echo:</strong> '+esc(describeCard(record.card))+' '+esc(describeModifier(record.modifier))+'.</p><p><strong>Target:</strong> '+esc(describeGoal(record.goal))+' after trial '+(record.goalEnd+1)+'.</p><p><strong>Your choice:</strong> '+esc(chosen)+'. <strong>Best continuations:</strong> '+esc(alternatives)+'.</p><p><strong>Trial began:</strong> '+worldLine(record.liveBefore)+'<br><strong>After live changes:</strong> '+worldLine(record.liveAfter)+'<br><strong>After your move and echo:</strong> '+worldLine(record.after)+'</p><ul>'+record.events.map(event=>'<li>'+esc(event)+'</li>').join('')+'</ul>'+(record.reachableBefore===false?'<p>The previous choices had made this target unreachable. This pulse was graded on the best repair still possible.</p>':'')+'</details>';
   }).join('');
 }
@@ -383,29 +404,29 @@ function closeDialog(id){
 }
 function buildHelp(){
   $('help-content').innerHTML=`
-    <p class="help-intro"><strong>Watch it act now. Remember how it changed. It returns N trials later.</strong> One response window stays open throughout each trial.</p>
-    <h3>The object is the information</h3>
-    <p>The four reservoirs share six units. During a trial, the network changes three times. Its arrows reconnect, gates open or close, and charge really moves. Watch the direction, amount, condition, and order of those changes.</p>
-    <p>Only the current change remains on the object. A still image of the last change does not show what happened earlier. The clock's three sections show how far the sequence has unfolded.</p>
-    <h3>One move before the return</h3>
-    <p>Tap a reservoir to select a send of one unit clockwise: <strong>Sun to Moon, Moon to Leaf, Leaf to Wave, Wave to Sun.</strong> Your selected send happens at the pulse, after the three live changes. Then the complete sequence from N trials ago returns as an <strong>echo</strong>. The resulting world continues straight into the next trial.</p>
-    <p>You can select or revise your move while the object changes. An empty reservoir may fill before your move happens, so you may select it in advance. If it is still empty at the pulse, or its destination is full, the send is blocked and cannot score. <strong>Hold</strong> deliberately skips your send. The remembered echo still happens.</p>
-    <h3>Why the order matters</h3>
-    <div class="worked-plan"><p>Start with Sun 2, Moon 1, Leaf 1, Wave 2. Watch this sequence:</p><ol><li>Sun gives Moon 1.</li><li>Moon gives Leaf 2.</li><li>Leaf gives Wave 1.</li></ol><p>You finish with Sun 1, Moon 0, Leaf 2, Wave 3. Swap the first two changes and you finish with Sun 1, Moon 1, Leaf 1, Wave 3: Moon initially had only one unit to give. The last visible connection is identical, but the sequence has a different effect.</p></div>
-    <h3>Keeping the past in use</h3>
-    <p>At 1-back, trial 1's entire sequence returns at the end of trial 2. While preparing for that return, you observe trial 2's new sequence. At 2-back, trial 1's sequence returns at the end of trial 3. The first N trials are unscored warm-up with the same moving object and the same response window.</p>
-    <p><strong>Original order</strong> replays the sequence as observed. <strong>Reverse order &amp; direction</strong> runs its last change first and reverses its arrows. <strong>Double the echo</strong> doubles its requested transfers. The visible modifier changes only the returning echo; the current live object shows what it is doing directly.</p>
-    <h3>Read the connections</h3>
-    <ul><li><strong>Arrows and travelling charge:</strong> show source, destination, and amount.</li><li><strong>Linked arrows:</strong> a chain operates in its numbered order.</li><li><strong>A gate tied to another reservoir:</strong> that reservoir's amount controls the connection. A closed gate prevents the flow.</li><li><strong>A reversal control:</strong> its condition changes an arrow's direction.</li><li><strong>A return path:</strong> feedback sends charge back after the destination reaches its threshold.</li><li><strong>Two outgoing paths:</strong> competing transfers share the same source, in the displayed order.</li></ul>
-    <p>Each reservoir holds at most four. Transfers use only available charge and space. Charge is conserved. A structurally open path may carry nothing if its source is empty or its destination is full. Arrows show the direction that currently applies. A reversal labelled “reversed now” has already been reflected in that arrow; remember both its underlying direction and the condition that flipped it.</p>
-    <h3>Plan for a future balance</h3>
-    <p>The goal remains until the displayed deadline, across two to four ordinary trials. Choose only the next move; reconsider the remaining plan as live changes and remembered echoes alter the world. Mistakes carry forward.</p>
-    <p><strong>Look ahead</strong> opens the forecast without stopping the clock. It identifies which past sequence will return. For a future live sequence it lists the first two changes without specifying their order, followed by its closing change. These are the two possible orders the planner considers. You discover the order by watching that trial unfold.</p>
-    <p>A strong choice gives the best achievable final balance across the disclosed possibilities; tied final outcomes favour staying closer along the way. Every equally good choice counts. If a previous mistake has made the target unreachable, the best remaining repair still counts.</p>
-    <h3>Controls and settings</h3>
-    <p><strong>A, F, J, L</strong> or <strong>1–4</strong>: select a reservoir. <strong>Space</strong>: Hold. <strong>Backspace</strong>: clear a choice. <strong>P</strong>: pause. Help and settings pause the clock, and returning after a hidden tab opens paused.</p>
-    <p>Memory distance, relationship difficulty, planning horizon, and trial duration are separate settings. The default is nine seconds per trial. Motion settings reduce decorative travel and easing while preserving every meaningful change and its timing.</p>
-    <p>After a completed session, at least 75% strong independent decisions raises N; below 35% lowers it. Revealing an echo marks that trial assisted. Guided play does not affect records or progression. Practice focus uses observed decisions, not a diagnosis of memory or reasoning ability.</p>
+    <p class="help-intro"><strong>Study the moving relationships. Remember their pattern. Choose how to change what comes next.</strong> Every trial is one continuous response window.</p>
+    <h3>A system that keeps changing</h3>
+    <p>The four reservoirs share six units of charge. Six connections form one living network. Several carry charge at the same time. Their influence gradually increases, decreases, or crosses through zero and reverses. The amounts in the reservoirs change as these flows act. A nearly empty source supplies less; a nearly full destination accepts less. Outgoing routes compete for the same available charge.</p>
+    <p><strong>Follow the whole movement.</strong> A route that strengthens early can fill a reservoir before another route opens. The same routes strengthening in a different order can leave a different balance. The opening and closing appearance alone do not identify a pattern.</p>
+    <h3>Read the moving object</h3>
+    <ul><li><strong>Ribbon width:</strong> the current strength of a relationship. A broad route has more influence than a narrow one.</li><li><strong>Moving arrows:</strong> the direction of actual flow. They slow when little charge can pass. A narrowing route can stop and reverse.</li><li><strong>Reservoir fill:</strong> the current amount, from zero to four. The label shows one decimal place.</li><li><strong>A tether to a control point:</strong> another reservoir changes this relationship. At higher levels it can gradually open a gate or reverse a flow.</li><li><strong>The highlighted band on a reservoir:</strong> the balance you are trying to reach at the deadline.</li><li><strong>A gold selected path:</strong> your planned intervention. It has not happened yet.</li></ul>
+    <h3>Your intervention</h3>
+    <p>Tap a reservoir or its matching control to select a send of up to one unit clockwise: <strong>Sun to Moon, Moon to Leaf, Leaf to Wave, Wave to Sun.</strong> At the bell, that send happens once. Then the changing pattern from N trials ago acts again as an <strong>echo</strong>. The resulting world continues into the next trial.</p>
+    <p>You may change your selection until the bell. A reservoir can fill while you watch, so a currently blocked send can become possible. <strong>Hold</strong> deliberately makes no send. An unanswered trial does not count as a correct Hold.</p>
+    <h3>Use the past to plan</h3>
+    <p>At 1-back, trial 1's whole pattern returns at the end of trial 2. At 2-back, it returns at the end of trial 3. You observe a new pattern while preparing for the earlier one. The first N trials fill that memory stream and are unscored.</p>
+    <p><strong>Original motion</strong> replays the remembered evolution. <strong>Reverse time &amp; direction</strong> runs the remembered motion backwards and reverses its flow directions. <strong>Stronger echo</strong> increases its influence. The modifier applies to the returning pattern; the current object always shows its own live behaviour.</p>
+    <div class="worked-plan"><p><strong>Example:</strong> you saw Sun feeding Moon strongly early in a trial, followed by Moon feeding Leaf more strongly later. When that pattern returns, sending charge into Moon before its later outgoing flow can help fill Leaf. If Moon's outgoing flow happened early instead, the same intervention can have a different effect. Gates and competing routes can change that conclusion again.</p></div>
+    <h3>Targets that allow planning</h3>
+    <p>Reach the displayed band at its deadline, usually two to four trials ahead. The target persists while you make one decision on each ordinary trial. Keep track of how today's move changes the options you will have next. Mistakes remain part of the world.</p>
+    <p><strong>Look ahead</strong> shows the disclosed possibilities for future patterns without stopping the clock. Their exact temporal evolution becomes known by observing that future trial. Your choice is graded against those public possibilities, using the same dynamics as the visible object.</p>
+    <p>A strong choice preserves the best attainable final balance, then favours staying closer to the target along the way. Equivalent choices count. Targets include a small numerical tolerance. If an earlier mistake has made a target unreachable, the best remaining repair still counts.</p>
+    <h3>Learn at your own pace</h3>
+    <p>Use <strong>Try a guided stream</strong> for simple continuous flows and late-trial suggestions. <strong>Memory help</strong> reveals the returning pattern and marks that trial assisted. Guided and assisted decisions do not raise your independent score.</p>
+    <p>The normal starting level includes conditional relationships. Flow uses simple simultaneous routes; Chains adds stronger competition and circulation; Conditions lets one reservoir control another connection; Feedback combines several interacting controls. Memory distance, reasoning level, planning horizon, and trial duration can be adjusted separately.</p>
+    <h3>Controls</h3>
+    <p><strong>A, F, J, L</strong> or <strong>1–4</strong>: select Sun, Moon, Leaf, or Wave. <strong>Space</strong>: Hold. <strong>Backspace</strong>: clear a choice. <strong>P</strong>: pause. Help and settings pause the stream. Returning after switching tabs restores it paused.</p>
+    <p>Motion settings reduce optional movement while retaining the changing relationships and their real effects. After a completed session, at least 75% strong independent choices raises N by one; below 35% lowers it. Practice focus can favour relationship families that were harder in your recent sessions.</p>
     <button id="help-guide-btn" class="secondary-button" type="button">Try the guided stream</button>`;
   $('help-guide-btn').addEventListener('click',()=>{closeDialog('help-dialog');startGuide();});
 }
@@ -474,14 +495,7 @@ window.addEventListener('pagehide',()=>{
 });
 function frame(now){
   syncClock(now);renderTimer();
-  if(sceneSnapshot?.live&&session?.phase==='running'&&!session.paused&&!activeDialog){
-    const progress=1-session.remainingMs/(session.settings.seconds*1000);
-    const phase=session.livePhase;
-    const begin=LIVE_PHASE_STARTS[phase],end=LIVE_PHASE_STARTS[phase+1]??1;
-    sceneSnapshot.progress=progress;
-    sceneSnapshot.live.progress=progress;
-    sceneSnapshot.live.phaseProgress=Math.max(0,Math.min(1,(progress-begin)/(end-begin)));
-  }
+  updateLiveView(now);
   scene.frame(now);
   if(feedbackUntil&&now>feedbackUntil){
     resetFeedback();
