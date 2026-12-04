@@ -382,52 +382,48 @@ test('curriculum defines all 5 mastery stages (A-E), 4 modes, 6 presets, and 8 C
   assert.equal(Curriculum.STAGE_A_DRILL_OBJECTS.length, 5);
 });
 
-test('Stage A builds familiar 5-stop interacting object drill with concealed retrieval cues', () => {
-  const stops = ['Front door', 'Shoe rack', 'Armchair', 'Table', 'Window'].map(name => ({ name }));
-  const course = Curriculum.getCourse({ mode: 'build', stage: 'A', stops });
-  assert.deepEqual(course.map(s => s.id), ['empty-walk', 'bind-objects', 'test-objects']);
+test('Stage A starts by choosing a known place, then teaches universal Loci binding and recall', () => {
+  const course = Curriculum.getCourse({ mode: 'build', stage: 'A' });
+  assert.deepEqual(course.map(s => s.id), ['summon-known', 'bind-symbols', 'recall-space']);
+  assert.match(course[0].cues[0].inhale, /choose a place you know/i);
   const allCues = course.flatMap(step => step.cues);
-  assert.ok(allCues.some(c => /lemon/i.test(c.prompt + ' ' + c.inhale + ' ' + c.exhale)), 'Stage A should include lemon drill');
-  assert.ok(allCues.some(c => c.concealStops === true), 'Stage A retrieval test should conceal stop names');
+  assert.ok(allCues.some(c => c.concealStops === true), 'Stage A retrieval test should conceal stop labels');
 });
 
-test('Stage B runs the exact 8-breath emotional encoding protocol (breaths 1..8 across 4 phases)', () => {
-  const stops = ['Front door', 'Shoe rack', 'Armchair', 'Table', 'Window'].map(name => ({ name }));
-  const course = Curriculum.getCourse({ mode: 'build', stage: 'B', stops, targetStopName: 'Armchair' });
-  const eightStep = course.find(s => s.id === 'encode-8-breaths');
-  assert.ok(eightStep, 'Stage B must include the encode-8-breaths step');
-  const breaths = eightStep.cues.map(c => c.breathOf8);
-  assert.deepEqual(breaths, [1, 2, 3, 4, 5, 6, 7, 8]);
+test('Stage B extends a known place into imagination and Stage C builds a wholly imaginary palace from scratch', () => {
+  const bCourse = Curriculum.getCourse({ mode: 'build', stage: 'B' });
+  const cCourse = Curriculum.getCourse({ mode: 'build', stage: 'C' });
+  assert.ok(bCourse.some(s => /threshold|imagined/i.test(s.title + ' ' + s.prompt)));
+  assert.ok(cCourse[0].cues.some(c => /brand-new world|mood/i.test(c.inhale + ' ' + c.exhale)));
+  assert.ok(cCourse.flatMap(s => s.cues).some(c => c.concealStops === true), 'Stage C verifies empty imaginary palace forward & backward');
+});
+
+test('Stage D runs the exact 8-breath emotional memory protocol and Stage E builds a fresh palace from a permanent hub', () => {
+  const dCourse = Curriculum.getCourse({ mode: 'build', stage: 'D' });
+  const eightStep = dCourse.find(s => s.id === 'encode-8-breaths');
+  assert.ok(eightStep, 'Stage D must include the encode-8-breaths step');
+  assert.deepEqual(eightStep.cues.map(c => c.breathOf8), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(eightStep.cues.map(c => c.phase), [
     'locate', 'locate', 'feel', 'feel', 'bind', 'bind', 'retrieve', 'retrieve'
   ]);
-  assert.ok(eightStep.cues.some(c => /Armchair/.test(c.prompt + ' ' + c.inhale + ' ' + c.exhale)));
+
+  const eCourse = Curriculum.getCourse({ mode: 'build', stage: 'E' });
+  assert.ok(eCourse.some(s => /hub|entrance hall/i.test(s.title + ' ' + s.prompt)), 'Stage E starts in a permanent hub / Entrance Hall');
 });
 
-test('Stages C, D, and E generate distinct spatial progression courses including Entrance Hall', () => {
-  const stops = ['Front door', 'Window', 'Garden gate', 'Stone bench', 'Fountain'].map(name => ({ name }));
-  const cCourse = Curriculum.getCourse({ mode: 'build', stage: 'C', stops });
-  const dCourse = Curriculum.getCourse({ mode: 'build', stage: 'D', stops });
-  const eCourse = Curriculum.getCourse({ mode: 'build', stage: 'E', stops });
-
-  assert.ok(cCourse.some(s => /boundary|annex|extend/i.test(s.title + ' ' + s.prompt)));
-  assert.ok(dCourse.flatMap(s => s.cues).some(c => c.concealStops === true), 'Stage D verifies empty palace forward & backward');
-  assert.ok(eCourse.some(s => /entrance hall/i.test(s.title + ' ' + s.prompt)), 'Stage E starts in persistent Entrance Hall');
-});
-
-test('CBT Palace Route covers all 8 spatial thought-record landmarks and Vipassana releases imagery', () => {
+test('CBT Spatial Method covers all 8 universal cognitive principles and Vipassana releases all imagery', () => {
   const cbtPreset = Curriculum.PALACE_PRESETS.find(p => p.id === 'cbt-palace');
   assert.equal(cbtPreset.stops.length, 8);
-  const cbtCourse = Curriculum.getCourse({ mode: 'reflect', stops: cbtPreset.stops });
-  const allCbtText = cbtCourse.flatMap(s => [s.title, s.prompt, ...s.cues.map(c => c.prompt)]).join(' ');
-  for (const word of ['Entrance', 'Bench', 'Mirror', 'First shelf', 'Second shelf', 'Window', 'Clock', 'Exit']) {
-    assert.ok(allCbtText.includes(word), `CBT course should mention ${word}`);
+  const cbtCourse = Curriculum.getCourse({ mode: 'reflect' });
+  const allCbtText = cbtCourse.flatMap(s => [s.title, s.prompt, ...s.cues.map(c => c.inhale + ' ' + c.exhale)]).join(' ');
+  for (const term of ['plain facts', 'real feeling', 'raw thought', 'supporting', 'challenge', 'wider view', 'feel now', 'next step']) {
+    assert.ok(allCbtText.toLowerCase().includes(term), `CBT course should teach "${term}"`);
   }
 
   const vipCourse = Curriculum.getCourse({ mode: 'observe' });
   assert.equal(vipCourse[0].id, 'release-imagery');
-  const allVipText = vipCourse.flatMap(s => [s.title, s.prompt, ...s.cues.map(c => c.prompt)]).join(' ');
-  assert.ok(/recede|fade|switch out of visualization/i.test(allVipText), 'Vipassana interval should explicitly release imagined palace scenes');
+  const allVipText = vipCourse.flatMap(s => [s.title, s.prompt, ...s.cues.map(c => c.inhale + ' ' + c.exhale)]).join(' ');
+  assert.ok(/fade|drop all mental pictures/i.test(allVipText), 'Vipassana interval should explicitly release imagined palace scenes');
   assert.ok(/actually present/i.test(allVipText), 'Vipassana interval should ask what is actually present now');
 });
 
@@ -463,44 +459,43 @@ test('learning state normalizes masteryStage, identityArea, feelingThen, doorSym
 });
 
 test('resolveBreathFrame advances 1-to-1 per breath across Stage A parts and handles cuePace', () => {
-  const stops = ['Front door', 'Shoe rack', 'Armchair', 'Table', 'Window'].map(name => ({ name }));
-  const course = Curriculum.getCourse({ mode: 'build', stage: 'A', stops });
+  const course = Curriculum.getCourse({ mode: 'build', stage: 'A' });
   const flat = Curriculum.flattenCourse(course);
-  assert.equal(flat.length, 15, 'Stage A should have 15 exact 1-breath slots (5 + 5 + 5)');
+  assert.equal(flat.length, 14, 'Stage A should have 14 exact 1-breath slots (4 + 5 + 5)');
 
   const b0 = Curriculum.resolveBreathFrame(course, 0, 1);
   assert.equal(b0.done, false);
   assert.equal(b0.stepIndex, 0);
-  assert.equal(b0.step.id, 'empty-walk');
+  assert.equal(b0.step.id, 'summon-known');
   assert.equal(b0.breathNumber, 1);
-  assert.equal(b0.totalBreaths, 15);
-  assert.match(b0.cue.inhale, /Front door/);
+  assert.equal(b0.totalBreaths, 14);
+  assert.match(b0.cue.inhale, /Choose a place you know/i);
 
-  const b5 = Curriculum.resolveBreathFrame(course, 5, 1);
-  assert.equal(b5.done, false);
-  assert.equal(b5.stepIndex, 1);
-  assert.equal(b5.step.id, 'bind-objects');
-  assert.equal(b5.breathNumber, 6);
-  assert.match(b5.cue.exhale, /lemon/i);
+  const b4 = Curriculum.resolveBreathFrame(course, 4, 1);
+  assert.equal(b4.done, false);
+  assert.equal(b4.stepIndex, 1);
+  assert.equal(b4.step.id, 'bind-symbols');
+  assert.equal(b4.breathNumber, 5);
+  assert.match(b4.cue.exhale, /vivid, moving symbol/i);
 
-  const b10 = Curriculum.resolveBreathFrame(course, 10, 1);
-  assert.equal(b10.done, false);
-  assert.equal(b10.stepIndex, 2);
-  assert.equal(b10.step.id, 'test-objects');
-  assert.equal(b10.cue.concealStops, true);
+  const b9 = Curriculum.resolveBreathFrame(course, 9, 1);
+  assert.equal(b9.done, false);
+  assert.equal(b9.stepIndex, 2);
+  assert.equal(b9.step.id, 'recall-space');
+  assert.equal(b9.cue.concealStops, true);
 
-  const bDone = Curriculum.resolveBreathFrame(course, 15, 1);
+  const bDone = Curriculum.resolveBreathFrame(course, 14, 1);
   assert.equal(bDone.done, true);
   assert.equal(bDone.stepIndex, 2);
 
-  // cuePace = 2 holds each cue for 2 full breaths (total 30 breaths)
+  // cuePace = 2 holds each cue for 2 full breaths (total 28 breaths)
   const slow0 = Curriculum.resolveBreathFrame(course, 0, 2);
   const slow1 = Curriculum.resolveBreathFrame(course, 1, 2);
   const slow2 = Curriculum.resolveBreathFrame(course, 2, 2);
   assert.equal(slow0.slotIndex, 0);
   assert.equal(slow1.slotIndex, 0);
   assert.equal(slow2.slotIndex, 1);
-  assert.equal(slow0.totalBreaths, 30);
+  assert.equal(slow0.totalBreaths, 28);
 });
 
 test('nextStageInPath follows the exact mastery and processing order A -> E -> recall -> reflect -> observe', () => {
@@ -514,8 +509,7 @@ test('nextStageInPath follows the exact mastery and processing order A -> E -> r
   assert.equal(Curriculum.nextStageInPath('observe', 'E'), null);
 });
 
-test('every inhale and exhale cue across all modes and stages is simple and short enough for a child to read at a glance', () => {
-  const stops = ['Front door', 'Shoe rack', 'Armchair', 'Table', 'Window'].map(name => ({ name }));
+test('every live inhale/exhale cue is short, child-clear, and completely free of literal room/object assumptions', () => {
   const configs = [
     { mode: 'build', stage: 'A' },
     { mode: 'build', stage: 'B' },
@@ -527,8 +521,10 @@ test('every inhale and exhale cue across all modes and stages is simple and shor
     { mode: 'observe', stage: 'A' }
   ];
 
+  const forbiddenLiteral = /\b(front door|shoe rack|armchair|yellow lemon|wooden boat|brass bell|white feather|lit candle|garden gate|stone bench|fountain|mirror glass|first shelf|second shelf|exit boots)\b/i;
+
   for (const cfg of configs) {
-    const course = Curriculum.getCourse({ ...cfg, stops, targetStopName: 'Armchair' });
+    const course = Curriculum.getCourse(cfg);
     const slots = Curriculum.flattenCourse(course);
     assert.ok(slots.length > 0, `expected slots for ${cfg.mode}/${cfg.stage}`);
     for (const { cue } of slots) {
@@ -536,8 +532,9 @@ test('every inhale and exhale cue across all modes and stages is simple and shor
         const text = String(cue[side] || '').trim();
         assert.ok(text.length > 0, `missing ${side} text in ${cfg.mode}/${cfg.stage}`);
         const words = text.split(/\s+/).length;
-        assert.ok(words <= 10, `cue too wordy (${words} words) in ${cfg.mode}/${cfg.stage}: "${text}"`);
-        assert.ok(text.length <= 60, `cue too long (${text.length} chars) in ${cfg.mode}/${cfg.stage}: "${text}"`);
+        assert.ok(words <= 9, `cue too wordy (${words} words) in ${cfg.mode}/${cfg.stage}: "${text}"`);
+        assert.ok(text.length <= 55, `cue too long (${text.length} chars) in ${cfg.mode}/${cfg.stage}: "${text}"`);
+        assert.equal(forbiddenLiteral.test(text), false, `cue must stay abstract/universal in ${cfg.mode}/${cfg.stage}: "${text}"`);
       }
     }
   }

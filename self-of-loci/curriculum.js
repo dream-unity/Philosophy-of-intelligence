@@ -9,47 +9,47 @@
     {
       id: 'A',
       code: 'Stage A',
-      shortLabel: 'A · Known Place + Objects',
-      title: 'Known Place + Interacting Objects',
-      summary: 'Walk 5 spots you already know, place 5 vivid objects on them, then test your memory from the spots alone.',
+      shortLabel: 'A · Known Place',
+      title: 'Start with a Known Place',
+      summary: 'Choose any place you already know, mark 5 distinct landmarks in order, bind vivid interacting symbols, and recall from space alone.',
       routeKind: 'familiar',
       recommendedMinutes: 3
     },
     {
       id: 'B',
       code: 'Stage B',
-      shortLabel: 'B · 8-Breath Memory',
-      title: 'Save 1 Emotional Memory (8 Breaths)',
-      summary: 'Walk to one spot and encode one real memory in 8 breaths: locate, feel then and now, bind a symbol and meaning, then test recall.',
-      routeKind: 'familiar',
-      recommendedMinutes: 3
+      shortLabel: 'B · Extend into Imagination',
+      title: 'Extend a Known Place into Imagination',
+      summary: 'Begin in a familiar environment, open a threshold at its edge, step into an imagined continuation, and lock both sides together.',
+      routeKind: 'extend',
+      recommendedMinutes: 2
     },
     {
       id: 'C',
       code: 'Stage C',
-      shortLabel: 'C · Extend a Place',
-      title: 'Extend a Known Place into an Annex',
-      summary: 'Start in a familiar room, push open a window or door into an imagined garden, and place a memory there.',
-      routeKind: 'extend',
-      recommendedMinutes: 3
+      shortLabel: 'C · Imaginary Palace',
+      title: 'Create an Imaginary Palace from Scratch',
+      summary: 'Generate a completely new environment of any kind, shape 5 distinct landmarks in clear order, and walk it forward and backward until it holds.',
+      routeKind: 'imagined',
+      recommendedMinutes: 2
     },
     {
       id: 'D',
       code: 'Stage D',
-      shortLabel: 'D · Imaginary Palace',
-      title: 'Build a New Imaginary Palace',
-      summary: 'Invent a brand-new place with 5 clear landmarks, walk it forward and backward, then save one real memory inside.',
+      shortLabel: 'D · 8-Breath Emotion',
+      title: 'Encode Emotional Memory & Identity (8 Breaths)',
+      summary: 'Inside any known or imaginary palace, encode one real emotional memory across 8 breaths: locate, feel then and now without denial, bind symbol and identity truth, then test recall.',
       routeKind: 'imagined',
-      recommendedMinutes: 3
+      recommendedMinutes: 2
     },
     {
       id: 'E',
       code: 'Stage E',
-      shortLabel: 'E · Entrance Hall + New Palace',
-      title: 'Entrance Hall + Fresh Palace Each Time',
-      summary: 'Start in your permanent Entrance Hall, peek into one older door, then open a brand-new door for today’s imaginary palace.',
+      shortLabel: 'E · New Palace Each Time',
+      title: 'Permanent Hub + Fresh Palace Each Session',
+      summary: 'Enter one permanent hub, touch an older pathway, open a new emblem-marked portal into a freshly imagined world, and anchor today’s emotional truth.',
       routeKind: 'imagined',
-      recommendedMinutes: 3
+      recommendedMinutes: 2
     }
   ]);
 
@@ -58,25 +58,25 @@
       id: 'build',
       number: '01',
       label: 'Learn & Build (A–E)',
-      description: 'Learn Method of Loci step by step from a known room to fresh imaginary palaces with emotional memories.'
+      description: 'Master Method of Loci from known places to freshly generated imaginary palaces and breath-synced emotional memory encoding.'
     },
     {
       id: 'recall',
       number: '02',
       label: 'Recall & Identity',
-      description: 'Walk your palace from memory to bring wider context to this moment without denying what you feel now.'
+      description: 'Walk your emotional architecture from memory to bring wider context and agency to consciousness without denying novel present emotions.'
     },
     {
       id: 'reflect',
       number: '03',
-      label: 'CBT 8-Stop Palace',
-      description: 'Walk 8 spatial stops (Entrance to Exit) to separate facts, feelings, automatic thoughts, evidence, and next action.'
+      label: 'CBT Spatial Method',
+      description: 'Map 8 universal cognitive-restructuring steps onto any 8 landmarks in your palace: facts, feelings, thoughts, evidence, wider view, and action.'
     },
     {
       id: 'observe',
       number: '04',
       label: 'Vipassana Interval',
-      description: 'Drop all imagined rooms to feel your real breath and body right now so reality can update your palace.'
+      description: 'Let all imagined environments dissolve so you can observe raw breath, bodily sensation, and present emotion honestly without denial.'
     }
   ]);
 
@@ -87,206 +87,197 @@
     { id: 'repair', label: 'Repair', hint: 'A moment you owned a mistake and recovered.' },
     { id: 'curiosity', label: 'Curiosity', hint: 'A moment you stayed open and learned.' },
     { id: 'enjoyment', label: 'Enjoyment & care', hint: 'A simple moment of calm, joy, or care.' },
-    { id: 'cbt', label: 'CBT thought-record', hint: 'A spatial step from the 8-stop CBT palace.' },
-    { id: 'drill', label: 'Stage A object drill', hint: 'A vivid interacting object from Stage A.' }
+    { id: 'cbt', label: 'CBT principle', hint: 'A cognitive-restructuring step anchored in space.' },
+    { id: 'drill', label: 'Spatial symbol drill', hint: 'A vivid interacting image practicing pure Loci.' }
   ]);
 
+  // Universal Loci binding principles (work in any real or imaginary environment)
   const STAGE_A_DRILL_OBJECTS = Object.freeze([
-    { object: 'Yellow lemon', shortAction: 'Wedge a yellow lemon under it.', recallAsk: 'What fruit wedges this spot?', action: 'A bright yellow lemon wedging the front door open' },
-    { object: 'Wooden boat', shortAction: 'Rock a small boat on it.', recallAsk: 'What is rocking on this spot?', action: 'A small wooden boat rocking across the shoe rack' },
-    { object: 'Brass bell', shortAction: 'Hang a ringing bell over it.', recallAsk: 'What is hanging over this spot?', action: 'A heavy brass bell hanging and chiming above the armchair' },
-    { object: 'White feather', shortAction: 'Sweep a white feather across it.', recallAsk: 'What is sweeping across this spot?', action: 'A large white feather sweeping cleanly across the table' },
-    { object: 'Lit candle', shortAction: 'Light a warm candle on it.', recallAsk: 'What is glowing on this spot?', action: 'A warm lit candle standing on the windowsill' }
+    { object: 'Vivid motion', shortAction: 'Place a vivid, moving symbol.', recallAsk: 'Let its symbol appear alone.', action: 'Give your chosen symbol unmistakable movement.' },
+    { object: 'Physical contact', shortAction: 'Make a symbol touch the space.', recallAsk: 'Watch the image return.', action: 'Let the symbol physically interact with the landmark.' },
+    { object: 'Weight or sound', shortAction: 'Give the image weight or sound.', recallAsk: 'Notice what arises there.', action: 'Add a sensory detail like heft, resonance, or texture.' },
+    { object: 'Scale & contrast', shortAction: 'Exaggerate size, color, or motion.', recallAsk: 'Let space pull memory back.', action: 'Make the symbol boldly distinct from its surroundings.' },
+    { object: 'Clean anchor', shortAction: 'Lock the image into place.', recallAsk: 'See the whole route clearly.', action: 'Let the landmark itself hold the symbol effortlessly.' }
   ]);
 
+  // Optional palace templates (first is an open, place-agnostic starter; others are optional examples)
   const PALACE_PRESETS = Object.freeze([
     {
-      id: 'familiar-5',
-      label: 'Familiar Room (Stage A · 5 stops)',
-      name: 'My Familiar Route',
+      id: 'open-palace',
+      label: 'Blank 5-Landmark Palace (Any Place)',
+      name: 'My First Palace',
       kind: 'familiar',
       stageTag: 'A',
       doorSymbol: 'Key',
-      purpose: '5 familiar stops for mastering Method of Loci on the breath.',
+      purpose: 'Use any known place or imagined world—rename each landmark to match what you picture.',
       stops: [
-        { name: 'Front door', cue: 'A bright yellow lemon wedging the front door open', event: 'Stage A object 1: Yellow lemon', meaning: 'Vivid physical contact makes recall effortless.', action: 'Walk stops 1 to 5 mentally once later today.' },
-        { name: 'Shoe rack', cue: 'A small wooden boat rocking across the shoe rack', event: 'Stage A object 2: Small wooden boat', meaning: 'Motion makes an image stick fast.', action: '' },
-        { name: 'Armchair', cue: 'A heavy brass bell hanging and chiming above the armchair', event: 'Stage A object 3: Brass bell', meaning: 'Sound and weight strengthen the memory hook.', action: '' },
-        { name: 'Table', cue: 'A large white feather sweeping cleanly across the table', event: 'Stage A object 4: White feather', meaning: 'Clear texture makes a landmark vivid.', action: '' },
-        { name: 'Window', cue: 'A warm lit candle standing on the windowsill', event: 'Stage A object 5: Lit candle', meaning: 'Light and warmth anchor the final stop.', action: '' }
+        { name: 'Landmark 1' },
+        { name: 'Landmark 2' },
+        { name: 'Landmark 3' },
+        { name: 'Landmark 4' },
+        { name: 'Landmark 5' }
       ]
     },
     {
-      id: 'extended-garden',
-      label: 'Extended Place · Room + Garden (Stage C)',
-      name: 'Room & Imaginary Garden',
+      id: 'extended-annex',
+      label: 'Example · Known Place + Imagined Annex (Stage B)',
+      name: 'Known & Imagined Annex',
       kind: 'extend',
-      stageTag: 'C',
+      stageTag: 'B',
       doorSymbol: 'Arch',
-      purpose: 'Push through a familiar window into an invented garden annex.',
+      purpose: 'Start in a place you know, open a threshold at its edge, and step into an imagined continuation.',
       stops: [
-        { name: 'Front door' },
-        { name: 'Table' },
-        { name: 'Window' },
-        { name: 'Garden gate' },
-        { name: 'Stone bench' },
-        { name: 'Stone fountain' }
+        { name: 'Known start' },
+        { name: 'Known midpoint' },
+        { name: 'Outer threshold' },
+        { name: 'Imagined landmark 1' },
+        { name: 'Imagined landmark 2' },
+        { name: 'Imagined landmark 3' }
       ]
     },
     {
       id: 'coastal-observatory',
-      label: 'Imaginary · Coastal Observatory (Stage D/E)',
+      label: 'Example · Coastal Observatory (Imaginary)',
       name: 'Coastal Observatory',
       kind: 'imagined',
-      stageTag: 'D',
+      stageTag: 'C',
       doorSymbol: 'Compass',
-      purpose: 'Wholly imaginary cliffside palace with 5 clear vertical stops.',
+      purpose: 'Optional example of a wholly imaginary cliffside palace with 5 distinct landmarks.',
       stops: [
-        { name: 'Iron cliff gate' },
-        { name: 'Spiral stairs' },
-        { name: 'Round map table' },
-        { name: 'Telescope dome' },
-        { name: 'Sea balcony' }
+        { name: 'Cliff threshold' },
+        { name: 'Spiral ascent' },
+        { name: 'Round map hall' },
+        { name: 'Sky dome' },
+        { name: 'Sea overlook' }
       ]
     },
     {
-      id: 'woodland-house',
-      label: 'Imaginary · Woodland House (Stage D/E)',
-      name: 'Woodland House',
+      id: 'woodland-path',
+      label: 'Example · Woodland Clearing (Imaginary)',
+      name: 'Woodland Clearing',
       kind: 'imagined',
-      stageTag: 'D',
+      stageTag: 'C',
       doorSymbol: 'Leaf',
-      purpose: 'Quiet timber house in tall pines for emotional memories.',
+      purpose: 'Optional example of an open outdoor imaginary palace for emotional memories.',
       stops: [
-        { name: 'Cedar porch' },
-        { name: 'Stone fireplace' },
-        { name: 'Oak workbench' },
-        { name: 'Loft skylight' },
-        { name: 'Stream bridge' }
+        { name: 'Mossy trailhead' },
+        { name: 'Fallen cedar' },
+        { name: 'Sunlit clearing' },
+        { name: 'High ridge' },
+        { name: 'Quiet stream' }
       ]
     },
     {
-      id: 'underground-library',
-      label: 'Imaginary · Underground Library (Stage D/E)',
-      name: 'Underground Library',
+      id: 'underground-archive',
+      label: 'Example · Quiet Archive (Imaginary)',
+      name: 'Quiet Archive',
       kind: 'imagined',
-      stageTag: 'D',
+      stageTag: 'E',
       doorSymbol: 'Lamp',
-      purpose: 'Quiet stone archive below ground for agency and repair memories.',
+      purpose: 'Optional example of a sheltered imaginary palace for agency and self-respect memories.',
       stops: [
-        { name: 'Stone doorway' },
-        { name: 'Lantern desk' },
-        { name: 'Oak alcove' },
-        { name: 'Quiet fountain' },
-        { name: 'Daylight stairs' }
+        { name: 'Stone arch' },
+        { name: 'Lantern gallery' },
+        { name: 'Echo alcove' },
+        { name: 'Still pool' },
+        { name: 'Daylight rise' }
       ]
     },
     {
       id: 'cbt-palace',
-      label: '8-Stop CBT Thought-Record Palace',
-      name: 'CBT Thought-Record Palace',
-      kind: 'familiar',
+      label: '8-Landmark CBT Processing Route',
+      name: 'CBT Spatial Route',
+      kind: 'imagined',
       stageTag: 'cbt',
       doorSymbol: 'Scale',
-      purpose: 'Walk 8 spatial stops to check facts, feelings, thoughts, evidence, and next action.',
+      purpose: 'Map the 8 universal cognitive-restructuring principles onto any 8 landmarks in your chosen palace.',
       stops: [
-        { name: '1. Entrance', cue: 'A plain slate board bolted beside the entrance', event: 'What happened? State only observable facts.', meaning: 'Facts calm the mind before stories take over.', action: 'Pause at the Entrance and name one plain fact first.' },
-        { name: '2. Bench', cue: 'A heavy wool blanket resting on the bench', event: 'What feelings arose in my body?', meaning: 'Feelings are honest signals, not mistakes.', action: '' },
-        { name: '3. Mirror', cue: 'One chalk sentence written across the mirror', event: 'What automatic thought did I conclude?', meaning: 'A thought on glass can be tested instead of obeyed.', action: '' },
-        { name: '4. First shelf', cue: 'Solid wooden blocks stacked on the first shelf', event: 'What real evidence supports that thought?', meaning: 'Facing real concerns keeps thinking honest.', action: '' },
-        { name: '5. Second shelf', cue: 'A bright lantern lighting books on the second shelf', event: 'What real evidence limits or challenges it?', meaning: 'One event never defines my whole self.', action: '' },
-        { name: '6. Window', cue: 'Wide shutters thrown open to the whole sky', event: 'What fair, balanced view fits all facts?', meaning: 'A wider view holds both honesty and self-respect.', action: '' },
-        { name: '7. Clock', cue: 'A slow brass clock ticking steadily on the wall', event: 'How do I feel right now?', meaning: 'I do not have to force instant relief to act well.', action: '' },
-        { name: '8. Exit', cue: 'Walking boots lined up neatly by the exit door', event: 'What small useful action comes next?', meaning: 'Small real actions build genuine self-trust.', action: 'When harsh self-talk hits, walk Entrance → Mirror → Window → Exit.' }
+        { name: '1. Plain facts', event: 'What happened? State only observable facts.', meaning: 'Facts steady the mind before stories take over.', action: 'Name one plain observable fact first.' },
+        { name: '2. Real feeling', event: 'What feelings arose in my body?', meaning: 'Feelings are honest signals, not flaws.', action: '' },
+        { name: '3. Automatic thought', event: 'What quick conclusion did my mind jump to?', meaning: 'A thought can be examined instead of obeyed.', action: '' },
+        { name: '4. Evidence for', event: 'What real facts support that thought?', meaning: 'Facing real concerns keeps thinking honest.', action: '' },
+        { name: '5. Evidence against', event: 'What real facts limit or contradict it?', meaning: 'One event never defines my whole identity.', action: '' },
+        { name: '6. Wider view', event: 'What fairer, wider view fits all the facts?', meaning: 'A wider view holds both honesty and self-respect.', action: '' },
+        { name: '7. Present check', event: 'How do I actually feel right now?', meaning: 'I do not have to force instant relief to act well.', action: '' },
+        { name: '8. Next agency step', event: 'What small useful action comes next?', meaning: 'Small honest actions build real self-trust.', action: 'Walk Facts → Thought → Wider View → Next Step when spiralling.' }
       ]
     }
   ]);
 
   const EIGHT_BREATH_PHASES = Object.freeze([
-    { id: 'locate', breaths: 'Breaths 1–2', label: 'Locate spot & event' },
+    { id: 'locate', breaths: 'Breaths 1–2', label: 'Arrive & recall moment' },
     { id: 'feel', breaths: 'Breaths 3–4', label: 'Feel then & now' },
-    { id: 'bind', breaths: 'Breaths 5–6', label: 'Bind symbol & meaning' },
-    { id: 'retrieve', breaths: 'Breaths 7–8', label: 'Look away & test' }
+    { id: 'bind', breaths: 'Breaths 5–6', label: 'Bind symbol & truth' },
+    { id: 'retrieve', breaths: 'Breaths 7–8', label: 'Clear & test recall' }
   ]);
 
+  // Universal, place-agnostic CBT spatial principles (fit any real or imaginary environment)
   const CBT_LOCATIONS = Object.freeze([
     {
-      landmark: 'Entrance',
-      question: 'What happened?',
-      symbol: 'A plain slate board by the door',
-      inhale: 'Stand at the Entrance slate.',
-      exhale: 'Name only what actually happened.',
-      own: 'At the Entrance: state only the plain facts.'
+      landmark: 'Landmark 1 · Plain facts',
+      question: 'What actually happened?',
+      symbol: 'Any clear surface holding bare facts only',
+      inhale: 'Arrive at landmark one.',
+      exhale: 'Place only the plain facts.',
+      own: 'Landmark 1: state only what actually happened.'
     },
     {
-      landmark: 'Bench',
-      question: 'What feelings arose?',
-      symbol: 'A warm blanket on the bench',
-      inhale: 'Sit down on the Bench.',
-      exhale: 'Name the feeling in your body.',
-      own: 'At the Bench: name the real feeling present.'
+      landmark: 'Landmark 2 · Real feeling',
+      question: 'What emotion is present?',
+      symbol: 'A physical sensation or weight resting here',
+      inhale: 'Move to landmark two.',
+      exhale: 'Name the real feeling here.',
+      own: 'Landmark 2: name the emotion without judging it.'
     },
     {
-      landmark: 'Mirror',
-      question: 'What did I conclude?',
-      symbol: 'A chalk sentence on the mirror',
-      inhale: 'Look at the Mirror glass.',
-      exhale: 'See your thought as a guess.',
-      own: 'At the Mirror: inspect the automatic conclusion.'
+      landmark: 'Landmark 3 · Raw thought',
+      question: 'What automatic story appeared?',
+      symbol: 'The thought displayed outside yourself',
+      inhale: 'Move to landmark three.',
+      exhale: 'See the raw thought clearly.',
+      own: 'Landmark 3: view the automatic thought as a hypothesis.'
     },
     {
-      landmark: 'First shelf',
-      question: 'What supports that thought?',
-      symbol: 'Wooden blocks on the first shelf',
-      inhale: 'Look at the First shelf.',
-      exhale: 'What real facts support it?',
-      own: 'At the First shelf: list real supporting facts.'
+      landmark: 'Landmark 4 · Evidence for',
+      question: 'What facts support it?',
+      symbol: 'Solid pieces representing real concerns',
+      inhale: 'Move to landmark four.',
+      exhale: 'Place real facts supporting it.',
+      own: 'Landmark 4: list genuine facts supporting the thought.'
     },
     {
-      landmark: 'Second shelf',
-      question: 'What limits that thought?',
-      symbol: 'A lantern on the second shelf',
-      inhale: 'Light the Second shelf.',
-      exhale: 'What facts challenge or limit it?',
-      own: 'At the Second shelf: recall facts that limit the claim.'
+      landmark: 'Landmark 5 · Evidence against',
+      question: 'What facts contradict or limit it?',
+      symbol: 'Light revealing what the harsh story missed',
+      inhale: 'Move to landmark five.',
+      exhale: 'Place facts that challenge it.',
+      own: 'Landmark 5: recall real evidence that limits the claim.'
     },
     {
-      landmark: 'Window',
-      question: 'What balanced view fits?',
-      symbol: 'Wide open window shutters',
-      inhale: 'Throw the Window wide open.',
-      exhale: 'See the fair, balanced picture.',
-      own: 'At the Window: form one balanced interpretation.'
+      landmark: 'Landmark 6 · Wider view',
+      question: 'What fairer view fits everything?',
+      symbol: 'An open expanse or horizon',
+      inhale: 'Move to landmark six.',
+      exhale: 'Form a fairer, wider view.',
+      own: 'Landmark 6: synthesize one balanced, honest perspective.'
     },
     {
-      landmark: 'Clock',
-      question: 'How do I feel now?',
-      symbol: 'A steady brass wall clock',
-      inhale: 'Look at the slow Clock.',
-      exhale: 'Notice how you feel right now.',
-      own: 'At the Clock: check your feeling honestly, without forcing.'
+      landmark: 'Landmark 7 · Present check',
+      question: 'How do I feel right now?',
+      symbol: 'A steady rhythm marking present time',
+      inhale: 'Move to landmark seven.',
+      exhale: 'Notice how you feel now.',
+      own: 'Landmark 7: check your present feeling honestly without forcing.'
     },
     {
-      landmark: 'Exit',
-      question: 'What useful step follows?',
-      symbol: 'Walking boots by the exit',
-      inhale: 'Step to the Exit boots.',
-      exhale: 'Pick one small useful action.',
-      own: 'At the Exit: choose one concrete next step.'
+      landmark: 'Landmark 8 · Grounded agency',
+      question: 'What small useful step follows?',
+      symbol: 'A forward path leading back into life',
+      inhale: 'Move to landmark eight.',
+      exhale: 'Choose one grounded next step.',
+      own: 'Landmark 8: commit to one small real-world action.'
     }
   ]);
-
-  function shortName(name, fallback) {
-    const raw = (name || fallback || 'this spot').trim();
-    return raw.replace(/^\d+\.\s*/, '').replace(/\s*\(.*?\)\s*/g, '').trim() || fallback || 'this spot';
-  }
-
-  function stopList(stops) {
-    const cleaned = Array.isArray(stops)
-      ? stops.map(s => (typeof s === 'string' ? s : s && s.name ? s.name : '')).map(s => s.trim()).filter(Boolean)
-      : [];
-    return cleaned.length >= 2 ? cleaned : ['Front door', 'Shoe rack', 'Armchair', 'Table', 'Window'];
-  }
 
   function cue(title, inhale, exhale, own, extra) {
     return Object.assign({
@@ -298,349 +289,333 @@
     }, extra || {});
   }
 
-  // ---- Stage A: Known Place + Interacting Objects (15 breaths for 5 stops) ----
-  function buildStageA(names) {
-    const route = names.slice(0, 5);
+  // ---- Stage A: Start with a Known Place (14 breaths, 100% universal) ----
+  function buildStageA() {
     return [
       {
-        id: 'empty-walk',
-        title: 'Walk the empty route',
-        prompt: 'Picture each familiar spot in order.',
-        detail: 'Walk the same path at eye level so the order becomes automatic.',
-        example: 'Front door → Shoe rack → Armchair → Table → Window.',
-        cues: route.map((n, i) => {
-          const s = shortName(n, `Stop ${i + 1}`);
-          return cue(`Spot ${i + 1} · ${s}`, `Stand at ${s}.`, `See ${s} clearly.`, `See ${s} clearly as Spot ${i + 1}.`, { stop: i, phase: 'route' });
-        })
+        id: 'summon-known',
+        title: 'Choose and enter a known place',
+        prompt: 'Start with any real environment you know effortlessly before inventing new worlds.',
+        detail: 'Known spatial memory already exists in your brain—pick a home, street, park, or trail and sense five distinct landmarks along one natural path.',
+        example: 'Any familiar place works: a street walk, a room, a park path, or a workplace.',
+        cues: [
+          cue('Choose a known place', 'Choose a place you know well.', 'Let that space appear around you.', 'Pick any familiar place and let it come into view.', { phase: 'route' }),
+          cue('Sense ground & light', 'Sense the ground and light.', 'Choose where your path begins.', 'Feel the scale, surfaces, and starting point of this space.', { phase: 'route' }),
+          cue('Pick 5 landmarks', 'Pick five clear landmarks ahead.', 'Keep them in one simple order.', 'Choose five distinct spots along one natural direction.', { phase: 'route' }),
+          cue('Walk empty path', 'Step through your five landmarks.', 'Feel the route hold together.', 'Move through all five spots cleanly from start to finish.', { phase: 'route' })
+        ]
       },
       {
-        id: 'bind-objects',
-        title: 'Place 5 vivid objects',
-        prompt: 'Make each object physically touch its spot.',
-        detail: 'Big, moving, touching images stick effortlessly without repeating words.',
-        example: 'Lemon wedging the door, boat rocking on the shoe rack, bell over the chair.',
-        cues: route.map((n, i) => {
-          const s = shortName(n, `Stop ${i + 1}`);
-          const drill = STAGE_A_DRILL_OBJECTS[i];
-          const out = drill ? drill.shortAction : `Place a bright object on ${s}.`;
-          return cue(`Place object ${i + 1}`, `Step to ${s}.`, out, `At ${s}: ${out}`, { stop: i, phase: 'bind' });
-        })
+        id: 'bind-symbols',
+        title: 'Anchor vivid interacting symbols',
+        prompt: 'Attach one memorable symbol to each landmark using motion, contact, scale, or sound.',
+        detail: 'Space locks memory best when an image physically touches or transforms the landmark instead of floating passively nearby.',
+        example: 'Pick any striking object or symbol you like—make it move, glow, chime, or lean against the landmark.',
+        cues: STAGE_A_DRILL_OBJECTS.map((principle, i) =>
+          cue(
+            `Anchor landmark ${i + 1}`,
+            i === 0 ? 'Arrive at landmark one.' : `Move to landmark ${['one', 'two', 'three', 'four', 'five'][i]}.`,
+            principle.shortAction,
+            `At landmark ${i + 1}: ${principle.shortAction}`,
+            { stop: i, phase: 'bind' }
+          )
+        )
       },
       {
-        id: 'test-objects',
-        title: 'Recall from the spots alone',
-        prompt: 'Visit each spot and let the object pop back up.',
-        detail: 'Testing retrieval right away locks the Method of Loci mechanic in.',
-        example: 'See the front door — notice the yellow lemon wedged beneath it.',
-        cues: route.map((n, i) => {
-          const s = shortName(n, `Stop ${i + 1}`);
-          const drill = STAGE_A_DRILL_OBJECTS[i];
-          const ask = drill ? drill.recallAsk : 'What object did you put here?';
-          return cue(`Test spot ${i + 1}`, `Return to ${s}.`, ask, `At ${s}: ${ask}`, { stop: i, phase: 'retrieve', concealStops: true });
-        })
+        id: 'recall-space',
+        title: 'Recall from space alone',
+        prompt: 'Revisit each landmark cleanly and let the space pull its symbol back up.',
+        detail: 'Immediate retrieval trains your brain to trust spatial cues instead of verbal repetition.',
+        example: 'Simply step back to each spot and wait half a breath for the symbol to reappear.',
+        cues: STAGE_A_DRILL_OBJECTS.map((principle, i) =>
+          cue(
+            `Recall landmark ${i + 1}`,
+            i === 0 ? 'Return to landmark one.' : `Move to landmark ${['one', 'two', 'three', 'four', 'five'][i]}.`,
+            principle.recallAsk,
+            `At landmark ${i + 1}: ${principle.recallAsk}`,
+            { stop: i, phase: 'retrieve', concealStops: true }
+          )
+        )
       }
     ];
   }
 
-  // ---- Stage B: 8-Breath Emotional Memory Protocol (3 + 8 + 2 = 13 breaths) ----
-  function buildStageB(names, targetStopName) {
-    const t = shortName(targetStopName || names[0], 'your spot');
-    const warmupStops = names.slice(0, Math.min(3, names.length));
+  // ---- Stage B: Extend a Known Place into Imagination (10 breaths, 100% universal) ----
+  function buildStageB() {
     return [
       {
-        id: 'route-warmup',
-        title: 'Arrive in your place',
-        prompt: 'Take a few calm breaths to step inside your palace.',
-        detail: 'Arrive cleanly before encoding your emotional memory.',
-        example: 'Walk your first spots calmly at one breath each.',
-        cues: warmupStops.map((n, i) => {
-          const s = shortName(n, `Stop ${i + 1}`);
-          return cue(`Arrive · ${s}`, `Step to ${s}.`, `See it clearly.`, `Arrive cleanly at ${s}.`, { stop: i, phase: 'route' });
-        })
-      },
-      {
-        id: 'encode-8-breaths',
-        title: `8-Breath memory at ${t}`,
-        prompt: 'Save one real emotional memory across 8 steady breaths.',
-        detail: '1–2 Locate · 3–4 Feel then & now · 5–6 Bind symbol & meaning · 7–8 Look away & test.',
-        example: 'Choose a real moment of Agency, Connection, Self-respect, Repair, Curiosity, or Care.',
+        id: 'open-threshold',
+        title: 'Cross from known into imagined',
+        prompt: 'Use a familiar place as a launchpad, then open an edge into a newly imagined space.',
+        detail: 'Extending a known environment bridges effortlessly from recalling real places to inventing entirely new ones.',
+        example: 'Step through a boundary, archway, path, or horizon into any new space your mind invents.',
         cues: [
-          cue('Breath 1 · Locate spot', `Stand at ${t}.`, 'See its exact shape.', `Stand clearly at ${t}.`, { stop: 'target', phase: 'locate', breathOf8: 1 }),
-          cue('Breath 2 · Pick memory', 'Recall one real moment.', 'See where you were.', 'Bring one specific real memory to mind.', { stop: 'target', phase: 'locate', breathOf8: 2 }),
-          cue('Breath 3 · Feel then', 'What did you feel then?', 'Remember that feeling plainly.', 'Recall what you felt back then.', { stop: 'target', phase: 'feel', breathOf8: 3 }),
-          cue('Breath 4 · Feel now', 'What do you feel now?', 'Let it be here honestly.', 'Notice what arises right now without forcing.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
-          cue('Breath 5 · Bind symbol', 'Pick one vivid object.', `Make it touch ${t}.`, `Place a vivid symbol touching ${t}.`, { stop: 'target', phase: 'bind', breathOf8: 5 }),
-          cue('Breath 6 · Name meaning', 'What does this show?', 'Say one honest truth.', 'Link one grounded, revisable meaning.', { stop: 'target', phase: 'bind', breathOf8: 6 }),
-          cue('Breath 7 · Look away', 'Look at your real room.', 'Clear the picture completely.', 'Break the image and feel the real room.', { stop: 'target', phase: 'retrieve', breathOf8: 7 }),
-          cue('Breath 8 · Test recall', `Return to ${t}.`, 'See the symbol return.', `Return to ${t} and retrieve unaided.`, { stop: 'target', phase: 'retrieve', breathOf8: 8 })
+          cue('Enter known place', 'Enter a place you know.', 'Move toward its outer edge.', 'Begin in your familiar space and approach its boundary.', { stop: 0, phase: 'route' }),
+          cue('Open a threshold', 'Create an opening there.', 'Step beyond what you know.', 'Open any boundary into brand-new imagined territory.', { stop: 1, phase: 'route' }),
+          cue('Form new space', 'Let an imagined space form.', 'Sense its air, light, and ground.', 'Allow any landscape, structure, or atmosphere to emerge.', { stop: 2, phase: 'route' }),
+          cue('Set 3 new landmarks', 'Choose three distinct new landmarks.', 'Set them in one clear path.', 'Mark three unmistakable spots in your imagined continuation.', { stop: 3, phase: 'route' })
         ]
       },
       {
-        id: 'carry-action',
-        title: 'Carry it into today',
-        prompt: 'Link this memory to one small real-world action.',
-        detail: 'Memories shape identity most when linked to real choices.',
-        example: 'When I feel rushed, I will pause for one breath.',
+        id: 'solidify-extension',
+        title: 'Lock known and imagined together',
+        prompt: 'Walk the combined route forward and backward so the boundary feels solid.',
+        detail: 'Reversing direction turns a fleeting daydream into stable spatial architecture.',
+        example: 'Move smoothly from known space across the threshold, then retrace your steps back.',
         cues: [
-          cue('Next action', 'Picture one moment today.', 'Choose one helpful response.', 'Link this memory to a real moment today.', { stop: 'target', phase: 'action' }),
-          cue('Close gently', 'Let the image soften.', 'Keep this steadiness.', 'Return gently to the room.', { stop: 'target', phase: 'action' })
-        ]
-      }
-    ];
-  }
-
-  // ---- Stage C: Extend a Known Place (12 breaths) ----
-  function buildStageC(names, targetStopName) {
-    const s1 = shortName(names[0], 'Front door');
-    const boundary = shortName(names[Math.min(2, names.length - 1)], 'Window');
-    const newStop = shortName(targetStopName || names[names.length - 1], 'Stone bench');
-    return [
-      {
-        id: 'known-to-boundary',
-        title: 'Walk to the boundary',
-        prompt: 'Start in your familiar room and push open a door or window.',
-        detail: 'Adding an imagined annex onto a real room trains spatial invention safely.',
-        example: 'Walk Front door → Window, then step out into an invented garden.',
-        cues: [
-          cue('Known start', `Stand at ${s1}.`, 'Feel how easy it is.', `Start at ${s1}.`, { stop: 0, phase: 'route' }),
-          cue('Reach boundary', `Walk to ${boundary}.`, 'Push it wide open.', `Open ${boundary} into new space.`, { stop: Math.min(2, names.length - 1), phase: 'route' }),
-          cue('New landmark 1', 'Step through a garden gate.', 'See its color and size.', 'Invent a clear garden gate.', { phase: 'route' }),
-          cue('New landmark 2', 'Walk to a stone bench.', 'Notice its cool texture.', 'Place a stone bench ahead.', { phase: 'route' }),
-          cue('New landmark 3', 'Stop at a stone fountain.', 'Hear water splashing.', 'Place a fountain at the end.', { phase: 'route' })
+          cue('Walk forward', 'Walk from known into imagined.', 'Notice each landmark clearly.', 'Move forward across the threshold through your new landmarks.', { phase: 'retrieve', concealStops: true }),
+          cue('Walk backward', 'Turn and walk back again.', 'Feel the boundary connect cleanly.', 'Retrace from the final imagined landmark back to your known start.', { phase: 'retrieve', concealStops: true }),
+          cue('Sense stability', 'Look across your extended world.', 'Notice how stable it feels.', 'Register the whole connected space as one coherent map.', { phase: 'route' })
         ]
       },
       {
-        id: 'verify-extension',
-        title: 'Walk old + new in order',
-        prompt: 'Test the combined route forward and backward.',
-        detail: 'If it feels clear both ways, it is ready to hold a memory.',
-        example: 'Front door → Window → Gate → Bench → Fountain, then backward.',
+        id: 'anchor-extension',
+        title: 'Test one symbol in imagined space',
+        prompt: 'Anchor one vivid symbol inside the newly imagined area and verify recall.',
+        detail: 'Confirming recall proves an invented environment holds memories just as reliably as a real one.',
+        example: 'Place one meaningful emblem at any new landmark, clear the picture, and return.',
         cues: [
-          cue('Forward walk', `Jump back to ${s1}.`, 'Walk straight into the garden.', 'Walk from known room into invented annex.', { phase: 'retrieve', concealStops: true }),
-          cue('Backward walk', 'Start at the fountain.', `Walk back to ${s1}.`, 'Walk the whole route backward.', { phase: 'retrieve', concealStops: true })
-        ]
-      },
-      {
-        id: 'encode-in-annex',
-        title: `Save a memory at ${newStop}`,
-        prompt: 'Place one real emotional memory in your new imagined stop.',
-        detail: 'Use the same calm breath rhythm to bind symbol and meaning.',
-        example: 'Place a bright compass on the stone bench for a moment of clear direction.',
-        cues: [
-          cue('Locate & recall', `Stand at ${newStop}.`, 'Bring one real memory here.', `Recall a real memory at ${newStop}.`, { stop: 'target', phase: 'locate', breathOf8: 1 }),
-          cue('Feel honestly', 'Notice what you felt then.', 'Welcome what is here now.', 'Feel honestly without forcing.', { stop: 'target', phase: 'feel', breathOf8: 3 }),
-          cue('Bind symbol', 'Place a touching symbol.', 'Name one honest meaning.', 'Bind a vivid object and grounded meaning.', { stop: 'target', phase: 'bind', breathOf8: 5 }),
-          cue('Break image', 'Look at your real room.', 'Clear the picture.', 'Break imagery briefly.', { stop: 'target', phase: 'retrieve', breathOf8: 7 }),
-          cue('Test recall', `Return to ${newStop}.`, 'See the memory pop back.', `Retrieve your memory at ${newStop}.`, { stop: 'target', phase: 'retrieve', breathOf8: 8 })
+          cue('Place symbol', 'Step into your new space.', 'Place one meaningful symbol there.', 'Bind one vivid symbol to a new imagined landmark.', { stop: 'target', phase: 'bind' }),
+          cue('Clear imagery', 'Clear your mind completely.', 'Feel your real breath here.', 'Drop the scene for one full breath.', { phase: 'retrieve' }),
+          cue('Verify recall', 'Return to that new landmark.', 'Let the symbol reappear.', 'Step back in and retrieve the symbol unaided.', { stop: 'target', phase: 'retrieve' })
         ]
       }
     ];
   }
 
-  // ---- Stage D: Wholly Imaginary Palace (14 breaths) ----
-  function buildStageD(names, targetStopName) {
-    const route = names.slice(0, 5);
-    const t = shortName(targetStopName || route[0], 'Landmark 1');
+  // ---- Stage C: Create a Wholly Imaginary Palace from Scratch (11 breaths, 100% universal) ----
+  function buildStageC() {
     return [
       {
-        id: 'sculpt-palace',
-        title: 'Build 5 imaginary landmarks',
-        prompt: 'Invent a bold entrance and 5 clear landmarks in fixed order.',
-        detail: 'Use high contrast: gates, stairs, tables, domes, balconies, or fountains.',
-        example: 'Coastal Observatory: Iron gate → Spiral stairs → Map table → Dome → Sea balcony.',
+        id: 'generate-world',
+        title: 'Generate a new imaginary world',
+        prompt: 'Create a completely original environment of any style, scale, or setting from scratch.',
+        detail: 'It can be indoors, outdoors, ancient, futuristic, natural, or abstract—only clear sensory contrast and path order matter.',
+        example: 'A quiet forest trail, a cliffside observatory, a sunlit courtyard, a vessel in space, or an underground sanctuary.',
         cues: [
-          cue('Setting & light', 'Picture a brand-new place.', 'Set its light and weather.', 'Choose your imaginary palace setting.', { phase: 'route' }),
-          ...route.map((n, i) => {
-            const s = shortName(n, `Landmark ${i + 1}`);
-            return cue(`Build stop ${i + 1}`, `Step to ${s}.`, 'Make it big and clear.', `Sculpt ${s} as Stop ${i + 1}.`, { stop: i, phase: 'route' });
-          })
+          cue('Choose mood & world', 'Choose a mood for your palace.', 'Let a brand-new world appear.', 'Let an original environment take shape around a chosen feeling.', { phase: 'route' }),
+          cue('Sense light & ground', 'Sense its light, scale, and air.', 'Feel the path beneath you.', 'Ground your senses inside the invented environment.', { phase: 'route' }),
+          cue('Set starting point', 'Mark where your journey starts.', 'Make the entry unmistakable.', 'Establish a clear point of arrival for every future visit.', { phase: 'route' })
+        ]
+      },
+      {
+        id: 'sculpt-landmarks',
+        title: 'Sculpt five distinct landmarks',
+        prompt: 'Shape five unmistakable landmarks along one natural direction of movement.',
+        detail: 'Contrast height, light, texture, and shape so no two landmarks ever blur together.',
+        example: 'Make each spot clearly distinct in form and atmosphere—never five identical spaces.',
+        cues: [
+          cue('Landmark 1', 'Shape your first landmark.', 'Give it bold form and texture.', 'Sculpt Landmark 1 with unmistakable visual contrast.', { stop: 0, phase: 'route' }),
+          cue('Landmark 2', 'Move onward to landmark two.', 'Make it clearly different.', 'Give Landmark 2 a distinct shape, light, or height.', { stop: 1, phase: 'route' }),
+          cue('Landmark 3', 'Continue to landmark three.', 'Notice its height and light.', 'Establish Landmark 3 cleanly along your path.', { stop: 2, phase: 'route' }),
+          cue('Landmark 4', 'Turn toward landmark four.', 'Keep the path unmistakable.', 'Give Landmark 4 its own clear identity.', { stop: 3, phase: 'route' }),
+          cue('Landmark 5', 'Reach your fifth landmark.', 'Pause and take in its view.', 'Complete the path with a memorable final vantage point.', { stop: 4, phase: 'route' })
         ]
       },
       {
         id: 'lock-imaginary',
-        title: 'Walk forward & backward',
-        prompt: 'Test your brand-new route empty before putting anything in it.',
-        detail: 'Walking forward and backward cements an imaginary palace fast.',
-        example: '1 → 2 → 3 → 4 → 5, then 5 → 4 → 3 → 2 → 1.',
+        title: 'Lock the imaginary palace',
+        prompt: 'Walk your newly created world forward, backward, and after clearing your mind.',
+        detail: 'Testing the empty palace right away stabilizes it as permanent mental architecture.',
+        example: 'Walk 1 → 5, then 5 → 1, break focus briefly, and re-enter cleanly.',
         cues: [
-          cue('Walk forward', 'Start at Stop 1.', 'Walk 1 to 5 cleanly.', 'Walk your new palace forward.', { phase: 'retrieve', concealStops: true }),
-          cue('Walk backward', 'Start at Stop 5.', 'Walk 5 back to 1.', 'Walk your new palace backward.', { phase: 'retrieve', concealStops: true })
-        ]
-      },
-      {
-        id: 'encode-imaginary',
-        title: `Encode a memory at ${t}`,
-        prompt: 'Save one real memory inside your new imaginary palace.',
-        detail: 'Locate, feel honestly, bind symbol & meaning, step away, and retrieve.',
-        example: 'Place a glowing lantern on the map table for a moment of clarity.',
-        cues: [
-          cue('Locate & recall', `Stand at ${t}.`, 'Bring one real moment here.', `Recall one real memory at ${t}.`, { stop: 'target', phase: 'locate', breathOf8: 1 }),
-          cue('Feel then', 'What did you feel then?', 'Remember it clearly.', 'Recall what you felt then.', { stop: 'target', phase: 'feel', breathOf8: 3 }),
-          cue('Feel now', 'What do you feel now?', 'Let it stay as-is.', 'Welcome what is present now.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
-          cue('Bind symbol', 'Place a moving symbol.', `Let it touch ${t}.`, `Bind a touching symbol at ${t}.`, { stop: 'target', phase: 'bind', breathOf8: 5 }),
-          cue('Look away', 'Feel your real room.', 'Drop the picture.', 'Clear the picture completely.', { stop: 'target', phase: 'retrieve', breathOf8: 7 }),
-          cue('Test recall', `Return to ${t}.`, 'See the memory return.', `Test unaided recall at ${t}.`, { stop: 'target', phase: 'retrieve', breathOf8: 8 })
+          cue('Forward pass', 'Jump back to landmark one.', 'Walk one through five cleanly.', 'Walk your invented palace forward without hesitation.', { phase: 'retrieve', concealStops: true }),
+          cue('Backward pass', 'Reverse from five back to one.', 'Feel your invented world hold.', 'Walk backward to cement spatial relationships.', { phase: 'retrieve', concealStops: true }),
+          cue('Re-enter fresh', 'Look away, then step back in.', 'Your imaginary palace is real.', 'Clear the picture and confirm you can re-enter effortlessly.', { phase: 'retrieve', concealStops: true })
         ]
       }
     ];
   }
 
-  // ---- Stage E: Persistent Entrance Hall + Fresh Palace Each Session (12 breaths) ----
-  function buildStageE(names, targetStopName) {
-    const t = shortName(targetStopName || names[0], 'Landmark 1');
+  // ---- Stage D: 8-Breath Emotional Memory & Identity Encoding (10 breaths, 100% universal) ----
+  function buildStageD() {
+    return [
+      {
+        id: 'encode-8-breaths',
+        title: 'Encode an emotional memory (8 breaths)',
+        prompt: 'Inside any known or imaginary palace, encode one real emotional memory across 8 steady breaths.',
+        detail: '1–2 Locate & recall · 3–4 Feel then & welcome now without denial · 5–6 Bind symbol & identity truth · 7–8 Clear & test retrieval.',
+        example: 'Choose a real moment of agency, self-respect, connection, repair, curiosity, or quiet resilience.',
+        cues: [
+          cue('Breath 1 · Arrive', 'Enter your palace.', 'Arrive at one chosen landmark.', 'Enter any known or imagined palace and stand at one landmark.', { stop: 'target', phase: 'locate', breathOf8: 1 }),
+          cue('Breath 2 · Real moment', 'Recall one real, meaningful moment.', 'See it simply as it happened.', 'Bring one specific real memory cleanly to mind.', { stop: 'target', phase: 'locate', breathOf8: 2 }),
+          cue('Breath 3 · Feel then', 'Feel what you felt then.', 'Let that emotion come alive.', 'Reconnect honestly with the emotion of that moment.', { stop: 'target', phase: 'feel', breathOf8: 3 }),
+          cue('Breath 4 · Feel now', 'Notice what you feel right now.', 'Allow today’s feeling honestly.', 'Welcome whatever emotion is present today without denying it.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
+          cue('Breath 5 · Bind symbol', 'Turn the moment into a symbol.', 'Make it interact with the spot.', 'Place a vivid touching symbol onto this landmark.', { stop: 'target', phase: 'bind', breathOf8: 5 }),
+          cue('Breath 6 · Identity truth', 'Name what this proves about you.', 'Breathe that identity truth in.', 'Link one grounded, revisable truth about who you are.', { stop: 'target', phase: 'bind', breathOf8: 6 }),
+          cue('Breath 7 · Clear mind', 'Look away and clear the image.', 'Feel only your real breath.', 'Drop the visualization completely for one breath.', { stop: 'target', phase: 'retrieve', breathOf8: 7 }),
+          cue('Breath 8 · Test recall', 'Return to that same landmark.', 'Let symbol and feeling return.', 'Step back to the spot and retrieve memory unaided.', { stop: 'target', phase: 'retrieve', breathOf8: 8 })
+        ]
+      },
+      {
+        id: 'turn-into-agency',
+        title: 'Turn memory into living agency',
+        prompt: 'Connect this encoded truth to one small real-world choice so it shapes thought and action.',
+        detail: 'Emotional architecture transforms identity when recalled memories inform real decisions.',
+        example: 'When self-doubt or rush appears today, recall this landmark and act from steadiness.',
+        cues: [
+          cue('Link to action', 'Link this truth to real life.', 'Choose one small action today.', 'Pair this anchor with a concrete choice in daily life.', { stop: 'target', phase: 'action' }),
+          cue('Close gently', 'Let the scene settle gently.', 'Carry this steadiness forward.', 'Return to your surroundings carrying wider context.', { stop: 'target', phase: 'action' })
+        ]
+      }
+    ];
+  }
+
+  // ---- Stage E: Permanent Hub + Fresh Imaginary Palace Each Session (10 breaths, 100% universal) ----
+  function buildStageE() {
     return [
       {
         id: 'entrance-hall',
-        title: 'Enter your permanent Hall',
-        prompt: 'Start in one familiar Entrance Hall lined with doors to all your palaces.',
-        detail: 'Revisit one older door first so past memories never get lost.',
-        example: 'See doors marked Key, Compass, Leaf, and Scale along the hall.',
+        title: 'Enter your permanent hub',
+        prompt: 'Begin in one steady Entrance Hall or hub holding portals to every palace you build.',
+        detail: 'Revisit one older pathway briefly so past growth stays alive, then open a brand-new portal for today.',
+        example: 'Your hub can be a hall of doors, a starlit crossroads, a courtyard of arches, or any gathering place you choose.',
         cues: [
-          cue('Enter the Hall', 'Step into your Entrance Hall.', 'See doors along the walls.', 'Arrive in your permanent Entrance Hall.', { phase: 'route' }),
-          cue('Revisit old door', 'Touch one older palace door.', 'Recall one memory inside.', 'Revisit an earlier palace briefly.', { phase: 'retrieve' }),
-          cue('Find fresh door', 'Turn to a brand-new door.', 'Carve today’s symbol on it.', 'Mark a fresh door for today.', { phase: 'route' })
+          cue('Enter your hub', 'Enter your permanent hub.', 'Sense the paths you keep here.', 'Arrive in your steady Entrance Hall holding all past palaces.', { phase: 'route' }),
+          cue('Revisit older path', 'Touch one older pathway.', 'Let a past anchor resurface.', 'Briefly touch a previous palace so nothing gets lost.', { phase: 'retrieve' }),
+          cue('Open fresh portal', 'Create one brand-new portal.', 'Mark it with today’s emblem.', 'Place a clear symbol marking today’s new imaginary palace.', { phase: 'route' })
         ]
       },
       {
         id: 'build-fresh-palace',
-        title: 'Build today’s new palace',
-        prompt: 'Push the new door open and place 5 clear landmarks inside.',
-        detail: 'Build one landmark per breath without rushing.',
-        example: 'Open the door into a sunlit courtyard, stone arch, bridge, tower, and garden.',
+        title: 'Generate today’s new palace',
+        prompt: 'Step through today’s portal and generate a fresh imaginary environment on the breath.',
+        detail: 'Generating a new palace each session keeps imagination flexible and prevents memory crowding.',
+        example: 'Let three distinct landmarks form cleanly, then walk them forward and backward.',
         cues: [
-          cue('Open new door', 'Push the fresh door open.', 'See a brand-new world.', 'Step into today’s new setting.', { phase: 'route' }),
-          cue('Place stops 1–2', 'Place Landmark 1 clearly.', 'Step onward to Landmark 2.', 'Build stops 1 and 2.', { stop: 0, phase: 'route' }),
-          cue('Place stops 3–4', 'Shape Landmark 3 clearly.', 'Move on to Landmark 4.', 'Build stops 3 and 4.', { stop: Math.min(2, names.length - 1), phase: 'route' }),
-          cue('Place stop 5', 'Finish at Landmark 5.', 'Walk 1 to 5 once.', 'Complete and check all 5 stops.', { stop: Math.min(4, names.length - 1), phase: 'route' })
+          cue('Enter fresh world', 'Step into a completely new world.', 'Sense its light, air, and ground.', 'Let today’s unique imaginary environment form effortlessly.', { phase: 'route' }),
+          cue('Landmarks 1 & 2', 'Shape landmark one clearly.', 'Move onward to landmark two.', 'Establish two unmistakable landmarks in clear order.', { stop: 0, phase: 'route' }),
+          cue('Landmark 3 & walk', 'Shape landmark three clearly.', 'Walk all three in clear order.', 'Complete the fresh path and walk it smoothly.', { stop: 2, phase: 'route' }),
+          cue('Lock fresh route', 'Walk backward from three to one.', 'Feel today’s new world hold.', 'Reverse the path so today’s palace stabilizes.', { phase: 'retrieve', concealStops: true })
         ]
       },
       {
         id: 'encode-and-close',
-        title: 'Encode & close the door',
-        prompt: 'Save today’s memory inside, then step back into the Entrance Hall.',
-        detail: 'Closing the door with its emblem keeps your new palace easy to find next week.',
-        example: 'See the carved symbol on the closed door before finishing.',
+        title: 'Encode emotional truth & close',
+        prompt: 'Anchor today’s emotional truth inside your new palace, then return to your permanent hub.',
+        detail: 'Seeing today’s emblem back in your hub makes the new palace easy to revisit anytime.',
+        example: 'Leave today’s portal clearly marked so your emotional architecture keeps expanding.',
         cues: [
-          cue('Recall moment', `Stand at ${t}.`, 'Bring today’s real memory.', `Hold today’s memory at ${t}.`, { stop: 'target', phase: 'locate', breathOf8: 1 }),
-          cue('Feel honestly', 'Notice what is felt now.', 'Welcome it without forcing.', 'Meet your feeling honestly.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
-          cue('Bind symbol', 'Place a vivid symbol.', 'Name one grounded meaning.', 'Bind symbol and revisable meaning.', { stop: 'target', phase: 'bind', breathOf8: 6 }),
-          cue('Test recall', 'Look away, then look back.', 'See the symbol return.', 'Verify recall unaided.', { stop: 'target', phase: 'retrieve', breathOf8: 8 }),
-          cue('Close Hall door', 'Step back to the Hall.', 'Close today’s door gently.', 'Leave the door marked in your Entrance Hall.', { phase: 'action' })
+          cue('Bind today’s truth', 'Hold a real emotional truth.', 'Bind its symbol to a landmark.', 'Anchor today’s meaningful feeling and symbol in this palace.', { stop: 'target', phase: 'bind', breathOf8: 5 }),
+          cue('Context & openness', 'Notice how this shapes who you are.', 'Keep present feelings welcome too.', 'Grow identity agency without suppressing novel emotions.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
+          cue('Return to hub', 'Step back into your hub.', 'Remember today’s emblem clearly.', 'Step back to your Entrance Hall and note the new portal.', { phase: 'action' })
         ]
       }
     ];
   }
 
-  // ---- Mode 2: Recall & Identity Loop (10 breaths) ----
-  function recallCourse(names) {
-    const route = names.slice(0, 5);
+  // ---- Mode 2: Recall & Identity Feedback Loop (10 breaths, 100% universal) ----
+  function recallCourse() {
     return [
       {
         id: 'walk-recall',
-        title: 'Recall from each spot',
-        prompt: 'Visit each landmark and let the stored memory appear unaided.',
-        detail: 'Try to remember before ever looking at your written card.',
-        example: 'Stand at each spot on the inhale; watch the symbol appear on the exhale.',
-        cues: route.map((n, i) => {
-          const s = shortName(n, `Stop ${i + 1}`);
-          return cue(`Recall · ${s}`, `Stand at ${s}.`, 'Let the symbol appear.', `Recall your memory at ${s}.`, { stop: i, phase: 'retrieve' });
-        })
+        title: 'Walk your emotional architecture',
+        prompt: 'Revisit your chosen palace and let each landmark bring its stored memory back unaided.',
+        detail: 'Recalling real evidence of agency, growth, and self-respect widens consciousness and counters narrow reactive habits.',
+        example: 'Move cleanly from landmark to landmark, letting each space pull its feeling and meaning into view.',
+        cues: [
+          cue('Enter palace', 'Enter your chosen palace.', 'Arrive at landmark one.', 'Step smoothly into the palace you want to recall.', { stop: 0, phase: 'retrieve' }),
+          cue('Recall landmark 1', 'Let landmark one speak first.', 'Recall the feeling and truth there.', 'Retrieve your first emotional anchor unaided.', { stop: 0, phase: 'retrieve' }),
+          cue('Recall landmark 2', 'Move along to landmark two.', 'Let its stored anchor arise.', 'Allow the second landmark to pull its memory back.', { stop: 1, phase: 'retrieve' }),
+          cue('Recall landmark 3', 'Visit landmark three calmly.', 'Feel your past growth clearly.', 'Sense the concrete evidence of your own growth.', { stop: 2, phase: 'retrieve' }),
+          cue('Sense whole route', 'Complete the rest of your route.', 'Sense the full architecture.', 'Hold the whole sequence of anchors in quiet awareness.', { stop: 4, phase: 'retrieve' })
+        ]
       },
       {
         id: 'identity-loop',
-        title: 'Context without denial',
-        prompt: 'Welcome what you feel right now while letting your palace widen perspective.',
-        detail: 'Your palace adds context to consciousness—it never denies novel feelings.',
-        example: 'I feel tense right now, AND I have handled hard moments before.',
+        title: 'Wider context without denial',
+        prompt: 'Welcome whatever novel emotion is present right now while letting your architecture widen perspective.',
+        detail: 'This feedback loop never forces fake positivity—it gives consciousness wider autobiographical context so you can respond with agency.',
+        example: 'Notice both what feels raw right now AND the wider trajectory of who you are becoming.',
         cues: [
-          cue('Welcome now', 'What do you feel now?', 'Let it be here honestly.', 'Acknowledge your present emotion first.', { phase: 'feel' }),
-          cue('Widen context', 'Recall one steady memory.', 'This moment is not everything.', 'Let past evidence widen your view.', { phase: 'bind' }),
-          cue('Update meaning', 'Is an old meaning still true?', 'Update it if you grew.', 'Keep your identity grounded and revisable.', { phase: 'bind' }),
-          cue('Choose action', 'Pick one small real step.', 'When this comes up, I will…', 'Choose one concrete next action.', { phase: 'action' }),
-          cue('Ground now', 'Feel your feet on the floor.', 'Carry this clarity forward.', 'Return steadily to the room.', { phase: 'action' })
+          cue('Welcome present', 'Notice what you feel right now.', 'Welcome novel feelings honestly.', 'Meet your present emotional state without suppression.', { phase: 'feel' }),
+          cue('Hold wider context', 'Never deny what hurts or shifts.', 'Hold this moment in wider context.', 'See this feeling as one true moment inside a larger life.', { phase: 'bind' }),
+          cue('Update identity', 'See who you are becoming.', 'Update any outgrown story.', 'Let your identity construction stay living and honest.', { phase: 'bind' }),
+          cue('Claim agency', 'Feel your own quiet agency.', 'Choose one grounded next step.', 'Translate self-awareness into one real action.', { phase: 'action' }),
+          cue('Ground in breath', 'Return to your real breath.', 'Carry this context into life.', 'Close calmly with grounded presence.', { phase: 'action' })
         ]
       }
     ];
   }
 
-  // ---- Mode 3: 8-Stop CBT Thought-Record Palace (10 breaths) ----
-  function cbtPalaceCourse(names) {
+  // ---- Mode 3: CBT Spatial Method (10 breaths, 100% universal principles) ----
+  function cbtPalaceCourse() {
     return [
       {
         id: 'cbt-facts-feelings',
-        title: 'Entrance → Mirror (Facts & Thought)',
-        prompt: 'Separate observable facts, real feelings, and the automatic thought.',
-        detail: 'Walking these 3 spots slows reactive spirals down immediately.',
-        example: 'Entrance slate → Bench blanket → Mirror chalk sentence.',
+        title: 'Landmarks 1–3 · Facts, Feeling & Thought',
+        prompt: 'Use the first three landmarks of any palace to separate bare facts, real feelings, and automatic thoughts.',
+        detail: 'Giving each cognitive step its own physical spot slows reactive loops and makes CBT second nature under stress.',
+        example: 'Any three landmarks work—assign Spot 1 to plain facts, Spot 2 to real feeling, Spot 3 to raw thought.',
         cues: CBT_LOCATIONS.slice(0, 3).map((loc, i) =>
-          cue(`${i + 1}. ${loc.landmark}`, loc.inhale, loc.exhale, loc.own, { stop: i < names.length ? i : undefined, phase: 'bind' })
+          cue(loc.landmark, loc.inhale, loc.exhale, loc.own, { stop: i, phase: 'bind' })
         )
       },
       {
         id: 'cbt-evidence-window',
-        title: 'Shelves → Window (Test & Balance)',
-        prompt: 'Weigh supporting and limiting evidence honestly, then open the wide view.',
-        detail: 'Real counter-evidence beats fake positivity every time.',
-        example: 'First shelf blocks → Second shelf lantern → Open Window.',
+        title: 'Landmarks 4–6 · Evidence & Wider View',
+        prompt: 'Use landmarks four through six to test supporting facts, limiting facts, and a fairer wider view.',
+        detail: 'Honest counter-evidence grounded in reality transforms thought patterns far more reliably than forced optimism.',
+        example: 'Spot 4 holds facts supporting the worry, Spot 5 holds facts limiting it, Spot 6 holds the balanced whole.',
         cues: CBT_LOCATIONS.slice(3, 6).map((loc, idx) => {
           const i = idx + 3;
-          return cue(`${i + 1}. ${loc.landmark}`, loc.inhale, loc.exhale, loc.own, { stop: i < names.length ? i : undefined, phase: 'bind' });
+          return cue(loc.landmark, loc.inhale, loc.exhale, loc.own, { stop: i, phase: 'bind' });
         })
       },
       {
         id: 'cbt-clock-exit',
-        title: 'Clock → Exit (Check & Act)',
-        prompt: 'Check how you feel now, choose one useful step, and practice repair.',
-        detail: 'Even if a feeling lingers, clarity lets you choose a good next step.',
-        example: 'Clock check → Exit walking boots → Repair cue.',
+        title: 'Landmarks 7–8 · Check, Repair & Act',
+        prompt: 'Check how you honestly feel now, choose one useful next step, and encode repair without harshness.',
+        detail: 'You do not have to erase a difficult feeling before taking a wise, self-respecting step.',
+        example: 'Spot 7 checks present reality honestly; Spot 8 commits to one small concrete action.',
         cues: [
           ...CBT_LOCATIONS.slice(6, 8).map((loc, idx) => {
             const i = idx + 6;
-            return cue(`${i + 1}. ${loc.landmark}`, loc.inhale, loc.exhale, loc.own, { stop: i < names.length ? i : undefined, phase: 'action' });
+            return cue(loc.landmark, loc.inhale, loc.exhale, loc.own, { stop: i, phase: 'action' });
           }),
-          cue('Repair cue', 'What needs acknowledging now?', 'What is kind and useful?', 'Practice honest self-compassion and repair.', { phase: 'action' }),
-          cue('Lock CBT route', 'Glance back down all 8 stops.', 'Walk this route anytime.', 'Lock the 8-stop CBT palace in memory.', { phase: 'retrieve' })
+          cue('Honest repair', 'Hold mistakes without harshness.', 'Choose repair and self-respect.', 'Practice grounded accountability without shame.', { phase: 'action' }),
+          cue('Lock CBT method', 'Glance across all eight spots.', 'Feel this thinking tool stick.', 'Lock all eight cognitive steps into spatial memory.', { phase: 'retrieve' })
         ]
       }
     ];
   }
 
-  // ---- Mode 4: Vipassana Observation Interval (8 breaths) ----
+  // ---- Mode 4: Vipassana Observation Interval (8 breaths, 100% universal) ----
   function vipassanaCourse() {
     return [
       {
         id: 'release-imagery',
-        title: 'Drop all imagined rooms',
-        prompt: 'Let the memory palace fade completely so you can feel raw reality.',
-        detail: 'Building a palace and observing raw present sensation are two distinct skills.',
-        example: 'Let every picture dissolve; feel only breath and body.',
+        title: 'Dissolve all imagined spaces',
+        prompt: 'Let every memory palace fade completely so awareness returns to direct reality.',
+        detail: 'Constructing a palace and observing raw present experience are complementary skills—letting imagery go prevents spiritual or emotional bypassing.',
+        example: 'Drop every picture and feel only the natural rhythm of breath.',
         cues: [
-          cue('Release imagery', 'Let the palace fade out.', 'Stop picturing anything.', 'Release all imagined scenes completely.', { phase: 'observe' }),
-          cue('Natural breath', 'Feel air enter your nose.', 'Feel the breath leave easily.', 'Follow your real breath as it is.', { phase: 'observe' })
+          cue('Release imagery', 'Let every imagined place fade.', 'Drop all mental pictures.', 'Switch out of visualization completely.', { phase: 'observe' }),
+          cue('Natural breath', 'Feel breath entering naturally.', 'Feel breath leaving naturally.', 'Observe the real breath without controlling it.', { phase: 'observe' })
         ]
       },
       {
         id: 'direct-sensation',
-        title: 'Feel raw bodily sensation',
-        prompt: 'Notice warmth, tightness, pressure, or stillness without trying to fix it.',
-        detail: 'Honest observation welcomes novel emotions without denying them.',
-        example: 'Notice your jaw, chest, and stomach exactly as they feel right now.',
+        title: 'Observe raw sensation & emotion',
+        prompt: 'Scan bodily sensation and welcome novel emotions with calm equanimity—never denying what is here.',
+        detail: 'Watching sensations arise, shift, and pass builds deep emotional clarity and resilience.',
+        example: 'Notice warmth, tightness, pressure, or ease anywhere in the body without fighting it.',
         cues: [
-          cue('Scan head & shoulders', 'Feel your jaw and shoulders.', 'Notice warmth or tightness.', 'Observe physical sensation directly.', { phase: 'observe' }),
-          cue('Feel chest & belly', 'Feel your chest and belly.', 'No need to change anything.', 'Let sensation be here as-is.', { phase: 'observe' }),
-          cue('Welcome emotion', 'Notice any feeling here now.', 'Welcome it, even if new.', 'Allow novel emotions honestly.', { phase: 'observe' }),
-          cue('Watch change', 'Watch whether it shifts.', 'Or stays the same.', 'Observe impermanence calmly.', { phase: 'observe' })
+          cue('Scan body', 'Scan your body gently.', 'Notice tension, warmth, or weight.', 'Observe physical sensation directly.', { phase: 'observe' }),
+          cue('Allow as-is', 'Feel sensation without fixing it.', 'Let it exist just as it is.', 'Meet bodily experience without resistance.', { phase: 'observe' }),
+          cue('Welcome novel emotion', 'Welcome whatever emotion is here.', 'Even if raw or unfamiliar.', 'Allow novel emotions honestly without denial.', { phase: 'observe' }),
+          cue('Watch change', 'Watch sensation rise and shift.', 'Notice nothing stays frozen.', 'Observe impermanence with steady equanimity.', { phase: 'observe' })
         ]
       },
       {
         id: 'integrate-reality',
-        title: 'Let reality update your palace',
-        prompt: 'Ask what is actually present right now, and let truth guide your next step.',
-        detail: 'Your palace serves real life—never the other way around.',
-        example: 'Notice anything unexpected and carry honest awareness back to the room.',
+        title: 'Let present reality update you',
+        prompt: 'Sense what is actually present right now and let honest reality keep your palace grounded.',
+        detail: 'Your emotional architecture serves living truth—present experience continually refines and matures self-awareness.',
+        example: 'Ask plainly what is actually true now and bring that clear awareness back.',
         cues: [
-          cue('Honest check', 'What is actually present now?', 'Listen to your real body.', 'Check what is truly here right now.', { phase: 'observe' }),
-          cue('Return gently', 'Let reality update your map.', 'Return gently to the room.', 'Close with grounded awareness.', { phase: 'observe' })
+          cue('Honest presence', 'Sense what is actually present now.', 'Listen honestly to reality.', 'Check what is truly happening in this moment.', { phase: 'observe' }),
+          cue('Integrate & return', 'Let truth update your palace.', 'Return with clear awareness.', 'Close grounded in real-world clarity.', { phase: 'observe' })
         ]
       }
     ];
@@ -650,19 +625,15 @@
     const cfg = options || {};
     const modeId = MODES.some(m => m.id === cfg.mode) ? cfg.mode : 'build';
     const stageId = STAGES.some(s => s.id === cfg.stage) ? cfg.stage : 'A';
-    const names = stopList(cfg.stops);
-    const targetStopName = typeof cfg.targetStopName === 'string' && cfg.targetStopName.trim()
-      ? cfg.targetStopName.trim()
-      : names[0];
 
-    if (modeId === 'recall') return recallCourse(names);
-    if (modeId === 'reflect') return cbtPalaceCourse(names);
+    if (modeId === 'recall') return recallCourse();
+    if (modeId === 'reflect') return cbtPalaceCourse();
     if (modeId === 'observe') return vipassanaCourse();
-    if (stageId === 'B') return buildStageB(names, targetStopName);
-    if (stageId === 'C') return buildStageC(names, targetStopName);
-    if (stageId === 'D') return buildStageD(names, targetStopName);
-    if (stageId === 'E') return buildStageE(names, targetStopName);
-    return buildStageA(names);
+    if (stageId === 'B') return buildStageB();
+    if (stageId === 'C') return buildStageC();
+    if (stageId === 'D') return buildStageD();
+    if (stageId === 'E') return buildStageE();
+    return buildStageA();
   }
 
   // Flatten a course into exact 1-breath-per-cue timeline slots
@@ -670,7 +641,9 @@
     const list = [];
     const steps = Array.isArray(course) ? course : [];
     steps.forEach((step, stepIndex) => {
-      const cues = Array.isArray(step.cues) && step.cues.length ? step.cues : [{ title: step.title, prompt: step.prompt, inhale: step.prompt, exhale: step.prompt, own: step.prompt }];
+      const cues = Array.isArray(step.cues) && step.cues.length
+        ? step.cues
+        : [{ title: step.title, prompt: step.prompt, inhale: step.prompt, exhale: step.prompt, own: step.prompt }];
       cues.forEach((c, cueIndex) => {
         list.push({
           globalIndex: list.length,
@@ -687,7 +660,6 @@
   }
 
   // Exact breath-cycle resolver: 1 cue per `cuePace` complete breaths.
-  // Never stretches or stalls a stage across artificial extra breaths.
   function resolveBreathFrame(course, breathCycleIndex, cuePace) {
     const slots = flattenCourse(course);
     if (!slots.length) return null;
