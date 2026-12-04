@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101919">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Infer the complete rule behind a number series and recognise the same ordered pattern n series later. A timed reasoning and working-memory game.">
+  <meta name="description" content="Infer the relational rule behind a number series across twelve escalating levels — from age-5+ tiny step shapes to pure structural isomorphism — with over 1,000 distinct patterns per level.">
   <title>NumberVision · Stage 2 · CogniVision</title>
   <link rel="icon" type="image/svg+xml" href="../../numbervision/icon.svg">
-  <link rel="stylesheet" href="../../numbervision/game.css?v=nv-auto2">
-  <script type="module" src="../../numbervision/game.mjs?v=nv-auto2"></script>
+  <link rel="stylesheet" href="../../numbervision/game.css?v=nv5">
+  <script type="module" src="../../numbervision/game.mjs?v=nv5"></script>
 </head>
 <body data-phase="ready">
   <div class="shell">
@@ -19,7 +19,7 @@
         <div><a class="parent-brand" href="/cognivision/">CogniVision · All stages</a><h1>Number<span>Vision</span></h1></div>
       </div>
       <div class="header-actions">
-        <span class="edition">Stage 2 · Number series / N-back</span>
+        <span class="edition">Stage 2 · 12-level relational N-back</span>
         <button id="pause-toggle" class="quiet" type="button" disabled>Pause</button>
         <button id="help-open" class="quiet" type="button">How to play</button>
         <button id="settings-open" class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Game settings</button>
@@ -28,21 +28,132 @@
 
     <section class="setup-panel settings-first" id="setup-panel" aria-labelledby="setup-heading">
       <div class="setup-intro">
-        <div><span class="eyebrow">Start here</span><h2 id="setup-heading">Game settings</h2><p class="panel-copy">Choose your settings, then start. New here? Keep the starting settings, or use the beginner button below.</p></div>
-        <button type="button" class="examples-link" data-open-examples>See four worked series</button>
+        <div>
+          <span class="eyebrow">Start here</span>
+          <h2 id="setup-heading">Choose your relational level</h2>
+          <p class="panel-copy">Twelve smooth levels — each with over 1,000 distinct patterns to prevent memorisation — spanning tiny step shapes for age 5+ up to pure structural isomorphism.</p>
+        </div>
+        <button type="button" class="examples-link" data-open-examples>Explore all 12 levels with examples</button>
       </div>
+
+      <div class="preset-row" role="group" aria-label="Quick starting presets">
+        <button type="button" class="preset-card" data-preset="explorer">
+          <strong>First Steps (Age 5+)</strong>
+          <span>Level 1 · 1-back · Block towers · Self-paced</span>
+        </button>
+        <button type="button" class="preset-card" data-preset="core">
+          <strong>Core Practice</strong>
+          <span>Level 3 · 1-back · Mixed ops · 20s timed</span>
+        </button>
+        <button type="button" class="preset-card" data-preset="relational">
+          <strong>Higher-Order Shift</strong>
+          <span>Level 6 · 2-back · 2nd-order steps · 22s</span>
+        </button>
+        <button type="button" class="preset-card" data-preset="apex">
+          <strong>Apex Mastery</strong>
+          <span>Level 12 · 3-back · Pure isomorphism · 26s</span>
+        </button>
+      </div>
+
       <form id="setup-form">
         <div class="settings-grid">
-        <label class="setting" for="setup-level"><strong>Pattern difficulty</strong><span>Higher levels add more operations to the rule you remember.</span><select id="setup-level" name="level"><option value="1">Level 1 · 2 operations</option><option value="2">Level 2 · 3 operations</option><option value="3">Level 3 · 4 operations</option><option value="4">Level 4 · 5 operations</option><option value="5">Level 5 · 6 operations</option><option value="6">Level 6 · 7 operations</option></select></label>
-        <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous series. 2-back means two series earlier. After a completed session: 75% or higher moves up one; below 35% moves down one. The range is 1–5-back.</span><select id="setup-n" name="n"><option value="1">1-back · previous series</option><option value="2">2-back · 2 series earlier</option><option value="3">3-back · 3 series earlier</option><option value="4">4-back · 4 series earlier</option><option value="5">5-back · 5 series earlier</option></select></label>
-        <label class="setting" for="setup-trial-time"><strong>Time for each series</strong><span>Seconds before the next series appears automatically. Choose 1–300.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
-        <label class="setting" for="setup-countdown"><strong>Countdown before play</strong><span>Seconds to get ready before the first series. 0 starts immediately.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
-        <label class="setting" for="setup-trials"><strong>Series per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
-        <label class="setting" for="setup-feedback"><strong>Feedback while playing</strong><span>Show how your responses score now, or wait until the results.</span><select id="setup-feedback" name="feedback"><option value="show">Show during play</option><option value="hide">Only show in results</option></select></label>
-        <label class="setting" for="setup-key"><strong>Pattern response key</strong><span>Tap Pattern on screen or press this key. Choose one letter or digit.</span><input id="setup-key" name="patternKey" type="text" maxlength="1" pattern="[A-Za-z0-9]" value="A" required autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+          <label class="setting setting-span-2" for="setup-level">
+            <strong>Pattern level (1–12)</strong>
+            <span>Each level steps smoothly upward in relational depth with 1,000+ distinct patterns.</span>
+            <select id="setup-level" name="level">
+              <option value="1">Level 1 · Tiny step shapes (Age 5+, 1–12)</option>
+              <option value="2">Level 2 · Small two-step rhythms (+/− only)</option>
+              <option value="3">Level 3 · Mixed two-step cycles (+, −, ×, ÷)</option>
+              <option value="4">Level 4 · Three-step cycles</option>
+              <option value="5">Level 5 · Four-step cycles</option>
+              <option value="6">Level 6 · Changing steps (2nd-order law)</option>
+              <option value="7">Level 7 · Two-term recurrences</option>
+              <option value="8">Level 8 · Interleaved dual streams</option>
+              <option value="9">Level 9 · State-gated conditional rules</option>
+              <option value="10">Level 10 · Coupled cross-stream systems</option>
+              <option value="11">Level 11 · Higher-order dual dynamics</option>
+              <option value="12">Level 12 · Pure structural isomorphism (Apex)</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-n">
+            <strong>Memory distance (N-back)</strong>
+            <span>Auto-adjusts after full sessions (≥75% up, &lt;35% down, 1–12-back).</span>
+            <select id="setup-n" name="n">
+              <option value="1">1-back · previous series</option>
+              <option value="2">2-back · 2 series earlier</option>
+              <option value="3">3-back · 3 series earlier</option>
+              <option value="4">4-back · 4 series earlier</option>
+              <option value="5">5-back · 5 series earlier</option>
+              <option value="6">6-back · 6 series earlier</option>
+              <option value="7">7-back · 7 series earlier</option>
+              <option value="8">8-back · 8 series earlier</option>
+              <option value="9">9-back · 9 series earlier</option>
+              <option value="10">10-back · 10 series earlier</option>
+              <option value="11">11-back · 11 series earlier</option>
+              <option value="12">12-back · 12 series earlier</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-pacing">
+            <strong>Session pacing</strong>
+            <span>Timed advances automatically; self-paced lets you advance when ready.</span>
+            <select id="setup-pacing" name="pacing">
+              <option value="timed">Timed (auto-advance)</option>
+              <option value="untimed">Self-paced (untimed)</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-trial-time">
+            <strong>Time for each series (s)</strong>
+            <span>Used in timed mode before the next series appears. Choose 1–300.</span>
+            <input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal">
+          </label>
+          <label class="setting" for="setup-countdown">
+            <strong>Countdown before play (s)</strong>
+            <span>Seconds to get ready before the first series. 0 starts immediately.</span>
+            <input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric">
+          </label>
+          <label class="setting" for="setup-trials">
+            <strong>Series per session</strong>
+            <span>Total shown before results, including warm-up. Choose 10–999.</span>
+            <input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric">
+          </label>
+          <label class="setting" for="setup-visual-cues">
+            <strong>Visual quantity cues</strong>
+            <span>Dot clusters &amp; magnitude bars on Levels 1–2 for young learners.</span>
+            <select id="setup-visual-cues" name="visualCues">
+              <option value="auto">Auto (on for Levels 1–2)</option>
+              <option value="show">Always show (Levels 1–2)</option>
+              <option value="hide">Numbers only</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-feedback">
+            <strong>Feedback while playing</strong>
+            <span>Show response outcomes immediately, or wait until the results.</span>
+            <select id="setup-feedback" name="feedback">
+              <option value="show">Show during play</option>
+              <option value="hide">Only show in results</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-key">
+            <strong>Pattern response key</strong>
+            <span>Tap Pattern on screen or press this key. One letter or digit.</span>
+            <input id="setup-key" name="patternKey" type="text" maxlength="1" pattern="[A-Za-z0-9]" value="A" required autocomplete="off" spellcheck="false" autocapitalize="characters">
+          </label>
         </div>
+
+        <div class="level-preview-card" id="setup-level-preview" aria-live="polite">
+          <div>
+            <span class="eyebrow" id="preview-tier">First steps (Age 5+) · 5 numbers · 2,371+ distinct patterns</span>
+            <h3 id="preview-title">Level 1 · Tiny step shapes</h3>
+            <p id="preview-summary">Five small friendly numbers (1–12) that move up, down, or stay steady by 0, 1, 2, or 3 steps.</p>
+          </div>
+          <p class="preview-invariance" id="preview-invariance">The starting number shifts up or down on a match. Only the exact step shape must agree.</p>
+        </div>
+
         <div class="setup-actions">
-          <div><p class="settings-note">You can change every value. Your chosen settings are saved on this device.</p><button id="setup-beginner" class="secondary" type="button">Use beginner settings</button></div>
+          <div>
+            <p class="settings-note">Every setting is saved on this device. All rules are inferred strictly from the visible numbers.</p>
+            <button id="setup-beginner" class="secondary" type="button">Reset to Level 1 defaults</button>
+          </div>
           <button class="primary setup-start" type="submit">Start NumberVision</button>
         </div>
       </form>
@@ -54,19 +165,19 @@
     </section>
 
     <div class="session-bar" aria-label="Session progress">
-      <div class="metric"><span class="eyebrow">Pattern</span><strong id="level-label">Level 1 <small>2 operations</small></strong></div>
+      <div class="metric"><span class="eyebrow">Pattern</span><strong id="level-label">Level 1 <small>1 steady step</small></strong></div>
       <div class="metric"><span class="eyebrow">Memory</span><strong id="n-label">1-back <small>previous series</small></strong></div>
-      <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>35 trials</small></strong></div>
-      <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>no responses yet</small></strong></div>
+      <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>of 35</small></strong></div>
+      <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>n-back accuracy</small></strong></div>
     </div>
 
     <main class="game-layout" id="play-area">
       <section class="series-panel" aria-labelledby="series-heading">
         <div class="panel-heading">
-          <div><span class="eyebrow" id="series-kicker">Reasoning × working memory</span><h2 id="series-heading">Find the rule. Spot the match.</h2></div>
+          <div><span class="eyebrow" id="series-kicker">Relational reasoning × working memory</span><h2 id="series-heading">Find the rule. Spot the match.</h2></div>
           <span class="phase-tag" id="phase-tag">Ready</span>
         </div>
-        <div class="trial-clock" aria-label="Time remaining in this series">
+        <div class="trial-clock" id="trial-clock" aria-label="Series timing">
           <div class="clock-label"><span id="timer-label">Time per series</span><output id="time-left" aria-live="off">20.0s</output></div>
           <progress id="time-progress" max="1" value="1" aria-label="Series time remaining"></progress>
         </div>
@@ -75,27 +186,32 @@
             <h3 class="sr-only" id="series-title">Your number series</h3>
             <p class="sr-only" id="series-description">The series appears when the session starts.</p>
             <ol id="series-values" class="series-values" aria-label="Read the terms in order"></ol>
-            <p class="series-question">Find the repeating rule. Predict what comes next.</p>
+            <p class="series-question" id="series-question">Find the hidden rule. Predict what comes next mentally.</p>
           </div>
           <div class="stage-cover" id="stage-cover">
             <div class="cover-mark" aria-hidden="true"><span>2</span><span>5</span><span>10</span></div>
             <h3 id="cover-title">A rule becomes a memory.</h3>
-            <p id="cover-detail">Choose the Game settings above, then press Start NumberVision.</p>
+            <p id="cover-detail">Choose your settings above, then press Start NumberVision.</p>
             <output id="cover-countdown" class="cover-countdown" aria-live="polite"></output>
             <button id="cover-resume" class="primary" type="button" hidden>Resume</button>
           </div>
         </div>
-        <p class="control-note" id="series-instructions">Read left to right, then continue on the next row. Work out the whole rule in your mind. Tap Pattern or press its letter only for an n-back match.</p>
+        <p class="control-note" id="series-instructions">Read left to right. Work out the complete relational rule in your mind. Tap Pattern or press its key only for an n-back match.</p>
       </section>
 
-      <aside class="console" aria-label="Session setup and match guidance">
+      <aside class="console" aria-label="Active level guide and match guidance">
         <section class="match-panel" id="match-panel" hidden aria-labelledby="match-heading">
-          <span class="eyebrow">The n-back task</span>
+          <span class="eyebrow" id="level-guide-eyebrow">What to remember</span>
           <h2 id="match-heading">Does the whole pattern match?</h2>
-          <p class="match-instruction" id="match-instruction">Compare the complete ordered rule with the series one trial earlier.</p>
-          <p class="match-detail" id="match-detail">Every operation and its number must match in the same order. Starting numbers may differ. Tap Pattern or press its letter once for a match; otherwise leave it untouched.</p>
-          <button type="button" class="examples-link" data-open-examples>See four worked series</button>
-          <div class="response-rule"><span class="rule-key" aria-hidden="true">A</span><p><strong>One press compares the whole pattern.</strong><br>Nothing to type or confirm. The timer keeps moving.</p></div>
+          <p class="match-instruction" id="match-instruction">Compare the complete rule with the series one trial earlier.</p>
+          <p class="match-detail" id="match-detail">Starting numbers may change. Only when the complete relational rule agrees should you press Pattern once.</p>
+          <div class="level-rule-box" id="level-rule-box">
+            <strong id="level-rule-name">Level 1 · Single steady step</strong>
+            <p id="level-rule-remember">Remember the direction and size of the single jump.</p>
+            <p class="level-rule-inv" id="level-rule-inv">Starting numbers change on a match.</p>
+          </div>
+          <button type="button" class="examples-link" id="open-level-examples" data-open-examples>See worked comparisons for this level</button>
+          <div class="response-rule"><span class="rule-key" aria-hidden="true">A</span><p><strong>One press compares the whole pattern.</strong><br><span id="response-rule-pace">Nothing to type or confirm. The timer keeps moving.</span></p></div>
           <dl class="score-guide">
             <div><dt><i class="score-dot hit"></i>Hit</dt><dd>Press on a match</dd></div>
             <div><dt><i class="score-dot miss"></i>Miss</dt><dd>No press on a match</dd></div>
@@ -104,7 +220,7 @@
           </dl>
           <p id="last-trial-feedback" class="last-trial-feedback" role="status" aria-live="polite"></p>
         </section>
-        <div class="principle"><span class="principle-line"></span><p>Find the rule.<br><em>Remember the structure.</em></p></div>
+        <div class="principle"><span class="principle-line"></span><p>Find the relation.<br><em>Remember the structure.</em></p></div>
       </aside>
     </main>
 
@@ -112,16 +228,48 @@
       <span class="eyebrow">Session complete</span>
       <h2 id="summary-heading">A rule becomes a memory.</h2>
       <p id="summary-description"></p>
-      <div class="summary-stats"><div><strong id="summary-trials">35</strong><span>Trials completed</span></div><div><strong id="summary-targets">0</strong><span>Matches presented</span></div><div><strong id="summary-accuracy">0%</strong><span>N-back accuracy</span></div></div>
-      <dl class="outcome-stats"><div><dt>Hits</dt><dd id="summary-hits">0</dd></div><div><dt>Misses</dt><dd id="summary-misses">0</dd></div><div><dt>False alarms</dt><dd id="summary-false-alarms">0</dd></div><div><dt>Correct rejections</dt><dd id="summary-correct-rejections">0</dd></div></dl>
+      <div class="summary-stats">
+        <div><strong id="summary-trials">35</strong><span>Trials completed</span></div>
+        <div><strong id="summary-targets">0</strong><span>Matches presented</span></div>
+        <div><strong id="summary-accuracy">0%</strong><span>N-back accuracy</span></div>
+      </div>
+      <dl class="outcome-stats">
+        <div><dt>Hits</dt><dd id="summary-hits">0</dd></div>
+        <div><dt>Misses</dt><dd id="summary-misses">0</dd></div>
+        <div><dt>False alarms</dt><dd id="summary-false-alarms">0</dd></div>
+        <div><dt>Correct rejections</dt><dd id="summary-correct-rejections">0</dd></div>
+      </dl>
+
+      <section class="diagnostics-panel" id="diagnostics-panel" aria-labelledby="diagnostics-heading">
+        <div class="diagnostics-header">
+          <span class="eyebrow">Signal detection &amp; relational diagnostics</span>
+          <h3 id="diagnostics-heading">Sensitivity, bias, and lure profile</h3>
+        </div>
+        <dl class="sdt-grid">
+          <div><dt>Sensitivity (d&prime;)</dt><dd id="diag-dprime">—</dd></div>
+          <div><dt>Response bias (c)</dt><dd id="diag-criterion">—</dd></div>
+          <div><dt>Median hit time</dt><dd id="diag-hit-rt">—</dd></div>
+          <div><dt>Hit / FA rate</dt><dd id="diag-rates">—</dd></div>
+        </dl>
+        <div class="results-table-wrap">
+          <table class="results-table">
+            <caption>Non-match lure breakdown</caption>
+            <thead>
+              <tr><th scope="col">Lure type</th><th scope="col">Shown</th><th scope="col">False alarms</th><th scope="col">Correct rejections</th><th scope="col">Trap rate</th></tr>
+            </thead>
+            <tbody id="lure-breakdown"></tbody>
+          </table>
+        </div>
+      </section>
+
       <div class="results-table-wrap"><table class="results-table"><caption>N-back responses</caption><thead><tr><th scope="col">Channel</th><th scope="col">Hits</th><th scope="col">Misses</th><th scope="col">False alarms</th><th scope="col">Correct rejections</th><th scope="col">Accuracy</th></tr></thead><tbody id="feature-results"></tbody></table></div>
-      <p class="accuracy-note">Accuracy = hits ÷ (hits + misses + false alarms). Correct rejections are recorded separately. With no hits, misses or false alarms, accuracy is 100%.</p>
-      <section class="n-progression" id="summary-n-progression" aria-labelledby="summary-n-title"><span class="eyebrow">Automatic memory distance</span><h3 id="summary-n-title"></h3><p id="summary-n-detail"></p><p class="n-progression-rule">75% or higher: up one n-level. Below 35%: down one. Otherwise: stay. Pattern difficulty is a separate setting.</p></section>
+      <p class="accuracy-note">Accuracy = hits ÷ (hits + misses + false alarms). Correct rejections are recorded separately. Sensitivity d&prime; uses Hautus log-linear correction.</p>
+      <section class="n-progression" id="summary-n-progression" aria-labelledby="summary-n-title"><span class="eyebrow">Automatic memory distance</span><h3 id="summary-n-title"></h3><p id="summary-n-detail"></p><p class="n-progression-rule">75% or higher: up one n-level. Below 35%: down one. Otherwise: stay (1–12-back). Pattern difficulty is a separate setting.</p></section>
       <p id="summary-suggestion"></p>
       <div class="summary-actions"><button type="button" id="play-again" class="primary">Start next session</button><button type="button" id="next-level" class="secondary">Try pattern level 2</button></div>
-      <details class="trial-review"><summary>Review the series and rules</summary><div id="trial-review"></div></details>
+      <details class="trial-review"><summary>Review every series, rule, and structural breakdown</summary><div id="trial-review"></div></details>
     </section>
-    <div class="page-footer"><span>Reasoning × working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
+    <div class="page-footer"><span>Relational reasoning × working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
   </div>
 
   <footer class="dock-shell" id="dock-shell" aria-label="Match response controls">
@@ -131,47 +279,119 @@
       <button id="play-toggle" class="play-button" type="button">Play</button>
       <div class="dock-group" id="dock-right"></div>
     </div>
-    <div class="dock-meta"><p class="dock-status" id="dock-status" aria-live="polite">Choose the Game settings above, then press Start NumberVision.</p><button class="settings-trigger dock-settings" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Settings</button></div>
+    <div class="dock-meta"><p class="dock-status" id="dock-status" aria-live="polite">Choose your settings above, then press Start NumberVision.</p><button class="settings-trigger dock-settings" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Settings</button></div>
   </footer>
 
   <dialog id="help-dialog" aria-labelledby="help-title">
-    <div class="dialog-header"><span class="eyebrow">NumberVision</span><button class="quiet" data-close="help-dialog" type="button" aria-label="Close instructions">Close</button></div>
-    <h2 id="help-title">Infer. Compare. Keep moving.</h2>
-    <p class="help-intro">A pattern is the complete repeating sequence of arithmetic operations. Remember the operations, their numbers and their order, beginning with the first change in the series.</p>
+    <div class="dialog-header"><span class="eyebrow">NumberVision · 12-Level Guide</span><button class="quiet" data-close="help-dialog" type="button" aria-label="Close instructions">Close</button></div>
+    <h2 id="help-title">Infer the relation. Hold the structure.</h2>
+    <p class="help-intro">NumberVision trains relational reasoning under working-memory load across twelve smooth tiers, each carrying over 1,000 distinct patterns to prevent practice effects. Every level asks you to extract a rule strictly from the visible integers and decide whether the series presented <strong>n trials earlier</strong> obeys the exact same rule — even though the numbers themselves change.</p>
     <ol class="help-steps">
-      <li><strong>Find the repeating rule.</strong><p>Read the terms from left to right, continuing on the next row. Work out each change between neighbouring numbers. Level 1 draws from 1,846 two-step rules: add or subtract 1–20, multiply by 2 or 3, or divide exactly by 2 or 3. Levels 2–6 use longer rules with additions and subtractions of 1–9. Every term is a whole number; negative numbers can appear. The board shows the whole cycle twice.</p></li>
-      <li><strong>Remember every step in order.</strong><p>For example, “add 3, multiply by 2, repeat” is one complete two-operation pattern. Keep the amount as well as the operation: adding 4 changes the pattern. The question mark invites you to predict the next number mentally.</p></li>
-      <li><strong>Compare the complete rule n series back.</strong><p>At 1-back, compare with the previous series. At 2-back, compare with the series two trials earlier. Starting values can change; every operation and its number must agree, in the same order from the first change.</p></li>
-      <li><strong>Press Pattern once for a match.</strong><p>Tap Pattern or press its letter. If any step differs, leave it untouched. Your press registers immediately. There is one response for the entire pattern, with nothing to type or confirm.</p></li>
-      <li><strong>Let the timer take you forward.</strong><p>Choose the time per series and start countdown before playing. Every series advances at its deadline, including an unanswered one. The first n series build memory and have no earlier comparison; pressing during them counts as a false alarm.</p></li>
+      <li><strong>Twelve levels of relational depth (1,000+ patterns each).</strong><p>Level 1 starts with tiny positive numbers (1–12), finger-countable steps (0–3), visual block towers, and self-paced play for age 5+. Levels 2–5 build from positive 2-step rhythms through mixed 2-, 3-, and 4-step cycles. Level 6 crosses into 2nd-order changing steps; Level 7 binds two-term recurrences; Level 8 separates interleaved dual streams; Level 9 introduces state-gated conditional rules; Level 10 couples cross-stream feedback systems; Level 11 combines dual streams with 2nd-order acceleration; and Level 12 tests pure parameter-free structural isomorphism across 1,000+ qualitative architectures.</p></li>
+      <li><strong>No shortcuts survive.</strong><p>Level 1 keeps non-matches clearly distinct in shape so young learners build genuine confidence. From Level 2 onward, targeted lures preserve surface trends or operation families while breaking order, constants, stream assignment, or causal direction, alongside wrong-distance lures (n ± 1).</p></li>
+      <li><strong>One immediate response.</strong><p>Tap Pattern or press its assigned key once only when the complete rule matches n series back. Leave non-matches untouched. In timed mode each series advances automatically; in self-paced mode tap Next series (or press Enter) when ready.</p></li>
+      <li><strong>Automatic N-back progression (1–12-back).</strong><p>After a completed session, 75% or higher moves up one n-level, below 35% moves down one, and 35%–74% stays put. Pattern level (1–12) stays under your direct control.</p></li>
     </ol>
-    <div class="pattern-rule-note"><strong>Same whole rule, different numbers.</strong><p>2, 5, 10, 13, 26 and 7, 10, 20, 23, 46 both repeat <strong>+3, ×2</strong>. They match. A rule of <strong>×2, +3</strong> starts at a different step, so it does not match. Matching growth direction, one operation or a final number is never enough.</p></div>
     <section id="worked-examples" class="worked-examples" aria-labelledby="worked-examples-title" tabindex="-1">
-      <span class="eyebrow">Level 1 · 1-back</span>
-      <h3 id="worked-examples-title">Four series. Two patterns.</h3>
-      <p class="examples-intro">Compare each series with the one immediately before it. The worked rules below explain the match; during play, you infer those rules yourself.</p>
+      <span class="eyebrow">Interactive 12-level gallery</span>
+      <h3 id="worked-examples-title">Learn every level with real comparisons</h3>
+      <p class="examples-intro">Select any level from L1 to L12 to see three live-verified comparisons: a true Match, a Close Lure, and a Distinct non-match. Hide the breakdown to test yourself first.</p>
       <div class="example-series" id="example-series"></div>
-      <p class="examples-footnote">These examples use the same pattern matcher as the game. At higher levels, the cycle contains more operations and every one must match.</p>
     </section>
-    <p class="help-bottom">Level 1 starts with two operations. Each level adds one more, up to seven at Level 6. N-back independently changes how far back you remember. After each completed session, 75% or higher moves you up one n-level, below 35% moves you down one, and 35% to under 75% keeps the same distance. This stays within 1–5-back and leaves pattern difficulty unchanged. Stopping early keeps your current n-level. A match without a response is a miss; a response without a match is a false alarm. Leaving a non-match untouched is a correct rejection.</p>
     <button class="primary" data-close="help-dialog" type="button">Got it</button>
   </dialog>
 
   <dialog id="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-change-note">
     <div class="dialog-header"><span class="eyebrow">NumberVision</span><button class="quiet" data-close="settings-dialog" type="button" aria-label="Close settings">Close</button></div>
     <h2 id="settings-title">Game settings</h2>
-    <p class="settings-dialog-intro">Choose the challenge and pace that suit you. Every setting is explained below.</p>
+    <p class="settings-dialog-intro">Choose a preset or customize your level, memory distance, pacing, and visual cues.</p>
+    <div class="preset-row preset-row-compact" role="group" aria-label="Quick presets">
+      <button type="button" class="secondary" data-dialog-preset="explorer">First Steps (5+)</button>
+      <button type="button" class="secondary" data-dialog-preset="core">Core (L3)</button>
+      <button type="button" class="secondary" data-dialog-preset="relational">2nd-Order (L6)</button>
+      <button type="button" class="secondary" data-dialog-preset="apex">Apex (L12)</button>
+    </div>
     <form id="settings-form">
       <div class="settings-grid">
-        <label class="setting" for="level-select"><strong>Pattern difficulty</strong><span>Higher levels add more operations to the rule you remember.</span><select id="level-select" name="level"><option value="1">Level 1 · 2 operations</option><option value="2">Level 2 · 3 operations</option><option value="3">Level 3 · 4 operations</option><option value="4">Level 4 · 5 operations</option><option value="5">Level 5 · 6 operations</option><option value="6">Level 6 · 7 operations</option></select></label>
-        <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous series. 2-back means two series earlier. After a completed session: 75% or higher moves up one; below 35% moves down one. The range is 1–5-back.</span><select id="n-select" name="n"><option value="1">1-back · previous series</option><option value="2">2-back · 2 series earlier</option><option value="3">3-back · 3 series earlier</option><option value="4">4-back · 4 series earlier</option><option value="5">5-back · 5 series earlier</option></select></label>
-        <label class="setting" for="trial-time"><strong>Time for each series</strong><span>Seconds before the next series appears automatically. Choose 1–300.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
-        <label class="setting" for="countdown-time"><strong>Countdown before play</strong><span>Seconds to get ready before the first series. 0 starts immediately.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
-        <label class="setting" for="num-trials"><strong>Series per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
-        <label class="setting" for="feedback-select"><strong>Feedback while playing</strong><span>Show how your responses score now, or wait until the results.</span><select id="feedback-select" name="feedback"><option value="show">Show during play</option><option value="hide">Only show in results</option></select></label>
+        <label class="setting setting-wide" for="level-select">
+          <strong>Pattern level (1–12)</strong>
+          <span>Each level steps smoothly upward with 1,000+ distinct patterns.</span>
+          <select id="level-select" name="level">
+            <option value="1">Level 1 · Tiny step shapes (Age 5+, 1–12)</option>
+            <option value="2">Level 2 · Small two-step rhythms (+/− only)</option>
+            <option value="3">Level 3 · Mixed two-step cycles (+, −, ×, ÷)</option>
+            <option value="4">Level 4 · Three-step cycles</option>
+            <option value="5">Level 5 · Four-step cycles</option>
+            <option value="6">Level 6 · Changing steps (2nd-order law)</option>
+            <option value="7">Level 7 · Two-term recurrences</option>
+            <option value="8">Level 8 · Interleaved dual streams</option>
+            <option value="9">Level 9 · State-gated conditional rules</option>
+            <option value="10">Level 10 · Coupled cross-stream systems</option>
+            <option value="11">Level 11 · Higher-order dual dynamics</option>
+            <option value="12">Level 12 · Pure structural isomorphism (Apex)</option>
+          </select>
+        </label>
+        <label class="setting" for="n-select">
+          <strong>Memory distance (N-back)</strong>
+          <span>Range 1–12-back. Auto-adjusts after completed sessions.</span>
+          <select id="n-select" name="n">
+            <option value="1">1-back · previous series</option>
+            <option value="2">2-back · 2 series earlier</option>
+            <option value="3">3-back · 3 series earlier</option>
+            <option value="4">4-back · 4 series earlier</option>
+            <option value="5">5-back · 5 series earlier</option>
+            <option value="6">6-back · 6 series earlier</option>
+            <option value="7">7-back · 7 series earlier</option>
+            <option value="8">8-back · 8 series earlier</option>
+            <option value="9">9-back · 9 series earlier</option>
+            <option value="10">10-back · 10 series earlier</option>
+            <option value="11">11-back · 11 series earlier</option>
+            <option value="12">12-back · 12 series earlier</option>
+          </select>
+        </label>
+        <label class="setting" for="pacing-select">
+          <strong>Session pacing</strong>
+          <span>Timed auto-advances; self-paced waits for Next series.</span>
+          <select id="pacing-select" name="pacing">
+            <option value="timed">Timed (auto-advance)</option>
+            <option value="untimed">Self-paced (untimed)</option>
+          </select>
+        </label>
+        <label class="setting" for="trial-time">
+          <strong>Time for each series (s)</strong>
+          <span>Seconds in timed mode. Choose 1–300.</span>
+          <input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal">
+        </label>
+        <label class="setting" for="countdown-time">
+          <strong>Countdown before play (s)</strong>
+          <span>Seconds to get ready. 0 starts immediately.</span>
+          <input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric">
+        </label>
+        <label class="setting" for="num-trials">
+          <strong>Series per session</strong>
+          <span>Total shown including warm-up. Choose 10–999.</span>
+          <input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric">
+        </label>
+        <label class="setting" for="visual-cues-select">
+          <strong>Visual quantity cues</strong>
+          <span>Dot clusters &amp; magnitude bars on Levels 1–2.</span>
+          <select id="visual-cues-select" name="visualCues">
+            <option value="auto">Auto (on for Levels 1–2)</option>
+            <option value="show">Always show (Levels 1–2)</option>
+            <option value="hide">Numbers only</option>
+          </select>
+        </label>
+        <label class="setting" for="feedback-select">
+          <strong>Feedback while playing</strong>
+          <span>Show outcomes during play or only in results.</span>
+          <select id="feedback-select" name="feedback">
+            <option value="show">Show during play</option>
+            <option value="hide">Only show in results</option>
+          </select>
+        </label>
       </div>
       <fieldset class="keybinding-fieldset"><legend>Pattern response key</legend><p>Tap Pattern on screen or press this key. Choose one letter or digit.</p><div id="keybindings" class="keybindings"></div></fieldset>
-      <button id="settings-beginner" class="secondary settings-beginner" type="button">Use beginner settings</button>
+      <button id="settings-beginner" class="secondary settings-beginner" type="button">Reset to Level 1 defaults</button>
       <p class="settings-note settings-change-note" id="settings-change-note">Starting with these settings begins a new session. Close to keep your current session.</p>
       <div class="settings-dialog-actions"><button type="button" class="secondary" data-close="settings-dialog">Close without starting</button><button id="settings-start" type="submit" class="primary">Start a new session</button></div>
     </form>

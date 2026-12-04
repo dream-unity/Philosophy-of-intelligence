@@ -28,11 +28,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// Open directly on Self of Loci at the preview root (full site stays at /index.html)
-app.get('/', (req, res) => {
-  res.redirect(302, '/self-of-loci/');
-});
-
 app.use(
   express.static(ROOT_DIR, {
     index: 'index.html',

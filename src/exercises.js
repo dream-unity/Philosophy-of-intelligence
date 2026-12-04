@@ -389,9 +389,6 @@
       this._onError = typeof settings.onError === 'function' ? settings.onError : function () {};
       this.frequency = 0;
       this.bellVolume = 1;
-      this.ambientVolume = Number.isFinite(Number(settings.ambientVolume))
-        ? Math.max(0, Math.min(1.5, Number(settings.ambientVolume)))
-        : 1;
     }
 
     _schedule(callback, delay) {
@@ -474,10 +471,8 @@
       const lowpass = ac.createBiquadFilter(); lowpass.type = 'lowpass'; lowpass.frequency.value = delta ? 480 : 1000; lowpass.Q.value = 0.4;
       const envelope = ac.createGain(); envelope.gain.setValueAtTime(0.0001, time);
       envelope.gain.exponentialRampToValueAtTime(1.8, time + (delta ? 13 : 4.5));
-      const outputGain = ac.createGain();
-      outputGain.gain.value = Math.max(0, Math.min(1.5, this.ambientVolume));
-      mix.connect(tremolo); tremolo.connect(highpass); highpass.connect(lowpass); lowpass.connect(envelope); envelope.connect(outputGain); outputGain.connect(ac.destination);
-      const group = { osc: [], nodes: [mix, tremolo, highpass, lowpass, envelope, outputGain], envelope: envelope, outputGain: outputGain };
+      mix.connect(tremolo); tremolo.connect(highpass); highpass.connect(lowpass); lowpass.connect(envelope); envelope.connect(ac.destination);
+      const group = { osc: [], nodes: [mix, tremolo, highpass, lowpass, envelope], envelope: envelope };
       const voice = function (frequency, volume, position) {
         const osc = ac.createOscillator(); osc.type = 'sine'; osc.frequency.value = frequency;
         const gain = ac.createGain(); gain.gain.value = volume;
@@ -601,7 +596,6 @@
       this._stop(0);
       this.frequency = FREQUENCIES.includes(Number(settings.frequency)) ? Number(settings.frequency) : 0;
       this.bellVolume = Number.isFinite(Number(settings.bellVolume)) ? Math.max(0, Math.min(1.5, Number(settings.bellVolume))) : 1;
-      this.ambientVolume = Number.isFinite(Number(settings.ambientVolume)) ? Math.max(0, Math.min(1.5, Number(settings.ambientVolume))) : 1;
       try {
         if (!this._context || this._context.state === 'closed') this._context = this._factory();
         if (!this._context) return false;
@@ -610,37 +604,11 @@
       } catch (error) { return this._fail(error); }
     }
 
-    setAmbientVolume(value) {
-      const level = Number.isFinite(Number(value)) ? Math.max(0, Math.min(1.5, Number(value))) : 1;
-      this.ambientVolume = level;
-      if (!this._context) return;
-      const time = this._context.currentTime;
-      this._pads.forEach(group => {
-        if (!group.outputGain) return;
-        try {
-          group.outputGain.gain.cancelScheduledValues(time);
-          group.outputGain.gain.setValueAtTime(Math.max(0.0001, group.outputGain.gain.value || 0.0001), time);
-          group.outputGain.gain.linearRampToValueAtTime(level, time + 0.12);
-        } catch (_) {
-          group.outputGain.gain.value = level;
-        }
-      });
-    }
-
     cue(inhale, breathingCue = true) {
       if (this.bellVolume <= 0) return false;
       // The lower-pitched exhale needs extra gain to be clearly audible on small speakers.
       const peak = !inhale && breathingCue ? 0.16 : 0.08;
       return this._whenReady(() => this._bowl(inhale ? 392 : 293.66, peak, 3.3));
-    }
-
-    transition() {
-      if (this.bellVolume <= 0) return false;
-      return this._whenReady(() => {
-        if (!this._bowl(392, 0.075, 3.6)) return false;
-        this._schedule(() => this._bowl(587.33, 0.065, 4.2), 220);
-        return true;
-      });
     }
 
     preview() {

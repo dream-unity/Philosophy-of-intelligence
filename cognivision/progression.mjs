@@ -4,9 +4,10 @@
 export const MIN_N = 1;
 export const MAX_N = 5;
 
-export function getSessionProgression(session) {
+export function getSessionProgression(session, { maxN = MAX_N } = {}) {
+  const upperN = Number.isInteger(maxN) && maxN >= MIN_N ? maxN : MAX_N;
   const originalN = session?.settings?.n;
-  const previousN = Number.isInteger(originalN) ? Math.max(MIN_N, Math.min(MAX_N, originalN)) : MIN_N;
+  const previousN = Number.isInteger(originalN) ? Math.max(MIN_N, Math.min(upperN, originalN)) : MIN_N;
   const accuracy = session?.score?.accuracy;
   const eligible = Boolean(session?.complete && Array.isArray(session.history)
     && session.history.length === session.settings?.numTrials && session.history.length > 0
@@ -15,7 +16,7 @@ export function getSessionProgression(session) {
   let reason = 'incomplete';
   if (eligible) {
     if (accuracy >= 75) {
-      nextN = Math.min(MAX_N, previousN + 1);
+      nextN = Math.min(upperN, previousN + 1);
       reason = nextN > previousN ? 'up' : 'maximum';
     } else if (accuracy < 35) {
       nextN = Math.max(MIN_N, previousN - 1);
@@ -32,7 +33,7 @@ export function getSessionProgression(session) {
         : reason === 'minimum'
           ? `You scored ${accuracy}%. Your n-back level stays at 1-back, the lowest memory distance.`
           : reason === 'maximum'
-            ? `You scored ${accuracy}%. Your n-back level stays at 5-back, the highest memory distance currently available.`
+            ? `You scored ${accuracy}%. Your n-back level stays at ${upperN}-back, the highest memory distance currently available.`
             : `You scored ${accuracy}%. Your n-back level stays at ${previousN}-back. Move up at 75% or higher; move down below 35%.`;
   return { previousN, nextN, accuracy, eligible, reason, title, detail };
 }

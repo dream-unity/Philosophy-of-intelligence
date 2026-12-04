@@ -71,8 +71,8 @@ test('Level 1 adds 1,408 distinct playable rules and every catalog entry has a d
     assert.ok(pattern.operations.every(operation => Object.isFrozen(operation)
       && (operation.kind === 'add' ? Math.abs(operation.value) >= 1 && Math.abs(operation.value) <= 20
         : ['multiply', 'divide'].includes(operation.kind) && [2, 3].includes(operation.value))));
-    const source = api.createPatternSeries({ level: 1, seed: `expanded-source:${index}`, matchPattern: pattern });
-    const target = api.createPatternSeries({ level: 1, seed: `expanded-target:${index}`, matchPattern: pattern, sourceSeries: source });
+    const source = api.createPatternSeries({ level: 1, seed: `expanded-source:${index}`, matchPattern: pattern, generatorVersion: 2 });
+    const target = api.createPatternSeries({ level: 1, seed: `expanded-target:${index}`, matchPattern: pattern, sourceSeries: source, generatorVersion: 2 });
     verifyVisibleSeries(source, pattern, api);
     verifyVisibleSeries(target, pattern, api);
     assert.notEqual(source.terms[0], target.terms[0]);
@@ -80,11 +80,11 @@ test('Level 1 adds 1,408 distinct playable rules and every catalog entry has a d
   }
 });
 
-test('long Level 1 sessions mix fresh rules with deliberate lures while scoring only the exact n-back rule', { timeout: 60000 }, async () => {
+test('long legacy v2 Level 1 sessions mix fresh rules with deliberate lures while scoring only the exact n-back rule', { timeout: 60000 }, async () => {
   const api = await engine;
   const { createSession, finishTrial, recordResponse } = await nback;
   for (const n of [1, 3, 5]) {
-    let session = createSession({ settings: { level: 1, n, numTrials: 999 }, seed: `expanded-long-session:${n}` });
+    let session = createSession({ settings: { level: 1, n, numTrials: 999 }, seed: `expanded-long-session:${n}`, generatorVersion: 2 });
     assert.equal(session.generatorVersion, 2);
     const seen = new Set();
     let targetCount = 0;
@@ -100,8 +100,6 @@ test('long Level 1 sessions mix fresh rules with deliberate lures while scoring 
         assert.notEqual(session.series.terms[0], earlier.series.terms[0]);
         session = recordResponse(session, 0, 100);
       } else if (session.series.generation.method === 'wrong-distance-rule') {
-        // Familiarity alone must not answer the task: this rule appeared before,
-        // but its earlier occurrence is not the one at the chosen N-back lag.
         lureCount += 1;
         const sourceIndex = session.series.generation.sourceTrialIndex;
         assert.ok(Number.isInteger(sourceIndex) && sourceIndex >= 0 && sourceIndex < session.trialIndex);
@@ -132,16 +130,16 @@ test('long Level 1 sessions mix fresh rules with deliberate lures while scoring 
   }
 });
 
-test('excluded near-miss reversals cannot force Level 1 to bounce between the same two rules', async () => {
+test('excluded near-miss reversals cannot force legacy v2 Level 1 to bounce between the same two rules', async () => {
   const api = await engine;
   const rule = api.extractPattern([2, 5, 10, 13, 26], 2);
   const reversed = { period: 2, operations: [...rule.operations].reverse() };
-  const source = api.createPatternSeries({ seed: 'variety-near-source', matchPattern: rule });
+  const source = api.createPatternSeries({ seed: 'variety-near-source', matchPattern: rule, generatorVersion: 2 });
   const excluded = [api.patternKey(rule), api.patternKey(reversed)];
   for (let sample = 0; sample < 24; sample += 1) {
     const near = api.createPatternSeries({
       level: 1, seed: `variety-near:${sample}`, avoidPattern: rule, sourceSeries: source,
-      nearMiss: true, excludedPatternKeys: excluded,
+      nearMiss: true, excludedPatternKeys: excluded, generatorVersion: 2,
     });
     assert.ok(!excluded.includes(api.patternKey(near.pattern)));
     assert.equal(api.patternsMatch(near.pattern, rule), false);

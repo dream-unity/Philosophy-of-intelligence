@@ -8,8 +8,8 @@
   <meta name="description" content="Start with a simple path. Build up to patterns in whole mazes and the relationship between their areas and routes. Learn with real maze comparisons.">
   <title>MazeVision · Stage 1 · CogniVision</title>
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
-  <link rel="stylesheet" href="../game.css?v=cv-space1">
-  <script type="module" src="../game.mjs?v=cv-space1"></script>
+  <link rel="stylesheet" href="../game.css?v=cv-auto1">
+  <script type="module" src="../game.mjs?v=cv-auto1"></script>
 </head>
 <body data-phase="ready">
   <div class="shell">
@@ -21,8 +21,8 @@
       <div class="header-actions">
         <span class="edition">Stage 1 · Maze / N-back</span>
         <button id="pause-toggle" class="quiet" type="button" disabled>Pause</button>
-        <button id="help-open" class="quiet" type="button" aria-label="How to play"><span class="wide-label">How to play</span><span class="compact-label">Help</span></button>
-        <button id="settings-open" class="settings-trigger" type="button" aria-label="Game settings" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog"><span class="wide-label">Game </span>settings</button>
+        <button id="help-open" class="quiet" type="button">How to play</button>
+        <button id="settings-open" class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Game settings</button>
       </div>
     </header>
 
@@ -53,9 +53,23 @@
       <button class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Change game settings</button>
     </section>
 
+    <div class="session-bar" aria-label="Session progress">
+      <div class="metric"><span class="eyebrow">Pattern</span><strong id="level-label">Level 1 <small>one simple path pattern</small></strong></div>
+      <div class="metric"><span class="eyebrow">Memory</span><strong id="n-label">1-back <small>previous maze</small></strong></div>
+      <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>35 trials</small></strong></div>
+      <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>no responses yet</small></strong></div>
+    </div>
+
     <main class="game-layout" id="play-area">
       <section class="maze-panel" aria-labelledby="maze-heading">
-        <div class="maze-space">
+        <div class="panel-heading">
+          <div><span class="eyebrow" id="maze-kicker">Planning × working memory</span><h2 id="maze-heading">Find the route. Spot the match.</h2></div>
+          <span class="phase-tag" id="phase-tag">Ready</span>
+        </div>
+        <div class="trial-clock" aria-label="Time remaining in this maze">
+          <div class="clock-label"><span id="timer-label">Time per maze</span><output id="time-left" aria-live="off">20.0s</output></div>
+          <progress id="time-progress" max="1" value="1" aria-label="Maze time remaining"></progress>
+        </div>
         <div class="maze-frame" id="maze-frame" tabindex="0" role="group" aria-label="Maze controls" aria-describedby="maze-instructions position-status">
           <svg id="maze" viewBox="0 0 420 420" role="img" aria-labelledby="maze-title maze-description" style="visibility:hidden"><title id="maze-title">Your maze</title><desc id="maze-description">The maze appears when the session starts.</desc></svg>
           <div class="stage-cover" id="stage-cover">
@@ -66,29 +80,17 @@
             <button id="cover-resume" class="primary" type="button" hidden>Resume</button>
           </div>
         </div>
+        <div class="maze-legend"><span><i class="start-key"></i>Start</span><span><i class="exit-key"></i>Exit</span><span id="area-legend"><i class="area-key"></i>Outlined areas</span><span id="alternate-legend" hidden><i class="alternate-key"></i>OUT2: second destination</span><span class="legend-hint">Solid lines are walls. Follow open passages.</span></div>
+        <div class="route-controls">
+          <div class="route-actions"><button id="undo-route" class="secondary" type="button" disabled>Undo</button><button id="reset-route" class="quiet" type="button" disabled>Clear route</button></div>
+          <div class="move-pad" aria-label="Move through the maze"><button type="button" data-move="N" aria-label="Move up" disabled>↑</button><button type="button" data-move="W" aria-label="Move left" disabled>←</button><button type="button" data-move="S" aria-label="Move down" disabled>↓</button><button type="button" data-move="E" aria-label="Move right" disabled>→</button></div>
         </div>
-        <div class="maze-legend"><span><i class="start-key"></i>Start</span><span><i class="exit-key"></i>Exit</span><span id="area-legend"><i class="area-key"></i>Outlined areas</span><span id="alternate-legend" hidden><i class="alternate-key"></i>OUT2<span class="legend-extended">: second destination</span></span><span class="legend-hint">Solid lines are walls. Follow open passages.</span></div>
+        <p class="control-note" id="maze-instructions">Trace with a finger or mouse, tap a neighbouring square, or use arrow keys. Backspace undoes. Letter keys register matches.</p>
         <p class="sr-only" id="position-status" aria-live="polite"></p>
       </section>
 
       <aside class="console" aria-label="What to remember and how to respond">
-        <div class="trial-overview">
-          <div class="panel-heading">
-          <div><span class="eyebrow" id="maze-kicker">Planning × working memory</span><h2 id="maze-heading">Find the route. Spot the match.</h2></div>
-          <span class="phase-tag" id="phase-tag">Ready</span>
-        </div>
-        <div class="trial-clock" aria-label="Time remaining in this maze">
-          <div class="clock-label"><span id="timer-label">Time per maze</span><output id="time-left" aria-live="off">20.0s</output></div>
-          <progress id="time-progress" max="1" value="1" aria-label="Maze time remaining"></progress>
-        </div>
-          <div class="session-bar" aria-label="Session progress">
-      <button class="metric metric-guide" type="button" data-open-examples aria-label="Learn the current pattern level"><span class="eyebrow">Pattern guide</span><strong id="level-label">Level 1 <small>one simple path pattern</small></strong></button>
-      <div class="metric"><span class="eyebrow">Memory</span><strong id="n-label">1-back <small>previous maze</small></strong></div>
-      <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>35 trials</small></strong></div>
-      <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>no responses yet</small></strong></div>
-    </div>
-        </div>
-        <section class="level-guide" id="level-guide" aria-labelledby="level-guide-title"><span class="eyebrow">What to remember</span><h2 id="level-guide-title">Level 1 · A small path</h2><p id="level-guide-copy">Picture the shape of the way from IN to OUT.</p><details class="rule-details"><summary>See every part to compare</summary><ol id="level-rule-list"><li>Remember whether it is straight, has one bend, makes a U, or makes a zigzag.</li></ol></details><button type="button" class="examples-link" data-open-examples>Learn this level with pictures</button></section>
+        <section class="level-guide" id="level-guide" aria-labelledby="level-guide-title"><span class="eyebrow">What to remember</span><h2 id="level-guide-title">Level 1 · A small path</h2><p id="level-guide-copy">Picture the shape of the way from IN to OUT.</p><ol id="level-rule-list"><li>Remember whether it is straight, has one bend, makes a U, or makes a zigzag.</li></ol><button type="button" class="examples-link" data-open-examples>Learn this level with pictures</button></section>
         <section class="match-panel" id="match-panel" hidden aria-labelledby="match-heading">
           <span class="eyebrow">The n-back task</span>
           <h2 id="match-heading">Does the whole pattern match?</h2>
@@ -124,21 +126,12 @@
     <div class="page-footer"><span>Planning × working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
   </div>
 
-  <footer class="dock-shell" id="dock-shell" aria-label="Maze and match response controls">
-    <div class="route-tools">
-      <div class="route-controls">
-          <div class="route-actions"><button id="undo-route" class="secondary" type="button" disabled>Undo</button><button id="reset-route" aria-label="Clear traced route" class="quiet" type="button" disabled>Clear</button></div>
-          <div class="move-pad" aria-label="Move through the maze"><button type="button" data-move="N" aria-label="Move up" disabled>↑</button><button type="button" data-move="W" aria-label="Move left" disabled>←</button><button type="button" data-move="S" aria-label="Move down" disabled>↓</button><button type="button" data-move="E" aria-label="Move right" disabled>→</button></div>
-        </div>
-        <p class="control-note" id="maze-instructions">Trace with a finger or mouse, tap a neighbouring square, or use arrow keys. Backspace undoes. Letter keys register matches.</p>
-    </div>
-    <div class="response-zone">
+  <footer class="dock-shell" id="dock-shell" aria-label="Match response controls">
     <p class="dock-instruction" id="dock-instruction">Press Pattern only when all the parts for your level match the earlier maze.</p>
     <div class="response-dock" id="response-dock" role="toolbar" aria-label="N-back match responses">
       <div class="dock-group" id="dock-left"></div>
       <button id="play-toggle" class="play-button" type="button">Play</button>
       <div class="dock-group" id="dock-right"></div>
-    </div>
     </div>
     <div class="dock-meta"><p class="dock-status" id="dock-status" aria-live="polite">Choose the Game settings above, then press Start MazeVision.</p><button class="settings-trigger dock-settings" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Settings</button></div>
   </footer>

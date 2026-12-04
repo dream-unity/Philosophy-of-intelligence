@@ -1,533 +1,188 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Self of Loci — Breath-Metronome Method of Loci</title>
-  <meta name="description" content="Internalise the Method of Loci on a calm breath metronome—building known and imaginary memory palaces, encoding emotional memories, and walking CBT and Vipassana routes.">
-  <meta name="theme-color" content="#f4f2eb">
-  <link rel="icon" href="../assets/icons/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#eee8d9">
+  <meta name="description" content="A guided memory-palace practice for remembering meaningful experiences, exploring their meaning and choosing a next action. With fourteen shapes and a gentle breathing metronome.">
+  <title>Self of Loci · Philosophy of Intelligence</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
   <!-- self-of-loci:assets:start -->
-  <link rel="stylesheet" href="assets/practice.0724ff1e416c.css">
-  <script src="assets/practice.c66bf3db8e10.js" defer></script>
+  <link rel="stylesheet" href="assets/practice.cae45d0dd754.css">
+  <script src="assets/practice.cc687b58dc2a.js" defer></script>
   <!-- self-of-loci:assets:end -->
 </head>
-<body class="loci-zen-body">
-  <a class="skip-link" href="#practice">Skip to metronome</a>
-  <div class="page-shell loci-minimal-shell">
-    <main id="practice" aria-label="Breath metronome Method of Loci studio">
-      <!-- Primary Focal View: ONLY the Breath Metronome + Large Single Cue Above Circle + Reveal Button Underneath -->
-      <section class="metronome-focus-stage" aria-label="Breath metronome">
-        <div class="orb-stage-card metronome-hero-card">
-          <div class="orb-stage-head">
-            <span class="eyebrow">Breath Metronome</span>
-            <div class="timer-reading">
-              <strong id="session-time">2:30</strong>
-              <span class="eyebrow" id="session-status">Ready · 5s / 5s</span>
+<body>
+  <a class="skip-link" href="#practice">Skip to practice</a>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="wordmark" href="../">Philosophy of Intelligence</a>
+      <span class="edition"><span aria-hidden="true">◌</span> Practice version</span>
+    </header>
+
+    <main>
+      <section class="introduction compact-introduction" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">Memory · Awareness · Agency</p>
+          <h1 id="page-title">Self of Loci</h1>
+        </div>
+        <div class="intro-copy">
+          <p>A guided memory palace, one breath at a time.</p>
+          <a href="#how-it-works" class="quiet-link">How to practise</a>
+        </div>
+      </section>
+
+      <nav id="practice-modes" class="mode-nav" aria-label="Choose a practice"></nav>
+      <p id="mode-description" class="mode-description"></p>
+
+      <section id="practice" class="practice" aria-label="Guided practice">
+        <div class="practice-topline">
+          <label class="shape-select-label" for="shape-select">Your shape <select id="shape-select"></select></label>
+          <a id="practice-place" class="small muted" href="#palace">Choose your palace</a>
+        </div>
+        <details class="shape-library"><summary>Explore all fourteen shapes <span id="shape-count" class="small muted"></span></summary><div id="shape-picker" class="shape-picker" role="group" aria-label="Fourteen practice shapes"></div></details>
+
+        <div class="practice-workspace training-symbol-header has-live-cue has-signal-layout">
+          <section class="guide-panel training-cue" aria-labelledby="step-title">
+            <p id="step-number" class="eyebrow"></p>
+            <h2 id="step-title" tabindex="-1"></h2>
+            <p id="guide-progress" class="guide-progress"></p>
+            <p id="step-prompt" class="guide-prompt"></p>
+            <p id="step-detail" class="muted"></p>
+            <div class="breath-cue">
+              <span id="cue-label" class="eyebrow">At your pace</span>
+              <p id="step-cue"></p>
             </div>
+            <details class="example-details">
+              <summary>A small example</summary>
+              <p id="step-example"></p>
+            </details>
+            <div id="step-dots" class="step-dots" role="group" aria-label="Practice steps"></div>
+            <div class="guide-actions">
+              <button id="previous-step" class="button quiet" type="button">Back</button>
+              <button id="guide-hold" class="button outline" type="button" aria-pressed="false">Stay here</button>
+              <button id="next-step" class="button quiet" type="button">Skip ahead</button>
+            </div>
+            <p id="guide-status" class="small muted">Start begins the bells, breathing rhythm and automatic guidance together.</p>
+          </section>
+
+          <div class="geometry-column training-page-symbol">
+            <div id="shape-stage" class="shape-stage">
+              <div id="shape-art" class="shape-art training-shape-ink" aria-hidden="true"></div>
+              <div id="shape-labels" class="shape-labels signal-shape-labels" role="group" aria-label="Explore the qualities on this shape"></div>
+              <button id="breath-orb" class="breath-orb training-pacer-start" type="button" aria-label="Start practice">
+                <span class="orb-rings training-orb" aria-hidden="true"></span>
+                <span id="orb-label">Start</span>
+                <span id="orb-detail" class="orb-detail training-breath-readout"></span>
+              </button>
+            </div>
+            <p id="shape-caption" class="shape-caption"></p>
+            <label class="check-label focus-toggle"><input id="cycle-focus" type="checkbox" checked> Move focus with each full breath</label>
+            <p id="rhythm-note" class="small muted">Each full breath advances the instruction and the selected quality.</p>
           </div>
 
-          <div class="live-cue-stage" aria-live="polite">
-            <p class="live-stage-meta" id="live-stage-meta">Stage A · Breath 1 of 15</p>
-            <h1 class="live-cue-headline" id="live-cue-headline">Stand at Front door.</h1>
-          </div>
-
-          <div class="pure-orb-wrap">
-            <button type="button" class="pure-breath-orb" id="breath-orb" aria-label="Start or pause breath metronome">
-              <span class="pure-orb-ring pure-orb-ring-outer" aria-hidden="true"></span>
-              <span class="pure-orb-ring pure-orb-ring-mid" aria-hidden="true"></span>
-              <span class="pure-orb-core" aria-hidden="true"></span>
-              <span class="pure-orb-text">
-                <span class="pure-orb-label" id="orb-label">Begin</span>
-                <span class="pure-orb-detail" id="orb-detail">5s in · 5s out</span>
-              </span>
-            </button>
-          </div>
-
-          <progress id="session-progress" value="0" max="100"></progress>
-
-          <div class="orb-controls-row">
-            <button type="button" class="button primary" id="timer-toggle">Start</button>
-            <button type="button" class="button" id="timer-end">End</button>
-            <button type="button" class="button" id="quick-bell" aria-pressed="true" title="Toggle breath bell">
-              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              <span id="quick-bell-label">Bell on</span>
-            </button>
-          </div>
-
-          <p class="micro orb-rhythm-note" id="rhythm-note">5s in · 5s out · 1 breath per instruction</p>
+          <section class="dimension-panel training-signal-explanation" aria-labelledby="dimension-title">
+            <p id="dimension-pair" class="eyebrow"></p>
+            <label class="sr-only" for="dimension-select">Choose a quality to explore</label>
+            <select id="dimension-select" class="dimension-select"></select>
+            <h2 id="dimension-title"></h2>
+            <div class="dimension-tabs" role="group" aria-label="Exercise guidance">
+              <button id="loci-guidance" type="button" aria-pressed="true">Loci practice</button>
+              <button id="signal-guidance" type="button" aria-pressed="false">Signal exercise</button>
+            </div>
+            <p id="dimension-prompt" class="dimension-prompt"></p>
+            <ul id="dimension-questions" class="dimension-questions" hidden></ul>
+            <p id="dimension-pairing" class="muted"></p>
+            <p id="dimension-example" class="dimension-example"></p>
+            <p class="micro muted">These are qualities to explore. They do not determine how many memories your palace needs.</p>
+          </section>
         </div>
 
-        <div class="drawer-toggle-wrap">
-          <button type="button" class="button drawer-toggle-btn" id="toggle-extra-panel" aria-expanded="false" aria-controls="extra-studio-drawer">
-            Show instructions, stages &amp; palaces
-          </button>
-        </div>
+        <section class="metronome training-session-bar" aria-labelledby="metronome-title">
+          <div class="metronome-heading">
+            <h2 id="metronome-title">Self of Loci</h2>
+            <span id="session-status" class="eyebrow">Ready</span>
+          </div>
+          <div class="session-start-controls">
+            <span id="session-time" class="timer-reading">15:00</span>
+            <div class="timer-actions"><button id="timer-toggle" class="button primary" type="button">Start</button><button id="timer-end" class="button quiet" type="button" disabled>End practice</button></div>
+            <button id="quick-bell" class="bell-toggle" type="button" aria-pressed="true" aria-label="Mute bell sound" title="Mute bell sound"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4M12 1v1"/></svg><span id="quick-bell-text">Bell on</span></button>
+          </div>
+          <progress id="session-progress" value="0" max="1" aria-label="Session elapsed"></progress>
+          <div class="metronome-controls training-rhythm">
+            <label>Length<select id="session-length"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="8">8 minutes</option><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="180">3 hours</option></select></label>
+            <label>Breathing<select id="breathing-rhythm"><option value="5-5">5 seconds in · 5 seconds out</option><option value="4-6">4 seconds in · 6 seconds out</option><option value="4-4">4 seconds in · 4 seconds out</option><option value="custom">Custom rhythm</option><option value="natural">My own rhythm</option></select></label>
+            <label>Inhale (seconds)<input id="inhale-seconds" type="number" min="0.1" step="0.1" value="5" inputmode="decimal"></label>
+            <label>Exhale (seconds)<input id="exhale-seconds" type="number" min="0.1" step="0.1" value="5" inputmode="decimal"></label>
+          </div>
+          <div class="metronome-footnote"><p id="timer-message" class="small muted" role="status">Choose your rhythm, then Start. Inhale and exhale bells mark each phase; instructions advance automatically.</p><button id="apply-rhythm" class="button outline small" type="button">Apply rhythm</button></div>
+          <details class="sound-settings training-sound">
+            <summary>Sound settings <span id="sound-status" class="small muted">Bell on · Ambient on</span></summary>
+            <div class="sound-grid">
+              <label class="check-label"><input id="bell-enabled" type="checkbox" checked> Breath bells</label>
+              <label class="check-label"><input id="ambient-enabled" type="checkbox" checked> Ambient sound</label>
+              <label>Ambient pulse<select id="ambient-frequency"><option value="0">Off</option><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="3">3 Hz</option><option value="8">8 Hz</option><option value="10" selected>10 Hz</option><option value="12">12 Hz</option></select></label>
+              <label class="volume-label">Bell volume <output id="volume-output" for="bell-volume">100%</output><input id="bell-volume" type="range" min="0" max="1.5" step="0.01" value="1"></label>
+              <button id="test-bell" class="button outline" type="button">Test bell</button>
+            </div>
+            <p class="micro muted">The ambient pulse controls the sound texture. Your breathing pace is set separately above. Audio begins only when you choose it.</p>
+          </details>
+        </section>
 
-        <section class="completion completion-compact" id="session-completion" hidden aria-live="polite">
-          <div>
-            <p class="eyebrow">Round complete</p>
-            <h2 id="completion-heading">Well done.</h2>
-            <p id="completion-copy"></p>
-          </div>
-          <div class="completion-actions">
-            <button type="button" class="button primary" id="completion-next-stage">Start next stage</button>
-            <button type="button" class="button" id="completion-restart">Repeat</button>
-            <button type="button" class="button" id="completion-notes">Open palaces</button>
-          </div>
+        <section id="completion" class="completion" aria-labelledby="completion-title" hidden>
+          <div><p class="eyebrow">A place to return to</p><h2 id="completion-title" tabindex="-1">Carry one small thing forward.</h2><p id="completion-message"></p></div>
+          <div class="completion-actions"><button id="practice-again" class="button primary" type="button">Practise again</button><button id="recall-next" class="button outline" type="button">Try recall</button></div>
         </section>
       </section>
 
-      <!-- Hidden by default: Revealed only when the user presses the button underneath the metronome -->
-      <div class="extra-studio-drawer" id="extra-studio-drawer" hidden>
-        <section class="drawer-section" aria-label="Practice modes, stages and detailed instructions">
-          <div class="drawer-header-bar">
-            <div>
-              <p class="eyebrow">Self of Loci · Full Guide &amp; Controls</p>
-              <h2>Choose Stage, Pace &amp; Extra Instructions</h2>
-            </div>
-            <label class="check-label auto-next-toggle">
-              <input type="checkbox" id="auto-advance-stages" checked>
-              Auto-continue to next stage
-            </label>
+      <section id="palace" class="palace-section" aria-labelledby="palace-title">
+        <div class="section-heading"><div><p class="eyebrow">Your emotional architecture</p><h2 id="palace-title">A place. A route. A reminder.</h2></div><p class="small muted">All writing is optional. You can do the whole practice in your mind.</p></div>
+        <div class="palace-toolbar">
+          <label>Your palaces<select id="palace-select"></select></label>
+          <label>Practice route<select id="place-kind"></select></label>
+          <button id="new-palace" class="button outline" type="button"><span aria-hidden="true">＋</span> New palace</button>
+        </div>
+        <p id="route-description" class="muted"></p>
+        <div id="palace-stops" class="palace-stops" role="group" aria-label="Your ordered palace stops"></div>
+        <div class="current-stop-line"><span id="current-stop-label" class="eyebrow"></span><button id="reveal-reminder" type="button" class="text-button" hidden>Reveal reminder</button></div>
+        <p id="recall-instruction" class="small muted" hidden>Follow your route and recall the event before revealing its reminder. The location name can stay visible.</p>
+        <div id="memory-reveal" class="memory-reveal" hidden></div>
+
+        <details id="notes-panel" class="notes-panel">
+          <summary>Keep a reminder <span class="muted">· optional</span></summary>
+          <div class="notes-grid">
+            <label>Memory cue<input id="note-cue" type="text" maxlength="4000" placeholder="An object, image or a few words"><span class="micro muted">The symbol may be imagined; keep the event itself distinct.</span></label>
+            <label>The event<textarea id="note-event" rows="3" maxlength="4000" placeholder="What actually happened?"></textarea></label>
+            <label>Meaning today<textarea id="note-meaning" rows="3" maxlength="4000" placeholder="What capacity, value or perspective does this bring to mind?"></textarea></label>
+            <label>Next action<textarea id="note-action" rows="3" maxlength="4000" placeholder="When ___ happens, I will ___."></textarea></label>
           </div>
+          <p class="micro muted">Your interpretation can change. Keep the event and revise what it means as you learn more.</p>
+          <button id="clear-reminder" class="text-button small" type="button">Clear this reminder</button>
+        </details>
 
-          <div class="practice-mode-row">
-            <div class="mode-nav" role="tablist" aria-label="Practice mode" id="practice-modes">
-              <button type="button" role="tab" data-mode="build" aria-selected="true"><span class="mode-number">01</span>Learn &amp; Build (A–E)</button>
-              <button type="button" role="tab" data-mode="recall" aria-selected="false"><span class="mode-number">02</span>Recall &amp; Identity</button>
-              <button type="button" role="tab" data-mode="reflect" aria-selected="false"><span class="mode-number">03</span>CBT 8-Stop Palace</button>
-              <button type="button" role="tab" data-mode="observe" aria-selected="false"><span class="mode-number">04</span>Vipassana Interval</button>
-            </div>
-          </div>
+        <details class="route-editor">
+          <summary>Name your place &amp; arrange your route</summary>
+          <div class="route-editor-heading"><label>Palace name<input id="palace-name" type="text" maxlength="120" placeholder="My first place"></label><p class="small muted">Begin with three distinct locations. Use familiar landmarks first; later, add an invented room or build a new imagined palace.</p></div>
+          <div id="stop-editors" class="stop-editors"></div>
+          <div class="route-edit-actions"><button id="add-stop" class="button outline small" type="button">Add a stop</button><button id="delete-palace" class="text-button small" type="button">Remove this palace</button></div>
+        </details>
+        <div class="storage-bar"><p id="save-status" class="micro muted" role="status">Notes stay in this browser. Download a backup to keep a separate copy.</p><div><button id="export-notes" class="text-button small" type="button">Download backup</button><button id="import-notes" class="text-button small" type="button">Restore backup</button><input id="import-file" type="file" accept="application/json,.json" hidden></div></div>
+      </section>
 
-          <div class="stage-bar-wrap" id="stage-bar-wrap">
-            <div class="stage-bar" role="tablist" aria-label="Method of Loci mastery stage" id="stage-bar">
-              <button type="button" role="tab" data-stage="A" aria-selected="true">Stage A · Known Place + Objects</button>
-              <button type="button" role="tab" data-stage="B" aria-selected="false">Stage B · 8-Breath Memory</button>
-              <button type="button" role="tab" data-stage="C" aria-selected="false">Stage C · Extend a Place</button>
-              <button type="button" role="tab" data-stage="D" aria-selected="false">Stage D · Imaginary Palace</button>
-              <button type="button" role="tab" data-stage="E" aria-selected="false">Stage E · Entrance Hall + New</button>
-            </div>
-            <p class="stage-summary" id="stage-summary"></p>
-          </div>
-
-          <p class="mode-description" id="mode-description" hidden></p>
-
-          <div class="drawer-guide-grid">
-            <article class="loci-guide-card" id="guide-panel">
-              <div class="location-banner" id="active-location-banner">
-                <div class="location-banner-main">
-                  <span class="eyebrow" id="location-banner-kicker">Active spatial stop</span>
-                  <strong id="location-banner-name">Stop 1 of 5 · Front door</strong>
-                </div>
-                <button type="button" class="button button-compact" id="open-cbt-palace" hidden>Open 8-stop CBT palace</button>
-              </div>
-
-              <div class="eight-breath-bar" id="eight-breath-bar" hidden aria-label="8-breath emotional encoding progress">
-                <div class="eight-breath-head">
-                  <span class="eyebrow">8-Breath Emotional Encoding</span>
-                  <span class="breath-counter" id="breath-of-eight-badge">Breath 1 of 8</span>
-                </div>
-                <ol class="eight-breath-phases" id="eight-breath-phases">
-                  <li data-phase="locate"><strong>1–2</strong><span>Locate spot &amp; event</span></li>
-                  <li data-phase="feel"><strong>3–4</strong><span>Feel then &amp; now</span></li>
-                  <li data-phase="bind"><strong>5–6</strong><span>Bind symbol &amp; meaning</span></li>
-                  <li data-phase="retrieve"><strong>7–8</strong><span>Look away &amp; test</span></li>
-                </ol>
-              </div>
-
-              <div class="guide-meta-row">
-                <p class="eyebrow" id="step-number">Part 1 of 3</p>
-                <p class="guide-progress" id="guide-progress"></p>
-              </div>
-
-              <h3 id="step-title">Walk the empty route</h3>
-              <p class="guide-prompt" id="step-prompt"></p>
-              <p class="guide-detail" id="step-detail"></p>
-
-              <div class="breath-cue" id="breath-cue-box">
-                <span class="eyebrow" id="cue-label">Inhale → Exhale</span>
-                <p id="step-cue"></p>
-              </div>
-
-              <details class="example-note" id="step-example-box">
-                <summary>Example</summary>
-                <p id="step-example"></p>
-              </details>
-
-              <div class="step-dots" id="step-dots" aria-label="Parts in this stage"></div>
-
-              <div class="guide-actions">
-                <button type="button" class="button" id="step-prev">Previous breath</button>
-                <button type="button" class="button" id="guide-hold" aria-pressed="false">Hold this breath</button>
-                <button type="button" class="button primary" id="step-next">Next breath</button>
-              </div>
-
-              <p class="micro" id="guide-status"></p>
-            </article>
-
-            <div class="live-route-card" id="live-route-card">
-              <div class="live-route-head">
-                <div>
-                  <span class="eyebrow">Active Palace Stops</span>
-                  <strong id="live-route-title">My Familiar Route · 5 stops</strong>
-                </div>
-              </div>
-              <ol class="live-route-strip" id="live-route-strip" aria-label="Active palace stops"></ol>
-              <p class="micro">Click any stop to target it for Stage B–E emotional encoding.</p>
-            </div>
-          </div>
-
-          <section class="metronome" aria-label="Breath rhythm and sound settings">
-            <div class="metronome-heading">
-              <h3>Rhythm, Length &amp; Sound</h3>
-              <p class="micro" id="timer-message" aria-live="polite"></p>
-            </div>
-
-            <div class="metronome-controls">
-              <label>Session length
-                <select id="session-length">
-                  <option value="0" selected>Exact stage breaths (auto)</option>
-                  <option value="5">5 minutes (auto-continues stages)</option>
-                  <option value="10">10 minutes (auto-continues stages)</option>
-                  <option value="15">15 minutes (auto-continues stages)</option>
-                  <option value="20">20 minutes (auto-continues stages)</option>
-                </select>
-              </label>
-              <label>Breathing rhythm
-                <select id="breathing-rhythm">
-                  <option value="5-5" selected>5s in · 5s out (Standard Loci)</option>
-                  <option value="4-4">4s in · 4s out (Steady beginner)</option>
-                  <option value="4-6">4s in · 6s out (Calming exhale)</option>
-                  <option value="6-6">6s in · 6s out (Slow deep)</option>
-                  <option value="custom">Custom seconds</option>
-                  <option value="own">Natural breath (manual step)</option>
-                </select>
-              </label>
-              <label>Inhale (s)
-                <input id="inhale-seconds" type="number" min="2" max="12" step="1" value="5">
-              </label>
-              <label>Exhale (s)
-                <input id="exhale-seconds" type="number" min="2" max="12" step="1" value="5">
-              </label>
-              <label>Instruction pace
-                <select id="cue-pace">
-                  <option value="1" selected>1 breath per cue</option>
-                  <option value="2">2 breaths per cue</option>
-                  <option value="3">3 breaths per cue</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="metronome-footnote">
-              <p class="micro">In Exact mode, the timer matches the exact breath count of this stage. In 5–20 min mode, stages continue automatically on the breath.</p>
-              <button type="button" class="button" id="apply-rhythm">Apply rhythm</button>
-            </div>
-
-            <details class="sound-settings">
-              <summary>Sound, chimes &amp; eyes-closed voice <span>Optional — 100% offline</span></summary>
-              <div class="sound-grid">
-                <label class="check-label"><input type="checkbox" id="bell-enabled" checked> Soft bell at inhale &amp; exhale</label>
-                <label class="check-label"><input type="checkbox" id="stage-chime-enabled" checked> Ascending chime between parts &amp; stages</label>
-                <label class="check-label"><input type="checkbox" id="ambient-enabled"> Gentle ambient tone</label>
-                <label>Ambient tone
-                  <select id="ambient-frequency">
-                    <option value="2">2 Hz · Deep stillness</option>
-                    <option value="3">3 Hz · Settled calm</option>
-                    <option value="8">8 Hz · Relaxed focus</option>
-                    <option value="10" selected>10 Hz · Clear recall</option>
-                    <option value="12">12 Hz · Alert encoding</option>
-                  </select>
-                </label>
-                <label class="volume-label">Bell volume
-                  <input id="bell-volume" type="range" min="0" max="150" value="85">
-                </label>
-                <label class="volume-label">Ambient volume
-                  <input id="ambient-volume" type="range" min="0" max="150" value="75">
-                </label>
-                <label>Spoken voice guide (eyes closed)
-                  <select id="voice-mode">
-                    <option value="off" selected>Off</option>
-                    <option value="stages">Stage changes</option>
-                    <option value="all">Every breath instruction</option>
-                  </select>
-                </label>
-                <label class="volume-label">Voice pace
-                  <input id="voice-rate" type="range" min="75" max="115" value="90">
-                </label>
-                <div class="sound-test-actions">
-                  <button type="button" class="button" id="test-bell">Test bell</button>
-                  <button type="button" class="button" id="test-chime">Test chime</button>
-                  <button type="button" class="button" id="test-voice">Test voice</button>
-                </div>
-              </div>
-            </details>
-          </section>
-        </section>
-
-        <section class="palace-section" id="palace" aria-label="Memory palaces and persistent entrance hall">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">Emotional Architecture &amp; Persistent Entrance Hall</p>
-              <h2>Your Memory Palaces</h2>
-            </div>
-            <p>Start with a known place, extend it through a boundary, or pick an imaginary or 8-stop CBT template. Every palace appears as a named door in your Entrance Hall.</p>
-          </div>
-
-          <div class="due-banner" id="due-banner" hidden>
-            <p id="due-banner-text"></p>
-            <button type="button" class="button primary" id="start-due-review">Practise due recall</button>
-          </div>
-
-          <div class="palace-toolbar palace-toolbar-upgraded">
-            <label>Active palace
-              <select id="palace-select"></select>
-            </label>
-            <label>Place kind
-              <select id="place-kind">
-                <option value="familiar">Familiar place (Stages A–B)</option>
-                <option value="extend">Extended annex (Stage C)</option>
-                <option value="imagined">Wholly imaginary (Stages D–E)</option>
-              </select>
-            </label>
-            <label>Build from template
-              <select id="preset-select"></select>
-            </label>
-            <div class="palace-toolbar-actions">
-              <button type="button" class="button primary" id="create-from-preset">New from template</button>
-              <button type="button" class="button" id="new-palace">Blank palace</button>
-            </div>
-          </div>
-
-          <p class="route-description" id="route-description"></p>
-          <p class="micro palace-stats-line" id="palace-stats-line"></p>
-
-          <div class="palace-map-panel">
-            <div class="palace-map-head">
-              <span class="eyebrow">Spatial Route Map</span>
-              <button type="button" class="button button-compact" id="toggle-route-check" aria-pressed="false">Test route from memory</button>
-            </div>
-            <div class="palace-map" id="palace-map" aria-label="Visual spatial route map"></div>
-            <div class="route-check-panel" id="route-check-panel" hidden>
-              <p class="micro" id="route-check-status">Walk your palace in your mind from Stop 1 to the end without reading labels, then reveal each stop to check.</p>
-              <ol class="route-check-list" id="route-check-list"></ol>
-              <div class="route-check-actions">
-                <button type="button" class="button primary" id="route-check-complete">Mark route verified</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="palace-stops" id="palace-stops" role="list" aria-label="Ordered stops in this palace"></div>
-
-          <div class="current-stop-line">
-            <div>
-              <p class="eyebrow" id="current-stop-label">Stop 1 · Front door</p>
-              <p class="micro stop-review-badge" id="stop-review-badge"></p>
-            </div>
-            <p class="micro" id="recall-instruction">Recall the symbol and memory in your mind first, then reveal.</p>
-            <button type="button" class="text-button" id="reveal-reminder" aria-expanded="false">Reveal stored memory</button>
-          </div>
-
-          <div class="memory-reveal" id="memory-reveal" hidden></div>
-
-          <div class="recall-assess" id="recall-assess" hidden aria-live="polite">
-            <span class="eyebrow">Honest retrieval check (schedules spaced recall)</span>
-            <div class="recall-assess-actions">
-              <button type="button" class="button" data-outcome="recalled">Recalled unaided</button>
-              <button type="button" class="button" data-outcome="partial">Recalled partly</button>
-              <button type="button" class="button" data-outcome="revealed">Needed reminder</button>
-              <button type="button" class="text-button" id="next-due-stop" hidden>Next due stop</button>
-            </div>
-            <p class="micro" id="recall-assess-status"></p>
-          </div>
-
-          <details class="notes-panel" id="notes-panel">
-            <summary>5-Element Emotional Memory Card (stored privately on this device)</summary>
-            <div class="notes-grid notes-grid-meta">
-              <label>Identity area / skill
-                <select id="note-area">
-                  <option value="">Not tagged</option>
-                  <option value="agency">Agency — followed through or solved something</option>
-                  <option value="connection">Connection — felt understood or offered care</option>
-                  <option value="self-respect">Self-respect — held a boundary or acted by values</option>
-                  <option value="repair">Repair — owned a mistake &amp; recovered</option>
-                  <option value="curiosity">Curiosity &amp; learning — stayed open</option>
-                  <option value="enjoyment">Enjoyment &amp; care — calm or joy</option>
-                  <option value="cbt">CBT thought-record skill</option>
-                  <option value="drill">Stage A object drill</option>
-                </select>
-              </label>
-              <label>When it happened (optional)
-                <input id="note-date" type="text" placeholder="e.g. Oct 2025, or last Tuesday">
-              </label>
-              <label>Memory certainty
-                <select id="note-certainty">
-                  <option value="">Not rated</option>
-                  <option value="clear">Clear &amp; direct recollection</option>
-                  <option value="partial">Partial — some details reconstructed</option>
-                  <option value="uncertain">Uncertain — hold lightly</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="notes-grid">
-              <label>1. Vivid touching symbol
-                <input id="note-cue" type="text" placeholder="e.g. A bright yellow lemon wedging the front door open">
-              </label>
-              <label>2. The real event
-                <textarea id="note-event" rows="2" placeholder="One real moment—keep facts separate from guesses."></textarea>
-              </label>
-              <label>3. What you felt then
-                <textarea id="note-feeling-then" rows="2" placeholder="e.g. Nervous at first, then steady pride."></textarea>
-              </label>
-              <label>4. Grounded meaning today
-                <textarea id="note-meaning" rows="2" placeholder="e.g. I can stay steady through hard moments."></textarea>
-              </label>
-              <label>5. Next action (When ___, I will ___)
-                <textarea id="note-action" rows="2" placeholder="e.g. When I feel rushed, I will pause for one breath."></textarea>
-              </label>
-              <label>What remains uncertain (optional)
-                <textarea id="note-uncertainty" rows="2" placeholder="Leave open anything you cannot verify."></textarea>
-              </label>
-            </div>
-
-            <div class="note-subpanels">
-              <div class="meaning-history-panel" id="meaning-history-panel">
-                <div class="subpanel-head">
-                  <span class="eyebrow">Identity Meaning History (<span id="meaning-history-count">0</span>)</span>
-                  <button type="button" class="text-button" id="save-meaning-revision">Archive meaning before revising</button>
-                </div>
-                <ul class="history-list" id="meaning-history-list"></ul>
-              </div>
-
-              <div class="action-log-panel" id="action-log-panel">
-                <div class="subpanel-head">
-                  <span class="eyebrow">Real-World Feedback Loop Log</span>
-                </div>
-                <div class="action-log-form">
-                  <input id="action-outcome-note" type="text" placeholder="What happened when you tried this action?">
-                  <select id="action-outcome-status" aria-label="Outcome status">
-                    <option value="helped">Helped</option>
-                    <option value="adjusted">Needs adjustment</option>
-                    <option value="planned">Still planned</option>
-                    <option value="skipped">Did not use yet</option>
-                  </select>
-                  <button type="button" class="button button-compact" id="log-action-outcome">Log outcome</button>
-                </div>
-                <ul class="history-list" id="action-log-list"></ul>
-              </div>
-            </div>
-
-            <div class="notes-actions">
-              <button type="button" class="text-button" id="clear-reminder">Clear this stop’s card</button>
-            </div>
-          </details>
-
-          <details class="notes-panel">
-            <summary>Edit palace name, Entrance Hall door symbol &amp; stops</summary>
-            <div class="route-editor-heading route-editor-heading-3">
-              <label>Palace name
-                <input id="palace-name" type="text">
-              </label>
-              <label>Entrance Hall door symbol
-                <input id="palace-door-symbol" type="text" placeholder="e.g. Key, Compass, Scale, Leaf">
-              </label>
-              <label>Purpose of this palace
-                <input id="palace-purpose" type="text" placeholder="e.g. Stage B agency memories, or CBT route">
-              </label>
-            </div>
-            <div class="stop-editors" id="stop-editors"></div>
-            <div class="route-editor-actions">
-              <button type="button" class="button" id="add-stop">Add stop</button>
-              <button type="button" class="text-button" id="delete-palace">Delete palace</button>
-            </div>
-          </details>
-
-          <details class="notes-panel" id="palace-index-panel" open>
-            <summary>Persistent Entrance Hall — All Palace Doors (<span id="palace-count">1</span>)</summary>
-            <p class="micro entrance-hall-intro">In Stage E, begin in one familiar Entrance Hall where every palace you build has its own door and symbol.</p>
-            <div class="palace-index-list" id="palace-index-list"></div>
-          </details>
-
-          <div class="storage-bar">
-            <p class="micro" id="storage-status">Stored privately in this browser’s local storage only.</p>
-            <div class="storage-actions">
-              <button type="button" class="text-button" id="export-palaces">Download JSON backup</button>
-              <button type="button" class="text-button" id="export-encrypted">Encrypted backup (.json)</button>
-              <button type="button" class="text-button" id="import-palaces">Restore backup</button>
-              <input type="file" id="import-palaces-input" accept=".json,application/json" hidden>
-            </div>
-          </div>
-          <p class="micro" id="backup-status" aria-live="polite"></p>
-        </section>
-
-        <section class="how-section" id="how-it-works" aria-label="How the method works">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">The Method</p>
-              <h2>How This System Works</h2>
-            </div>
-            <p>Follow one short cue per breath so the Method of Loci becomes second nature—linking real emotional memories, CBT checks, and Vipassana presence without denying what you feel right now.</p>
-          </div>
-
-          <div class="method-grid">
-            <article>
-              <p class="method-number">01</p>
-              <h3>Known → Imaginary (A → E)</h3>
-              <p><strong>Stage A</strong> trains the pure Loci mechanic on 5 familiar spots with vivid touching objects. <strong>Stage B</strong> encodes 1 real memory across 8 breaths. <strong>Stage C</strong> extends a known room into an imagined annex. <strong>Stage D</strong> builds a wholly imaginary palace. <strong>Stage E</strong> builds a new palace each session from one permanent Entrance Hall.</p>
-            </article>
-            <article>
-              <p class="method-number">02</p>
-              <h3>8-Breath Memory Encoding</h3>
-              <p><strong>Breaths 1–2:</strong> locate the spot and real moment. <strong>Breaths 3–4:</strong> remember what you felt then and welcome what is present now. <strong>Breaths 5–6:</strong> place one vivid touching symbol and name one honest truth. <strong>Breaths 7–8:</strong> look away into the real room, then return and test recall.</p>
-            </article>
-            <article>
-              <p class="method-number">03</p>
-              <h3>CBT &amp; Vipassana Without Denial</h3>
-              <p>Walk the <strong>8-Stop CBT Palace</strong> (Entrance → Bench → Mirror → Shelves → Window → Clock → Exit) to check harsh thoughts spatially, and use the <strong>Vipassana Interval</strong> to drop all mental pictures and listen to your real body so present reality updates your palace.</p>
-            </article>
-          </div>
-        </section>
-
-        <footer class="site-footer">
-          <p><a class="quiet-link" href="/index.html">Philosophy of Intelligence</a> · Self of Loci</p>
-          <p>100% offline · Private local storage</p>
-        </footer>
-      </div>
+      <section id="how-it-works" class="how-section" aria-labelledby="how-title">
+        <div class="section-heading"><div><p class="eyebrow">The method</p><h2 id="how-title">Learn the route. Keep the meaning open.</h2></div></div>
+        <div class="method-grid">
+          <article><span class="method-number">01</span><h3>Start somewhere known</h3><p>Choose a comfortable, familiar place. Walk mentally through three distinct stops in the same order. Give each stop a recognisable feature.</p></article>
+          <article><span class="method-number">02</span><h3>Place a real moment</h3><p>Recall a specific experience of curiosity, connection, persistence or another quality that matters to you. Give it a memorable symbol at one stop. Ordinary moments count.</p></article>
+          <article><span class="method-number">03</span><h3>Return, then respond</h3><p>Retrieve the event before revealing your notes. Consider its meaning now and choose a small action. Your present feelings and new experiences belong in the picture too.</p></article>
+        </div>
+        <details class="learning-details"><summary>From a familiar room to an imagined palace</summary><p>Revisit your first route until you can find its stops comfortably. Add an invented room with a clear entrance and a few distinctive landmarks. Then try creating a wholly imagined place, with a stable entrance and a route you can retrace.</p><p>Use <strong>New palace</strong> when you want to practise fresh construction. Return to an existing palace when you want to strengthen retrieval. You can leave locations empty, and a more complex shape does not require more memories.</p></details>
+        <details class="learning-details"><summary>How the shapes and metronome work together</summary><p>The fourteen shapes use the same geometry, breathing clock and bowl sounds as the site's existing practice. Each successive shape offers one more of the original Signal dimensions, from Awareness to Responsiveness. Start begins the bells, breathing rhythm and guided practice together. Each complete inhale and exhale brings the next instruction and, when enabled, the next quality on the shape.</p><p>The guide moves through the practice stages over your chosen interval. <strong>Stay here</strong> keeps the current instruction while breathing continues; <strong>Pause</strong> pauses the whole session. Adjust the inhale and exhale fields, then choose <strong>Apply rhythm</strong> to change the pace. You can mute the bell beside Start or adjust its volume and ambient sound in Sound settings.</p><p>The route guidance visits your palace stops in order and returns to your selected stop for encoding. In <strong>My own rhythm</strong>, breathe naturally: instructions use the displayed timed interval, the bell marks the end, and you choose the shape's quality manually. The timer marks the end of your interval; you decide what you remember and which stages to revisit.</p><div id="shape-reference" class="shape-reference"></div><p><a id="original-practice-link" href="../#practice/square" target="_blank" rel="noopener">Open the original shape practice <span aria-hidden="true">↗</span></a></p></details>
+        <details class="learning-details"><summary>Observation, reflection and identity</summary><p><strong>Observe</strong> invites you to let the imagined scene recede and attend to sensations, feelings and thoughts as they are. It draws on mindfulness and Vipassana-inspired observation; the palace imagery is a separate exercise.</p><p><strong>Examine a thought</strong> offers a CBT-inspired sequence: the situation, your feelings, your conclusion, evidence that supports or limits it, a balanced interpretation and a useful response. A concern can be justified, and a feeling does not need to change for the exercise to be useful.</p><p>This is a practice in memory and reflection. Treat an identity statement as something to explore through experience and action. You can revise it, hold mixed feelings, and choose a different memory whenever you need.</p></details>
+      </section>
     </main>
+    <footer class="site-footer"><span>Self of Loci · Philosophy of Intelligence</span><span>A memory is a point of reference. You are still becoming.</span></footer>
   </div>
-
-  <dialog class="loci-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
-    <form method="dialog" class="loci-dialog-body">
-      <h3 id="confirm-dialog-title">Confirm</h3>
-      <p id="confirm-dialog-message"></p>
-      <div class="loci-dialog-actions">
-        <button type="button" class="button" id="confirm-dialog-cancel">Cancel</button>
-        <button type="button" class="button primary" id="confirm-dialog-ok">Confirm</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog class="loci-dialog" id="crypto-dialog" aria-labelledby="crypto-dialog-title">
-    <form method="dialog" class="loci-dialog-body">
-      <h3 id="crypto-dialog-title">Passphrase</h3>
-      <p id="crypto-dialog-message"></p>
-      <label class="dialog-field">Passphrase
-        <input type="password" id="crypto-passphrase" autocomplete="off">
-      </label>
-      <label class="dialog-field" id="crypto-confirm-wrap">Confirm passphrase
-        <input type="password" id="crypto-passphrase-confirm" autocomplete="off">
-      </label>
-      <p class="micro dialog-error" id="crypto-dialog-error" aria-live="polite"></p>
-      <div class="loci-dialog-actions">
-        <button type="button" class="button" id="crypto-dialog-cancel">Cancel</button>
-        <button type="button" class="button primary" id="crypto-dialog-ok">Continue</button>
-      </div>
-    </form>
-  </dialog>
+  <noscript><p class="noscript">Enable JavaScript to use the guided steps, shape metronome and local palace notes. The short guide above can also be followed at your own pace.</p></noscript>
 </body>
 </html>
