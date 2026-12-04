@@ -308,7 +308,7 @@ function renderBoardState() {
   setText('series-heading', phase === 'ready' ? 'Find the rule. Remember its structure.' : phase === 'paused' ? 'Your place is kept.' : 'What rule repeats?');
   if (phase === 'ready') {
     setText('cover-title', 'A rule becomes a memory.');
-    setText('cover-detail', 'Choose your pace, then press Play. Each number series has its own countdown.');
+    setText('cover-detail', 'Choose your Game settings above, then press Start NumberVision. Each series advances automatically when its timer ends.');
   } else if (phase === 'countdown') {
     setText('cover-title', 'Get ready.');
     setText('cover-detail', `${settings.trialTime / 1000} seconds per series. Press ${settings.keybindings[0].toUpperCase()} only when the complete rule matches ${settings.n} series back.`);
@@ -372,7 +372,7 @@ function renderDock() {
   setText('dock-instruction', phase === 'summary' ? 'Session recorded. Play again or change your settings.'
     : phase === 'playing' && warmup ? 'Warm-up: remember the whole number pattern. No match yet.'
     : `Press Pattern only when the complete arithmetic rule matches ${settings.n} ${settings.n === 1 ? 'series' : 'series'} back.`);
-  setText('dock-status', phase === 'ready' ? 'Choose your settings, then press Play.'
+  setText('dock-status', phase === 'ready' ? 'Choose your Game settings above, then start.'
     : phase === 'paused' ? 'Paused · Resume above · Space stops the session'
     : phase === 'countdown' ? 'Get ready · Your first series appears after the countdown'
     : phase === 'summary' ? `${session.history.length} ${session.history.length === 1 ? 'trial' : 'trials'} recorded`
@@ -440,6 +440,17 @@ function renderTrialReview() {
   }));
 }
 
+function renderSettingsOverview() {
+  $('settings-overview').hidden = phase === 'ready';
+  const countdown = settings.countdownMs ? `${settings.countdownMs / 1000}s countdown` : 'No countdown';
+  const feedback = settings.feedback === 'show' ? 'Feedback on' : 'Feedback at the end';
+  setText('settings-summary', `Level ${settings.level} (${settings.level + 1} operations) · ${settings.n}-back · ${settings.trialTime / 1000}s per series · ${countdown} · ${settings.numTrials} series · ${feedback} · Key ${settings.keybindings[0].toUpperCase()}`);
+  setText('settings-overview-note', phase === 'summary'
+    ? 'These settings were used for this session. Change them before playing again.'
+    : phase === 'paused' ? 'Your game is paused. Resume to continue, or change settings for a new session.'
+    : 'Open settings at any time; the game pauses while you choose.');
+}
+
 function render() {
   document.body.dataset.phase = phase;
   document.body.dataset.features = 1;
@@ -449,6 +460,7 @@ function render() {
   $('match-panel').hidden = phase === 'ready';
   $('pause-toggle').disabled = phase === 'ready' || phase === 'summary';
   setText('pause-toggle', phase === 'paused' ? 'Resume' : 'Pause');
+  renderSettingsOverview();
   renderMetrics();
   if (phase === 'summary') renderSummary();
   else { renderSeries(); renderBoardState(); }
@@ -470,7 +482,8 @@ function respond(index) {
 function readSetup() {
   return sanitizeSettings({ ...settings, level: $('setup-level').value, n: $('setup-n').value,
     trialTime: Number($('setup-trial-time').value) * 1000, countdownMs: Number($('setup-countdown').value) * 1000,
-    numTrials: $('setup-trials').value });
+    numTrials: $('setup-trials').value, feedback: $('setup-feedback').value,
+    keybindings: [$('setup-key').value] });
 }
 
 function fillSetup() {
@@ -479,16 +492,18 @@ function fillSetup() {
   $('setup-trial-time').value = settings.trialTime / 1000;
   $('setup-countdown').value = settings.countdownMs / 1000;
   $('setup-trials').value = settings.numTrials;
+  $('setup-feedback').value = settings.feedback;
+  $('setup-key').value = settings.keybindings[0].toUpperCase();
 }
 
-function fillSettings() {
-  $('level-select').value = settings.level;
-  $('n-select').value = settings.n;
-  $('trial-time').value = settings.trialTime / 1000;
-  $('countdown-time').value = settings.countdownMs / 1000;
-  $('num-trials').value = settings.numTrials;
-  $('feedback-select').value = settings.feedback;
-  $('keybindings').replaceChildren(...settings.keybindings.map((key, index) => {
+function fillSettings(draft = settings) {
+  $('level-select').value = draft.level;
+  $('n-select').value = draft.n;
+  $('trial-time').value = draft.trialTime / 1000;
+  $('countdown-time').value = draft.countdownMs / 1000;
+  $('num-trials').value = draft.numTrials;
+  $('feedback-select').value = draft.feedback;
+  $('keybindings').replaceChildren(...draft.keybindings.map((key, index) => {
     const label = document.createElement('label');
     label.textContent = 'Whole pattern';
     const input = document.createElement('input');
@@ -558,6 +573,15 @@ $('setup-form').addEventListener('change', () => {
   settings = readSetup();
   render(); save();
 });
+$('setup-key').addEventListener('input', event => {
+  if (/^[a-z0-9]$/i.test(event.target.value)) event.target.value = event.target.value.toUpperCase();
+});
+$('setup-beginner').addEventListener('click', () => {
+  if (phase !== 'ready') return;
+  settings = sanitizeSettings();
+  fillSetup();
+  render(); save();
+});
 function openHelp(showExamples = false) {
   pause('Instructions are closed. Resume when you are ready.');
   renderWorkedExamples($('example-series'));
@@ -566,12 +590,19 @@ function openHelp(showExamples = false) {
 }
 $('help-open').addEventListener('click', () => openHelp());
 for (const button of document.querySelectorAll('[data-open-examples]')) button.addEventListener('click', () => openHelp(true));
-$('settings-open').addEventListener('click', () => {
+function openSettings() {
   if (phase === 'ready' && $('setup-form').checkValidity()) settings = readSetup();
   pause('Settings are closed. Resume to keep this session and its remaining time.');
   fillSettings();
+  setText('settings-start', phase === 'ready' ? 'Start NumberVision' : 'Start a new session');
+  setText('settings-change-note', phase === 'ready'
+    ? 'Nothing starts until you press Start NumberVision. Close to return to the settings on the main screen.'
+    : phase === 'summary' ? 'Starting begins a fresh session with these settings. Close to keep viewing your results.'
+    : 'Your current game is paused. Starting a new session replaces it with these settings. Close to keep your game and resume with the same time remaining.');
   $('settings-dialog').showModal();
-});
+}
+for (const button of document.querySelectorAll('[data-open-settings]')) button.addEventListener('click', openSettings);
+$('settings-beginner').addEventListener('click', () => fillSettings(sanitizeSettings()));
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => $(button.dataset.close).close());
 $('keybindings').addEventListener('input', event => {
   const input = event.target.closest('[data-keybinding]');

@@ -8,10 +8,10 @@
   <meta name="description" content="Solve a maze, remember its complete branching structure, and recognise the same pattern n mazes later. A timed planning and working-memory game.">
   <title>MazeVision · Stage 1 · CogniVision</title>
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
-  <link rel="stylesheet" href="../game.css?v=cv3">
-  <script type="module" src="../game.mjs?v=cv3"></script>
+  <link rel="stylesheet" href="../game.css?v=cv4">
+  <script type="module" src="../game.mjs?v=cv4"></script>
 </head>
-<body>
+<body data-phase="ready">
   <div class="shell">
     <header class="masthead">
       <div class="identity">
@@ -22,9 +22,36 @@
         <span class="edition">Stage 1 · Maze / N-back</span>
         <button id="pause-toggle" class="quiet" type="button" disabled>Pause</button>
         <button id="help-open" class="quiet" type="button">How to play</button>
-        <button id="settings-open" class="quiet" type="button">Settings</button>
+        <button id="settings-open" class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Game settings</button>
       </div>
     </header>
+
+    <section class="setup-panel settings-first" id="setup-panel" aria-labelledby="setup-heading">
+      <div class="setup-intro">
+        <div><span class="eyebrow">Start here</span><h2 id="setup-heading">Game settings</h2><p class="panel-copy">Choose your settings, then start. New here? Keep the starting settings, or use the beginner button below.</p></div>
+        <button type="button" class="examples-link" data-open-examples>See four worked mazes</button>
+      </div>
+      <form id="setup-form">
+        <div class="settings-grid">
+        <label class="setting" for="setup-level"><strong>Pattern difficulty</strong><span>Higher levels add more forks to the pattern you remember.</span><select id="setup-level" name="level"><option value="1">Level 1 · 2 forks</option><option value="2">Level 2 · 3 forks</option><option value="3">Level 3 · 4 forks</option><option value="4">Level 4 · 5 forks</option><option value="5">Level 5 · 6 forks</option><option value="6">Level 6 · 7 forks</option></select></label>
+        <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze. 2-back means two mazes earlier.</span><select id="setup-n" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
+        <label class="setting" for="setup-trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
+        <label class="setting" for="setup-countdown"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
+        <label class="setting" for="setup-trials"><strong>Mazes per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
+        <label class="setting" for="setup-feedback"><strong>Feedback while playing</strong><span>Show how your responses score now, or wait until the results.</span><select id="setup-feedback" name="feedback"><option value="show">Show during play</option><option value="hide">Only show in results</option></select></label>
+        <label class="setting" for="setup-key"><strong>Pattern response key</strong><span>Tap Pattern on screen or press this key. Choose one letter or digit.</span><input id="setup-key" name="patternKey" type="text" maxlength="1" pattern="[A-Za-z0-9]" value="A" required autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+        </div>
+        <div class="setup-actions">
+          <div><p class="settings-note">You can change every value. Your chosen settings are saved on this device.</p><button id="setup-beginner" class="secondary" type="button">Use beginner settings</button></div>
+          <button class="primary setup-start" type="submit">Start MazeVision</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="settings-overview" id="settings-overview" hidden aria-labelledby="settings-overview-heading">
+      <div class="settings-overview-copy"><h2 id="settings-overview-heading">Your game settings</h2><p id="settings-summary"></p><p id="settings-overview-note">Open settings to change your difficulty, memory distance or pace.</p></div>
+      <button class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Change game settings</button>
+    </section>
 
     <div class="session-bar" aria-label="Session progress">
       <div class="metric"><span class="eyebrow">Pattern</span><strong id="level-label">Level 1 <small>2 fork structures</small></strong></div>
@@ -48,7 +75,7 @@
           <div class="stage-cover" id="stage-cover">
             <div class="cover-mark" aria-hidden="true"><span></span><span></span><span></span></div>
             <h3 id="cover-title">A route becomes a memory.</h3>
-            <p id="cover-detail">Choose your pace, then press Play. Each maze has its own countdown.</p>
+            <p id="cover-detail">Choose the Game settings above, then press Start MazeVision.</p>
             <output id="cover-countdown" class="cover-countdown" aria-live="polite"></output>
             <button id="cover-resume" class="primary" type="button" hidden>Resume</button>
           </div>
@@ -63,24 +90,6 @@
       </section>
 
       <aside class="console" aria-label="Session setup and match guidance">
-        <section class="setup-panel" id="setup-panel" aria-labelledby="setup-heading">
-          <span class="eyebrow">Your starting point</span>
-          <h2 id="setup-heading">Set your pace.</h2>
-          <p class="panel-copy">Solve the route in your mind or trace it. Remember how the rejected paths branch at every fork, in order from start to exit.</p>
-          <button type="button" class="examples-link" data-open-examples>See four worked mazes</button>
-          <form id="setup-form">
-            <div class="settings-grid">
-              <label class="setting" for="setup-level"><strong>Pattern level</strong><select id="setup-level" name="level"><option value="1">Level 1 · 2 forks</option><option value="2">Level 2 · 3 forks</option><option value="3">Level 3 · 4 forks</option><option value="4">Level 4 · 5 forks</option><option value="5">Level 5 · 6 forks</option><option value="6">Level 6 · 7 forks</option></select></label>
-              <label class="setting" for="setup-n"><strong>N-back distance</strong><select id="setup-n" name="n"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select></label>
-              <label class="setting setting-wide" for="setup-trial-time"><strong>Seconds per maze</strong><span>Your response window before the next maze.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
-              <label class="setting" for="setup-countdown"><strong>Start countdown</strong><span>Seconds before play.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
-              <label class="setting" for="setup-trials"><strong>Trials</strong><span>Mazes per session.</span><input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
-            </div>
-            <p class="settings-note">The timer moves to the next maze automatically, even if you leave a response blank or the route unfinished.</p>
-            <button class="primary setup-start" type="submit">Start session</button>
-          </form>
-        </section>
-
         <section class="match-panel" id="match-panel" hidden aria-labelledby="match-heading">
           <span class="eyebrow">The n-back task</span>
           <h2 id="match-heading">Does the whole pattern match?</h2>
@@ -122,7 +131,7 @@
       <button id="play-toggle" class="play-button" type="button">Play</button>
       <div class="dock-group" id="dock-right"></div>
     </div>
-    <p class="dock-status" id="dock-status" aria-live="polite">Choose your settings, then press Play.</p>
+    <div class="dock-meta"><p class="dock-status" id="dock-status" aria-live="polite">Choose the Game settings above, then press Start MazeVision.</p><button class="settings-trigger dock-settings" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Settings</button></div>
   </footer>
 
   <dialog id="help-dialog" aria-labelledby="help-title">
@@ -148,21 +157,23 @@
     <button class="primary" data-close="help-dialog" type="button">Got it</button>
   </dialog>
 
-  <dialog id="settings-dialog" aria-labelledby="settings-title">
-    <div class="dialog-header"><span class="eyebrow">Make it your challenge</span><button class="quiet" data-close="settings-dialog" type="button" aria-label="Close settings">Close</button></div>
-    <h2 id="settings-title">Your session.</h2>
+  <dialog id="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-change-note">
+    <div class="dialog-header"><span class="eyebrow">MazeVision</span><button class="quiet" data-close="settings-dialog" type="button" aria-label="Close settings">Close</button></div>
+    <h2 id="settings-title">Game settings</h2>
+    <p class="settings-dialog-intro">Choose the challenge and pace that suit you. Every setting is explained below.</p>
     <form id="settings-form">
       <div class="settings-grid">
-        <label class="setting" for="level-select"><strong>Pattern level</strong><span>One more structure in the whole pattern.</span><select id="level-select" name="level"><option value="1">Level 1 · 2 forks</option><option value="2">Level 2 · 3 forks</option><option value="3">Level 3 · 4 forks</option><option value="4">Level 4 · 5 forks</option><option value="5">Level 5 · 6 forks</option><option value="6">Level 6 · 7 forks</option></select></label>
-        <label class="setting" for="n-select"><strong>N-back distance</strong><span>How many mazes back to compare.</span><select id="n-select" name="n"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select></label>
-        <label class="setting" for="trial-time"><strong>Seconds per maze</strong><span>1–300 seconds, in half-second steps.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
-        <label class="setting" for="countdown-time"><strong>Start countdown</strong><span>0–10 seconds before play.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
-        <label class="setting" for="num-trials"><strong>Trials per session</strong><span>10–999 mazes.</span><input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
-        <label class="setting" for="feedback-select"><strong>Response feedback</strong><span>Show scores while you play.</span><select id="feedback-select" name="feedback"><option value="show">Show feedback</option><option value="hide">Hide until results</option></select></label>
+        <label class="setting" for="level-select"><strong>Pattern difficulty</strong><span>Higher levels add more forks to the pattern you remember.</span><select id="level-select" name="level"><option value="1">Level 1 · 2 forks</option><option value="2">Level 2 · 3 forks</option><option value="3">Level 3 · 4 forks</option><option value="4">Level 4 · 5 forks</option><option value="5">Level 5 · 6 forks</option><option value="6">Level 6 · 7 forks</option></select></label>
+        <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze. 2-back means two mazes earlier.</span><select id="n-select" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
+        <label class="setting" for="trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
+        <label class="setting" for="countdown-time"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
+        <label class="setting" for="num-trials"><strong>Mazes per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
+        <label class="setting" for="feedback-select"><strong>Feedback while playing</strong><span>Show how your responses score now, or wait until the results.</span><select id="feedback-select" name="feedback"><option value="show">Show during play</option><option value="hide">Only show in results</option></select></label>
       </div>
-      <fieldset class="keybinding-fieldset"><legend>Pattern response key</legend><p>One key compares the whole pattern. Arrow keys move through the maze.</p><div id="keybindings" class="keybindings"></div></fieldset>
-      <p class="settings-note">Saving starts a new session with an empty memory stream. Close settings to return to the paused game.</p>
-      <button type="submit" class="primary">Save &amp; start new session</button>
+      <fieldset class="keybinding-fieldset"><legend>Pattern response key</legend><p>Tap Pattern on screen or press this key. Choose one letter or digit.</p><div id="keybindings" class="keybindings"></div></fieldset>
+      <button id="settings-beginner" class="secondary settings-beginner" type="button">Use beginner settings</button>
+      <p class="settings-note settings-change-note" id="settings-change-note">Starting with these settings begins a new session. Close to keep your current session.</p>
+      <div class="settings-dialog-actions"><button type="button" class="secondary" data-close="settings-dialog">Close without starting</button><button id="settings-start" type="submit" class="primary">Start a new session</button></div>
     </form>
   </dialog>
   <noscript><div class="noscript">MazeVision needs JavaScript to generate and play its mazes. Please enable JavaScript and reload.</div></noscript>

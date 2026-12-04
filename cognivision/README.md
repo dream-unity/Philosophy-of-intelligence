@@ -23,6 +23,20 @@ a stage does not reset a session. Returning to a stage restores active progress
 paused. The root service worker already bypasses this directory and all nested
 stage routes. Directory-index routing works on Express and GitHub Pages.
 
+## Settings in both modules
+
+Each module opens with a prominent **Game settings** panel before its board.
+Pattern difficulty, N-back memory distance, time per item, preparation countdown,
+session length, feedback and response key are all visible with explanations.
+**Use beginner settings** restores the original starting values without starting
+play. Current settings remain visible during play, pause and results, and the
+header and fixed response dock both provide a labelled settings button.
+
+Opening the settings dialog pauses an active game. Changes and the beginner
+preset in that dialog are drafts until **Start a new session** is pressed;
+closing keeps the existing game paused with its remaining time. The original
+settings and session storage keys are unchanged.
+
 ## Stage 1 · MazeVision
 
 The maze game previously named Cognivision is now MazeVision. This suite change
