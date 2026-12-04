@@ -1,14 +1,14 @@
 # NumberVision
 
-Stage 2 of the unlisted CogniVision suite, at `/cognivision/numbervision/`.
+Stage 2 of the CogniVision suite, at `/cognivision/numbervision/`.
 The suite front page at `/cognivision/` offers MazeVision (Stage 1) and
 NumberVision (Stage 2), and each game links back to the stage choices.
 
 The former `/numbervision/` entry redirects to the new stage route, preserving
 its query and fragment. The runtime assets remain in this directory and are
 shared by the stage page. Existing `poi.numbervision` storage keys are retained,
-so progress and preferences survive the move. The homepage and `/games/` remain
-unlinked. Directory-index routing and `noindex, nofollow` metadata are preserved.
+so progress and preferences survive the move. The suite is listed on `/games/`.
+Directory-index routing and `noindex, nofollow` metadata are preserved.
 
 The game keeps the same timed, one-response N-back task while replacing maze
 structures with complete ordered arithmetic patterns.

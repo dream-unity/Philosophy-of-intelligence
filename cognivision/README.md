@@ -1,15 +1,18 @@
 # CogniVision
 
-The unlisted game suite at `/cognivision/`. Its front page offers two independent
-stage choices, each opening the complete setup screen for that game:
+The game suite at `/cognivision/`, listed on `/games/`. Its front page presents
+three modules in one row: two playable stages, each opening its complete setup
+screen, and a prominent Stage 3 placeholder:
 
 | Stage | Game | Entry point |
 | --- | --- | --- |
 | 1 | MazeVision | `/cognivision/mazevision/` |
 | 2 | NumberVision | `/cognivision/numbervision/` |
+| 3 | Coming soon | Non-interactive placeholder |
 
-Stage 3 is marked as in development and is not a selectable game. The homepage
-and `/games/` do not link to the suite. Each game links back to **CogniVision ·
+The header displays the beta message directly below CogniVision. Stage 3 is
+highlighted alongside the two playable modules, with horizontal scrolling for
+the row on narrow phones. Each game links back to **CogniVision ·
 All stages**. The former `/numbervision/` entry redirects to Stage 2, preserving
 its query and fragment.
 

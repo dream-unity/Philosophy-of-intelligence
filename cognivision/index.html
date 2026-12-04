@@ -8,14 +8,14 @@
   <meta name="description" content="CogniVision brings together pattern reasoning and N-back games. Choose Stage 1, MazeVision, or Stage 2, NumberVision.">
   <title>CogniVision · Philosophy of Intelligence</title>
   <link rel="icon" type="image/svg+xml" href="suite-icon.svg">
-  <link rel="stylesheet" href="suite.css?v=suite1">
+  <link rel="stylesheet" href="suite.css?v=suite2">
 </head>
 <body>
   <div class="suite-shell">
     <header class="suite-header">
       <div class="suite-identity">
         <svg class="suite-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 7h14v14H7zM27 7h14v14H27zM7 27h14v14H7zM27 27h14v14H27z"/><path d="M14 14h20v20H14V14Z" class="mark-connection"/><circle cx="14" cy="14" r="3"/><circle cx="34" cy="34" r="3"/></svg>
-        <div><a class="parent-brand" href="/">Philosophy of Intelligence</a><h1>Cogni<span>Vision</span></h1></div>
+        <div><a class="parent-brand" href="/">Philosophy of Intelligence</a><h1>Cogni<span>Vision</span></h1><p class="beta-message">beta version - more sophisticated advances to come - enjoy</p></div>
       </div>
       <p class="suite-theme">Pattern reasoning <span>×</span> working memory</p>
     </header>
@@ -25,7 +25,8 @@
         <div><p class="eyebrow">The CogniVision suite</p><h2>Choose a stage.</h2></div>
         <p>Start with either game.<br> Set your pace on its own game screen.</p>
       </div>
-      <nav class="stage-grid" aria-label="Choose a CogniVision stage">
+      <p class="stage-scroll-hint">Swipe to see all three stages.</p>
+      <nav class="stage-grid" aria-label="CogniVision stages" tabindex="0">
         <a class="stage-card stage-maze" href="/cognivision/mazevision/" aria-labelledby="maze-stage maze-title" aria-describedby="maze-description">
           <div class="stage-heading"><p class="stage-label" id="maze-stage">Stage 1</p><h3 id="maze-title">Maze<span>Vision</span></h3></div>
           <div class="stage-visual maze-visual" aria-hidden="true">
@@ -51,10 +52,15 @@
           <p class="stage-description" id="number-description">Find the rule. Remember every operation in order. Recognise the same pattern in a new series.</p>
           <div class="stage-footer"><span class="stage-kind">Number patterns · N-back</span><span class="stage-action">Open NumberVision</span></div>
         </a>
+        <section class="stage-card stage-coming" aria-labelledby="coming-stage coming-title">
+          <div class="stage-heading"><p class="stage-label" id="coming-stage">Stage 3</p><h3 id="coming-title">Coming <span>soon</span></h3></div>
+          <div class="stage-visual coming-visual" aria-hidden="true"></div>
+          <div class="stage-footer"><span class="coming-status">In development</span></div>
+        </section>
       </nav>
     </main>
 
-    <footer class="suite-footer"><p>Two stages. One growing suite.</p><p class="coming-stage"><span>Stage 3</span><span class="separator" aria-hidden="true">·</span>In development</p></footer>
+    <footer class="suite-footer"><p>One growing suite.</p></footer>
   </div>
 </body>
 </html>
