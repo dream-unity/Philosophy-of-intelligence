@@ -7,12 +7,10 @@
   <meta name="description" content="A guided memory-palace practice for remembering meaningful experiences, exploring their meaning and choosing a next action. With fourteen shapes and a gentle breathing metronome.">
   <title>Self of Loci · Philosophy of Intelligence</title>
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="self-of-loci.css">
-  <script src="../src/geometry.js" defer></script>
-  <script src="../src/exercises.js" defer></script>
-  <script src="content.js" defer></script>
-  <script src="core.js" defer></script>
-  <script src="self-of-loci.js" defer></script>
+  <!-- self-of-loci:assets:start -->
+  <link rel="stylesheet" href="assets/practice.cae45d0dd754.css">
+  <script src="assets/practice.cc687b58dc2a.js" defer></script>
+  <!-- self-of-loci:assets:end -->
 </head>
 <body>
   <a class="skip-link" href="#practice">Skip to practice</a>
@@ -23,14 +21,14 @@
     </header>
 
     <main>
-      <section class="introduction" aria-labelledby="page-title">
+      <section class="introduction compact-introduction" aria-labelledby="page-title">
         <div>
           <p class="eyebrow">Memory · Awareness · Agency</p>
-          <h1 id="page-title">Self of Loci<span class="title-period">.</span></h1>
+          <h1 id="page-title">Self of Loci</h1>
         </div>
         <div class="intro-copy">
-          <p>Build a place in your mind. Give meaningful experiences an address. Return to them as you decide what comes next.</p>
-          <a href="#how-it-works" class="quiet-link">A short guide <span aria-hidden="true">↘</span></a>
+          <p>A guided memory palace, one breath at a time.</p>
+          <a href="#how-it-works" class="quiet-link">How to practise</a>
         </div>
       </section>
 
@@ -40,14 +38,15 @@
       <section id="practice" class="practice" aria-label="Guided practice">
         <div class="practice-topline">
           <label class="shape-select-label" for="shape-select">Your shape <select id="shape-select"></select></label>
-          <span id="shape-count" class="small muted"></span>
+          <a id="practice-place" class="small muted" href="#palace">Choose your palace</a>
         </div>
-        <div id="shape-picker" class="shape-picker" role="group" aria-label="Fourteen practice shapes"></div>
+        <details class="shape-library"><summary>Explore all fourteen shapes <span id="shape-count" class="small muted"></span></summary><div id="shape-picker" class="shape-picker" role="group" aria-label="Fourteen practice shapes"></div></details>
 
-        <div class="practice-workspace">
-          <section class="guide-panel" aria-labelledby="step-title">
+        <div class="practice-workspace training-symbol-header has-live-cue has-signal-layout">
+          <section class="guide-panel training-cue" aria-labelledby="step-title">
             <p id="step-number" class="eyebrow"></p>
             <h2 id="step-title" tabindex="-1"></h2>
+            <p id="guide-progress" class="guide-progress"></p>
             <p id="step-prompt" class="guide-prompt"></p>
             <p id="step-detail" class="muted"></p>
             <div class="breath-cue">
@@ -61,27 +60,28 @@
             <div id="step-dots" class="step-dots" role="group" aria-label="Practice steps"></div>
             <div class="guide-actions">
               <button id="previous-step" class="button quiet" type="button">Back</button>
-              <button id="next-step" class="button primary" type="button">Next step <span aria-hidden="true">→</span></button>
+              <button id="guide-hold" class="button outline" type="button" aria-pressed="false">Stay here</button>
+              <button id="next-step" class="button quiet" type="button">Skip ahead</button>
             </div>
-            <p class="micro muted">Take as many breaths as you need. You choose when to move on.</p>
+            <p id="guide-status" class="small muted">Start begins the bells, breathing rhythm and automatic guidance together.</p>
           </section>
 
-          <div class="geometry-column">
+          <div class="geometry-column training-page-symbol">
             <div id="shape-stage" class="shape-stage">
-              <div id="shape-art" class="shape-art" aria-hidden="true"></div>
-              <div id="shape-labels" class="shape-labels" role="group" aria-label="Explore the qualities on this shape"></div>
-              <button id="breath-orb" class="breath-orb" type="button" aria-label="Start breathing metronome">
-                <span class="orb-rings" aria-hidden="true"></span>
-                <span id="orb-label">Begin</span>
-                <span id="orb-detail" class="orb-detail">your practice</span>
+              <div id="shape-art" class="shape-art training-shape-ink" aria-hidden="true"></div>
+              <div id="shape-labels" class="shape-labels signal-shape-labels" role="group" aria-label="Explore the qualities on this shape"></div>
+              <button id="breath-orb" class="breath-orb training-pacer-start" type="button" aria-label="Start practice">
+                <span class="orb-rings training-orb" aria-hidden="true"></span>
+                <span id="orb-label">Start</span>
+                <span id="orb-detail" class="orb-detail training-breath-readout"></span>
               </button>
             </div>
             <p id="shape-caption" class="shape-caption"></p>
             <label class="check-label focus-toggle"><input id="cycle-focus" type="checkbox" checked> Move focus with each full breath</label>
-            <p id="rhythm-note" class="micro muted">The shape stays still. Your attention moves gently around it.</p>
+            <p id="rhythm-note" class="small muted">Each full breath advances the instruction and the selected quality.</p>
           </div>
 
-          <section class="dimension-panel" aria-labelledby="dimension-title">
+          <section class="dimension-panel training-signal-explanation" aria-labelledby="dimension-title">
             <p id="dimension-pair" class="eyebrow"></p>
             <label class="sr-only" for="dimension-select">Choose a quality to explore</label>
             <select id="dimension-select" class="dimension-select"></select>
@@ -98,27 +98,31 @@
           </section>
         </div>
 
-        <section class="metronome" aria-labelledby="metronome-title">
+        <section class="metronome training-session-bar" aria-labelledby="metronome-title">
           <div class="metronome-heading">
-            <h2 id="metronome-title">Breathing metronome</h2>
-            <div class="timer-reading"><span id="session-status" class="eyebrow">Ready</span><span id="session-time">08:00</span></div>
+            <h2 id="metronome-title">Self of Loci</h2>
+            <span id="session-status" class="eyebrow">Ready</span>
+          </div>
+          <div class="session-start-controls">
+            <span id="session-time" class="timer-reading">15:00</span>
+            <div class="timer-actions"><button id="timer-toggle" class="button primary" type="button">Start</button><button id="timer-end" class="button quiet" type="button" disabled>End practice</button></div>
+            <button id="quick-bell" class="bell-toggle" type="button" aria-pressed="true" aria-label="Mute bell sound" title="Mute bell sound"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4M12 1v1"/></svg><span id="quick-bell-text">Bell on</span></button>
           </div>
           <progress id="session-progress" value="0" max="1" aria-label="Session elapsed"></progress>
-          <div class="metronome-controls">
-            <label>Length<select id="session-length"><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="8">8 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option><option value="120">120 minutes</option><option value="180">180 minutes</option></select></label>
+          <div class="metronome-controls training-rhythm">
+            <label>Length<select id="session-length"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="8">8 minutes</option><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="180">3 hours</option></select></label>
             <label>Breathing<select id="breathing-rhythm"><option value="5-5">5 seconds in · 5 seconds out</option><option value="4-6">4 seconds in · 6 seconds out</option><option value="4-4">4 seconds in · 4 seconds out</option><option value="custom">Custom rhythm</option><option value="natural">My own rhythm</option></select></label>
-            <label>Inhale (seconds)<input id="inhale-seconds" type="number" min="0.1" max="30" step="0.1" value="5" inputmode="decimal"></label>
-            <label>Exhale (seconds)<input id="exhale-seconds" type="number" min="0.1" max="30" step="0.1" value="5" inputmode="decimal"></label>
-            <div class="timer-actions"><button id="timer-toggle" class="button primary" type="button">Start</button><button id="timer-end" class="button quiet" type="button" disabled>End</button></div>
+            <label>Inhale (seconds)<input id="inhale-seconds" type="number" min="0.1" step="0.1" value="5" inputmode="decimal"></label>
+            <label>Exhale (seconds)<input id="exhale-seconds" type="number" min="0.1" step="0.1" value="5" inputmode="decimal"></label>
           </div>
-          <div class="metronome-footnote"><p id="timer-message" class="micro muted" role="status">The rhythm is a guide. Breathe comfortably, without holds, and use your own rhythm whenever you prefer.</p><button id="quick-bell" class="text-button small" type="button" aria-pressed="false">Bell off</button></div>
-          <details class="sound-settings">
-            <summary>Sound &amp; atmosphere</summary>
+          <div class="metronome-footnote"><p id="timer-message" class="small muted" role="status">Choose your rhythm, then Start. Inhale and exhale bells mark each phase; instructions advance automatically.</p><button id="apply-rhythm" class="button outline small" type="button">Apply rhythm</button></div>
+          <details class="sound-settings training-sound">
+            <summary>Sound settings <span id="sound-status" class="small muted">Bell on · Ambient on</span></summary>
             <div class="sound-grid">
-              <label class="check-label"><input id="bell-enabled" type="checkbox"> Breath bells</label>
-              <label class="check-label"><input id="ambient-enabled" type="checkbox"> Ambient sound</label>
-              <label>Ambient pulse<select id="ambient-frequency"><option value="0">Off</option><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="3">3 Hz</option><option value="8">8 Hz</option><option value="10">10 Hz</option><option value="12">12 Hz</option></select></label>
-              <label class="volume-label">Bell volume <output id="volume-output" for="bell-volume">70%</output><input id="bell-volume" type="range" min="0" max="1.5" step="0.01" value="0.7"></label>
+              <label class="check-label"><input id="bell-enabled" type="checkbox" checked> Breath bells</label>
+              <label class="check-label"><input id="ambient-enabled" type="checkbox" checked> Ambient sound</label>
+              <label>Ambient pulse<select id="ambient-frequency"><option value="0">Off</option><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="3">3 Hz</option><option value="8">8 Hz</option><option value="10" selected>10 Hz</option><option value="12">12 Hz</option></select></label>
+              <label class="volume-label">Bell volume <output id="volume-output" for="bell-volume">100%</output><input id="bell-volume" type="range" min="0" max="1.5" step="0.01" value="1"></label>
               <button id="test-bell" class="button outline" type="button">Test bell</button>
             </div>
             <p class="micro muted">The ambient pulse controls the sound texture. Your breathing pace is set separately above. Audio begins only when you choose it.</p>
@@ -173,7 +177,7 @@
           <article><span class="method-number">03</span><h3>Return, then respond</h3><p>Retrieve the event before revealing your notes. Consider its meaning now and choose a small action. Your present feelings and new experiences belong in the picture too.</p></article>
         </div>
         <details class="learning-details"><summary>From a familiar room to an imagined palace</summary><p>Revisit your first route until you can find its stops comfortably. Add an invented room with a clear entrance and a few distinctive landmarks. Then try creating a wholly imagined place, with a stable entrance and a route you can retrace.</p><p>Use <strong>New palace</strong> when you want to practise fresh construction. Return to an existing palace when you want to strengthen retrieval. You can leave locations empty, and a more complex shape does not require more memories.</p></details>
-        <details class="learning-details"><summary>How the shapes and metronome work together</summary><p>The fourteen shapes use the same geometry, breathing clock and bowl sounds as the site's existing practice. Each successive shape offers one more of the original Signal dimensions, from Awareness to Responsiveness. With paced breathing, the focus can move once per complete inhale and exhale. You can also select and hold a quality yourself.</p><p>Your selected shape, guided step and palace stop are separate choices. A breath never records a memory or marks a step as learned. In <strong>My own rhythm</strong>, the session timer continues and you choose the focus manually.</p><div id="shape-reference" class="shape-reference"></div><p><a id="original-practice-link" href="../#practice/square" target="_blank" rel="noopener">Open the original shape practice <span aria-hidden="true">↗</span></a></p></details>
+        <details class="learning-details"><summary>How the shapes and metronome work together</summary><p>The fourteen shapes use the same geometry, breathing clock and bowl sounds as the site's existing practice. Each successive shape offers one more of the original Signal dimensions, from Awareness to Responsiveness. Start begins the bells, breathing rhythm and guided practice together. Each complete inhale and exhale brings the next instruction and, when enabled, the next quality on the shape.</p><p>The guide moves through the practice stages over your chosen interval. <strong>Stay here</strong> keeps the current instruction while breathing continues; <strong>Pause</strong> pauses the whole session. Adjust the inhale and exhale fields, then choose <strong>Apply rhythm</strong> to change the pace. You can mute the bell beside Start or adjust its volume and ambient sound in Sound settings.</p><p>The route guidance visits your palace stops in order and returns to your selected stop for encoding. In <strong>My own rhythm</strong>, breathe naturally: instructions use the displayed timed interval, the bell marks the end, and you choose the shape's quality manually. The timer marks the end of your interval; you decide what you remember and which stages to revisit.</p><div id="shape-reference" class="shape-reference"></div><p><a id="original-practice-link" href="../#practice/square" target="_blank" rel="noopener">Open the original shape practice <span aria-hidden="true">↗</span></a></p></details>
         <details class="learning-details"><summary>Observation, reflection and identity</summary><p><strong>Observe</strong> invites you to let the imagined scene recede and attend to sensations, feelings and thoughts as they are. It draws on mindfulness and Vipassana-inspired observation; the palace imagery is a separate exercise.</p><p><strong>Examine a thought</strong> offers a CBT-inspired sequence: the situation, your feelings, your conclusion, evidence that supports or limits it, a balanced interpretation and a useful response. A concern can be justified, and a feeling does not need to change for the exercise to be useful.</p><p>This is a practice in memory and reflection. Treat an identity statement as something to explore through experience and action. You can revise it, hold mixed feelings, and choose a different memory whenever you need.</p></details>
       </section>
     </main>

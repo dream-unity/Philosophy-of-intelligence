@@ -11,10 +11,11 @@
   const MODES = Object.freeze(['build', 'recall', 'observe', 'reflect']);
   const FREQUENCIES = Object.freeze([0, 1, 2, 3, 8, 10, 12]);
   const LIMITS = Object.freeze({ palaces: 30, stops: 12, name: 120, note: 4000, storedCharacters: 8000000 });
+  const MAX_BREATH_SECONDS = Number.MAX_SAFE_INTEGER / 2000;
   const DEFAULT_SETTINGS = Object.freeze({
-    shape: 'square', mode: 'build', minutes: 8, rhythm: 'paced',
-    inhale: 5, exhale: 5, bell: false, ambient: false,
-    frequency: 0, volume: 0.7, cycleFocus: true
+    shape: 'square', mode: 'build', minutes: 15, rhythm: 'paced',
+    inhale: 5, exhale: 5, bell: true, ambient: true,
+    frequency: 10, volume: 1, cycleFocus: true
   });
   let serial = 0;
   const seed = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
@@ -82,24 +83,25 @@
   function createState() {
     const palace = createPalace();
     return {
-      version: 1, palaces: [palace], activePalaceId: palace.id,
+      version: 2, palaces: [palace], activePalaceId: palace.id,
       settings: { ...DEFAULT_SETTINGS }, sessions: 0, lastPractised: null
     };
   }
 
-  function normalizeSettings(input) {
+  function normalizeSettings(input, legacy) {
+    const boolean = key => typeof own(input, key) === 'boolean' ? own(input, key) : DEFAULT_SETTINGS[key];
     return {
       shape: choice(own(input, 'shape'), SHAPE_IDS, DEFAULT_SETTINGS.shape),
       mode: choice(own(input, 'mode'), MODES, DEFAULT_SETTINGS.mode),
-      minutes: number(own(input, 'minutes'), 8, 1, 180, true),
+      minutes: legacy ? 15 : number(own(input, 'minutes'), 15, 1, 180, true),
       rhythm: choice(own(input, 'rhythm'), ['paced', 'natural'], DEFAULT_SETTINGS.rhythm),
-      inhale: number(own(input, 'inhale'), 5, 0.1, 30),
-      exhale: number(own(input, 'exhale'), 5, 0.1, 30),
-      bell: own(input, 'bell') === true,
-      ambient: own(input, 'ambient') === true,
-      frequency: choice(number(own(input, 'frequency'), 0, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER), FREQUENCIES, 0),
-      volume: number(own(input, 'volume'), 0.7, 0, 1.5),
-      cycleFocus: typeof own(input, 'cycleFocus') === 'boolean' ? own(input, 'cycleFocus') : true
+      inhale: number(own(input, 'inhale'), 5, 0.1, MAX_BREATH_SECONDS),
+      exhale: number(own(input, 'exhale'), 5, 0.1, MAX_BREATH_SECONDS),
+      bell: legacy ? true : boolean('bell'),
+      ambient: legacy ? true : boolean('ambient'),
+      frequency: legacy ? 10 : choice(number(own(input, 'frequency'), 10, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER), FREQUENCIES, 10),
+      volume: legacy ? 1 : number(own(input, 'volume'), 1, 0, 1.5),
+      cycleFocus: legacy ? true : boolean('cycleFocus')
     };
   }
 
@@ -137,10 +139,10 @@
     const savedDate = own(input, 'lastPractised');
     const timestamp = typeof savedDate === 'string' && savedDate.length <= 64 ? Date.parse(savedDate) : NaN;
     return {
-      version: 1,
+      version: 2,
       palaces,
       activePalaceId: palaces.some(palace => palace.id === requestedActive) ? requestedActive : palaces[0].id,
-      settings: normalizeSettings(own(input, 'settings')),
+      settings: normalizeSettings(own(input, 'settings'), own(input, 'version') === 1),
       sessions: number(own(input, 'sessions'), 0, 0, Number.MAX_SAFE_INTEGER, true),
       lastPractised: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null
     };
@@ -157,7 +159,7 @@
     let input;
     try { input = JSON.parse(source); }
     catch (error) { throw new Error('This file is not valid JSON.'); }
-    if (!isRecord(input) || own(input, 'version') !== 1) throw new Error('This backup has an unsupported or missing version.');
+    if (!isRecord(input) || ![1, 2].includes(own(input, 'version'))) throw new Error('This backup has an unsupported or missing version.');
     const palaces = own(input, 'palaces');
     if (!Array.isArray(palaces) || palaces.length < 1 || palaces.length > LIMITS.palaces) {
       throw new Error('A backup must contain between 1 and ' + LIMITS.palaces + ' palaces.');
@@ -193,11 +195,26 @@
     try {
       if (!storage || typeof storage.getItem !== 'function') throw new Error('Storage is unavailable.');
       const raw = storage.getItem(STORAGE_KEY);
-      if (raw === null || raw === undefined) return { state: createState() };
+      if (raw === null || raw === undefined) {
+        const state = createState();
+        // Use the original metronome's rhythm for a first visit only. An older
+        // or newer Self of Loci save always retains its own custom timing.
+        try {
+          const original = JSON.parse(storage.getItem('form-breath-timing-v1') || 'null');
+          const inhale = own(original, 'inhaleSeconds'), exhale = own(original, 'exhaleSeconds');
+          if ([inhale, exhale].every(value => Number.isFinite(value) && value >= 0.1 && value <= MAX_BREATH_SECONDS)) {
+            state.settings.inhale = inhale;
+            state.settings.exhale = exhale;
+          }
+        } catch (_) { /* A missing or invalid original preference is optional. */ }
+        return { state };
+      }
       if (typeof raw !== 'string' || raw.length > LIMITS.storedCharacters) throw new Error('Saved data is invalid.');
       const parsed = JSON.parse(raw);
       if (!isRecord(parsed)) throw new Error('Saved data is invalid.');
-      return { state: normalizeState(parsed) };
+      const result = { state: normalizeState(parsed) };
+      if (own(parsed, 'version') === 1) result.migrated = true;
+      return result;
     } catch (error) {
       return { state: createState(), error: 'Saved palaces could not be read on this device.' };
     }
@@ -232,7 +249,7 @@
   }
 
   return Object.freeze({
-    STORAGE_KEY, SHAPE_IDS, KINDS, MODES, FREQUENCIES, LIMITS, DEFAULT_SETTINGS,
+    STORAGE_KEY, SHAPE_IDS, KINDS, MODES, FREQUENCIES, LIMITS, MAX_BREATH_SECONDS, DEFAULT_SETTINGS,
     createState, createPalace, createStop, normalizeState, parseBackup,
     readState, writeState, focusIndex, formatTime
   });

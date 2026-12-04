@@ -5,12 +5,13 @@
   const D = window.SelfLociContent;
   const G = window.FormGeometry;
   const E = window.FormExercises;
+  const Q = window.SelfLociSequence;
   const $ = id => document.getElementById(id);
   const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const put = (id, value) => { const node = $(id); if (node.textContent !== String(value)) node.textContent = value; };
   const option = (value, label) => '<option value="' + escape(value) + '">' + escape(label) + '</option>';
 
-  if (!C || !D || !G || !E) {
+  if (!C || !D || !G || !E || !Q) {
     put('timer-message', 'The practice could not load. Please refresh this page to try again.');
     return;
   }
@@ -35,6 +36,17 @@
   let counted = false;
   let previewTimer = null;
   let soundAvailable = true;
+  let course = [];
+  let sequence = null;
+  let guideFrame = null;
+  let lastGuidePosition = null;
+  let targetStopId = null;
+  let guideHeld = false;
+  let editingHold = false;
+  let rhythmDirty = false;
+  let bellAnimation = null;
+  let bellCount = 0;
+  let lastControlStatus = null;
   const presetVolumes = new Map([[state.settings.frequency, state.settings.volume]]);
   const audio = new E.ExerciseAudio({ onError: () => {
     soundAvailable = false;
@@ -47,13 +59,27 @@
   const currentPalace = () => state.palaces.find(p => p.id === state.activePalaceId) || state.palaces[0];
   const currentStop = () => currentPalace().stops[stopIndex] || currentPalace().stops[0];
   const currentMode = () => D.modes.find(mode => mode.id === state.settings.mode);
-  const currentStep = () => currentMode().steps[stepIndex];
+  const currentStep = () => course[stepIndex] || currentMode().steps[stepIndex];
+  const currentCue = () => guideFrame && guideFrame.stepIndex === stepIndex ? guideFrame.cue : (currentStep().cues || [currentStep()])[0];
   const currentRoute = () => D.routes.find(route => route.id === currentPalace().kind);
   const shapeIndex = () => G.STAGE_IDS.indexOf(state.settings.shape);
   const isActive = () => snapshot && (snapshot.status === 'running' || snapshot.status === 'paused');
   const isRunning = () => snapshot && snapshot.status === 'running';
   const isRecall = () => state.settings.mode === 'recall' || (state.settings.mode === 'build' && currentStep().id === 'recall');
   const hasNote = stop => ['cue', 'event', 'meaning', 'action'].some(key => stop[key].trim());
+
+  function refreshCourse() {
+    course = D.getCourse(state.settings.mode, currentPalace().kind, currentPalace().stops);
+    sequence = null; guideFrame = null; lastGuidePosition = null;
+    stepIndex = Math.min(stepIndex, course.length - 1);
+  }
+
+  function previewFrame() {
+    const cycles = Math.floor(state.settings.minutes * 60 / (state.settings.inhale + state.settings.exhale));
+    const plan = Q.createPlan(course, cycles);
+    const item = plan.steps[stepIndex];
+    return { stepIndex, step: item.step, stepCycle: 0, stepCycles: item.cycles, cueIndex: 0, cue: item.step.cues[0], held: guideHeld };
+  }
 
   function save(message) {
     if (savingBlocked) {
@@ -67,7 +93,8 @@
   }
 
   function renderModes() {
-    $('practice-modes').innerHTML = D.modes.map((mode, index) => '<button type="button" data-mode="' + mode.id + '" aria-pressed="' + (mode.id === state.settings.mode) + '"><span class="mode-number">0' + (index + 1) + '</span>' + escape(mode.label) + '</button>').join('');
+    if (!isActive()) refreshCourse();
+    $('practice-modes').innerHTML = D.modes.map(mode => '<button type="button" data-mode="' + mode.id + '" aria-pressed="' + (mode.id === state.settings.mode) + '"' + (isActive() ? ' disabled' : '') + '>' + escape(mode.label) + '</button>').join('');
     put('mode-description', currentMode().description);
   }
 
@@ -75,37 +102,43 @@
     const mode = currentMode();
     stepIndex = Math.min(stepIndex, mode.steps.length - 1);
     const step = currentStep();
+    const frame = guideFrame || previewFrame();
+    const cue = frame.cue;
     const route = currentRoute();
     put('step-number', 'Step ' + (stepIndex + 1) + ' of ' + mode.steps.length + ' · ' + mode.label);
-    put('step-title', step.title);
-    put('step-prompt', step.id === 'encode' && mode.id === 'build' ? 'Place a reminder at ' + currentStop().name + '.' : step.prompt);
+    put('step-title', cue.title || step.title);
+    put('guide-progress', step.title + ' · ' + (state.settings.rhythm === 'paced' ? 'Breath ' : 'Timed prompt ') + Math.min(frame.stepCycle + 1, frame.stepCycles) + ' of ' + frame.stepCycles);
+    put('step-prompt', cue.prompt || step.prompt);
     put('step-detail', mode.id === 'build' && step.id === 'place' ? route.placePrompt : mode.id === 'build' && step.id === 'route' ? route.routePrompt : step.detail);
     $('step-example').parentElement.hidden = !step.example;
     put('step-example', step.example || '');
     $('step-example').parentElement.open = false;
     $('step-dots').innerHTML = mode.steps.map((item, index) => '<button type="button" data-step="' + index + '" aria-label="Step ' + (index + 1) + ': ' + escape(item.title) + '" title="' + escape(item.title) + '"' + (index === stepIndex ? ' aria-current="step"' : '') + '></button>').join('');
     $('previous-step').disabled = stepIndex === 0;
-    put('next-step', stepIndex === mode.steps.length - 1 ? 'Finish practice →' : 'Next step →');
+    put('next-step', stepIndex === mode.steps.length - 1 ? 'Finish now' : 'Skip ahead');
+    put('guide-hold', guideHeld ? 'Continue guide' : 'Stay here');
+    $('guide-hold').setAttribute('aria-pressed', String(guideHeld));
+    put('guide-status', editingHold ? 'Guidance is staying here while you edit. The breathing rhythm continues.' : guideHeld ? 'Staying with this instruction. Keep breathing normally; Continue guide resumes progression.' : isActive() ? 'Instructions advance automatically. Stay here gives you more time with an instruction.' : 'Start begins the bells, breathing rhythm and automatic guidance together.');
     renderCue();
     renderMemory();
     if (moveFocus) $('step-title').focus({ preventScroll: true });
   }
 
   function renderCue() {
-    const step = currentStep();
+    const step = currentCue();
     const paced = state.settings.rhythm === 'paced';
     const running = isRunning();
-    const phase = running && paced ? snapshot.breathPhase : 'own';
-    put('cue-label', running && paced ? (phase === 'inhale' ? 'As you breathe in' : 'As you breathe out') : 'At your pace');
+    const phase = (running || (snapshot && snapshot.status === 'paused')) && paced ? snapshot.breathPhase : 'own';
+    put('cue-label', paced && isActive() ? (phase === 'inhale' ? 'Inhale' : 'Exhale') : 'At your pace');
     put('step-cue', step[phase]);
   }
 
   function labelPoint(index, count, svg) {
     const id = state.settings.shape;
-    if (id === 'circle') return [50, 16];
-    if (id === 'half-circle') return index === 0 ? [50, 17] : [50, 69];
+    if (id === 'circle') return [50, 5];
+    if (id === 'half-circle') return index === 0 ? [50, 2] : [50, 91];
     // Intersect a ray with the actual projected edges, as the original Signal
-    // controller does. The 12% inset leaves room for readable labels.
+    // controller does, using the same unscaled shape viewport.
     const lines = [...svg.matchAll(/<line x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)"/g)].map(match => match.slice(1).map(Number));
     const angle = -Math.PI / 2 + Math.PI * 2 * index / count;
     const dx = Math.cos(angle), dy = Math.sin(angle);
@@ -118,10 +151,8 @@
       const along = (x * dy - y * dx) / denominator;
       if (distance > far && along >= -0.001 && along <= 1.001) far = distance;
     }
-    // At higher levels, place numbered controls around the silhouette so the
-    // dense mesh remains legible; the selected label appears in the side panel.
-    const radius = count > 8 ? 110 : (far || 86);
-    return [12 + (120 + dx * radius - 24) / 192 * 76, 12 + (120 + dy * radius - 24) / 192 * 76];
+    const radius = far || 86;
+    return [(120 + dx * radius - 24) / 192 * 100, (120 + dy * radius - 24) / 192 * 100];
   }
 
   function renderShape() {
@@ -130,16 +161,14 @@
     const shape = D.shapes[index];
     $('shape-select').value = shape.id;
     $('shape-picker').querySelectorAll('[data-shape]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.shape === shape.id)));
-    // The shared renderer adds a decorative, scaled drafting plate at 320px.
-    // Keep the unscaled geometry used by the practice; SVG stays sharp when
-    // CSS expands it, and the labels remain on the actual projected outline.
-    const svg = G.shapeSVG(shape.id, { size: 300, color: '#4b5143', label: shape.name, animated: false });
+    const svg = G.miniIcon(shape.id, 65);
+    $('shape-stage').dataset.shape = shape.id;
     $('shape-art').innerHTML = svg;
-    $('shape-art').querySelector('svg').setAttribute('viewBox', '24 24 192 192');
+    $('shape-art').querySelector('svg').setAttribute('viewBox', shape.id === 'half-circle' ? '24 59 192 106' : '24 24 192 192');
     const dimensions = E.BODY_STEPS.slice(0, index + 1);
     $('shape-labels').innerHTML = dimensions.map((dimension, i) => {
       const point = labelPoint(i, dimensions.length, svg);
-      return '<button type="button" class="shape-label' + (dimensions.length > 8 ? ' numbered' : '') + '" data-focus="' + i + '" style="left:' + point[0].toFixed(2) + '%;top:' + point[1].toFixed(2) + '%" aria-label="' + escape(dimension.label) + '" title="' + escape(dimension.label) + '" aria-pressed="' + (focus === i) + '">' + (dimensions.length > 8 ? i + 1 : escape(dimension.label)) + '</button>';
+      return '<button type="button" class="shape-label signal-shape-label" data-focus="' + i + '" style="left:' + point[0].toFixed(2) + '%;top:' + point[1].toFixed(2) + '%" aria-label="' + escape(dimension.label) + '" title="' + escape(dimension.label) + '" aria-pressed="' + (focus === i) + '">' + escape(dimension.label) + '</button>';
     }).join('');
     $('dimension-select').innerHTML = dimensions.map((dimension, i) => option(i, (i + 1) + '. ' + dimension.label)).join('');
     put('shape-caption', String(index + 1).padStart(2, '0') + ' / ' + shape.name);
@@ -171,11 +200,18 @@
   }
 
   function selectShape(id) {
-    if (!G.STAGE_IDS.includes(id)) return;
+    if (!G.STAGE_IDS.includes(id) || id === state.settings.shape) return;
+    if (isActive()) endTimer();
+    clock = null; snapshot = null; sequence = null; guideFrame = null;
+    lastGuidePosition = null; guideHeld = false; editingHold = false;
     state.settings.shape = id;
-    focus = C.focusIndex(shapeIndex(), focus, 0);
-    focusBase = focus - (snapshot ? snapshot.breathCycleIndex : 0);
+    focus = 0; focusBase = 0; stepIndex = 0;
+    refreshCourse();
     renderShape();
+    renderStep(false);
+    resetTimerDisplay();
+    $('completion').hidden = true;
+    put('timer-message', 'Shape selected. Choose your rhythm, then Start the practice.');
     save();
   }
 
@@ -187,6 +223,7 @@
 
   function renderSettings() {
     const s = state.settings;
+    const draft = rhythmDirty ? { rhythm: $('breathing-rhythm').value, inhale: $('inhale-seconds').value, exhale: $('exhale-seconds').value } : null;
     if (!$('session-length').querySelector('option[value="' + s.minutes + '"]')) $('session-length').insertAdjacentHTML('beforeend', option(s.minutes, s.minutes + ' minutes'));
     $('session-length').value = String(s.minutes);
     $('breathing-rhythm').value = rhythmValue();
@@ -196,15 +233,29 @@
     $('exhale-seconds').disabled = s.rhythm === 'natural';
     $('cycle-focus').checked = s.cycleFocus;
     $('cycle-focus').disabled = s.rhythm === 'natural';
-    put('rhythm-note', s.rhythm === 'natural' ? 'Your own rhythm: select each quality when you are ready.' : s.cycleFocus ? 'The shape stays still. Your attention moves gently around it.' : 'Your chosen quality stays in focus until you select another.');
+    put('rhythm-note', s.rhythm === 'natural' ? 'Breathe naturally. Timed instructions advance every ' + (s.inhale + s.exhale) + ' seconds.' : s.cycleFocus ? 'Each full breath advances the instruction and the selected quality.' : 'Instructions advance each breath; your chosen quality stays selected.');
     $('bell-enabled').checked = s.bell;
     $('ambient-enabled').checked = s.ambient;
     $('ambient-frequency').value = String(s.frequency);
     $('bell-volume').value = String(s.volume);
     put('volume-output', Math.round(s.volume * 100) + '%');
-    put('quick-bell', s.bell ? 'Bell on' : 'Bell off');
+    put('quick-bell-text', s.bell ? 'Bell on' : 'Bell off');
     $('quick-bell').setAttribute('aria-pressed', String(s.bell));
-    if (!isActive()) put('session-time', C.formatTime(s.minutes * 60));
+    $('quick-bell').setAttribute('aria-label', s.bell ? 'Mute bell sound' : 'Enable bell sound');
+    $('quick-bell').title = s.bell ? 'Mute bell sound' : 'Enable bell sound';
+    put('sound-status', (s.bell ? 'Bell on' : 'Bell off') + ' · ' + (s.ambient ? 'Ambient on' : 'Ambient off'));
+    rhythmDirty = false;
+    $('apply-rhythm').disabled = true;
+    if (draft) {
+      $('breathing-rhythm').value = draft.rhythm;
+      $('inhale-seconds').value = draft.inhale;
+      $('exhale-seconds').value = draft.exhale;
+      $('inhale-seconds').disabled = draft.rhythm === 'natural';
+      $('exhale-seconds').disabled = draft.rhythm === 'natural';
+      rhythmDirty = true;
+      $('apply-rhythm').disabled = false;
+    }
+    if (!snapshot) put('session-time', C.formatTime(s.minutes * 60));
     renderCue();
   }
 
@@ -226,6 +277,56 @@
     }
   }
 
+  function soundPhase(phase, phaseIndex) {
+    if (!state.settings.bell || !soundAvailable) return;
+    if (audio.cue(phase === 'inhale', state.settings.rhythm === 'paced')) {
+      bellCount++;
+      $('quick-bell').dataset.bellCount = String(bellCount);
+      $('quick-bell').dataset.bellPhase = phase;
+      $('quick-bell').classList.remove('is-ringing');
+      void $('quick-bell').offsetWidth;
+      $('quick-bell').classList.add('is-ringing');
+      if (bellAnimation !== null) window.clearTimeout(bellAnimation);
+      bellAnimation = window.setTimeout(() => { $('quick-bell').classList.remove('is-ringing'); bellAnimation = null; }, 650);
+      lastSoundPhase = phaseIndex;
+    }
+  }
+
+  function syncActiveControls() {
+    const status = snapshot ? snapshot.status : 'idle';
+    if (status === lastControlStatus) return;
+    lastControlStatus = status;
+    const active = Boolean(isActive());
+    $('practice-modes').querySelectorAll('button').forEach(button => { button.disabled = active; });
+    $('palace-select').disabled = active;
+    $('place-kind').disabled = active;
+    $('palace-name').disabled = active;
+    $('new-palace').disabled = active || state.palaces.length >= C.LIMITS.palaces;
+    $('add-stop').disabled = active || currentPalace().stops.length >= C.LIMITS.stops;
+    $('delete-palace').disabled = active;
+    $('stop-editors').querySelectorAll('input,button').forEach(input => { input.disabled = active || (input.tagName === 'BUTTON' && currentPalace().stops.length === 1); });
+  }
+
+  function applyGuideFrame(frame) {
+    guideFrame = frame;
+    const key = [frame.position, frame.stepIndex, frame.cueIndex, frame.stepCycles, frame.held, editingHold].join(':');
+    if (key === lastGuidePosition) return;
+    const oldStep = stepIndex;
+    stepIndex = frame.stepIndex;
+    const target = frame.cue.stop === 'target'
+      ? currentPalace().stops.findIndex(stop => stop.id === targetStopId)
+      : Number.isInteger(frame.cue.stop) ? frame.cue.stop : -1;
+    if (!editingHold && target >= 0 && target < currentPalace().stops.length && target !== stopIndex) {
+      stopIndex = target;
+      memoryRevealed = false;
+      $('notes-panel').open = false;
+      renderStops();
+    }
+    if (oldStep !== stepIndex) memoryRevealed = false;
+    lastGuidePosition = key;
+    renderStep(false);
+  }
+
   function onTick(next) {
     snapshot = next;
     const running = next.status === 'running';
@@ -237,21 +338,26 @@
     $('session-length').disabled = running || paused;
     $('timer-end').disabled = !running && !paused;
     put('timer-toggle', running ? 'Pause' : paused ? 'Resume' : 'Start');
-    put('orb-label', running ? (paced ? (next.breathPhase === 'inhale' ? 'Breathe in' : 'Breathe out') : 'Breathe') : paused ? 'Resume' : next.status === 'idle' ? 'Begin' : 'Begin again');
-    put('orb-detail', running ? (paced ? Math.max(1, Math.ceil(next.breathRemaining)) + ' seconds' : 'at your own pace') : paused ? 'when you are ready' : 'your practice');
-    $('breath-orb').setAttribute('aria-label', running ? 'Pause breathing metronome' : paused ? 'Resume breathing metronome' : 'Start breathing metronome');
-    const scale = paced && (running || paused) ? 1 + 0.16 * (next.breathPhase === 'inhale' ? next.breathProgress : 1 - next.breathProgress) : 1;
+    put('orb-label', running ? (paced ? (next.breathPhase === 'inhale' ? 'Inhale' : 'Exhale') : 'Your rhythm') : paused ? 'Resume' : 'Start');
+    put('orb-detail', (running || paused) && paced ? (paused ? (next.breathPhase === 'inhale' ? 'Inhale · ' : 'Exhale · ') : '') + next.breathRemaining.toFixed(1) + ' seconds' : running ? 'Breathe naturally' : paused ? 'Practice paused' : '');
+    $('breath-orb').setAttribute('aria-label', running ? 'Pause practice' : paused ? 'Resume practice' : 'Start practice');
+    const scale = (running || paused) ? paced
+      ? 1 + 0.18 * (next.breathPhase === 'inhale' ? next.breathProgress : 1 - next.breathProgress)
+      : 1 + 0.18 * ((1 - Math.cos(next.elapsedSeconds * Math.PI / 6)) / 2)
+      : 1;
     $('breath-orb').style.setProperty('--breath-scale', scale.toFixed(4));
+    if (sequence) applyGuideFrame(sequence.update(next.breathCycleIndex));
     if (running && paced && state.settings.cycleFocus) {
       const nextFocus = C.focusIndex(shapeIndex(), focusBase, next.breathCycleIndex);
       if (focus !== nextFocus) { focus = nextFocus; renderDimension(); }
     }
-    const phaseKey = next.status + '-' + (paced ? next.breathPhaseIndex : 'natural');
+    const phaseKey = next.status + '-' + (paced ? next.breathPhaseIndex : 'natural-' + next.breathCycleIndex);
     if (phaseKey !== lastVisualPhase) { lastVisualPhase = phaseKey; renderCue(); }
     if (running && next.breathPhaseIndex !== lastSoundPhase) {
       lastSoundPhase = next.breathPhaseIndex;
-      if (paced && state.settings.bell && soundAvailable && previewTimer === null) audio.cue(next.breathPhase === 'inhale');
+      if (paced) soundPhase(next.breathPhase, next.breathPhaseIndex);
     }
+    syncActiveControls();
   }
 
   function stopTicker() {
@@ -264,15 +370,21 @@
     ticker = window.setInterval(() => clock && clock.tick(), 50);
   }
 
-  function timerComplete() {
+  function timerComplete(finalState) {
+    if (finalState && snapshot !== finalState) onTick(finalState);
     stopTicker();
     clearPreview();
     if (state.settings.bell && soundAvailable) audio.complete(); else audio.stop();
-    put('timer-message', 'Your interval has finished. Finish here or start another interval; your current step and palace stop are still here.');
+    finishPractice(true);
+    put('timer-message', guideFrame && !guideFrame.done ? 'Your interval is complete. You can return to this instruction or start another practice.' : 'Guided practice complete. Rest in your own rhythm.');
     $('session-length').disabled = false;
   }
 
   function toggleTimer() {
+    if (!isRunning() && rhythmDirty) {
+      applyDraftTiming();
+      if (rhythmDirty) return;
+    }
     $('completion').hidden = true;
     if (isRunning()) {
       clock.pause(); stopTicker(); clearPreview(); audio.stop();
@@ -280,15 +392,25 @@
       return;
     }
     if (snapshot && snapshot.status === 'paused') {
+      lastSoundPhase = null;
       startAudio(); clock.resume(); startTicker();
     } else {
-      focusBase = focus;
+      refreshCourse();
+      focus = 0; focusBase = 0; stepIndex = 0;
+      guideHeld = false; editingHold = false; counted = false;
+      targetStopId = currentStop().id;
+      const cycleSeconds = state.settings.inhale + state.settings.exhale;
+      const duration = Math.max(state.settings.minutes * 60, course.length * cycleSeconds);
+      sequence = new Q.Sequence(course, Math.floor(duration / cycleSeconds));
+      guideFrame = sequence.frame();
+      lastGuidePosition = null;
       lastSoundPhase = null;
       lastVisualPhase = null;
-      clock = new E.ExerciseClock({ exercise: 'body', duration: state.settings.minutes * 60, inhaleSeconds: state.settings.inhale, exhaleSeconds: state.settings.exhale, onTick, onComplete: timerComplete });
+      clock = new E.ExerciseClock({ exercise: 'body', duration, inhaleSeconds: state.settings.inhale, exhaleSeconds: state.settings.exhale, onTick, onComplete: timerComplete });
+      renderDimension();
       startAudio(); clock.start(); startTicker();
     }
-    if (soundAvailable) put('timer-message', state.settings.rhythm === 'natural' ? 'The timer is running. Breathe naturally and select a quality when you are ready.' : 'Follow the rhythm comfortably. Use Next step when you are ready; your palace stops stay under your control.');
+    if (soundAvailable) put('timer-message', state.settings.rhythm === 'natural' ? 'Breathe naturally. Timed prompts guide the practice automatically; the bell marks the end of the interval.' : 'Bells mark inhale and exhale. Each full breath advances the guidance automatically.');
   }
 
   function endTimer() {
@@ -296,12 +418,33 @@
     if (clock) clock.end();
     audio.stop();
     $('session-length').disabled = false;
+    syncActiveControls();
+  }
+
+  function redistributeRemainingGuide(at) {
+    if (!clock || !sequence) return;
+    const current = at || clock.snapshot();
+    if (current.status !== 'running' && current.status !== 'paused') return;
+    sequence.update(current.breathCycleIndex);
+    const cycleSeconds = clock.inhaleSeconds + clock.exhaleSeconds;
+    const phaseElapsed = (current.breathPhase === 'exhale' ? clock.inhaleSeconds : 0) + current.breathProgress * current.breathDuration;
+    // A skip or released hold keeps the current breathing phase. Count the
+    // actual upcoming cycle boundaries, including the rest of this cycle.
+    const available = (current.remainingSeconds + phaseElapsed) / cycleSeconds;
+    const tolerance = Math.max(1, available) * Number.EPSILON * 8;
+    sequence.retime(Math.floor(available + tolerance));
+    guideFrame = sequence.frame();
+    lastGuidePosition = null;
+    const remaining = guideFrame.totalCycles - guideFrame.position;
+    // Only extend when the remaining stages cannot each receive a cycle.
+    // Both the duration and the guide use this same clock-cycle boundary.
+    clock.duration = Math.max(clock.duration, current.elapsedSeconds - phaseElapsed + remaining * cycleSeconds);
+    applyGuideFrame(guideFrame);
   }
 
   function setTiming(inhale, exhale, rhythm) {
-    if (!E.validBreathTiming(inhale, exhale) || inhale > 30 || exhale > 30) {
-      put('timer-message', 'Choose a comfortable duration between 0.1 and 30 seconds for each part of the breath.');
-      renderSettings();
+    if (!E.validBreathTiming(inhale, exhale) || inhale > C.MAX_BREATH_SECONDS || exhale > C.MAX_BREATH_SECONDS) {
+      put('timer-message', 'Enter a finite duration of at least 0.1 seconds for both inhale and exhale.');
       return;
     }
     const changed = inhale !== state.settings.inhale || exhale !== state.settings.exhale;
@@ -309,22 +452,43 @@
     state.settings.inhale = inhale;
     state.settings.exhale = exhale;
     state.settings.rhythm = rhythm;
+    rhythmDirty = false;
     if (clock && (changed || rhythmChanged)) {
+      const before = clock.snapshot();
       focusBase = focus;
-      if (changed) clock.setBreathTiming(inhale, exhale);
-      else clock.restartBreath();
+      if (sequence && isActive()) {
+        sequence.update(before.breathCycleIndex);
+        sequence.retime(Math.floor(before.remainingSeconds / (inhale + exhale)));
+        sequence.rebase(0);
+        guideFrame = sequence.frame();
+        lastGuidePosition = null;
+        // Preserve enough complete cycles to visit every remaining stage.
+        const remaining = guideFrame.totalCycles - guideFrame.position;
+        clock.duration = Math.max(clock.duration, before.elapsedSeconds + remaining * (inhale + exhale));
+      }
+      const restarted = changed ? clock.setBreathTiming(inhale, exhale) : clock.restartBreath();
+      if (sequence && (restarted.status === 'running' || restarted.status === 'paused')) {
+        const remaining = guideFrame.totalCycles - guideFrame.position;
+        // Restarting updates active elapsed time before anchoring its inhale.
+        // Use that actual anchor so the final full cycle cannot be cut short
+        // by time spent between the earlier snapshot and the restart itself.
+        clock.duration = Math.max(clock.duration, restarted.elapsedSeconds + remaining * (inhale + exhale));
+      }
     }
     lastVisualPhase = null;
     renderSettings();
-    if (snapshot) onTick(snapshot);
+    if (clock) clock.tick();
     save();
-    put('timer-message', rhythm === 'natural' ? 'Use your own breathing rhythm. The timer continues; choose qualities manually.' : 'Rhythm updated. The next cycle begins with an inhale; your practice step and palace stop stay in place.');
+    try { if (storage) storage.setItem('form-breath-timing-v1', JSON.stringify({ inhaleSeconds: inhale, exhaleSeconds: exhale })); } catch (_) {}
+    if (!clock) renderStep(false);
+    put('timer-message', rhythm === 'natural' ? 'Your own rhythm selected. Prompts advance on the displayed timing, without counting your actual breaths.' : 'Rhythm applied. A new inhale begins; the guide continues from the current instruction.');
   }
 
-  function changeSound() {
+  function changeSound(confirmBell) {
     renderSettings(); save();
     if (isRunning()) {
       startAudio();
+      if (confirmBell && state.settings.bell && soundAvailable && state.settings.rhythm === 'paced') soundPhase(snapshot.breathPhase, snapshot.breathPhaseIndex);
     } else { clearPreview(); audio.stop(); }
   }
 
@@ -374,13 +538,16 @@
   }
 
   function renderPalace() {
+    if (!isActive()) refreshCourse();
     renderPalaceList();
     $('place-kind').value = currentPalace().kind;
     put('route-description', currentRoute().description);
+    put('practice-place', currentPalace().name + ' · ' + currentRoute().label);
     renderStops(); renderMemory(); renderRouteEditors();
   }
 
   function chooseMode(id) {
+    if (isActive()) return;
     if (!D.modes.some(mode => mode.id === id)) return;
     state.settings.mode = id;
     guidance = id === 'observe' ? 'signal' : 'loci';
@@ -389,16 +556,17 @@
     renderModes(); renderDimension(); renderStep(true); save();
   }
 
-  function finishPractice() {
-    endTimer();
+  function finishPractice(timed) {
+    if (!timed) endTimer();
     if (!counted) { state.sessions++; state.lastPractised = new Date().toISOString(); counted = true; save(); }
     const messages = {
-      build: 'You have reached the end of the guide. If you placed a memory, revisit its location next time. Choose one manageable action to carry into your day.',
+      build: 'Your practice interval has ended. If you placed a memory, revisit its location next time. Choose one manageable action to carry into your day, or return to a stage you want to explore further.',
       recall: 'Notice what you could retrieve and what you might revisit. Keep the event separate from its meaning today, and choose a response that fits your situation.',
       observe: 'Return to the room around you. You can remember the observation skill without needing to preserve or change the feeling you just noticed.',
       reflect: 'Keep the interpretation that best fits the available evidence, and choose a useful response. You can revise it when more information arrives.'
     };
     put('completion-message', messages[state.settings.mode]);
+    put('completion-title', timed && guideFrame && guideFrame.done ? 'Guided practice complete' : 'Carry one small thing forward.');
     $('completion').hidden = false;
     $('completion-title').focus();
     put('timer-message', 'Practice finished. Your palace and any notes remain available below.');
@@ -406,6 +574,16 @@
 
   function moveStep(index) {
     stepIndex = Math.max(0, Math.min(currentMode().steps.length - 1, index));
+    if (sequence) {
+      const current = clock ? clock.snapshot() : null;
+      if (current) sequence.update(current.breathCycleIndex);
+      guideFrame = sequence.jump(stepIndex);
+      if (current && (current.status === 'running' || current.status === 'paused')) redistributeRemainingGuide(current);
+      else {
+        lastGuidePosition = null;
+        applyGuideFrame(guideFrame);
+      }
+    } else guideFrame = null;
     memoryRevealed = false;
     $('completion').hidden = true;
     renderStep(true);
@@ -427,7 +605,7 @@
       if (file.size > C.LIMITS.storedCharacters * 4) throw new Error('This file is too large.');
       const restored = C.parseBackup(await file.text());
       if (!window.confirm('Restore ' + restored.palaces.length + ' palace(s) from this backup? This replaces the palaces currently open here. Download your current backup first if you want to keep both.')) return;
-      endTimer(); clock = null; snapshot = null;
+      endTimer(); clock = null; snapshot = null; sequence = null; guideFrame = null;
       state = restored; savingBlocked = false;
       stepIndex = 0; stopIndex = 0; focus = 0; focusBase = 0; counted = false; memoryRevealed = false;
       renderModes(); renderSettings(); renderShape(); renderPalace(); renderStep(false);
@@ -443,12 +621,40 @@
     put('session-status', 'Ready');
     put('session-time', C.formatTime(state.settings.minutes * 60));
     put('timer-toggle', 'Start');
-    put('orb-label', 'Begin'); put('orb-detail', 'your practice');
-    $('breath-orb').setAttribute('aria-label', 'Start breathing metronome');
+    put('orb-label', 'Start'); put('orb-detail', '');
+    $('breath-orb').setAttribute('aria-label', 'Start practice');
     $('breath-orb').style.setProperty('--breath-scale', '1');
     $('session-progress').value = 0;
     $('timer-end').disabled = true; $('session-length').disabled = false;
     renderCue();
+    syncActiveControls();
+  }
+
+  function updateHold() {
+    if (sequence) {
+      const wasHeld = sequence.frame().held;
+      const held = guideHeld || editingHold;
+      // Freeze the visible instruction before consuming any late clock tick.
+      // On release, consume held cycles while still held so none are replayed.
+      if (held) sequence.hold(true);
+      const current = clock && isActive() ? clock.snapshot() : null;
+      if (current) sequence.update(current.breathCycleIndex);
+      sequence.hold(held);
+      if (wasHeld && !held && current && (current.status === 'running' || current.status === 'paused')) redistributeRemainingGuide(current);
+    }
+    put('guide-hold', guideHeld ? 'Continue guide' : 'Stay here');
+    $('guide-hold').setAttribute('aria-pressed', String(guideHeld));
+    put('guide-status', editingHold ? 'Guidance is staying here while you edit. The breathing rhythm continues.' : guideHeld ? 'Staying with this instruction. Breathe normally; the session timer continues.' : isActive() ? 'Instructions advance automatically with each full breath.' : 'Start begins the bells, breathing rhythm and automatic guidance together.');
+  }
+
+  function applyDraftTiming() {
+    setTiming(Number($('inhale-seconds').value), Number($('exhale-seconds').value), $('breathing-rhythm').value === 'natural' ? 'natural' : 'paced');
+  }
+
+  function markRhythmDraft() {
+    rhythmDirty = true;
+    $('apply-rhythm').disabled = false;
+    put('timer-message', isActive() ? 'Edit both durations, then Apply rhythm to begin a new inhale. The current rhythm continues until you apply.' : 'Apply rhythm or press Start to use these durations.');
   }
 
   $('shape-select').innerHTML = D.shapes.map(shape => option(shape.id, shape.name)).join('');
@@ -459,7 +665,7 @@
   if (loaded.error) {
     put('save-status', 'Saved notes could not be loaded. This visit will not overwrite them. Download any new notes before leaving, or restore a backup.');
     $('save-status').classList.add('storage-error');
-  }
+  } else if (loaded.migrated) save('Metronome settings updated. Your palaces and reminders are preserved.');
 
   $('practice-modes').addEventListener('click', event => { const button = event.target.closest('[data-mode]'); if (button) chooseMode(button.dataset.mode); });
   $('shape-select').addEventListener('change', event => selectShape(event.target.value));
@@ -476,26 +682,33 @@
   $('step-dots').addEventListener('click', event => { const button = event.target.closest('[data-step]'); if (button) moveStep(Number(button.dataset.step)); });
   $('previous-step').addEventListener('click', () => moveStep(stepIndex - 1));
   $('next-step').addEventListener('click', () => stepIndex === currentMode().steps.length - 1 ? finishPractice() : moveStep(stepIndex + 1));
+  $('guide-hold').addEventListener('click', () => { guideHeld = !guideHeld; updateHold(); });
   $('breath-orb').addEventListener('click', toggleTimer);
   $('timer-toggle').addEventListener('click', toggleTimer);
   $('timer-end').addEventListener('click', () => { endTimer(); put('timer-message', 'Interval ended. You can continue the guide at your own pace or start a new interval.'); });
   $('session-length').addEventListener('change', event => {
     state.settings.minutes = Number(event.target.value);
-    if (!isActive()) { clock = null; snapshot = null; resetTimerDisplay(); }
+    if (!isActive()) { clock = null; snapshot = null; sequence = null; guideFrame = null; refreshCourse(); resetTimerDisplay(); renderStep(false); }
     save();
   });
   $('breathing-rhythm').addEventListener('change', event => {
     const value = event.target.value;
-    if (value === 'natural' || value === 'custom') setTiming(state.settings.inhale, state.settings.exhale, value === 'natural' ? 'natural' : 'paced');
-    else { const parts = value.split('-').map(Number); setTiming(parts[0], parts[1], 'paced'); }
-    if (value === 'custom') { $('breathing-rhythm').value = 'custom'; $('inhale-seconds').focus(); }
+    if (value !== 'natural' && value !== 'custom') {
+      const parts = value.split('-');
+      $('inhale-seconds').value = parts[0]; $('exhale-seconds').value = parts[1];
+    }
+    $('inhale-seconds').disabled = value === 'natural';
+    $('exhale-seconds').disabled = value === 'natural';
+    markRhythmDraft();
+    if (value === 'custom') $('inhale-seconds').focus();
   });
-  for (const id of ['inhale-seconds', 'exhale-seconds']) $(id).addEventListener('change', () => setTiming(Number($('inhale-seconds').value), Number($('exhale-seconds').value), 'paced'));
-  $('bell-enabled').addEventListener('change', event => { state.settings.bell = event.target.checked; changeSound(); });
-  $('quick-bell').addEventListener('click', () => { state.settings.bell = !state.settings.bell; changeSound(); });
+  for (const id of ['inhale-seconds', 'exhale-seconds']) $(id).addEventListener('input', () => { $('breathing-rhythm').value = 'custom'; markRhythmDraft(); });
+  $('apply-rhythm').addEventListener('click', applyDraftTiming);
+  $('bell-enabled').addEventListener('change', event => { state.settings.bell = event.target.checked; changeSound(state.settings.bell); });
+  $('quick-bell').addEventListener('click', () => { state.settings.bell = !state.settings.bell; changeSound(state.settings.bell); });
   $('ambient-enabled').addEventListener('change', event => {
     state.settings.ambient = event.target.checked;
-    if (state.settings.ambient && !state.settings.frequency) state.settings.frequency = 8;
+    if (state.settings.ambient && !state.settings.frequency) state.settings.frequency = 10;
     changeSound();
   });
   $('ambient-frequency').addEventListener('change', event => {
@@ -515,6 +728,7 @@
   $('test-bell').addEventListener('click', () => {
     clearPreview();
     if (state.settings.volume <= 0) { put('timer-message', 'Bell volume is at zero. Raise it to hear a test.'); return; }
+    if (isRunning() && !soundAvailable) startAudio();
     if (testAudio.start({ frequency: 0, bellVolume: state.settings.volume })) {
       testAudio.preview();
       put('timer-message', 'Playing the inhale and exhale bells. Adjust the volume to suit your surroundings.');
@@ -525,7 +739,7 @@
     state.activePalaceId = event.target.value; stopIndex = 0; memoryRevealed = false;
     $('notes-panel').open = false; renderPalace(); renderStep(false); save();
   });
-  $('place-kind').addEventListener('change', event => { currentPalace().kind = event.target.value; put('route-description', currentRoute().description); renderStep(false); save(); });
+  $('place-kind').addEventListener('change', event => { currentPalace().kind = event.target.value; refreshCourse(); put('route-description', currentRoute().description); put('practice-place', currentPalace().name + ' · ' + currentRoute().label); renderStep(false); save(); });
   $('new-palace').addEventListener('click', () => {
     if (state.palaces.length >= C.LIMITS.palaces) return;
     const kind = currentPalace().kind;
@@ -546,6 +760,16 @@
     currentStop()[key] = event.target.value;
     renderStops(); renderRevealedMemory(); save();
   });
+  $('notes-panel').addEventListener('focusin', event => {
+    if (!isActive() || !event.target.matches('input,textarea')) return;
+    editingHold = true;
+    updateHold();
+  });
+  $('notes-panel').addEventListener('focusout', event => {
+    if ($('notes-panel').contains(event.relatedTarget)) return;
+    editingHold = false;
+    updateHold();
+  });
   $('clear-reminder').addEventListener('click', () => {
     if (!hasNote(currentStop()) || !window.confirm('Clear the written reminder at this stop? The location stays in your route.')) return;
     for (const key of ['cue', 'event', 'meaning', 'action']) currentStop()[key] = '';
@@ -553,6 +777,7 @@
   });
   $('palace-name').addEventListener('input', event => {
     currentPalace().name = event.target.value.trim() || 'Untitled palace';
+    put('practice-place', currentPalace().name + ' · ' + currentRoute().label);
     renderPalaceList(); save();
   });
   $('stop-editors').addEventListener('input', event => {
@@ -560,7 +785,7 @@
     const index = Number(event.target.dataset.stopName);
     currentPalace().stops[index].name = event.target.value.trim() || 'Stop ' + (index + 1);
     renderStops();
-    if (currentStep().id === 'encode') put('step-prompt', 'Place a reminder at ' + currentStop().name + '.');
+    if (!isActive()) { refreshCourse(); renderStep(false); }
     save();
   });
   $('stop-editors').addEventListener('click', event => {
@@ -592,14 +817,21 @@
   $('import-notes').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', event => restoreBackup(event.target.files[0]));
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
-    clearPreview(); audio.stop();
-    if (isRunning()) {
-      clock.pause(); stopTicker();
-      put('timer-message', 'Paused while this page was out of view. Resume when you are ready.');
-    }
+    // Deliberately continue an intentional session when visibility changes.
+    // The monotonic clock catches up once,
+    // without replaying missed bells, if the browser throttles its UI timer.
+    if (!document.hidden && isRunning()) clock.tick();
   });
-  window.addEventListener('pagehide', () => { stopTicker(); clearPreview(); audio.destroy(); testAudio.destroy(); });
+  window.addEventListener('pagehide', () => {
+    if (isRunning()) clock.pause();
+    stopTicker(); clearPreview(); audio.destroy(); testAudio.destroy();
+    if (bellAnimation !== null) window.clearTimeout(bellAnimation);
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted || !clock) return;
+    onTick(clock.snapshot());
+    if (snapshot.status === 'paused') put('timer-message', 'Practice paused while you left this page. Resume to continue from the same breath and instruction.');
+  });
   window.addEventListener('storage', event => {
     if (event.key !== C.STORAGE_KEY || event.storageArea !== storage) return;
     savingBlocked = true;
