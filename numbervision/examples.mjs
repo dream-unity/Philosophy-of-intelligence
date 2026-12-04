@@ -1,4 +1,4 @@
-import { extractPattern, patternsMatch, describePattern } from './engine.mjs?v=nv1';
+import { extractPattern, patternsMatch, describePattern } from './engine.mjs?v=nv3';
 
 const TERMS = Object.freeze([
   Object.freeze([2, 5, 10, 13, 26]),

@@ -55,6 +55,27 @@ checks the full period, and rejects shorter repeating rules or ambiguous
 examples. The target flag is derived from the inferred pattern, never solely
 from the generator's intended match schedule.
 
+## Level 1 variety
+
+Level 1 contains **1,846 distinct ordered two-step rules**, including all 438
+original rules and **1,408 additional rules**. Addition and subtraction vary
+from 1 through 20; multiplication and exact division use 2 or 3. The cycle still
+contains two steps, shown twice as five whole numbers. A changed starting
+number is an instance of the same rule and is not counted as a new pattern.
+
+Fresh selections balance the available arithmetic families. Fresh non-matching
+trials, including warm-up, use rules that have not appeared earlier in the
+session. Close non-matches can reverse the steps or change one step, but must
+also satisfy that freshness rule. A small share of non-matches deliberately
+borrow a recent rule from the wrong N-back distance; recognising a familiar
+rule alone must not reveal the answer. These lures use different starting
+values and never match the actual comparison rule. Intended N-back targets
+repeat their exact reference rule with a different starting value. The
+1,846-rule pool is large enough for every allowed session length, including
+999 trials.
+
+Levels 2–6 keep their previous generator and additions/subtractions of 1–9.
+
 ## Timing and response behavior
 
 | Setting | Range | Default |
@@ -102,6 +123,7 @@ Seeded blocks schedule approximately 30% whole-pattern matches after warm-up.
 Matching series use different starting values. Non-matches include close rules
 that share some operations but differ in at least one required relationship.
 The same seed and settings regenerate the same stream regardless of responses.
+New Level 1 streams use the expanded catalogue and session-wide rule exclusions.
 
 NumberVision stores settings under `poi.numbervision.settings.v1` and session
 progress under `poi.numbervision.session.v1`, independently of MazeVision.
@@ -109,10 +131,19 @@ Restoration replays recorded responses against regenerated stimuli and
 recomputes outcomes. It does not trust saved score totals or arbitrary series
 data. Storage failure does not prevent play.
 
+The saved `generatorVersion` distinguishes the expanded generator (2) from the
+original (1). Saves written before this field existed replay with version 1,
+preserving their original questions, answers and scores. Existing sessions keep
+that generator until finished; starting a new session uses version 2. Storage
+keys and the snapshot format version remain unchanged.
+
 ## Implementation
 
 - `engine.mjs`: seeded arithmetic patterns, validation, visible-term extraction,
-  exact matching, distinct instances, and near-misses.
+  exact matching, the expanded Level 1 catalogue, distinct instances, and
+  near-misses that respect exclusions.
+- `legacy-engine-v1.mjs`: the original generator, retained verbatim for old saved
+  sessions and unchanged Levels 2–6.
 - `nback.mjs`: trial scheduling, single-response scoring, immutable history,
   settings, and deadline clocks.
 - `game.mjs`: automatic session lifecycle, response dock, pause, instructions,
@@ -136,3 +167,6 @@ N-back distances, changed values on true matches, partial-rule non-matches,
 N-tropy scoring parity, deterministic replay, immediate response latching, and
 deadline/pause/Stop boundaries. Browser checks verify the rendered game and
 automatic transitions.
+The variety suite exhaustively verifies all 1,846 Level 1 rules and their
+different-start targets, checks 999-trial sessions at three N-back distances,
+and compares legacy replay against values captured before the expansion.

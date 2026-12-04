@@ -243,6 +243,7 @@ test('corrupt response times or remaining time cannot become a playable restored
     saved => { saved.clock.remainingMs = 1001; },
     saved => { saved.clock.durationMs = 1001; },
     saved => { saved.version = 3; },
+    saved => { saved.generatorVersion = 999; },
   ]) {
     const saved = structuredClone(valid);
     change(saved);
@@ -251,4 +252,53 @@ test('corrupt response times or remaining time cannot become a playable restored
     assert.equal(reloaded.run('restore()'), false);
     assert.equal(reloaded.pendingFrames(), 0);
   }
+});
+
+test('pre-expansion Level 1 saves retain their actual questions, answers and time on restore', async () => {
+  // These visible values were captured before the catalogue expansion. An old
+  // save has no generatorVersion and must never replay through new questions.
+  const saved = {
+    version: 1,
+    settings: { level: 1, n: 2, numTrials: 14, trialTime: 20000, countdownMs: 0 },
+    seed: 'numbervision-legacy-variety-golden', phase: 'paused', pausedPhase: 'playing', stopped: false,
+    history: Array.from({ length: 4 }, () => ({ responses: [false], responseTimes: [null], elapsedMs: 20000 })),
+    responses: [true], responseTimes: [2500], clock: { durationMs: 20000, remainingMs: 17500 },
+  };
+  const stored = new Map([[STORAGE_KEY, JSON.stringify(saved)]]);
+  const game = await controller({ stored, now: 50000 });
+  assert.equal(game.run('restore()'), true);
+  const restored = game.state();
+  assert.equal(restored.session.generatorVersion, 1);
+  assert.equal(restored.phase, 'paused');
+  assert.equal(restored.clock.remainingMs, 17500);
+  assert.deepEqual(restored.session.history[0].series.terms, [-46, -23, -30, -15, -22]);
+  assert.deepEqual(restored.session.series.terms, [81, 74, 37, 30, 15]);
+  assert.deepEqual(restored.session.targets, [true]);
+  assert.deepEqual(restored.session.responses, [true]);
+  assert.deepEqual(restored.session.score, { hits: 0, misses: 0, falseAlarms: 0, correctRejections: 4, accuracy: 100 });
+  game.run('save()');
+  assert.equal(JSON.parse(stored.get(STORAGE_KEY)).generatorVersion, 1, 'An old session keeps its replay version when re-saved');
+  game.run('stopSession()');
+  assert.equal(game.state().session.score.hits, 1, 'The saved response is scored against its original matching rule');
+});
+
+test('expanded Level 1 sessions save their generator version and restore the same varied stream', async () => {
+  const game = await controller();
+  game.start({ ...SETTINGS, level: 1 });
+  game.frame(1000);
+  game.frame(2000);
+  game.at(2350);
+  game.run('respond(0)');
+  game.run('pause()');
+  const original = game.state();
+  assert.equal(JSON.parse(game.stored.get(STORAGE_KEY)).generatorVersion, 2);
+  const reloaded = await controller({ stored: game.stored, now: 50000 });
+  assert.equal(reloaded.run('restore()'), true);
+  const restored = reloaded.state();
+  assert.equal(restored.session.generatorVersion, 2);
+  assert.equal(restored.clock.remainingMs, 650);
+  assert.deepEqual(restored.session.series, original.session.series);
+  assert.deepEqual(restored.session.history, original.session.history);
+  assert.deepEqual(restored.session.score, original.session.score);
+  assert.deepEqual(restored.session.responses, original.session.responses);
 });

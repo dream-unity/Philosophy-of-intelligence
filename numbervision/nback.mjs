@@ -1,4 +1,5 @@
-import { makeRng, createPatternSeries, extractPattern, patternsMatch } from './engine.mjs?v=nv1';
+import { makeRng, createPatternSeries, extractPattern, patternsMatch, patternKey } from './engine.mjs?v=nv3';
+import { extractPattern as extractLegacyPattern } from './legacy-engine-v1.mjs?v=nv3';
 
 // The complete ordered arithmetic rule is one stimulus and one response.
 // Levels add operations inside that repeating rule, never extra match keys.
@@ -94,22 +95,56 @@ function scheduledMatch(settings, seed, trialIndex) {
   return ranked.slice(0, count).some(entry => entry.index === trialIndex);
 }
 
-function makeTrial(settings, seed, trialIndex, history) {
+function makeTrial(settings, seed, trialIndex, history, generatorVersion) {
   const earlier = trialIndex >= settings.n ? history[trialIndex - settings.n] : null;
   const shouldMatch = Boolean(earlier && scheduledMatch(settings, seed, trialIndex));
-  const options = { level: settings.level, seed: `${seed}|series:${trialIndex}` };
+  const expandedLevelOne = generatorVersion === 2 && settings.level === 1;
+  const options = { level: settings.level, seed: `${seed}|series:${trialIndex}`, generatorVersion };
+  let wrongDistanceSource = null;
+  if (expandedLevelOne && earlier && !shouldMatch) {
+    const lureRng = makeRng(`${seed}|wrong-distance:${trialIndex}`);
+    if (lureRng() < 0.15) {
+      // An occasional familiar rule from the wrong distance prevents "seen it
+      // before" from replacing the actual N-back comparison. Only borrow rules
+      // seen once in this recent window, avoiding another repeated-rule loop.
+      const recent = history.slice(-Math.max(8, settings.n + 3));
+      const counts = new Map();
+      for (const result of recent) {
+        const key = patternKey(result.pattern);
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+      const candidates = recent.filter(result => counts.get(patternKey(result.pattern)) === 1
+        && !patternsMatch(result.pattern, earlier.pattern));
+      if (candidates.length) wrongDistanceSource = candidates[Math.floor(lureRng() * candidates.length)];
+    }
+  }
+  // Every fresh Level 1 non-match introduces an unseen rule. The only repeats
+  // are intentional targets or the explicitly checked wrong-distance lures.
+  if (expandedLevelOne && !shouldMatch && !wrongDistanceSource) {
+    options.excludedPatternKeys = history.map(result => patternKey(result.pattern));
+  }
   if (earlier) {
     options.sourceSeries = earlier.series;
     if (shouldMatch) options.matchPattern = earlier.pattern;
+    else if (wrongDistanceSource) {
+      options.sourceSeries = wrongDistanceSource.series;
+      options.matchPattern = wrongDistanceSource.pattern;
+      options.avoidPattern = earlier.pattern;
+    }
     else {
       options.avoidPattern = earlier.pattern;
-      options.nearMiss = makeRng(`${seed}|near-miss:${trialIndex}`)() < 0.6;
+      options.nearMiss = makeRng(`${seed}|near-miss:${trialIndex}`)() < (expandedLevelOne ? 0.35 : 0.6);
     }
   }
   const generated = createPatternSeries(options);
+  if (wrongDistanceSource) {
+    generated.generation = { ...generated.generation, method: 'wrong-distance-rule',
+      sourceTrialIndex: wrongDistanceSource.trialIndex };
+  }
   // Infer the rule from the displayed terms, not the generator's target flag.
   // Two observations at each phase distinguish addition from multiplication.
-  const pattern = extractPattern(generated.terms, settings.level + 1);
+  const inferPattern = expandedLevelOne ? extractPattern : extractLegacyPattern;
+  const pattern = inferPattern(generated.terms, settings.level + 1);
   if (!pattern) throw new Error('Number series does not reveal a unique arithmetic pattern.');
   const series = { ...generated, pattern };
   const isTarget = Boolean(earlier && patternsMatch(series.pattern, earlier.pattern));
@@ -123,16 +158,19 @@ function makeTrial(settings, seed, trialIndex, history) {
   };
 }
 
-export function createSession({ settings: raw = {}, seed = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` } = {}) {
+export function createSession({ settings: raw = {}, seed = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+  generatorVersion = 2 } = {}) {
+  if (![1, 2].includes(generatorVersion)) throw new RangeError('Unsupported number-pattern generator version.');
   const settings = sanitizeSettings(raw);
   const sessionSeed = String(seed);
   return {
     version: 1,
+    generatorVersion,
     settings,
     seed: sessionSeed,
     trialIndex: 0,
     history: [],
-    ...makeTrial(settings, sessionSeed, 0, []),
+    ...makeTrial(settings, sessionSeed, 0, [], generatorVersion),
     complete: false,
     score: emptyScore(),
     perFeature: [emptyScore()],
@@ -185,7 +223,7 @@ export function finishTrial(session, {
     targets: [false],
     responses: [false],
     responseTimes: [null],
-  } : makeTrial(session.settings, session.seed, trialIndex, history);
+  } : makeTrial(session.settings, session.seed, trialIndex, history, session.generatorVersion ?? 1);
   return {
     ...session,
     ...next,

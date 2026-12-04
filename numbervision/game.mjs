@@ -1,9 +1,9 @@
-import { describePattern } from './engine.mjs?v=nv1';
+import { describePattern } from './engine.mjs?v=nv3';
 import {
   sanitizeSettings, createSession, recordResponse, finishTrial,
   createClock, clockStep, pauseClock, resumeClock,
-} from './nback.mjs?v=nv1';
-import { renderWorkedExamples } from './examples.mjs?v=nv1';
+} from './nback.mjs?v=nv3';
+import { renderWorkedExamples } from './examples.mjs?v=nv3';
 
 const $ = id => document.getElementById(id);
 const VERDICTS = { hit: 'Hit', miss: 'Miss', falseAlarm: 'False alarm', correctRejection: 'Correct rejection' };
@@ -38,7 +38,8 @@ function save() {
     else {
       const snapshotClock = clock && active() ? clockStep(clock, performance.now()) : clock;
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 1, settings: session.settings, seed: session.seed, phase, pausedPhase, stopped,
+        version: 1, generatorVersion: session.generatorVersion ?? 1,
+        settings: session.settings, seed: session.seed, phase, pausedPhase, stopped,
         history: session.history.map(result => ({
           responses: result.responses, responseTimes: result.responseTimes,
           elapsedMs: result.elapsedMs,
@@ -76,7 +77,10 @@ function restore() {
     const saved = JSON.parse(raw);
     if (saved.version !== 1 || typeof saved.seed !== 'string' || saved.seed.length > 160
         || !Array.isArray(saved.history) || !['countdown', 'playing', 'paused', 'summary'].includes(saved.phase)) return false;
-    let rebuilt = createSession({ settings: saved.settings, seed: saved.seed });
+    // Older saves contain only seed and responses. Replaying them with the new
+    // catalogue would change their questions and rescore answers incorrectly.
+    const generatorVersion = saved.generatorVersion === undefined ? 1 : saved.generatorVersion;
+    let rebuilt = createSession({ settings: saved.settings, seed: saved.seed, generatorVersion });
     if (saved.history.length > rebuilt.settings.numTrials) return false;
     for (const record of saved.history) {
       rebuilt = replayResponses(rebuilt, record);

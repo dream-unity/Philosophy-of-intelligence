@@ -7,10 +7,12 @@
  * for every phase, so the supported operation can be inferred from the numbers.
  */
 
+import { createPatternSeries as createLegacyPatternSeries } from './legacy-engine-v1.mjs?v=nv3';
+
 const LIMIT = 9999;
 const OPERATIONS = Object.freeze([
-  ...Array.from({ length: 9 }, (_, index) => ({ kind: 'add', value: index + 1 })),
-  ...Array.from({ length: 9 }, (_, index) => ({ kind: 'add', value: -index - 1 })),
+  ...Array.from({ length: 20 }, (_, index) => ({ kind: 'add', value: index + 1 })),
+  ...Array.from({ length: 20 }, (_, index) => ({ kind: 'add', value: -index - 1 })),
   { kind: 'multiply', value: 2 }, { kind: 'multiply', value: 3 },
   { kind: 'divide', value: 2 }, { kind: 'divide', value: 3 },
 ].map(Object.freeze));
@@ -36,7 +38,7 @@ const copyPattern = pattern => ({ period: pattern.period, operations: pattern.op
 
 function supportedOperation(operation) {
   return operation && Number.isInteger(operation.value)
-    && (operation.kind === 'add' ? operation.value !== 0 && Math.abs(operation.value) <= 9
+    && (operation.kind === 'add' ? operation.value !== 0 && Math.abs(operation.value) <= 20
       : ['multiply', 'divide'].includes(operation.kind) && [2, 3].includes(operation.value));
 }
 
@@ -150,12 +152,6 @@ function produce(pattern, level, seed, rng, sourceSeries = null, method = 'new-s
   };
 }
 
-function randomOperation(rng) {
-  const choice = rng();
-  if (choice < 0.62) return { kind: 'add', value: (rng() < 0.5 ? -1 : 1) * (1 + Math.floor(rng() * 9)) };
-  return { kind: choice < 0.83 ? 'multiply' : 'divide', value: rng() < 0.7 ? 2 : 3 };
-}
-
 function verifySource(sourceSeries, pattern, period) {
   if (!sourceSeries) return;
   if (!Array.isArray(sourceSeries.terms) || !patternsMatch(extractPattern(sourceSeries.terms, period), pattern)) {
@@ -164,14 +160,60 @@ function verifySource(sourceSeries, pattern, period) {
 }
 
 /**
+ * The complete Level 1 catalogue, built without searching every starting value
+ * on page load. Equal steps reduce to a one-step rule; inverse steps return to
+ * the same inputs and cannot be inferred. Two divisions by different factors
+ * have fewer than three valid starts in ±1..96 when the next term is included.
+ * Every other ordered pair has at least three bounded, uniquely inferable
+ * instances. Exhaustive catalogue tests verify those properties from the terms.
+ *
+ * These 1,846 identities include all 438 original rules and 1,408 additions.
+ * Changing a starting value never contributes another catalogue identity.
+ */
+export const LEVEL_ONE_PATTERNS = Object.freeze(OPERATIONS.flatMap(first => OPERATIONS
+  .filter(second => !sameOperation(first, second)
+    && !(first.kind === 'add' && second.kind === 'add' && first.value + second.value === 0)
+    && !(first.kind === 'divide' && second.kind === 'divide')
+    && !(['multiply', 'divide'].includes(first.kind) && ['multiply', 'divide'].includes(second.kind)
+      && first.kind !== second.kind && first.value === second.value))
+  .map(second => Object.freeze({ period: 2, operations: Object.freeze([first, second]) }))));
+
+const operationFamily = operation => operation.kind === 'add'
+  ? operation.value > 0 ? 'add' : 'subtract' : operation.kind;
+const levelOneEntries = LEVEL_ONE_PATTERNS.map(pattern => ({
+  pattern, key: patternKey(pattern), family: pattern.operations.map(operationFamily).join('/'),
+}));
+
+// Sample a remaining family first so the larger addition/subtraction catalogue
+// does not crowd out multiplication and division in ordinary short sessions.
+function pickBalanced(entries, rng) {
+  const groups = new Map();
+  for (const entry of entries) {
+    if (!groups.has(entry.family)) groups.set(entry.family, []);
+    groups.get(entry.family).push(entry);
+  }
+  return pick(pick([...groups.values()], rng), rng);
+}
+
+/**
  * Create a fresh, matching, or deliberately similar nonmatching trial.
- * A target always changes the starting value. Every returned pattern is
- * re-extracted from its numbers, including targets and near misses.
+ * New Level 1 nonmatches honor all excluded identities; intended targets may
+ * repeat their reference rule and always change its starting value. Every
+ * returned pattern is re-extracted from its numbers, including near misses.
+ * Version 1 and Levels 2–6 retain their exact original seeded generation.
  */
 export function createPatternSeries({ level = 1, seed = 'numbervision-series', matchPattern = null,
-  avoidPattern = null, sourceSeries = null, nearMiss = false } = {}) {
+  avoidPattern = null, sourceSeries = null, nearMiss = false, generatorVersion = 2,
+  excludedPatternKeys = [] } = {}) {
   if (!Number.isInteger(level) || level < 1 || level > 6) throw new RangeError('Pattern level must be from one to six.');
-  const period = level + 1;
+  if (![1, 2].includes(generatorVersion)) throw new RangeError('Unsupported number-pattern generator version.');
+  if (generatorVersion === 1 || level > 1) {
+    return createLegacyPatternSeries({ level, seed, matchPattern, avoidPattern, sourceSeries, nearMiss });
+  }
+  if (!Array.isArray(excludedPatternKeys) || excludedPatternKeys.some(key => typeof key !== 'string')) {
+    throw new TypeError('Excluded pattern identities must be an array of keys.');
+  }
+  const period = 2;
   const sessionSeed = String(seed);
   const rng = makeRng(`${sessionSeed}|series`);
 
@@ -185,42 +227,30 @@ export function createPatternSeries({ level = 1, seed = 'numbervision-series', m
   }
 
   if (avoidPattern && !validPattern(avoidPattern)) throw new TypeError('The avoided pattern must be a valid operation cycle.');
+  const excluded = new Set(excludedPatternKeys);
+  if (avoidPattern) excluded.add(patternKey(avoidPattern));
+  const available = levelOneEntries.filter(entry => !excluded.has(entry.key));
+  if (!available.length) throw new RangeError('No unused Level 1 pattern remains.');
+
   if (nearMiss && avoidPattern && avoidPattern.period === period) {
     verifySource(sourceSeries, avoidPattern, period);
-    // Reordering preserves the operation multiset, preventing operation-count
-    // recognition from substituting for the intended ordered-pattern comparison.
-    for (let attempt = 0; attempt < 120; attempt += 1) {
-      const candidate = copyPattern(avoidPattern);
-      const first = Math.floor(rng() * period);
-      let method;
-      if (attempt < 40) {
-        const second = (first + 1 + Math.floor(rng() * (period - 1))) % period;
-        [candidate.operations[first], candidate.operations[second]] = [candidate.operations[second], candidate.operations[first]];
-        method = 'reordered-operations';
-      } else {
-        candidate.operations[first] = { ...pick(OPERATIONS, rng) };
-        method = 'one-operation-variation';
-      }
-      if (!validPattern(candidate) || patternsMatch(candidate, avoidPattern)) continue;
-      const result = produce(candidate, level, sessionSeed, rng, sourceSeries, method);
-      if (result) return result;
+    const reversed = [...avoidPattern.operations].reverse();
+    const reorders = available.filter(entry => entry.pattern.operations.every((operation, index) => sameOperation(operation, reversed[index])));
+    const variations = available.filter(entry => entry.pattern.operations.filter((operation, index) => sameOperation(operation, avoidPattern.operations[index])).length === 1);
+    const strategies = [];
+    if (reorders.length) strategies.push({ entries: reorders, method: 'reordered-operations' });
+    if (variations.length) strategies.push({ entries: variations, method: 'one-operation-variation' });
+    if (strategies.length) {
+      const strategy = pick(strategies, rng);
+      const selected = pickBalanced(strategy.entries, rng);
+      const result = produce(selected.pattern, level, sessionSeed, rng, sourceSeries, strategy.method);
+      if (!result) throw new Error('A verified Level 1 near miss could not be generated.');
+      return result;
     }
   }
 
-  for (let attempt = 0; attempt < 256; attempt += 1) {
-    const candidate = { period, operations: Array.from({ length: period }, () => randomOperation(rng)) };
-    if (!validPattern(candidate) || (avoidPattern && patternsMatch(candidate, avoidPattern))) continue;
-    const result = produce(candidate, level, sessionSeed, rng);
-    if (result) return result;
-  }
-
-  // This bounded fallback is deliberately nondegenerate and has many valid
-  // starting values; it keeps the timer responsive even after unlucky sampling.
-  for (let offset = 1; offset <= 9; offset += 1) {
-    const candidate = { period, operations: Array.from({ length: period }, (_, index) => ({ kind: 'add', value: 1 + (index + offset) % 9 })) };
-    if (avoidPattern && patternsMatch(candidate, avoidPattern)) continue;
-    const result = produce(candidate, level, sessionSeed, rng);
-    if (result) return result;
-  }
-  throw new Error('Unable to construct a different, uniquely inferable number pattern.');
+  const selected = pickBalanced(available, rng);
+  const result = produce(selected.pattern, level, sessionSeed, rng);
+  if (!result) throw new Error('A verified Level 1 pattern could not be generated.');
+  return result;
 }
