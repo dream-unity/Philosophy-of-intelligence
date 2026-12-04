@@ -80,10 +80,15 @@
     <aside class="goal-hud" aria-label="Your future target">
       <div class="goal-header">
         <span class="eyebrow">Target</span>
-        <span id="goal-deadline" class="goal-deadline">2 left</span>
+        <span class="goal-meta-right">
+          <span id="wind-down-badge" class="wind-down-badge" hidden>Final pulses</span>
+          <span id="goal-deadline" class="goal-deadline">2 left</span>
+        </span>
       </div>
       <h1 id="goal-text" class="goal-title">Remember how it changes.</h1>
       <div id="goal-progress" class="goal-progress"></div>
+      <p id="goal-constraint" class="goal-constraint" hidden></p>
+      <p id="next-goal-line" class="next-goal-line" hidden></p>
       <div class="goal-tools">
         <button id="forecast-toggle" class="quiet-button" type="button" aria-expanded="false" aria-controls="forecast-panel">Look ahead <kbd>R</kbd></button>
         <button id="reveal-btn" class="quiet-button" type="button">Memory help</button>
@@ -109,13 +114,18 @@
     <div id="status-message" class="live-feedback" role="status" aria-live="polite"></div>
 
     <div id="inspect-banner" class="inspect-banner" hidden aria-live="polite">
-      <span id="inspect-label">Inspecting trial</span>
-      <div class="inspect-steps" role="group" aria-label="Trial stage">
-        <button id="inspect-start" class="quiet-button" type="button">Start</button>
-        <button id="inspect-live" class="quiet-button" type="button">After live</button>
-        <button id="inspect-after" class="quiet-button" type="button">After echo</button>
+      <div class="inspect-top">
+        <span id="inspect-label">Inspecting trial</span>
+        <div class="inspect-steps" role="group" aria-label="Trial stage">
+          <button id="inspect-start" class="quiet-button" type="button">Start 0%</button>
+          <button id="inspect-early" class="quiet-button" type="button">Early 26%</button>
+          <button id="inspect-late" class="quiet-button" type="button">Late 74%</button>
+          <button id="inspect-move" class="quiet-button" type="button">After move</button>
+          <button id="inspect-after" class="quiet-button" type="button">After echo</button>
+        </div>
+        <button id="inspect-exit" class="quiet-button" type="button">Back to summary</button>
       </div>
-      <button id="inspect-exit" class="quiet-button" type="button">Back to summary</button>
+      <span id="inspect-compare" class="inspect-compare"></span>
     </div>
 
     <section id="pause-overlay" class="screen-layer pause-overlay" hidden aria-labelledby="pause-title">
@@ -154,7 +164,10 @@
   <footer class="console" aria-label="Continuous play controls">
     <div class="choice-line">
       <span id="selection-text">Choose before the echo · Space to hold</span>
-      <button id="hold-btn" class="hold-button" type="button" aria-pressed="false">Hold <kbd>Space</kbd></button>
+      <div class="choice-actions">
+        <button id="hold-btn" class="hold-button" type="button" aria-pressed="false">Hold <kbd>Space</kbd></button>
+        <button id="stabilize-btn" class="hold-button stabilize-button" type="button" aria-pressed="false" hidden>Anchor <kbd>E</kbd></button>
+      </div>
     </div>
     <div class="console-row">
       <div class="console-note">

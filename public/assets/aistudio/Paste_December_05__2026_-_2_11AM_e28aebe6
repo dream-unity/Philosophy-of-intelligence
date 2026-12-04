@@ -1,0 +1,621 @@
+Worked for 14m 33s
+
+I would make the next version revolve around a plan that is already in motion—and make the changing object continually alter how that plan can succeed.
+
+Each intervention should prepare, preserve or redirect a future possibility. Each new n-back trial should supply information that matters to the next step: a remembered rule becomes relevant, a dependency changes, control passes between elements, or a previously useful route becomes costly.
+
+That would give the player a recurring thought process such as:
+
+> “I prepared this because it would let me do that later. This relationship is now changing, so I need to revise the continuation while preserving the preparation that still matters.”
+
+
+
+The present game can produce preparatory choices mathematically. But its fixed transfer actions, short target blocks and compressed consequences make that experience difficult to perceive. The redesign needs to change what the player is planning, what actions accomplish, and what the object’s transformations mean.
+
+Everything below is a design proposal. I have not changed any code.
+
+1. Make plans persist across trials through overlapping commitments
+
+The most important change is to replace isolated target blocks with continuing commitments that overlap.
+
+In the reviewed implementation, the goal horizon counts down to one decision, then a new target is generated. That repeatedly reduces the strategic problem to finishing the current objective. Source: goal creation and countdown.
+
+Simply changing “plan two ahead” to “plan four ahead” would retain the same structural problem. It would take longer to reach the final adjustment.
+
+What I would replace it with
+
+At any ordinary decision, the player should have:
+
+- An immediate situation requiring intervention.
+- A future objective for which preparation is already relevant.
+- An ongoing constraint that limits how that objective can be achieved.
+
+For example:
+
+> Deliver a signal to the receiving structure when it opens, while preserving the controller needed for the following route.
+
+
+
+As the first objective approaches completion, the next obligation is already visible. Completing the nearer objective therefore leaves a meaningful question:
+
+> “What state and capabilities will I have left for what comes next?”
+
+
+
+The world would retain the consequences of earlier decisions: stored resources, altered connections, temporarily preserved relationships, processes already underway, and opportunities that have been lost.
+
+Why this improves planning
+
+Planning becomes necessary when present choices change which future actions remain possible.
+
+A player might need to:
+
+- Prepare a controller before its input closes.
+- Preserve a connection until another element becomes receptive.
+- Avoid consuming a resource that will be needed to reverse a later inhibition.
+- Take a slower route because the fast route leaves the system unable to meet the next obligation.
+- Maintain an alternative while observing which of two future configurations develops.
+
+These are recognisable strategic problems. They give relational reasoning a purpose.
+
+Keep the number of visible objectives small
+
+I would initially allow one main objective and one continuing constraint, rather than displaying several unrelated numerical targets.
+
+The complexity should come from their interaction. “Deliver this while preserving that” can require substantial reasoning if the delivery route depends on a controller that also consumes the resource being delivered.
+
+Both requirements should be attached to the object itself: an approaching reception window, a marked connection that must remain available, or a small reserve indicator on the relevant element.
+
+Existing commitments must remain binding
+
+Once an obligation has been disclosed, the game should not regenerate it around whatever state the player happens to reach.
+
+Otherwise, poor preparation can be quietly accommodated by the next generated goal, weakening the importance of earlier decisions.
+
+A missed commitment can lead to recovery opportunities. But the game should preserve the distinction between meeting the original objective and recovering after losing it.
+
+
+---
+
+2. Give interventions strategic purposes beyond moving one unit
+
+The current action vocabulary is a fixed clockwise transfer or Hold. It can produce planning, but it concentrates the player’s agency into one kind of adjustment. Source: current intervention rules.
+
+I would broaden the consequences of intervention while keeping the controls simple.
+
+An action should sometimes change a quantity, sometimes preserve a relationship, and sometimes change what another action will be able to accomplish.
+
+Three particularly useful intervention families
+
+Prepare a capability.
+An intervention establishes a prerequisite: charging a controller, making a relay receptive, creating a temporary reserve, or preparing a junction to accept an incoming process.
+
+Its benefit is delayed. The player must understand what this preparation will enable and whether it will remain useful as the relationships evolve.
+
+Preserve or release a relationship.
+An intervention temporarily holds a connection, control assignment or transformation in its present state.
+
+Preserving one relationship should have an opportunity cost. It might consume a limited stabilising resource, prevent another connection from forming, or leave the player unable to intervene elsewhere during that trial.
+
+This creates a useful question:
+
+> “Which part of the system is worth keeping stable while the rest changes?”
+
+
+
+Redirect a dependency.
+An intervention changes which element controls a connection, which route receives an output, or which process depends on another.
+
+This moves the strategic task beyond “where should the resource go?” towards:
+
+> “Which relationship should govern what happens next?”
+
+
+
+These are not necessarily three additional sets of buttons
+
+The player should still make one consequential choice per trial, through a small number of clear options.
+
+A single intervention can serve several strategic purposes. Draining a controller into a relay could simultaneously remove an inhibition, complete a prerequisite and conserve a scarce resource.
+
+The interface might offer three or four concrete interventions, each visibly associated with part of the object. It should not require navigating menus or entering a complete action sequence.
+
+The depth should arise from understanding the consequences of those few choices.
+
+Make delayed consequences visible and consequential
+
+Some interventions should take time to develop: a connection forms, a signal travels, a controller accumulates enough influence, or a receiving structure becomes available.
+
+That delay creates planning only if the player can influence the prerequisites and must act before the opportunity closes. A forced wait with no meaningful alternatives adds duration without adding strategy.
+
+
+---
+
+3. Replace permanent Sun/Moon entities with elements whose functions evolve
+
+Your criticism of the fixed Sun/Moon structure gets at a genuine design restriction.
+
+Changing their names or making the circles move around would leave their functional rigidity intact. I would replace them with a small number of recognisable elements embedded in one changing structure.
+
+An element should remain identifiable while its role, capabilities and relationships change.
+
+For example, the same element could:
+
+1. Accumulate a resource.
+2. Develop a control connection, making its stored state govern a passage elsewhere.
+3. Open an outlet and become a relay.
+4. Transfer that control to another element.
+5. Become a receiving structure after the surrounding configuration changes.
+
+“Source”, “controller”, “relay” and “target” would describe temporary functions. They would not become another set of permanent characters.
+
+Preserve identity without preserving function
+
+The player still needs to recognise an element encountered N trials earlier.
+
+I would give each element a restrained continuity cue: a small glyph, an internal motif, or a distinctive texture. That identifier would remain attached as the body changes shape, position, ports and role.
+
+This allows a demanding but intelligible question:
+
+> “This is the element I remember, but it now controls a different relationship. What does the remembered transformation imply in this new configuration?”
+
+
+
+Arbitrary renaming or recolouring would add tracking difficulty. Functional transformation changes what the player needs to reason about.
+
+Stable input associations could follow the identifiers, so the player is not repeatedly relearning the keyboard.
+
+The visual form I would favour
+
+My strongest initial choice is one connected, transforming structure with passages, pockets, junctions and controllable connections.
+
+The player should perceive a coherent object rather than four permanent gauges joined by lines.
+
+Within it:
+
+- A pocket can become a conduit as an outlet opens.
+- A passage can divide into two competing routes.
+- A junction can acquire control over a distant connection.
+- A route can become a drain when its direction reverses.
+- Two elements can jointly govern a connection that neither controls alone.
+
+This would support the N-tropy analogy through scale, continuous transformation and visual concentration, while giving those transformations considerably more strategic meaning.
+
+A later, more ambitious version could make folding or contact geometry create relationships: two ports gradually approach, establish a connection, then separate. That could be compelling, but it risks allowing spatial tracking to dominate. I would establish the relational game first, then introduce geometry where it serves the planning.
+
+Keep a stable grammar
+
+The game still needs learnable primitive laws.
+
+The changing part should be how those laws are composed, where they apply, which elements govern them, and what their consequences are.
+
+If every trial invents a new meaning for every visual feature, the player cannot develop reliable expectations. Planning requires enough continuity to anticipate, alongside enough change to require fresh reasoning.
+
+
+---
+
+4. Animate the changes that alter a plan
+
+The current version has mechanically meaningful animation, but the player’s intervention and the returning transformation are largely compressed into net changes at the boundary. That obscures the decisive causal sequence. Sources: boundary rendering, settlement display.
+
+I would judge the new animation by whether it helps the player understand how possibilities are changing.
+
+A. Control can gradually pass between elements
+
+Suppose one element initially controls a gate, but a second element progressively acquires that authority.
+
+The first control connection visibly weakens while the second strengthens. During the transition, both contribute.
+
+This has an immediate strategic consequence:
+
+> “I prepared the first controller. Its influence is fading, so I now need to prepare the second—or preserve the old control relationship before it disappears.”
+
+
+
+That is a relationship genuinely morphing into another relationship.
+
+B. A route can progressively change its destination
+
+The old branch narrows while a new branch opens. During the transition, both may receive part of the flow.
+
+The player must decide whether to exploit the overlap, preserve the old route, or prepare the new destination.
+
+The transition needs consistent mechanics. If a visible split sends some resource down each branch, the simulation should do exactly that.
+
+C. An enabling relationship can become inhibitory
+
+A control relationship can progressively change from making a passage more available to making it less available.
+
+The animation should show the changing control action: an opening mechanism becoming a constricting mechanism, passing through a state in which the controller has little influence.
+
+The strategic question becomes:
+
+> “The resource I accumulated here is about to suppress the route I need. Should I move it, change the binding, or use the route before that transformation completes?”
+
+
+
+D. An intervention should propagate through the object
+
+The player should be able to follow:
+
+Intervention → local change → changed relationship → downstream effect → future opportunity.
+
+For example:
+
+- A resource enters a controller.
+- The controller’s connection gains influence.
+- A gate opens.
+- A developing signal gains access to another route.
+- A future destination becomes reachable.
+
+The visual system should expose the important links in that chain.
+
+A consistent visual grammar
+
+Visible change	Mechanical meaning	Strategic question
+
+A passage narrows	Its capacity or influence is decreasing	Will it remain usable long enough?
+Directional motion slows, stops and reverses	Actual flow direction is changing	Should I exploit the current direction or prepare for the reversal?
+A control tether migrates	Authority is passing to another element	Which element now needs preparation?
+A pocket fills and develops an outlet	Stored resource is becoming available for another role	Should I retain it or release it into the developing route?
+A connection splits	Two routes are competing for capacity or output	Which future should receive the resource?
+A higher-order connection changes	The rule governing another relationship is changing	Does my previous preparation still have the intended effect?
+
+
+Some aesthetic motion is fine. But it should not compete with the motion carrying important information.
+
+I would initially make one important structural transformation produce two or three coupled consequences, rather than have every connection independently fluctuate. That gives the object a readable causal life. Difficulty can later increase through interacting transformations.
+
+
+---
+
+5. Give the n-back relationship a precise role in the plan
+
+The memory component should provide information the player needs to choose an intervention. It should not become a separate matching task.
+
+My preferred direction is:
+
+> A relationship observed N trials earlier governs a consequence the player is now preparing or initiating, in a configuration that has since changed.
+
+
+
+The remembered item would be a relational transformation, such as:
+
+- A filled controller enables its attached passage.
+- Activating an element reverses the relation it currently governs.
+- The first arrival closes a connection; the second opens it.
+- One element changes whether another acts as an enabler or inhibitor.
+
+The current structure determines what that remembered rule means now.
+
+For example, remembering that an element reverses its attached connection is insufficient on its own. The player must also identify which connection it now controls, what that reversal would affect downstream, and whether it serves the current plan.
+
+Resolve the visibility problem carefully
+
+There is an important tension:
+
+- If the returning relationship fully demonstrates its answer before the player commits, memory may become unnecessary.
+- If its consequences are hidden until an instantaneous numerical update, the game retains its current opacity.
+
+I would use a continuous causal sequence:
+
+1. At trial \(t-N\), the relationship is observable.
+2. At trial \(t\), the player uses that memory alongside the current configuration to choose an intervention.
+3. After commitment, the relevant consequences unfold visibly.
+4. The next trial is already underway while those consequences develop.
+
+These are events in one continuous stream, not separate study, answer and feedback rounds.
+
+The player would be observing the consequences of an earlier choice while preparing the next one.
+
+Remember meaningful structure
+
+I would move the memory demand towards who controls what, under which condition, in what order, and with what transformation.
+
+Exact numerical values can sometimes matter, particularly for proportional reasoning. But the core task should not require memorising a large rate matrix before the player can understand why a plan works.
+
+At higher difficulty, the remembered item can contain a composition: a controller changes the effect of another controller, or the order of two transformations determines which future route remains available.
+
+
+---
+
+6. A concrete example of the planning experience we should create
+
+Here is a deliberately small example. It illustrates preparation, memory, relational integration and revision.
+
+The names below describe temporary roles for explanation. They should not become permanent replacements for Sun and Moon.
+
+The situation
+
+There are four parts:
+
+Temporary role	Initial state
+
+Source	2 units
+Relay	1 unit, with capacity for 2
+Controller	Empty, with capacity for 1
+Receiver	Empty
+
+
+The objective is to deliver a two-unit packet to the receiver when it opens, three decisions from the beginning of this example.
+
+The player can make one intervention each trial.
+
+Several facts are visible or previously disclosed:
+
+- The controller’s input is closing. It will be unavailable after the first decision.
+- The relay must contain two units before it can release its packet.
+- Releasing the packet requires its own intervention.
+- The receiver opens on the third decision.
+- During the second trial, a transforming collar will either preserve or invert a remembered controller relationship.
+- Both possible collar orientations were indicated beforehand.
+
+The relevant remembered relationship says whether a filled controller normally enables or inhibits the release gate.
+
+First decision: preserve both possible continuations
+
+The player sends one unit from the source into the controller.
+
+The state becomes:
+
+- Source: 1.
+- Relay: 1.
+- Controller: 1.
+- Receiver: 0.
+
+This does not fill the relay or deliver anything. It preserves a capability that will otherwise become unavailable when the controller’s input seals.
+
+Filling the relay first looks like faster preparation for delivery. But it leaves the controller empty after its input closes. If the upcoming effective relationship requires a filled controller, that route to success has been lost.
+
+Second decision: combine remembered law with the live transformation
+
+The player now observes how the collar is transforming.
+
+The effective relationship depends on both the remembered rule and the current orientation:
+
+Remembered relationship	Current collar	Effective requirement	Appropriate preparation
+
+Filled controller enables	Preserves the rule	Controller must remain filled	Source → Relay
+Filled controller enables	Inverts the rule	Controller must be empty	Controller → Relay
+Filled controller inhibits	Preserves the rule	Controller must be empty	Controller → Relay
+Filled controller inhibits	Inverts the rule	Controller must remain filled	Source → Relay
+
+
+Both successful preparations fill the relay. But they leave the controller in different states.
+
+The player cannot choose correctly from the current collar alone. They must remember the earlier relationship and apply the current transformation to it.
+
+They also cannot choose correctly merely by noticing that the relay needs filling. Where the final unit comes from changes whether the subsequent release is possible.
+
+What revising a plan looks like
+
+Suppose the player had provisionally intended:
+
+> Charge the controller, fill the relay from the source, then release.
+
+
+
+The live transformation now makes a filled controller inhibitory.
+
+The appropriate continuation becomes:
+
+> Drain the controller into the relay, then release.
+
+
+
+The initial preparation remains useful. It supplied a resource that can now be moved to satisfy two requirements at once: filling the relay and removing the inhibition.
+
+If the player blindly retains the original continuation, the relay becomes full but the release remains blocked. With one intervention left, they cannot both repair the controller and release the packet.
+
+That is the kind of strategic adjustment I would make central.
+
+Third decision: realise the prepared opportunity
+
+The receiver opens. If the player prepared the correct controller state, releasing the relay succeeds.
+
+The consequence should be visible: the controller condition permits the gate, the packet propagates through it, and the receiver changes state.
+
+The limitation we must not overlook
+
+This example ends in a forced release once preparation is correct. By itself, it is still a short planning problem.
+
+In the full game, another announced obligation must already be approaching during that third decision. The resources and relationships left behind after release must matter to it.
+
+Otherwise, we would reproduce the current pattern: a planning problem, a final adjustment, then a fresh problem.
+
+This example demonstrates the kind of reasoning the game should support. Overlapping commitments are what would make that reasoning continuous.
+
+
+---
+
+7. Make strategic flexibility come from new evidence, not arbitrary disruption
+
+“Restrategise every trial” should mean that each trial requires reconsidering what is justified.
+
+It should not mean that the player must press a different button or abandon a sound plan simply because the game demands variation.
+
+An expert might prepare a conditional plan:
+
+> “If control passes to this element, I will redirect the resource. If it stays where it is, I will preserve the original route.”
+
+
+
+Observing the transformation and selecting the appropriate continuation is successful planning.
+
+Changes should preserve some value in preparation
+
+If every new trial destroys all previous preparation, the rational response becomes waiting and reacting.
+
+I would therefore design changes that alter the use of a preparation without always eliminating its value:
+
+- A stored resource can support one of two future controllers.
+- A preserved route can serve as a fallback.
+- A prepared element can become either a relay or an inhibitor.
+- A reserve can be spent on completion or recovery.
+- A connection can remain useful while its role in the plan changes.
+
+This creates strategic flexibility with continuity.
+
+Use limited, interpretable uncertainty
+
+At first, I would favour two plausible future configurations, with visible evidence gradually revealing which is developing.
+
+The initial intervention should often preserve success under either. Later observation determines the continuation.
+
+More advanced play could introduce information-seeking interventions. For example, a small probe could reveal whether a connection is enabling or inhibitory, but consume an intervention opportunity that could otherwise prepare the main route.
+
+That would create a genuine planning question:
+
+> “Is learning this relationship worth delaying another action?”
+
+
+
+I would add that after the basic preparation-and-revision loop works. It should not become a way to reveal the n-back answer without a meaningful cost.
+
+
+---
+
+8. Broaden relational reasoning through composed problems
+
+The game should grow beyond one repeated quantity-balancing task, while retaining the same visual grammar and simple interaction.
+
+I would develop several families of strategic problems:
+
+Prerequisites and dependency.
+An intervention is only useful after another condition has been established. The player must create the correct intermediate state before a changing relationship removes access.
+
+Inhibition and release.
+The player must suppress a process temporarily, then remove that suppression at the appropriate point in a longer plan.
+
+Control of control.
+An element changes how another element governs a connection. The player must decide whether to alter the controlled process or the higher-order relationship.
+
+Temporal ordering.
+The same interventions produce different outcomes in different orders. A useful preparation can become harmful if released before another transformation occurs.
+
+Conservation and competing objectives.
+A limited resource must satisfy interdependent requirements. The nearest objective cannot be considered independently of what it leaves available.
+
+Equivalent routes with different future consequences.
+Two routes can produce the same immediate output but leave different controller states, reserves or access conditions.
+
+Feedback and stability.
+Achieving an immediate state can start a process that later undoes it. The player must prepare the system to retain the desired result.
+
+These families correspond to parts of the abstract reasoning scope you described. Their value would come from requiring the operations to be combined.
+
+A field containing a gate, an inhibitor and a feedback loop is not automatically a deep problem. The appropriate plan must actually depend on integrating them.
+
+Keep the difficulty dimensions separate
+
+I would define the six intended dimensions through what the player must do:
+
+- Memory distance: how far back the relevant relational information was observed.
+- Relational breadth: how many indispensable relationships must be integrated.
+- Relational depth: how many layers of control or dependency govern those relationships.
+- Planning horizon: how many consequential future decisions the present choice must prepare.
+- Strategic flexibility: how strongly new evidence changes a previously justified continuation.
+- Uncertainty: how many plausible futures must be considered, and when useful information becomes available.
+
+Pace should remain an additional control. Increasing animation speed should not be the main way to claim that relational difficulty has increased.
+
+Likewise, a longer forced sequence is not necessarily deeper planning. A short problem with competing, consequential alternatives can demand more strategy than a long sequence with only one available move.
+
+
+---
+
+9. Make learning and feedback explain the plan
+
+The game needs to help a player discover the causal grammar without replacing their reasoning with automatic advice.
+
+Guided play should explain a contrast
+
+A useful lesson would compare two interventions:
+
+- Both fill the relay.
+- One leaves the controller inhibitory.
+- The other removes the inhibition.
+- Only the second preserves the later release.
+
+The explanation should appear through the object’s actual behaviour. It should show the relevant dependency and the consequence of changing it.
+
+A suggestion such as “choose this reservoir” gives the next answer. It does much less to teach how to construct the next plan independently.
+
+Review should reconstruct what actually occurred
+
+After a session, the player should be able to inspect:
+
+- What they knew at the time.
+- What they prepared.
+- Which relationship changed.
+- What their intervention caused.
+- Which opportunity was preserved or lost.
+- How another intervention would have differed.
+
+The reconstruction must use the actual states and timing from the simulation. The present review’s combination of quantities and relationship configurations from different moments would need to be corrected before it could serve that purpose. Source: current inspection rendering.
+
+Allow lightweight expressions of intention
+
+In practice mode, a player could optionally mark a relationship they intend to preserve or an intermediate element they intend to prepare.
+
+That marker would represent their own plan. It would not display the solver’s preferred route.
+
+As the object changes, they could see which dependency of that intention is weakening.
+
+This could help make replanning tangible without requiring a full action queue or a separate planning screen. Normal play should still require only the next intervention.
+
+Score the stated objectives
+
+If the objective is to prepare a successful future, temporary movement away from the final target should be acceptable when it serves that plan.
+
+Any additional requirement—maintain stability, conserve a resource, avoid a particular state—should be explicitly represented.
+
+The reviewed scoring system includes a preference for remaining closer to the final target at intermediate boundaries. That can reject a successful future plan for an inadequately explained secondary reason. Source: current scoring.
+
+I would distinguish three outcomes clearly:
+
+- Meeting the continuing objective.
+- Making a good current decision given the available information.
+- Making the best recovery after an earlier opportunity was lost.
+
+Those are related, but they are not interchangeable.
+
+
+---
+
+10. Require evidence that each improvement serves the intended task
+
+Before treating any new mechanic as an improvement, I would require it to pass specific checks.
+
+Intended demand	What the design should demonstrate
+
+Planning	A preparatory action preserves an important future possibility that an immediate-only choice loses.
+N-back memory	Two valid histories can produce the same current visible situation, while different remembered relationships require different interventions.
+Live observation	Different within-trial transformations change the appropriate plan, even when an opening or final snapshot alone is insufficient.
+Relational integration	Removing or altering a supposedly important dependency changes which plans succeed.
+Strategic revision	New evidence makes blind continuation of an earlier justified plan materially worse than updating it.
+Meaningful animation	The visible transformation corresponds to a change in the actual causal possibilities.
+Continuity	Completing the nearest objective leaves another already-known obligation worth preparing for.
+Legibility	A player can explain the decisive relationship from the available representation, without reverse-engineering hidden numerical conventions.
+
+
+The outcome differences need to be meaningful. A tiny numerical discrepancy that cannot be perceived should not count as proof that a sophisticated planning skill was required.
+
+These checks would establish properties of the task. Human testing would then need to establish whether players understand and use the intended reasoning. A single button choice cannot reliably reveal why someone made an error.
+
+The session boundary also needs deliberate treatment. A finite session has a last action. We should either preserve the continuing world or explicitly handle a wind-down, rather than claiming that the final decisions have the same forward horizon when they do not.
+
+What I would prioritise
+
+I would advance the design in this order:
+
+1. Define several complete examples of preparation, relational change and plan revision. Each should have a clear reason that a tempting alternative fails.
+2. Connect those examples through persistent state and overlapping obligations. This establishes the continuous strategic experience.
+3. Choose the smallest action vocabulary capable of supporting them. Keep the input simple while making consequences richer.
+4. Give the objects changing functions and animate the causal transitions faithfully. The form should reveal developing possibilities and constraints.
+5. Make the n-back binding exact. Specify what was observed, what returns, what it now applies to, and when its consequences become visible.
+6. Validate the experience before adding more relational families or adaptive labels.
+
+The player should be able to recognise a plan taking shape inside the object, see a relationship begin to undermine or improve it, and understand why their next intervention preserves a better future.
+
+That is the experience I would use to judge Xytelligence. The moving structure, memory demand and relational complexity should all contribute to that continuing act of planning.

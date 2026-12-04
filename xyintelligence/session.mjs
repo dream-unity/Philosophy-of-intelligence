@@ -1,7 +1,7 @@
 import {
-  HOLD, initialWorld, cardAt, forecastCards, modifierAt, legalAction,
+  HOLD, STABILIZE, initialWorld, cardAt, forecastCards, modifierAt, legalAction,
   stepWorld, applyProgramme, advanceField, sampleField, FIELD_STEPS,
-  evaluateChoices, chooseGoal, scoreGoal, seedNumber, diagnoseDecision,
+  evaluateChoices, chooseGoal, scoreGoal, scoreConstraint, seedNumber, diagnoseDecision,
 } from './engine.mjs?v=field5';
 
 export const SESSION_VERSION = 4;
@@ -26,7 +26,10 @@ export const DIAGNOSTIC_KEYS = Object.freeze([
 ]);
 
 const sessionCaches = new WeakMap();
-const validAction = action => action === HOLD || (Number.isInteger(action) && action >= 0 && action < 4);
+const validAction = (action, allowStabilize = false) =>
+  action === HOLD
+  || (Number.isInteger(action) && action >= 0 && action < 4)
+  || (allowStabilize && action === STABILIZE);
 
 function bounded(value, fallback, min, max, step = 1) {
   if (value === null || value === '' || typeof value === 'boolean') return fallback;
@@ -99,6 +102,31 @@ export function relationAt(session, index) {
   return cache.cards.get(index);
 }
 
+function buildForecastWindow(session, startIndex, count, startLiveStep = 0) {
+  const genOpts = genOptionsFor(session);
+  const lowUncertainty = (session.dimensions?.uncertaintyManagement ?? 2) === 1;
+  const forecast = [];
+  for (let offset = 0; offset < count; offset++) {
+    const pulseIndex = startIndex + offset;
+    const sourceIndex = pulseIndex - session.settings.n;
+    const known = sourceIndex <= startIndex || (lowUncertainty && sourceIndex === startIndex + 1);
+    const liveKnown = offset === 0 || (lowUncertainty && offset === 1);
+    const programme = offset === 0 ? relationAt(session, pulseIndex) : null;
+    const remaining = programme ? { ...programme, startStep: startLiveStep } : null;
+    forecast.push({
+      liveCards: offset === 0 ? [remaining] : liveKnown ? [relationAt(session, pulseIndex)] : forecastCards(session.seed, pulseIndex, session.settings.level, genOpts),
+      liveId: pulseIndex, echoId: sourceIndex,
+      cards: known ? [relationAt(session, sourceIndex)] : forecastCards(session.seed, sourceIndex, session.settings.level, genOpts),
+      modifier: modifierAt(session.seed, pulseIndex, session.settings.level, genOpts),
+      revealAt: known ? 0 : sourceIndex - startIndex,
+      sourceIndex, index: pulseIndex, pulse: pulseIndex + 1, known,
+      visibility: sourceIndex < startIndex ? 'remembered' : sourceIndex === startIndex ? 'current' : known ? 'disclosed' : 'possible',
+      liveVisibility: offset === 0 ? 'current' : liveKnown ? 'disclosed' : 'possible',
+    });
+  }
+  return forecast;
+}
+
 /**
  * One future slot = live evolution, one intervention, then the N-back echo.
  * Unknown programmes share an identity between their first live appearance
@@ -112,45 +140,100 @@ export function getForecast(session, length) {
   const cache = cacheFor(session);
   const key = `${session.index}:${session.liveStep}:${count}`;
   if (cache.forecastKey === key) return cache.forecast;
-  const genOpts = genOptionsFor(session);
-  const lowUncertainty = (session.dimensions?.uncertaintyManagement ?? 2) === 1;
-  const forecast = [];
-  for (let offset = 0; offset < count; offset++) {
-    const pulseIndex = session.index + offset;
-    const sourceIndex = pulseIndex - session.settings.n;
-    const known = sourceIndex <= session.index || (lowUncertainty && sourceIndex === session.index + 1);
-    const liveKnown = offset === 0 || (lowUncertainty && offset === 1);
-    const programme = offset === 0 ? relationAt(session, pulseIndex) : null;
-    const remaining = programme ? { ...programme, startStep: session.liveStep } : null;
-    forecast.push({
-      liveCards: offset === 0 ? [remaining] : liveKnown ? [relationAt(session, pulseIndex)] : forecastCards(session.seed, pulseIndex, session.settings.level, genOpts),
-      liveId: pulseIndex, echoId: sourceIndex,
-      cards: known ? [relationAt(session, sourceIndex)] : forecastCards(session.seed, sourceIndex, session.settings.level, genOpts),
-      modifier: modifierAt(session.seed, pulseIndex, session.settings.level, genOpts),
-      revealAt: known ? 0 : sourceIndex - session.index,
-      sourceIndex, index: pulseIndex, pulse: pulseIndex + 1, known,
-      visibility: sourceIndex < session.index ? 'remembered' : sourceIndex === session.index ? 'current' : known ? 'disclosed' : 'possible',
-      liveVisibility: offset === 0 ? 'current' : liveKnown ? 'disclosed' : 'possible',
-    });
-  }
+  const forecast = buildForecastWindow(session, session.index, count, session.liveStep);
   cache.forecastKey = key;
   cache.forecast = forecast;
   return forecast;
 }
 
+function evalOptionsFor(session) {
+  if (!session.allowStabilize && !session.strictObjective && !session.nextGoal) return undefined;
+  return {
+    allowStabilize: session.allowStabilize,
+    stabilizeReady: session.stabilizeReady,
+    strictObjective: session.strictObjective,
+    nextCommitment: session.nextGoal || null,
+  };
+}
+
 function analysisFor(session) {
   if (!session.goal || session.index < session.settings.n || session.phase !== 'running') return null;
-  const key = `${session.index}:${session.goalStart}`;
+  const key = `${session.index}:${session.goalStart}:${session.stabilizeReady ? 1 : 0}:${session.nextGoal ? session.nextGoalStart : 0}`;
   const cache = cacheFor(session);
   if (cache.analysisKey !== key) {
-    cache.analysis = evaluateChoices(session.world, getForecast(session), session.goal);
+    cache.analysis = evaluateChoices(session.world, getForecast(session), session.goal, evalOptionsFor(session));
     cache.analysisKey = key;
   }
   return cache.analysis;
 }
 
+function prepareNextGoal(session) {
+  if (!session.overlapping || !session.goal || session.nextGoal) return;
+  const nextStart = session.goalEnd + 1;
+  if (nextStart >= session.settings.trials) return;
+  const nextHorizon = Math.min(session.settings.horizon, session.settings.trials - nextStart);
+  if (nextHorizon < 1) return;
+
+  // Project one deterministic step ahead using the current best continuation so the
+  // approaching commitment is genuinely reachable from strong play, then lock it in!
+  const currentAnalysis = analysisFor(session);
+  const liveFinish = advanceField(session.world, relationAt(session, session.index), session.liveStep, FIELD_STEPS, { type: 'normal' }).world;
+  const bestAct = currentAnalysis?.bestActions?.[0] ?? HOLD;
+  const activeEcho = relationAt(session, session.index - session.settings.n);
+  const mod = modifierAt(session.seed, session.index, session.settings.level, genOptionsFor(session));
+  const projected = stepWorld(liveFinish, bestAct, activeEcho, mod, { canStabilize: session.allowStabilize && session.stabilizeReady });
+
+  const nextForecast = buildForecastWindow(session, nextStart, nextHorizon, 0);
+  const nextSeed = (session.seed ^ Math.imul(nextStart + 1, 0x9e3779b9)) >>> 0;
+  const result = chooseGoal(projected.world, nextForecast, nextSeed, {
+    level: session.dimensions?.relationalDepth ?? session.settings.level,
+    previousGoal: session.goal,
+    counterfactualCard: relationAt(session, nextStart),
+    previousAction: bestAct,
+    includeConstraint: session.constraints,
+    allowStabilize: session.allowStabilize,
+    stabilizeReady: session.allowStabilize ? bestAct !== STABILIZE : true,
+  });
+
+  session.nextGoal = result.goal;
+  session.nextGoalStart = nextStart;
+  session.nextGoalEnd = nextStart + result.goal.horizon - 1;
+  session.nextGoalMeta = {
+    memoryRelevant: result.memoryRelevant,
+    strictMemoryRelevant: result.strictMemoryRelevant,
+    orderRelevant: result.orderRelevant ?? false,
+    planningRelevant: result.planningRelevant ?? false,
+    audit: result.audit,
+  };
+  // Invalidate analysis cache so the current pulse can immediately factor nextCommitment!
+  cacheFor(session).analysisKey = '';
+}
+
 function prepareGoal(session) {
   if (session.phase !== 'running' || session.index < session.settings.n || session.index >= session.settings.trials) return;
+
+  // Binding promotion: if an approaching commitment was already disclosed, promote it
+  // unchanged without regenerating around poor prior play!
+  if (session.overlapping && session.nextGoal && session.nextGoalStart === session.index) {
+    session.goal = session.nextGoal;
+    session.goalStart = session.nextGoalStart;
+    session.goalEnd = session.nextGoalEnd;
+    session.goalMemoryRelevant = session.nextGoalMeta?.memoryRelevant ?? false;
+    session.goalStrictMemoryRelevant = session.nextGoalMeta?.strictMemoryRelevant ?? false;
+    session.goalOrderRelevant = session.nextGoalMeta?.orderRelevant ?? false;
+    session.goalPlanningRelevant = session.nextGoalMeta?.planningRelevant ?? false;
+    session.goalAudit = session.nextGoalMeta?.audit ?? null;
+    session.nextGoal = null;
+    session.nextGoalStart = null;
+    session.nextGoalEnd = null;
+    session.nextGoalMeta = null;
+    const cache = cacheFor(session);
+    cache.analysisKey = '';
+    cache.forecastKey = '';
+    if (session.index === session.goalEnd) prepareNextGoal(session);
+    return;
+  }
+
   const horizon = Math.min(session.settings.horizon, session.settings.trials - session.index);
   session.goalStart = session.index;
   session.goalEnd = session.index + horizon - 1;
@@ -163,6 +246,9 @@ function prepareGoal(session) {
     previousGoal,
     counterfactualCard: counterfactual,
     previousAction,
+    includeConstraint: session.constraints,
+    allowStabilize: session.allowStabilize,
+    stabilizeReady: session.stabilizeReady,
   });
   session.goal = result.goal;
   session.goalEnd = session.goalStart + result.goal.horizon - 1;
@@ -172,8 +258,13 @@ function prepareGoal(session) {
   session.goalPlanningRelevant = result.planningRelevant ?? false;
   session.goalAudit = result.audit;
   const cache = cacheFor(session);
-  cache.analysisKey = `${session.index}:${session.goalStart}`;
-  cache.analysis = result.analysis;
+  if (!session.strictObjective) {
+    cache.analysisKey = `${session.index}:${session.goalStart}:${session.stabilizeReady ? 1 : 0}:0`;
+    cache.analysis = result.analysis;
+  } else {
+    cache.analysisKey = '';
+  }
+  if (session.overlapping && session.index === session.goalEnd) prepareNextGoal(session);
 }
 
 export function createSession(settings = {}, seed = Date.now(), options = {}) {
@@ -185,10 +276,16 @@ export function createSession(settings = {}, seed = Date.now(), options = {}) {
     dimensions,
     seed: seedNumber(seed),
     guided: options.guided === true || settings?.guided === true,
+    allowStabilize: options.allowStabilize === true,
+    overlapping: options.overlapping === true,
+    constraints: options.constraints === true,
+    strictObjective: options.strictObjective === true,
+    stabilizeReady: true,
     phase: 'running', paused: false, index: 0,
     world: initialWorld(seedNumber(seed)), selected: null,
     remainingMs: 0, assisted: false,
     history: [], goals: [], goal: null, goalStart: null, goalEnd: null,
+    nextGoal: null, nextGoalStart: null, nextGoalEnd: null, nextGoalMeta: null,
     completed: false, lastResult: null, endedRemainingMs: null,
     liveStep: 0, liveRevision: 0,
     liveStartWorld: [], liveFlows: [], liveEvents: [], lastLiveEvents: [],
@@ -227,6 +324,7 @@ export function currentTrial(session, { analysis = false, forecast = true } = {}
   const warmup = session.index < session.settings.n;
   const newCard = relationAt(session, session.index);
   const progress = progressFor(session);
+  const canStabilize = session.allowStabilize && session.stabilizeReady;
   return {
     index: session.index, pulse: session.index + 1, warmup,
     world: [...session.world], newCard, liveProgramme: newCard,
@@ -240,15 +338,24 @@ export function currentTrial(session, { analysis = false, forecast = true } = {}
     modifier: modifierAt(session.seed, session.index, session.settings.level, genOptionsFor(session)),
     goal: session.goal, goalRemaining: warmup ? 0 : session.goalEnd - session.index + 1,
     goalStart: session.goalStart, goalEnd: session.goalEnd,
+    nextGoal: warmup ? null : session.nextGoal,
+    nextGoalStart: warmup ? null : session.nextGoalStart,
+    nextGoalEnd: warmup ? null : session.nextGoalEnd,
+    constraintMet: session.goal ? scoreConstraint(session.world, session.goal).met : true,
+    allowStabilize: session.allowStabilize,
+    stabilizeReady: canStabilize,
+    windingDown: !warmup && (session.settings.trials - session.index < session.settings.horizon),
     forecast: warmup || !forecast ? [] : getForecast(session),
     analysis: warmup || !analysis ? null : analysisFor(session),
-    selected: session.selected, selectedBlockedNow: session.selected !== null && !legalAction(session.world, session.selected),
+    selected: session.selected,
+    selectedBlockedNow: session.selected !== null && !legalAction(session.world, session.selected, { canStabilize }),
     remainingMs: session.remainingMs,
   };
 }
 
 export function chooseAction(session, action) {
-  if (!session || session.phase !== 'running' || session.paused || !validAction(action)) return false;
+  if (!session || session.phase !== 'running' || session.paused || !validAction(action, session.allowStabilize)) return false;
+  if (action === STABILIZE && !session.stabilizeReady) return false;
   session.selected = action;
   return true;
 }
@@ -289,10 +396,14 @@ export function settleTrial(session, { reason = 'advance', preserveLiveEvents = 
   const action = session.selected;
   const omission = action === null;
   const appliedAction = omission ? HOLD : action;
-  const result = stepWorld(session.world, appliedAction, trial.activeCard, trial.modifier);
+  const canStabilize = session.allowStabilize && session.stabilizeReady;
+  const result = stepWorld(session.world, appliedAction, trial.activeCard, trial.modifier, { canStabilize });
   const analysis = trial.analysis;
   const chosen = analysis?.choices.find(choice => choice.action === appliedAction);
-  const correct = !trial.warmup && !omission && result.valid && analysis.bestActions.includes(action);
+  const acceptedActions = session.strictObjective
+    ? (analysis?.objectiveActions?.length ? analysis.objectiveActions : analysis?.bestActions || [])
+    : (analysis?.bestActions || []);
+  const correct = !trial.warmup && !omission && result.valid && acceptedActions.includes(action);
   const assisted = session.assisted || session.guided;
   const previousAction = session.history.at(-1)?.action ?? null;
   const diagnosis = trial.warmup ? null : diagnoseDecision(session.world, trial.forecast, session.goal, appliedAction, {
@@ -303,11 +414,20 @@ export function settleTrial(session, { reason = 'advance', preserveLiveEvents = 
     blocked: !omission && !result.valid,
     omission,
     assisted,
+    allowStabilize: session.allowStabilize,
+    stabilizeReady: session.stabilizeReady,
   });
+  const constraintCheck = session.goal ? scoreConstraint(result.world, session.goal) : { met: true, cost: 0 };
   const record = {
     index: session.index, pulse: session.index + 1, sourceIndex: trial.sourceIndex,
     warmup: trial.warmup, action, appliedAction, omission, assisted,
     correct, independent: correct && !assisted, reason,
+    goodDecision: correct,
+    bestRecovery: !trial.warmup && analysis?.reachable === false && correct,
+    commitmentMet: null,
+    constraintMet: constraintCheck.met,
+    stabilized: result.stabilized,
+    effectiveModifier: result.effectiveModifier,
     before: result.before, after: [...result.world], afterIntervention: result.afterIntervention,
     card: trial.activeCard, newCard: trial.newCard, modifier: trial.modifier,
     flows: result.flows, events: result.events, valid: result.valid,
@@ -315,10 +435,12 @@ export function settleTrial(session, { reason = 'advance', preserveLiveEvents = 
     liveBefore: [...session.liveStartWorld], liveAfter: [...result.before],
     liveFlows: session.liveFlows.map(flow => ({ ...flow })), liveEvents: [...session.liveEvents],
     bestActions: analysis ? [...analysis.bestActions] : [],
+    objectiveActions: analysis ? [...(analysis.objectiveActions || analysis.bestActions)] : [],
     bestCost: analysis?.bestCost ?? null, chosenCost: chosen?.cost ?? null,
     terminalCost: chosen?.terminalCost ?? null, runningCost: chosen?.runningCost ?? null,
     reachableBefore: analysis?.reachable ?? null,
     goal: session.goal, goalStart: session.goalStart, goalEnd: session.goalEnd,
+    nextGoal: session.nextGoal,
     goalResult: null,
     diagnosis,
   };
@@ -327,17 +449,21 @@ export function settleTrial(session, { reason = 'advance', preserveLiveEvents = 
   if (!trial.warmup && session.index === session.goalEnd) {
     const score = scoreGoal(session.world, session.goal);
     const goalRecords = session.history.slice(session.goalStart, session.goalEnd + 1);
+    const allConstraintsMet = !session.goal?.constraint || goalRecords.every(r => r.constraintMet !== false);
     const goalResult = {
       goal: session.goal, start: session.goalStart, end: session.goalEnd,
-      world: [...session.world], met: score.met, cost: score.cost,
-      independent: score.met && goalRecords.every(r => !r.assisted),
+      world: [...session.world], met: score.met && allConstraintsMet, targetMet: score.met,
+      constraintMet: allConstraintsMet, cost: score.cost,
+      independent: score.met && allConstraintsMet && goalRecords.every(r => !r.assisted),
       memoryRelevant: session.goalMemoryRelevant,
       strictMemoryRelevant: session.goalStrictMemoryRelevant,
     };
     record.goalResult = goalResult;
+    record.commitmentMet = goalResult.met;
     session.goals.push(goalResult);
   }
   session.lastResult = record;
+  session.stabilizeReady = session.allowStabilize ? (appliedAction !== STABILIZE) : true;
   session.index += 1;
   session.selected = null;
   session.assisted = false;
@@ -346,7 +472,10 @@ export function settleTrial(session, { reason = 'advance', preserveLiveEvents = 
   } else {
     beginLiveTrial(session);
     session.liveRevision += 1;
-    if (session.index >= session.settings.n && (!session.goal || session.index > session.goalEnd)) prepareGoal(session);
+    if (session.index >= session.settings.n) {
+      if (!session.goal || session.index > session.goalEnd) prepareGoal(session);
+      else if (session.overlapping && !session.nextGoal && session.index === session.goalEnd) prepareNextGoal(session);
+    }
   }
   return true;
 }
@@ -383,6 +512,10 @@ export function summarize(session) {
   const correct = records.filter(record => record.correct).length;
   const assisted = records.filter(record => record.assisted).length;
   const omissions = records.filter(record => record.omission).length;
+  const recoveries = records.filter(record => record.bestRecovery && !record.assisted).length;
+  const stabilizesUsed = records.filter(record => record.stabilized).length;
+  const constraintRecords = records.filter(record => record.goal?.constraint);
+  const constraintsMet = constraintRecords.filter(record => record.constraintMet).length;
   const accuracy = total ? Math.floor(hits / total * 1000) / 10 : 0;
   const completed = session?.completed === true;
   const n = session?.settings?.n || 1;
@@ -414,6 +547,8 @@ export function summarize(session) {
   }
   return {
     total, scored: total, hits, correct, assisted, omissions, accuracy,
+    recoveries, stabilizesUsed,
+    constraintsTotal: constraintRecords.length, constraintsMet,
     pulses: session?.history?.length || 0, goals: session?.goals?.length || 0,
     goalsMet: session?.goals?.filter(goal => goal.met).length || 0,
     goalsIndependent: session?.goals?.filter(goal => goal.independent).length || 0,
@@ -447,9 +582,9 @@ export function recommendPractice(historyResults = [], currentSettings = DEFAULT
 
   const depth = dims.relationalDepth;
   const availableFamilies = depth >= 4
-    ? ['gate', 'inhibitor', 'switch', 'feedback', 'hierarchy']
+    ? ['gate', 'inhibitor', 'switch', 'feedback', 'hierarchy', 'migration', 'morph']
     : depth === 3
-      ? ['gate', 'inhibitor', 'switch']
+      ? ['gate', 'inhibitor', 'switch', 'migration', 'morph']
       : depth === 2
         ? ['reversal']
         : [];
@@ -467,7 +602,7 @@ export function recommendPractice(historyResults = [], currentSettings = DEFAULT
     { key: 'myopic', label: 'Short-horizon (greedy) choices', dimension: 'planningHorizon', advice: 'Practice comparing intermediate states across 2–3 pulses before committing.' },
     { key: 'higherOrderMiss', label: 'Missed gates, inhibitors, feedback, or meta-rules', dimension: 'relationalDepth', advice: 'Focus practice on conditional and higher-order controller interactions.' },
     { key: 'strategyPersistence', label: 'Persisting with a prior move after rules shifted', dimension: 'strategicFlexibility', advice: 'Re-evaluate freshly after each reversal or echo modifier rather than repeating.' },
-    { key: 'competingGoals', label: 'Competing dual-target trade-offs', dimension: 'uncertaintyManagement', advice: 'Balance conserved charge across both target reservoirs together.' },
+    { key: 'competingGoals', label: 'Competing dual-target or reserve trade-offs', dimension: 'uncertaintyManagement', advice: 'Balance conserved charge across target reservoirs and ongoing reserves together.' },
   ]
     .map(item => ({ ...item, count: diagEvidence[item.key] }))
     .filter(item => item.count >= 2)
@@ -514,6 +649,14 @@ export function serializeSession(session) {
     const hasCustom = Object.keys(defaults).some(k => session.dimensions[k] !== defaults[k]);
     if (hasCustom) payload.dimensions = { ...session.dimensions };
   }
+  if (session.allowStabilize || session.overlapping || session.constraints || session.strictObjective) {
+    payload.modes = {
+      allowStabilize: session.allowStabilize,
+      overlapping: session.overlapping,
+      constraints: session.constraints,
+      strictObjective: session.strictObjective,
+    };
+  }
   return JSON.stringify(payload);
 }
 
@@ -526,16 +669,22 @@ export function restoreSession(serialized) {
     if (Object.keys(DEFAULT_SETTINGS).some(key => normalized[key] !== saved.settings[key])) return null;
     if (!Array.isArray(saved.history) || saved.history.length > normalized.trials || saved.index !== saved.history.length) return null;
     if (!['running', 'results'].includes(saved.phase) || typeof saved.guided !== 'boolean' || typeof saved.endedEarly !== 'boolean') return null;
-    if (saved.selected !== null && !validAction(saved.selected)) return null;
+    const modes = saved.modes && typeof saved.modes === 'object' ? {
+      allowStabilize: saved.modes.allowStabilize === true,
+      overlapping: saved.modes.overlapping === true,
+      constraints: saved.modes.constraints === true,
+      strictObjective: saved.modes.strictObjective === true,
+    } : {};
+    if (saved.selected !== null && !validAction(saved.selected, Boolean(modes.allowStabilize))) return null;
     if (typeof saved.assisted !== 'boolean' || !Number.isFinite(saved.remainingMs)) return null;
     if (saved.phase === 'running' && (saved.index >= normalized.trials || saved.remainingMs <= 0 || saved.remainingMs > normalized.seconds * 1000 || saved.endedEarly)) return null;
     if (saved.phase === 'results' && (saved.remainingMs !== 0 || saved.selected !== null || (!saved.endedEarly && saved.index !== normalized.trials))) return null;
     if (saved.endedEarly && (!Number.isFinite(saved.endedRemainingMs) || saved.endedRemainingMs <= 0 || saved.endedRemainingMs > normalized.seconds * 1000 || saved.index >= normalized.trials)) return null;
     if (!saved.endedEarly && saved.endedRemainingMs !== null) return null;
     const dims = saved.dimensions ? normalizeDimensions(saved.dimensions, normalized) : null;
-    const session = createSession(normalized, saved.seed, { guided: saved.guided, dimensions: dims });
+    const session = createSession(normalized, saved.seed, { guided: saved.guided, dimensions: dims, ...modes });
     for (const record of saved.history) {
-      if (!record || typeof record.assisted !== 'boolean' || (record.action !== null && !validAction(record.action))) return null;
+      if (!record || typeof record.assisted !== 'boolean' || (record.action !== null && !validAction(record.action, Boolean(modes.allowStabilize)))) return null;
       if (record.action !== null && !chooseAction(session, record.action)) return null;
       session.assisted = record.assisted;
       if (!settleTrial(session, { reason: record.reason === 'timer' ? 'timer' : 'advance' })) return null;
@@ -559,3 +708,5 @@ export function restoreSession(serialized) {
     return null;
   }
 }
+
+export { explainContrast } from './engine.mjs?v=field5';

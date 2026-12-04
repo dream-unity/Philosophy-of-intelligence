@@ -194,4 +194,127 @@ test('opening screen is unobstructed, style.css is offline-clean, and all app.mj
   assert.ok(!/url\(\s*['"]?https?:/i.test(css), 'style.css must not load external URLs');
   assert.match(css, /body\[data-phase="idle"\][\s\S]*\.observation-hud/);
   assert.match(css, /body\[data-phase="idle"\][\s\S]*\.dock-primary/);
+  for (const newId of ['stabilize-btn', 'goal-constraint', 'next-goal-line', 'wind-down-badge', 'inspect-early', 'inspect-late', 'inspect-move', 'inspect-compare']) {
+    assert.ok(staticSet.has(newId), `index.html missing required element #${newId}`);
+  }
 });
+
+test('within-trial control migration (handoffTo) smoothly shifts authority from controller A to B', () => {
+  const field = fixedField([2, 0, 0, 0, 0, 0], {
+    0: { kind: 'gate', controller: 2, handoffTo: 3, threshold: 1.5, width: 0.5 },
+  });
+  // Node 2 is high (2.5 -> open), Node 3 is low (0.5 -> closed).
+  // Compare symmetric envelope instants p=0.30 and p=0.70 (identical sin²(πp) envelope):
+  // early on Node 2 governs (high gain); late on authority has migrated to Node 3 (low gain)!
+  const world = [1.5, 1.5, 2.5, 0.5];
+  const early = E.sampleField(world, field, 0.3).links[0];
+  const mid = E.sampleField(world, field, 0.5).links[0];
+  const late = E.sampleField(world, field, 0.7).links[0];
+  assert.ok(early.handoffWeight < 0.15 && mid.handoffWeight > 0.45 && mid.handoffWeight < 0.55 && late.handoffWeight > 0.85);
+  assert.ok(early.controlStrength > 0.9 && late.controlStrength < 0.45);
+  assert.ok(early.flux > late.flux * 1.8);
+});
+
+test('within-trial polarity morph (morphToKind) transitions smoothly between gate and inhibitor', () => {
+  const field = fixedField([2, 0, 0, 0, 0, 0], {
+    0: { kind: 'gate', morphToKind: 'inhibitor', controller: 2, threshold: 1.5, width: 0.5 },
+  });
+  // Controller 2 is high (2.5): at symmetric p=0.30 vs p=0.70, gate opens early and clamps late!
+  const world = [1.5, 1.5, 2.5, 0.5];
+  const early = E.sampleField(world, field, 0.3).links[0];
+  const late = E.sampleField(world, field, 0.7).links[0];
+  assert.ok(early.morphWeight < 0.15 && late.morphWeight > 0.85);
+  assert.ok(early.controlStrength > 0.9 && late.controlStrength < 0.45);
+  assert.ok(early.flux > late.flux * 1.8);
+});
+
+test('Anchor (STABILIZE) dampens harsh echoes, enforces 1-trial cooldown, and serializes canonically', () => {
+  const field = fixedField([3.2, -1.2, 0, 0, 0, 0]);
+  const start = [2.5, 0.5, 2.0, 1.0];
+  const normalDouble = E.stepWorld(start, E.HOLD, field, { type: 'double' });
+  const anchored = E.stepWorld(start, E.STABILIZE, field, { type: 'double' }, { canStabilize: true });
+  assert.equal(anchored.stabilized, true);
+  assert.equal(anchored.effectiveModifier.type, 'stabilized');
+  // Anchored echo causes far less total charge movement than a double surge
+  const l1 = w => w.reduce((sum, v, i) => sum + Math.abs(v - start[i]), 0);
+  assert.ok(l1(anchored.world) < l1(normalDouble.world) * 0.45);
+
+  const session = S.createSession({ n: 1, level: 3, horizon: 2, trials: 10 }, 404, {
+    allowStabilize: true, overlapping: true, constraints: true, strictObjective: true,
+  });
+  S.advance(session); // warmup
+  assert.equal(S.currentTrial(session).stabilizeReady, true);
+  assert.equal(S.chooseAction(session, E.STABILIZE), true);
+  S.advance(session);
+  assert.equal(session.lastResult.stabilized, true);
+  // Immediately on 1-trial cooldown!
+  assert.equal(S.currentTrial(session).stabilizeReady, false);
+  assert.equal(S.chooseAction(session, E.STABILIZE), false);
+
+  // Restore preserves allowStabilize and exact cooldown state!
+  const restored = S.restoreSession(S.serializeSession(session));
+  assert.ok(restored);
+  assert.equal(restored.allowStabilize, true);
+  assert.equal(restored.stabilizeReady, false);
+  assert.equal(S.chooseAction(restored, E.STABILIZE), false);
+
+  // After one non-stabilize pulse, cooldown clears
+  S.chooseAction(session, E.HOLD);
+  S.advance(session);
+  assert.equal(S.currentTrial(session).stabilizeReady, true);
+  assert.equal(S.chooseAction(session, E.STABILIZE), true);
+});
+
+test('overlapping commitments disclose nextGoal early and promote it unchanged without regenerating around poor play', () => {
+  const session = S.createSession({ n: 1, level: 3, horizon: 2, trials: 10 }, 818, {
+    overlapping: true, constraints: true, allowStabilize: true, strictObjective: true,
+  });
+  S.advance(session); // pulse 1 (warmup) -> pulse 2 (goalStart=1, goalEnd=2)
+  assert.ok(session.goal);
+  // Play pulse 2 deliberately poorly
+  const t2 = S.currentTrial(session, { analysis: true });
+  const worst = t2.analysis.choices.filter(c => c.valid).sort((a, b) => b.cost - a.cost)[0];
+  S.chooseAction(session, worst.action);
+  S.advance(session); // now on pulse 3 (index=2 === goalEnd), nextGoal MUST be disclosed!
+
+  const t3 = S.currentTrial(session);
+  assert.ok(t3.nextGoal, 'Approaching commitment must be disclosed before current commitment ends');
+  const disclosedSnapshot = JSON.stringify(t3.nextGoal);
+  const disclosedEnd = t3.nextGoalEnd;
+
+  // Deliberately sabotage pulse 3 as well before handoff
+  S.chooseAction(session, E.HOLD);
+  S.advance(session); // now on pulse 4 (index=3): nextGoal MUST have promoted unchanged!
+  assert.equal(JSON.stringify(session.goal), disclosedSnapshot, 'Binding overlapping commitment must promote unchanged');
+  assert.equal(session.goalEnd, disclosedEnd);
+});
+
+test('ongoing constraints, inferElementRoles, and explainContrast work coherently', () => {
+  const world = [2.2, 1.4, 1.6, 0.8];
+  const goal = {
+    conditions: [{ node: 0, op: 'band', low: 2.0, high: 2.6, value: 2.3 }],
+    constraint: { node: 3, op: 'min', value: 1.2 },
+    horizon: 2,
+    tolerance: E.GOAL_TOLERANCE,
+  };
+  assert.equal(E.scoreConstraint(world, goal).met, false);
+  assert.equal(E.scoreConstraint([1.8, 1.4, 1.4, 1.4], goal).met, true);
+  assert.match(E.describeConstraint(goal.constraint), /Wave ≥ 1\.2/);
+
+  const field = fixedField([2, 0, 0, 0, 0, 0], {
+    0: { kind: 'gate', controller: 2, threshold: 1.5, width: 0.5, metaController: 1, metaThreshold: 1.5, metaWidth: 0.5, metaMode: 'invert' },
+  });
+  const sample = E.sampleField([1.8, 1.4, 1.4, 1.4], field, 0.5);
+  const roles = E.inferElementRoles(sample, { goal });
+  assert.equal(roles[1], 'Meta-rule');
+  assert.equal(roles[2], 'Controller');
+  assert.equal(roles[3], 'Reserve');
+  assert.equal(roles[0], 'Receiver');
+
+  const s = S.createSession({ n: 1, level: 2, horizon: 2, trials: 8 }, 909, { guided: true, overlapping: true });
+  S.advance(s);
+  const tr = S.currentTrial(s, { analysis: true });
+  const contrast = S.explainContrast(tr.world, tr.forecast, tr.goal, tr.analysis);
+  assert.ok(contrast && typeof contrast.text === 'string' && contrast.text.length > 15);
+});
+

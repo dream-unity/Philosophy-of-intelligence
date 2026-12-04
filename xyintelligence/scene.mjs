@@ -1,17 +1,20 @@
 /**
  * The six persistent channels form one unified living body. Every visible
  * deformation comes from the engine's continuous coupling, gate, inhibitor,
- * switch, feedback, higher-order meta-rule, or carried charge.
+ * switch, feedback, control migration, polarity morph, higher-order meta-rule,
+ * or carried charge.
  */
-import { CAPACITY, GOAL_TOLERANCE, legalAction } from './engine.mjs?v=field5';
+import {
+  CAPACITY, GOAL_TOLERANCE, STABILIZE, NODE_STYLES, legalAction, inferElementRoles,
+} from './engine.mjs?v=field5';
 
 const NS = 'http://www.w3.org/2000/svg';
-const NODES = [
-  { name: 'Sun', key: 'A', color: '#b48a45' },
-  { name: 'Moon', key: 'F', color: '#8585ac' },
-  { name: 'Leaf', key: 'J', color: '#568c6d' },
-  { name: 'Wave', key: 'L', color: '#4c869c' },
-];
+const NODES = NODE_STYLES.map((n, i) => ({
+  name: n.name,
+  motif: n.motif || ['◈', '⬡', '△', '◎'][i],
+  key: n.key,
+  color: n.color,
+}));
 const PAIRS = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, Number(x) || 0));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -43,12 +46,19 @@ const pointAtOffset = (path, t, offset) => {
 };
 
 export class FlowScene {
-  constructor(mount, onAction = () => {}) {
+  constructor(mount, onAction = () => {}, onPin = () => {}) {
     if (!mount) throw new Error('FlowScene requires a mount.');
     this.mount = mount;
     this.onAction = onAction;
-    this.model = { state: [2, 1, 2, 1], field: null, selected: null, goal: null, goalNodes: [], active: false, paused: false, motion: true };
+    this.onPin = onPin;
+    this.model = {
+      state: [2, 1, 2, 1], field: null, selected: null,
+      goal: null, nextGoal: null, goalNodes: [],
+      active: false, paused: false, motion: true,
+    };
     this.hovered = null;
+    this.pinnedNode = null;
+    this.activeRipple = null;
     this.width = 1;
     this.height = 1;
     this.nodeSize = 104;
@@ -82,7 +92,8 @@ export class FlowScene {
     this.controlLayer = svg('g', { 'aria-hidden': 'true' });
     this.metaLayer = svg('g', { 'aria-hidden': 'true' });
     this.actionLayer = svg('g', { 'aria-hidden': 'true' });
-    this.svg.append(this.nexusLayer, this.meshLayer, this.controlLayer, this.metaLayer, this.actionLayer);
+    this.rippleLayer = svg('g', { class: 'field-ripple-layer', 'aria-hidden': 'true' });
+    this.svg.append(this.nexusLayer, this.meshLayer, this.controlLayer, this.metaLayer, this.actionLayer, this.rippleLayer);
 
     this.views = PAIRS.map(([a, b], i) => this.createChannel(a, b, i));
 
@@ -91,7 +102,21 @@ export class FlowScene {
     this.selectionPath = svg('path', { class: 'field-choice-path' });
     this.selectionHead = svg('path', { class: 'field-choice-head', d: 'M 0 0 L -12 -6.5 L -8.5 0 L -12 6.5 Z' });
     this.selectionLabel = svg('text', { class: 'field-choice-label' });
-    this.actionLayer.append(this.previewPath, this.previewHead, this.selectionPath, this.selectionHead, this.selectionLabel);
+    this.stabilizeRing = svg('circle', { class: 'field-stabilize-ring', r: '36' });
+    this.stabilizeRing.style.display = 'none';
+    this.actionLayer.append(
+      this.previewPath, this.previewHead,
+      this.selectionPath, this.selectionHead,
+      this.stabilizeRing, this.selectionLabel,
+    );
+
+    // Pre-allocated ripple elements for zero-GC non-blocking boundary causal traces
+    this.rippleActionArc = svg('path', { class: 'ripple-action-arc' });
+    this.rippleAnchorRing = svg('circle', { class: 'ripple-anchor-ring', r: '24' });
+    this.rippleFlowPaths = Array.from({ length: 3 }, () => svg('path', { class: 'ripple-flow-path' }));
+    this.rippleFlowDots = Array.from({ length: 3 }, () => svg('circle', { class: 'ripple-flow-dot', r: '5' }));
+    this.rippleLayer.append(this.rippleActionArc, this.rippleAnchorRing, ...this.rippleFlowPaths, ...this.rippleFlowDots);
+    this.hideRipple();
 
     this.frameElement.append(this.svg);
 
@@ -114,14 +139,20 @@ export class FlowScene {
       const band = document.createElement('span');
       band.className = 'reservoir-target-band';
       band.hidden = true;
-      shell.append(fill, ticks, band);
+      const nextBand = document.createElement('span');
+      nextBand.className = 'reservoir-next-band';
+      nextBand.hidden = true;
+      const constraintLine = document.createElement('span');
+      constraintLine.className = 'reservoir-constraint-line';
+      constraintLine.hidden = true;
+      shell.append(fill, ticks, nextBand, band, constraintLine);
 
       const content = document.createElement('span');
       content.className = 'reservoir-content';
       content.setAttribute('aria-hidden', 'true');
       const label = document.createElement('span');
       label.className = 'reservoir-name';
-      label.textContent = node.name;
+      label.innerHTML = `<span class="reservoir-motif">${node.motif}</span> ${node.name}`;
       const level = document.createElement('span');
       level.className = 'reservoir-level';
       const count = document.createElement('span');
@@ -132,6 +163,9 @@ export class FlowScene {
       const trend = document.createElement('span');
       trend.className = 'reservoir-trend';
       trend.textContent = '—';
+      const roleTag = document.createElement('span');
+      roleTag.className = 'reservoir-role';
+      roleTag.textContent = '';
       level.append(count, capacity);
       content.append(label, level, trend);
 
@@ -140,12 +174,30 @@ export class FlowScene {
       key.textContent = node.key;
       key.setAttribute('aria-hidden', 'true');
 
+      const pinBadge = document.createElement('span');
+      pinBadge.className = 'reservoir-pin-badge';
+      pinBadge.textContent = '◎';
+      pinBadge.hidden = true;
+      pinBadge.setAttribute('aria-hidden', 'true');
+
       const delta = document.createElement('span');
       delta.className = 'reservoir-delta';
       delta.setAttribute('aria-hidden', 'true');
 
-      button.append(shell, content, key, delta);
-      button.addEventListener('click', () => this.onAction(i));
+      button.append(shell, content, roleTag, key, pinBadge, delta);
+      button.addEventListener('click', event => {
+        if (event.shiftKey) {
+          event.preventDefault();
+          this.togglePin(i);
+          return;
+        }
+        this.onAction(i);
+      });
+      button.addEventListener('contextmenu', event => {
+        if (!this.model.active) return;
+        event.preventDefault();
+        this.togglePin(i);
+      });
       button.addEventListener('pointerenter', () => {
         if (!button.disabled) { this.hovered = i; this.drawSelection(); }
       });
@@ -153,7 +205,7 @@ export class FlowScene {
         if (this.hovered === i) { this.hovered = null; this.drawSelection(); }
       });
       this.frameElement.append(button);
-      return { button, fill, band, count, trend, delta };
+      return { button, fill, band, nextBand, constraintLine, count, trend, roleTag, pinBadge, delta };
     });
 
     mount.replaceChildren(this.frameElement);
@@ -161,6 +213,41 @@ export class FlowScene {
     this.observer.observe(mount);
     this.resize();
     this.setWorld(this.model);
+  }
+
+  togglePin(nodeIndex) {
+    this.pinnedNode = this.pinnedNode === nodeIndex ? null : nodeIndex;
+    this.updatePinIndicators();
+    this.onPin(this.pinnedNode);
+  }
+
+  setPinnedNode(nodeIndex) {
+    this.pinnedNode = nodeOK(nodeIndex) ? nodeIndex : null;
+    this.updatePinIndicators();
+  }
+
+  updatePinIndicators() {
+    const links = this.model.field?.links || [];
+    const pinThreatened = nodeOK(this.pinnedNode) && links.some(l => {
+      const touches = l.a === this.pinnedNode || l.b === this.pinnedNode || l.controller === this.pinnedNode || l.handoffTo === this.pinnedNode;
+      if (!touches) return false;
+      return (l.kind === 'reversal' && Math.abs(l.signedStrength) < 0.75)
+        || (l.handoffWeight ?? 0) > 0.25
+        || (l.morphWeight ?? 0) > 0.25;
+    });
+    this.buttons.forEach(({ button, pinBadge }, i) => {
+      const pinned = this.pinnedNode === i;
+      button.classList.toggle('is-pinned', pinned);
+      button.classList.toggle('is-pin-alert', pinned && pinThreatened);
+      pinBadge.hidden = !pinned;
+    });
+  }
+
+  hideRipple() {
+    this.rippleActionArc.style.display = 'none';
+    this.rippleAnchorRing.style.display = 'none';
+    this.rippleFlowPaths.forEach(p => { p.style.display = 'none'; });
+    this.rippleFlowDots.forEach(d => { d.style.display = 'none'; });
   }
 
   createChannel(a, b, index) {
@@ -190,11 +277,12 @@ export class FlowScene {
 
     const control = svg('g', { class: 'field-controller' });
     const tether = svg('path', { class: 'field-control-tether' });
+    const handoffTether = svg('path', { class: 'field-control-tether is-handoff' });
     const aperture = svg('path', { class: 'field-aperture' });
     const marker = svg('path', { class: 'field-control-marker', d: 'M 0 -8.5 L 8.5 0 L 0 8.5 L -8.5 0 Z' });
     const caption = svg('text', { class: 'field-control-caption' });
     const controlTitle = svg('title');
-    control.append(controlTitle, tether, aperture, marker, caption);
+    control.append(controlTitle, tether, handoffTether, aperture, marker, caption);
     this.controlLayer.append(control);
 
     const meta = svg('g', { class: 'field-meta-controller' });
@@ -207,7 +295,7 @@ export class FlowScene {
     return {
       a, b, index, group, title, gradient, first, middle, last,
       surface, edgeA, edgeB, strands, ribs, spine, inflection, packets,
-      control, tether, aperture, marker, caption, controlTitle,
+      control, tether, handoffTether, aperture, marker, caption, controlTitle,
       meta, metaTether, metaRing, metaCaption,
     };
   }
@@ -228,11 +316,16 @@ export class FlowScene {
 
   setWorld(next = {}) {
     this.model = { ...this.model, ...next };
-    const selected = this.model.selected, targets = new Set(this.model.goalNodes || []);
+    const selected = this.model.selected;
+    const targets = new Set(this.model.goalNodes || []);
+    const nextTargets = new Set((this.model.nextGoal?.conditions || []).map(c => c.node));
+    const reserveNode = this.model.goal?.constraint?.node;
     this.buttons.forEach(({ button }, i) => {
       button.disabled = !this.model.active || !!this.model.paused;
       button.classList.toggle('is-selected', selected === i);
       button.classList.toggle('is-goal', targets.has(i));
+      button.classList.toggle('is-next-goal', nextTargets.has(i));
+      button.classList.toggle('is-reserve', reserveNode === i);
       button.setAttribute('aria-pressed', String(selected === i));
     });
     if (!this.model.active || this.model.paused) this.hovered = null;
@@ -243,22 +336,44 @@ export class FlowScene {
 
   updateBands() {
     const conditions = this.model.goal?.conditions || [];
-    this.buttons.forEach(({ band, button }, i) => {
+    const nextConditions = this.model.nextGoal?.conditions || [];
+    const constraint = this.model.goal?.constraint || null;
+    this.buttons.forEach(({ band, nextBand, constraintLine, button }, i) => {
       const condition = conditions.find(c => c.node === i);
       if (!condition) {
         band.hidden = true;
         button.removeAttribute('data-target-low');
         button.removeAttribute('data-target-high');
         button.classList.remove('is-goal-met');
-        return;
+      } else {
+        const low = clamp(condition.low ?? (condition.op === 'min' ? condition.value : condition.op === 'max' ? 0 : Number(condition.value) - .25), 0, 4);
+        const high = clamp(condition.high ?? (condition.op === 'max' ? condition.value : condition.op === 'min' ? 4 : Number(condition.value) + .25), 0, 4);
+        band.hidden = false;
+        band.style.bottom = (low * 25) + '%';
+        band.style.height = (Math.max(.08, high - low) * 25) + '%';
+        button.dataset.targetLow = String(low);
+        button.dataset.targetHigh = String(high);
       }
-      const low = clamp(condition.low ?? (condition.op === 'min' ? condition.value : condition.op === 'max' ? 0 : Number(condition.value) - .25), 0, 4);
-      const high = clamp(condition.high ?? (condition.op === 'max' ? condition.value : condition.op === 'min' ? 4 : Number(condition.value) + .25), 0, 4);
-      band.hidden = false;
-      band.style.bottom = (low * 25) + '%';
-      band.style.height = (Math.max(.08, high - low) * 25) + '%';
-      button.dataset.targetLow = String(low);
-      button.dataset.targetHigh = String(high);
+
+      const nextCond = nextConditions.find(c => c.node === i);
+      if (!nextCond) {
+        nextBand.hidden = true;
+      } else {
+        const low = clamp(nextCond.low ?? (nextCond.op === 'min' ? nextCond.value : nextCond.op === 'max' ? 0 : Number(nextCond.value) - .25), 0, 4);
+        const high = clamp(nextCond.high ?? (nextCond.op === 'max' ? nextCond.value : nextCond.op === 'min' ? 4 : Number(nextCond.value) + .25), 0, 4);
+        nextBand.hidden = false;
+        nextBand.style.bottom = (low * 25) + '%';
+        nextBand.style.height = (Math.max(.08, high - low) * 25) + '%';
+      }
+
+      if (constraint && constraint.node === i) {
+        constraintLine.hidden = false;
+        constraintLine.style.bottom = (clamp(constraint.value, 0, 4) * 25) + '%';
+        constraintLine.dataset.op = constraint.op || 'min';
+      } else {
+        constraintLine.hidden = true;
+        button.classList.remove('is-constraint-warn');
+      }
     });
   }
 
@@ -268,7 +383,10 @@ export class FlowScene {
     if (next.progress !== undefined) this.model.progress = next.progress;
     const state = this.model.state;
     const conditions = this.model.goal?.conditions || [];
-    this.buttons.forEach(({ button, fill, count, trend }, i) => {
+    const constraint = this.model.goal?.constraint || null;
+    const roles = this.model.field ? inferElementRoles(this.model.field, { goal: this.model.goal, nextGoal: this.model.nextGoal }) : null;
+
+    this.buttons.forEach(({ button, fill, count, trend, roleTag }, i) => {
       const value = clamp(state?.[i], 0, 4), velocity = Number(this.model.field?.velocity?.[i]) || 0;
       const text = value.toFixed(1);
       if (count.textContent !== text) count.textContent = text;
@@ -277,6 +395,11 @@ export class FlowScene {
       const trendText = Math.abs(velocity) < .06 ? '—' : velocity > 0 ? '▲' : '▼';
       if (trend.textContent !== trendText) trend.textContent = trendText;
       trend.dataset.direction = velocity > .06 ? 'up' : velocity < -.06 ? 'down' : 'neutral';
+
+      const roleText = roles ? roles[i] : '';
+      if (roleTag.textContent !== roleText) roleTag.textContent = roleText;
+      roleTag.dataset.role = roleText.toLowerCase();
+
       const cond = conditions.find(c => c.node === i);
       if (cond) {
         const low = cond.low ?? (cond.op === 'min' ? cond.value : cond.op === 'max' ? 0 : cond.value);
@@ -285,10 +408,21 @@ export class FlowScene {
       } else {
         button.classList.remove('is-goal-met');
       }
+      if (constraint && constraint.node === i) {
+        const violated = constraint.op === 'min'
+          ? value < constraint.value - GOAL_TOLERANCE
+          : constraint.op === 'max'
+            ? value > constraint.value + GOAL_TOLERANCE
+            : false;
+        button.classList.toggle('is-constraint-warn', violated);
+      } else {
+        button.classList.remove('is-constraint-warn');
+      }
       let available = true;
       try { available = legalAction(state, i); } catch {}
       button.classList.toggle('is-blocked-now', !available);
     });
+    this.updatePinIndicators();
     this.draw(performance.now(), force);
   }
 
@@ -400,12 +534,15 @@ export class FlowScene {
     this.lastFieldProgress = progress;
     this.views.forEach((view, i) => this.drawChannel(view, links[i], flowAdvance));
     this.drawSelection();
+    this.drawRipple(now);
 
     if (force || now - this.lastA11y > 800) {
       this.lastA11y = now;
       const summary = links.filter(l => Math.abs(l.signedStrength) > .18).map(l => {
         const from = l.signedStrength >= 0 ? l.a : l.b, to = l.signedStrength >= 0 ? l.b : l.a;
-        const ctrl = nodeOK(l.controller) ? ', ' + l.kind + ' by ' + NODES[l.controller].name : '';
+        const ctrl = nodeOK(l.controller)
+          ? ', ' + l.kind + ' by ' + NODES[l.controller].name + (nodeOK(l.handoffTo) ? ' migrating to ' + NODES[l.handoffTo].name : '')
+          : '';
         const meta = nodeOK(l.metaController) ? ' (meta-rule by ' + NODES[l.metaController].name + ')' : '';
         return NODES[from].name + ' influences ' + NODES[to].name + ctrl + meta;
       }).join('. ');
@@ -433,6 +570,8 @@ export class FlowScene {
       'data-strength': s.toFixed(5), 'data-flux': flux.toFixed(5), 'data-gate': gate.toFixed(4),
       'data-kind': link.kind || 'flow',
       'data-controller': nodeOK(link.controller) ? link.controller : '',
+      'data-handoff-to': nodeOK(link.handoffTo) ? link.handoffTo : '',
+      'data-morph-to': link.morphToKind || '',
       'data-meta-controller': nodeOK(link.metaController) ? link.metaController : '',
     });
     view.title.textContent = NODES[view.a].name + ' / ' + NODES[view.b].name + ': strength ' + s.toFixed(2) + ', actual flow ' + flux.toFixed(2) + (nodeOK(link.controller) ? ', ' + link.kind + ' by ' + NODES[link.controller].name : '');
@@ -483,8 +622,15 @@ export class FlowScene {
     const show = nodeOK(link.controller) && influence > .001;
     view.control.style.display = show ? '' : 'none';
     view.meta.style.display = 'none';
-    set(view.control, { opacity: influence, 'data-control-kind': link.kind || 'gate' });
+    view.handoffTether.style.display = 'none';
     if (!show) return;
+
+    const mw = clamp(link.morphWeight ?? 0, 0, 1);
+    const effectiveKind = link.morphToKind && mw >= 0.5 ? link.morphToKind : (link.kind || 'gate');
+    const inhibitFactor = link.kind === 'inhibitor'
+      ? (link.morphToKind === 'gate' ? 1 - mw : 1)
+      : (link.morphToKind === 'inhibitor' ? mw : 0);
+    set(view.control, { opacity: influence, 'data-control-kind': effectiveKind });
 
     const p = cubic(path, .52), controller = this.points[link.controller];
     const gate = clamp(link.gate ?? 1, 0, 1), width = this.halfWidth(link, .52);
@@ -493,22 +639,44 @@ export class FlowScene {
     const control = Number(link.controlStrength) || 0;
     const curveSign = link.kind === 'feedback' ? 28 : 17;
     const mid = { x: (start.x + p.x) / 2 - dy / dist * (control || 0.6) * curveSign, y: (start.y + p.y) / 2 + dx / dist * (control || 0.6) * curveSign };
-    set(view.tether, { d: 'M ' + start.x + ' ' + start.y + ' Q ' + mid.x + ' ' + mid.y + ' ' + p.x + ' ' + p.y, opacity: .3 + .52 * Math.min(1, Math.abs(control) || 1 - gate), 'stroke-width': 1.25 + Math.abs(control) * 1.5 });
 
+    const hw = nodeOK(link.handoffTo) ? clamp(link.handoffWeight ?? 0, 0, 1) : 0;
+    const primaryFade = 1 - hw * 0.82;
+    set(view.tether, {
+      d: 'M ' + start.x + ' ' + start.y + ' Q ' + mid.x + ' ' + mid.y + ' ' + p.x + ' ' + p.y,
+      opacity: (.3 + .52 * Math.min(1, Math.abs(control) || 1 - gate)) * primaryFade,
+      'stroke-width': (1.25 + Math.abs(control) * 1.5) * (0.6 + 0.4 * primaryFade),
+    });
+
+    // Control migration tether growing smoothly from handoffTo element
+    if (nodeOK(link.handoffTo)) {
+      view.handoffTether.style.display = '';
+      const hNode = this.points[link.handoffTo];
+      const hdx = p.x - hNode.x, hdy = p.y - hNode.y, hdist = Math.hypot(hdx, hdy) || 1;
+      const hStart = { x: hNode.x + hdx / hdist * this.nodeSize * .54, y: hNode.y + hdy / hdist * this.nodeSize * .54 };
+      const hMid = { x: (hStart.x + p.x) / 2 + hdy / hdist * 18, y: (hStart.y + p.y) / 2 - hdx / hdist * 18 };
+      set(view.handoffTether, {
+        d: 'M ' + hStart.x + ' ' + hStart.y + ' Q ' + hMid.x + ' ' + hMid.y + ' ' + p.x + ' ' + p.y,
+        opacity: (0.14 + 0.78 * hw).toFixed(3),
+        'stroke-width': (1.1 + hw * 1.8).toFixed(2),
+      });
+    }
+
+    // Aperture smoothly morphs between single gate bar and double crimson clamping jaws
     const d = tangent(path, .52);
-    if (link.kind === 'inhibitor') {
-      // Double clamping damper bars perpendicular to the ribbon
-      const bar1A = { x: p.x - d.x * 4 - d.y * (width + 6), y: p.y - d.y * 4 + d.x * (width + 6) };
-      const bar1B = { x: p.x - d.x * 4 + d.y * (width + 6), y: p.y - d.y * 4 - d.x * (width + 6) };
-      const bar2A = { x: p.x + d.x * 4 - d.y * (width + 6), y: p.y + d.y * 4 + d.x * (width + 6) };
-      const bar2B = { x: p.x + d.x * 4 + d.y * (width + 6), y: p.y + d.y * 4 - d.x * (width + 6) };
+    if (inhibitFactor > 0.12) {
+      const gap = 0.6 + inhibitFactor * 3.8;
+      const bar1A = { x: p.x - d.x * gap - d.y * (width + 6), y: p.y - d.y * gap + d.x * (width + 6) };
+      const bar1B = { x: p.x - d.x * gap + d.y * (width + 6), y: p.y - d.y * gap - d.x * (width + 6) };
+      const bar2A = { x: p.x + d.x * gap - d.y * (width + 6), y: p.y + d.y * gap + d.x * (width + 6) };
+      const bar2B = { x: p.x + d.x * gap + d.y * (width + 6), y: p.y + d.y * gap - d.x * (width + 6) };
       set(view.aperture, { d: poly([bar1A, bar1B]) + ' ' + poly([bar2A, bar2B]), opacity: .3 + (1 - gate) * .65 });
     } else {
       const across = [{ x: p.x - d.y * (width + 6), y: p.y + d.x * (width + 6) }, { x: p.x + d.y * (width + 6), y: p.y - d.x * (width + 6) }];
       set(view.aperture, { d: poly(across), opacity: .25 + (1 - gate) * .55 });
     }
 
-    const rot = link.kind === 'switch' ? clamp((1 - control) * 45, 0, 90) : 0;
+    const rot = link.kind === 'switch' ? clamp((1 - control) * 45, 0, 90) : link.morphToKind ? mw * 45 : 0;
     set(view.marker, { transform: 'translate(' + p.x + ' ' + p.y + ') rotate(' + rot.toFixed(1) + ')', opacity: .82 });
 
     const threshold = Number(link.threshold);
@@ -520,8 +688,14 @@ export class FlowScene {
       feedback: '↻ ' + threshold,
       switch: '⇄ ' + threshold,
     };
-    view.caption.textContent = Number.isFinite(threshold) ? (labelMap[link.kind] || '⇄ ' + threshold) : 'control';
-    view.controlTitle.textContent = NODES[link.controller].name + ' (' + link.kind + ') around ' + threshold + ' units.';
+    let captionText = Number.isFinite(threshold) ? (labelMap[effectiveKind] || '⇄ ' + threshold) : 'control';
+    if (nodeOK(link.handoffTo)) {
+      captionText = NODES[link.controller].name + '→' + NODES[link.handoffTo].name + ' · ' + threshold;
+    } else if (link.morphToKind) {
+      captionText = (link.kind === 'gate' ? 'open→⊘ ' : '⊘→open ') + threshold;
+    }
+    view.caption.textContent = captionText;
+    view.controlTitle.textContent = NODES[link.controller].name + ' (' + effectiveKind + ') around ' + threshold + ' units.';
 
     // Higher-order meta-rule tether: connects metaController directly to the governed controller point!
     if (nodeOK(link.metaController)) {
@@ -559,11 +733,13 @@ export class FlowScene {
     const selected = this.model.selected;
     const canShow = this.model.active && !this.model.paused;
     const showSel = nodeOK(selected) && canShow;
+    const showStab = selected === STABILIZE && canShow;
     const showPrev = nodeOK(this.hovered) && this.hovered !== selected && canShow;
 
     this.selectionPath.style.display = showSel ? '' : 'none';
     this.selectionHead.style.display = showSel ? '' : 'none';
-    this.selectionLabel.style.display = (showSel || showPrev) ? '' : 'none';
+    this.stabilizeRing.style.display = showStab ? '' : 'none';
+    this.selectionLabel.style.display = (showSel || showPrev || showStab) ? '' : 'none';
     this.previewPath.style.display = showPrev ? '' : 'none';
     this.previewHead.style.display = showPrev ? '' : 'none';
 
@@ -577,6 +753,14 @@ export class FlowScene {
       set(this.previewPath, { d: g.path });
       set(this.previewHead, { transform: 'translate(' + g.head.x + ' ' + g.head.y + ') rotate(' + g.head.angle + ')' });
     }
+    if (showStab && !showPrev) {
+      const cx = this.width / 2, cy = this.height / 2;
+      const r = Math.max(30, Math.min(this.bodyWidth, this.bodyHeight) * 0.16);
+      set(this.stabilizeRing, { cx, cy, r });
+      set(this.selectionLabel, { x: cx, y: cy - r - 10 });
+      this.selectionLabel.textContent = 'Anchor · dampen echo';
+      return;
+    }
     const activeNode = showPrev ? this.hovered : showSel ? selected : null;
     if (activeNode !== null) {
       const g = this.arcGeometry(activeNode);
@@ -588,7 +772,78 @@ export class FlowScene {
     }
   }
 
+  /** Non-blocking causal ripple at trial boundary: shows committed intervention -> echo flows -> net deltas. */
+  drawRipple(now) {
+    if (!this.activeRipple) return;
+    const elapsed = now - this.activeRipple.start;
+    const t = elapsed / this.activeRipple.duration;
+    if (t >= 1 || this.model.motion === false || this.reducedMotion) {
+      this.activeRipple = null;
+      this.hideRipple();
+      return;
+    }
+    const { record } = this.activeRipple;
+    // Phase 1: committed move (0 -> 0.45)
+    const moveAlpha = t < 0.48 ? Math.sin((t / 0.48) * Math.PI) : 0;
+    if (record.stabilized && moveAlpha > 0.02) {
+      this.rippleAnchorRing.style.display = '';
+      this.rippleActionArc.style.display = 'none';
+      const r = 24 + t * Math.min(this.bodyWidth, this.bodyHeight) * 0.34;
+      set(this.rippleAnchorRing, { cx: this.width / 2, cy: this.height / 2, r: r.toFixed(1), opacity: (moveAlpha * 0.85).toFixed(3) });
+    } else if (nodeOK(record.appliedAction) && moveAlpha > 0.02) {
+      this.rippleAnchorRing.style.display = 'none';
+      this.rippleActionArc.style.display = '';
+      const g = this.arcGeometry(record.appliedAction);
+      set(this.rippleActionArc, { d: g.path, opacity: (moveAlpha * 0.92).toFixed(3) });
+    } else {
+      this.rippleAnchorRing.style.display = 'none';
+      this.rippleActionArc.style.display = 'none';
+    }
+
+    // Phase 2: returning echo flow pulses (0.18 -> 0.95)
+    const echoFlows = (record.transfers || []).filter(f => f.kind !== 'action' && f.amount > 0.04)
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 3);
+    const echoT = clamp((t - 0.18) / 0.77, 0, 1);
+    const echoAlpha = echoT > 0 && echoT < 1 ? Math.sin(echoT * Math.PI) : 0;
+    for (let i = 0; i < 3; i++) {
+      const flow = echoFlows[i];
+      const pathEl = this.rippleFlowPaths[i];
+      const dotEl = this.rippleFlowDots[i];
+      if (!flow || echoAlpha <= 0.02 || !nodeOK(flow.from) || !nodeOK(flow.to)) {
+        pathEl.style.display = 'none';
+        dotEl.style.display = 'none';
+        continue;
+      }
+      const pairIdx = PAIRS.findIndex(([a, b]) => (a === flow.from && b === flow.to) || (a === flow.to && b === flow.from));
+      const p = pairIdx >= 0 ? this.paths[pairIdx] : null;
+      if (!p) { pathEl.style.display = 'none'; dotEl.style.display = 'none'; continue; }
+      const forward = PAIRS[pairIdx][0] === flow.from;
+      const posT = forward ? echoT : 1 - echoT;
+      const pt = cubic(p, posT);
+      const width = clamp(1.8 + flow.amount * 3.4, 2, 6.5);
+      pathEl.style.display = '';
+      dotEl.style.display = '';
+      set(pathEl, {
+        d: `M ${p.a.x.toFixed(1)} ${p.a.y.toFixed(1)} C ${p.c1.x.toFixed(1)} ${p.c1.y.toFixed(1)} ${p.c2.x.toFixed(1)} ${p.c2.y.toFixed(1)} ${p.b.x.toFixed(1)} ${p.b.y.toFixed(1)}`,
+        'stroke-width': width.toFixed(2),
+        opacity: (echoAlpha * 0.55).toFixed(3),
+        stroke: NODES[flow.from].color,
+      });
+      set(dotEl, {
+        cx: pt.x.toFixed(1),
+        cy: pt.y.toFixed(1),
+        r: clamp(3.5 + flow.amount * 2.5, 3.5, 7.5).toFixed(1),
+        opacity: (echoAlpha * 0.95).toFixed(3),
+        fill: NODES[flow.from].color,
+      });
+    }
+  }
+
   settle(result = {}) {
+    if (this.model.motion !== false && !this.reducedMotion) {
+      this.activeRipple = { start: performance.now(), duration: 1150, record: result };
+    }
     const before = result.before, after = result.after;
     if (Array.isArray(before) && Array.isArray(after) && before.length === 4 && after.length === 4) {
       for (let i = 0; i < 4; i++) {

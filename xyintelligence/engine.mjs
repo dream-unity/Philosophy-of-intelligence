@@ -4,23 +4,25 @@ export const FIELD_STEPS = 120;
 export const CAPACITY = 4;
 export const TOTAL_CHARGE = 6;
 export const HOLD = -1;
+export const STABILIZE = 4;
 export const GOAL_TOLERANCE = 0.05;
 export const ACTION_TOLERANCE = 0.05;
 export const ACTIONS = Object.freeze([0, 1, 2, 3, HOLD]);
+export const EXTENDED_ACTIONS = Object.freeze([0, 1, 2, 3, HOLD, STABILIZE]);
 export const NODE_STYLES = Object.freeze([
-  { id: 0, name: 'Sun', color: '#b48a45', symbol: '☼' },
-  { id: 1, name: 'Moon', color: '#8585ac', symbol: '☾' },
-  { id: 2, name: 'Leaf', color: '#698b73', symbol: '❧' },
-  { id: 3, name: 'Wave', color: '#618b9b', symbol: '≈' },
+  { id: 0, name: 'Sun', motif: '◈', color: '#b48a45', symbol: '☼' },
+  { id: 1, name: 'Moon', motif: '⬡', color: '#8585ac', symbol: '☾' },
+  { id: 2, name: 'Leaf', motif: '△', color: '#698b73', symbol: '❧' },
+  { id: 3, name: 'Wave', motif: '◎', color: '#618b9b', symbol: '≈' },
 ].map(Object.freeze));
 export const LEVELS = Object.freeze([
   { id: 1, name: 'Flow', description: 'Coupled routes continuously shift and exchange influence.' },
   { id: 2, name: 'Chains', description: 'Overlapping routes strengthen, weaken, compete, and reverse.' },
-  { id: 3, name: 'Conditions', description: 'Reservoirs continuously open, inhibit, or reverse other routes.' },
-  { id: 4, name: 'Hierarchy', description: 'Feedback loops and meta-rules govern how other rules behave.' },
+  { id: 3, name: 'Conditions', description: 'Controllers open, inhibit, reverse, migrate authority, and morph polarity.' },
+  { id: 4, name: 'Hierarchy', description: 'Feedback loops, control migrations, and meta-rules govern how other rules behave.' },
 ].map(Object.freeze));
 export const RELATIONAL_FAMILIES = Object.freeze([
-  'flow', 'reversal', 'gate', 'inhibitor', 'switch', 'feedback', 'hierarchy',
+  'flow', 'reversal', 'gate', 'inhibitor', 'switch', 'feedback', 'hierarchy', 'migration', 'morph',
 ]);
 const EPS = 1e-8;
 const PAIRS = Object.freeze([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]].map(Object.freeze));
@@ -100,7 +102,7 @@ function rawForecastCards(seed, index, level = 1, options = null) {
   const key = `${seedNumber(seed)}:${index}:${cfg.level}${cfg.key}`;
   if (fieldPairsCache.has(key)) return fieldPairsCache.get(key);
   const random = rng(mix(seed, index, 0x13579));
-  const [a, b, c, d] = shuffled([0, 1, 2, 3], random);
+  const [a, b, c] = shuffled([0, 1, 2, 3], random);
   const first = pairIndex(a, b), second = pairIndex(b, c), third = pairIndex(c, a);
   const rest = shuffled([0, 1, 2, 3, 4, 5].filter(i => ![first, second, third].includes(i)), random);
   const order = [first, second, third, ...rest];
@@ -114,9 +116,6 @@ function rawForecastCards(seed, index, level = 1, options = null) {
   const one = interior.map((r, i) => r * (active.has(i) ? 0.65 + random() * 0.6 : 0.8));
   const two = interior.map((r, i) => r * (active.has(i) ? 0.65 + random() * 0.6 : 0.8));
 
-  // Strong non-commuting early/late relay choreography: a->b then b->c versus b->c then a->b.
-  // Because flow depends on live source charge and destination space, swapping interior order
-  // materially alters the final state—and even more strongly when b governs a controlled route.
   const flexBoost = cfg.flexibility >= 3 ? 0.35 : cfg.flexibility === 2 ? 0.15 : 0;
   one[first] = signs[first] * (3.5 + random() * 0.55 + flexBoost);
   one[second] = signs[second] * 0.4;
@@ -135,24 +134,34 @@ function rawForecastCards(seed, index, level = 1, options = null) {
   if (cfg.depth >= 3) {
     const gated = order[2], secondary = order[4];
     const outside = i => [0, 1, 2, 3].filter(n => n !== channels[i].a && n !== channels[i].b);
-    const roll = random();
-    // Prefer the relay pivot `b` when outside the channel so early/late ordering directly modulates the rule!
     const pickController = i => {
       const outs = outside(i);
       return outs.includes(b) ? b : outs[0];
     };
+    const roll = random();
     const primaryKind = roll < 0.36 ? 'gate' : roll < 0.68 ? 'inhibitor' : 'switch';
+    const primaryCtrl = pickController(gated);
     Object.assign(channels[gated], {
       kind: primaryKind,
-      controller: pickController(gated),
+      controller: primaryCtrl,
       threshold: 1.5,
       width: 0.55,
     });
+    // Within-trial relational morphing: control authority can gradually migrate to another element,
+    // OR an enabling gate can progressively morph into an inhibitor (and vice versa) during the trial!
+    const morphRoll = random();
+    const otherOuts = outside(gated).filter(n => n !== primaryCtrl);
+    if (morphRoll < 0.34 && otherOuts.length) {
+      channels[gated].handoffTo = otherOuts[0];
+    } else if (morphRoll < 0.62 && (primaryKind === 'gate' || primaryKind === 'inhibitor')) {
+      channels[gated].morphToKind = primaryKind === 'gate' ? 'inhibitor' : 'gate';
+    }
+
     if (random() < 0.62) {
       const altKinds = ['gate', 'inhibitor', 'switch'].filter(k => k !== primaryKind);
       const secondaryKind = altKinds[Math.floor(random() * altKinds.length)];
       const outs = outside(secondary);
-      const ctrl = outs.find(n => n !== channels[gated].controller) ?? outs[0];
+      const ctrl = outs.find(n => n !== primaryCtrl) ?? outs[0];
       Object.assign(channels[secondary], {
         kind: secondaryKind,
         controller: ctrl,
@@ -173,21 +182,23 @@ function rawForecastCards(seed, index, level = 1, options = null) {
       });
       one[feedback] = 2.0; two[feedback] = 2.4;
     }
-    // Higher-order rule (hierarchy): a distinct reservoir governs how a lower-order controller operates,
-    // smoothly inverting or overriding that rule as its own charge rises across its threshold.
     const controlled = channels.find(ch => ch.controller !== undefined && ['gate', 'inhibitor', 'switch'].includes(ch.kind));
     if (controlled && random() < 0.68) {
-      const metaCandidates = [0, 1, 2, 3].filter(n => n !== controlled.controller && n !== controlled.a && n !== controlled.b);
-      const fallbackMeta = [0, 1, 2, 3].filter(n => n !== controlled.controller);
+      const metaCandidates = [0, 1, 2, 3].filter(n => n !== controlled.controller && n !== controlled.handoffTo && n !== controlled.a && n !== controlled.b);
+      const fallbackMeta = [0, 1, 2, 3].filter(n => n !== controlled.controller && n !== controlled.handoffTo);
       const metaNode = metaCandidates[0] ?? fallbackMeta[0];
-      controlled.metaController = metaNode;
-      controlled.metaThreshold = 1.6;
-      controlled.metaWidth = 0.6;
-      controlled.metaMode = random() < 0.55 ? 'invert' : 'dampen';
+      if (metaNode !== undefined) {
+        controlled.metaController = metaNode;
+        controlled.metaThreshold = 1.6;
+        controlled.metaWidth = 0.6;
+        controlled.metaMode = random() < 0.55 ? 'invert' : 'dampen';
+      }
     }
   }
   const familySet = new Set(channels.map(channel => channel.kind));
   if (channels.some(ch => ch.metaController !== undefined)) familySet.add('hierarchy');
+  if (channels.some(ch => ch.handoffTo !== undefined)) familySet.add('migration');
+  if (channels.some(ch => ch.morphToKind !== undefined)) familySet.add('morph');
   const families = [...familySet];
   const make = (left, right, variant) => ({
     kind: 'field', id: `${index}:${variant}`, index, level: cfg.level,
@@ -219,6 +230,7 @@ export function modifierAt(seed, index, level = 1, options = null) {
 }
 export function describeModifier(modifier = { type: 'normal' }) {
   const type = typeof modifier === 'string' ? modifier : modifier?.type;
+  if (type === 'stabilized') return 'Anchored (dampened and stabilized echo)';
   return type === 'reverse' ? 'Replay backward and reverse every flow' : type === 'double' ? 'Replay at double strength' : 'Replay the remembered transformation';
 }
 function describeConfiguration(field, knot) {
@@ -252,7 +264,9 @@ export function describeCard(card) {
   if (card?.kind === 'programme') return card.stages.map(describeStage).join(' Then ');
   if (card?.kind !== 'field') return describeStage(card);
   const controls = card.channels.filter(c => c.controller !== undefined).map(c => {
-    const base = `${name(c.controller)} ${controlVerb(c.kind)} ${name(c.a)}–${name(c.b)} around ${numberLabel(c.threshold)}`;
+    let base = `${name(c.controller)} ${controlVerb(c.kind)} ${name(c.a)}–${name(c.b)} around ${numberLabel(c.threshold)}`;
+    if (c.handoffTo !== undefined) base += `, passing control to ${name(c.handoffTo)}`;
+    if (c.morphToKind) base += `, morphing into ${c.morphToKind === 'inhibitor' ? 'an inhibitor' : 'an opening gate'}`;
     if (c.metaController === undefined) return `${base}.`;
     const metaDesc = c.metaMode === 'invert' ? 'inverts that rule' : 'overrides that rule';
     return `${base} (${name(c.metaController)} ${metaDesc} around ${numberLabel(c.metaThreshold)}).`;
@@ -265,7 +279,9 @@ export function describeForecast(cards) {
   if (field?.kind !== 'field') return (Array.isArray(cards) ? cards : [cards]).map(describeCard).join(' Or ');
   const alternatives = [describeConfiguration(field, field.knots[1]), describeConfiguration(field, field.knots[2])].sort();
   const controls = field.channels.filter(c => c.controller !== undefined).map(c => {
-    const base = `${name(c.controller)} ${controlVerb(c.kind)} ${name(c.a)}–${name(c.b)}`;
+    let base = `${name(c.controller)} ${controlVerb(c.kind)} ${name(c.a)}–${name(c.b)}`;
+    if (c.handoffTo !== undefined) base += ` → ${name(c.handoffTo)}`;
+    if (c.morphToKind) base += ` (${c.kind}→${c.morphToKind})`;
     return c.metaController !== undefined ? `${base} [meta: ${name(c.metaController)}]` : base;
   }).join('; ');
   return `Two possible orders: [${alternatives[0]}] and [${alternatives[1]}]. ${controls}`.trim();
@@ -292,13 +308,19 @@ export function describeForecastDetails(cards, { ordered = false } = {}) {
     if (c.kind === 'gate') text = `The route opens smoothly as ${name(c.controller)} rises from ${low} to ${high}.`;
     else if (c.kind === 'inhibitor') text = `The route is inhibited (closes smoothly) as ${name(c.controller)} rises from ${low} to ${high}.`;
     else text = `The route changes smoothly from its shown direction to the opposite as ${name(c.controller)} rises from ${low} to ${high}; it is neutral at ${numberLabel(c.threshold)}.${c.kind === 'feedback' ? ' The receiver therefore regulates its own inflow.' : ''}`;
+    if (c.handoffTo !== undefined) {
+      text += ` Control migration: across the trial, authority smoothly passes from ${name(c.controller)} to ${name(c.handoffTo)} (shared midway).`;
+    }
+    if (c.morphToKind) {
+      text += ` Polarity morph: across the trial, this controller shifts from ${c.kind === 'gate' ? 'enabling to inhibiting' : 'inhibiting to enabling'}.`;
+    }
     if (c.metaController !== undefined) {
       const mLow = numberLabel(c.metaThreshold - c.metaWidth), mHigh = numberLabel(c.metaThreshold + c.metaWidth);
       text += c.metaMode === 'invert'
-        ? ` Higher-order rule: as ${name(c.metaController)} rises from ${mLow} to ${mHigh}, it smoothly inverts ${name(c.controller)}'s control effect.`
-        : ` Higher-order rule: as ${name(c.metaController)} rises from ${mLow} to ${mHigh}, it smoothly overrides ${name(c.controller)}'s control back to full unobstructed flow.`;
+        ? ` Higher-order rule: as ${name(c.metaController)} rises from ${mLow} to ${mHigh}, it smoothly inverts the controller's effect.`
+        : ` Higher-order rule: as ${name(c.metaController)} rises from ${mLow} to ${mHigh}, it smoothly overrides the controller back to unobstructed flow.`;
     }
-    rows.push({ label: `${name(c.controller)} ${controlVerb(c.kind)} ${route}`, text });
+    rows.push({ label: `${name(c.controller)}${c.handoffTo !== undefined ? '→' + name(c.handoffTo) : ''} ${controlVerb(c.kind)} ${route}`, text });
   }
   rows.push({ label: 'Flow rule', text: 'At each instant, actual flow is signed strength × source charge × free destination space ÷ 12, in units per trial. Empty sources and full destinations slow their routes naturally. Controller influence follows sin²(π × trial progress): zero at both boundaries and full halfway through. Each rise or fall between listed strengths uses smoothstep, 3t² − 2t³.' });
   return rows;
@@ -310,28 +332,75 @@ export function describeFieldSample(sample) {
 }
 export const fieldDescription = describeFieldSample;
 export function shortCard(card) { return card?.kind === 'field' ? `Evolving ${LEVELS[(card.level || 1) - 1].name.toLowerCase()} field` : describeStage(card); }
-export function actionLabel(action) { return action === HOLD ? 'Hold' : `Send ${name(action)} to ${name((action + 1) % 4)}`; }
-export function legalAction(world, action) {
-  return action === HOLD || (Number.isInteger(action) && action >= 0 && action < 4 && world[action] > EPS && world[(action + 1) % 4] < CAPACITY - EPS);
+export function actionLabel(action) {
+  if (action === HOLD) return 'Hold';
+  if (action === STABILIZE) return 'Anchor (stabilize echo)';
+  return `Send ${name(action)} to ${name((action + 1) % 4)}`;
+}
+export function legalAction(world, action, { canStabilize = true } = {}) {
+  if (action === HOLD) return true;
+  if (action === STABILIZE) return Boolean(canStabilize);
+  return Number.isInteger(action) && action >= 0 && action < 4 && world[action] > EPS && world[(action + 1) % 4] < CAPACITY - EPS;
+}
+
+/** Infer live temporary functional roles for all 4 elements from the active field & commitments. */
+export function inferElementRoles(sample, { goal = null, nextGoal = null } = {}) {
+  const roles = ['Balance', 'Balance', 'Balance', 'Balance'];
+  const links = sample?.links || [];
+  const vel = sample?.velocity || [0, 0, 0, 0];
+  const inflow = [0, 0, 0, 0], outflow = [0, 0, 0, 0];
+  const isController = [false, false, false, false];
+  const isMeta = [false, false, false, false];
+  const isHandoffTarget = [false, false, false, false];
+  for (const link of links) {
+    const f = Number(link.flux) || 0;
+    if (f > 0.05) { outflow[link.a] += f; inflow[link.b] += f; }
+    else if (f < -0.05) { outflow[link.b] += -f; inflow[link.a] += -f; }
+    if (link.controller !== undefined && (link.controlAmount ?? 0) > 0.05) {
+      if ((link.handoffWeight ?? 0) < 0.78) isController[link.controller] = true;
+      if (link.handoffTo !== undefined && (link.handoffWeight ?? 0) > 0.22) isHandoffTarget[link.handoffTo] = true;
+    }
+    if (link.metaController !== undefined && (link.controlAmount ?? 0) > 0.05) {
+      isMeta[link.metaController] = true;
+    }
+  }
+  const goalNodes = new Set((goal?.conditions || []).map(c => c.node));
+  const reserveNode = goal?.constraint?.node;
+  const nextNodes = new Set((nextGoal?.conditions || []).map(c => c.node));
+
+  for (let i = 0; i < 4; i++) {
+    if (isMeta[i]) roles[i] = 'Meta-rule';
+    else if (isController[i] && isHandoffTarget[i]) roles[i] = 'Controller';
+    else if (isHandoffTarget[i]) roles[i] = 'Acquiring';
+    else if (isController[i]) roles[i] = 'Controller';
+    else if (reserveNode === i) roles[i] = 'Reserve';
+    else if (goalNodes.has(i)) roles[i] = 'Receiver';
+    else if (inflow[i] > 0.16 && outflow[i] > 0.16) roles[i] = 'Relay';
+    else if (vel[i] < -0.18) roles[i] = 'Source';
+    else if (vel[i] > 0.18) roles[i] = 'Sink';
+    else if (nextNodes.has(i)) roles[i] = 'Upcoming';
+    else roles[i] = 'Pocket';
+  }
+  return roles;
 }
 
 function ratesAt(field, progress, type = 'normal', out = new Float64Array(6)) {
   const p = clamp(type === 'reverse' ? 1 - progress : progress, 0, 1), knots = field.knots;
+  const scale = type === 'reverse' ? -1 : type === 'double' ? 2 : type === 'stabilized' ? 0.45 : 1;
   const endpoint = p <= 0 ? knots[0] : p >= 1 ? knots.at(-1) : null;
   if (endpoint) {
-    const scale = type === 'reverse' ? -1 : type === 'double' ? 2 : 1;
     for (let i = 0; i < 6; i++) out[i] = endpoint.rates[i] * scale;
     return out;
   }
   let j = 0; while (j < knots.length - 2 && p > knots[j + 1].at) j++;
   const left = knots[j], right = knots[j + 1], t = smooth((p - left.at) / (right.at - left.at));
-  const scale = type === 'reverse' ? -1 : type === 'double' ? 2 : 1;
   for (let i = 0; i < 6; i++) out[i] = (left.rates[i] + (right.rates[i] - left.rates[i]) * t) * scale;
   return out;
 }
 const compiledFields = new Map();
 const compiledObjects = new WeakMap();
 const CONTROL_ENVELOPES = Float64Array.from({ length: FIELD_STEPS }, (_, i) => controlEnvelope((i + .5) / FIELD_STEPS));
+const STEP_PROGRESS = Float64Array.from({ length: FIELD_STEPS }, (_, i) => (i + .5) / FIELD_STEPS);
 function compiled(field, modifier = { type: 'normal' }) {
   const type = typeof modifier === 'string' ? modifier : modifier?.type || 'normal';
   let variants = compiledObjects.get(field);
@@ -341,7 +410,7 @@ function compiled(field, modifier = { type: 'normal' }) {
   let data = compiledFields.get(key);
   if (!data) {
     const coefficients = new Float64Array(FIELD_STEPS * 6);
-    for (let i = 0; i < FIELD_STEPS; i++) ratesAt(field, (i + .5) / FIELD_STEPS, type, coefficients.subarray(i * 6, i * 6 + 6));
+    for (let i = 0; i < FIELD_STEPS; i++) ratesAt(field, STEP_PROGRESS[i], type, coefficients.subarray(i * 6, i * 6 + 6));
     let bounded = true;
     for (let step = 0; step < FIELD_STEPS; step++) {
       const incident = [0, 0, 0, 0];
@@ -354,37 +423,59 @@ function compiled(field, modifier = { type: 'normal' }) {
   }
   variants.set(type, data); return data;
 }
+
 function metaOpeningFor(world, channel) {
   if (channel.metaController === undefined) return 0;
   const width = channel.metaWidth || 0.6;
   return smooth((world[channel.metaController] - channel.metaThreshold + width) / (2 * width));
 }
-function gainFor(world, channel) {
+function handoffWeightAt(channel, progress, type = 'normal') {
+  if (channel.handoffTo === undefined) return 0;
+  const p = clamp(type === 'reverse' ? 1 - progress : progress, 0, 1);
+  return smooth((p - 0.18) / 0.64);
+}
+function morphWeightAt(channel, progress, type = 'normal') {
+  if (!channel.morphToKind) return 0;
+  const p = clamp(type === 'reverse' ? 1 - progress : progress, 0, 1);
+  return smooth((p - 0.22) / 0.56);
+}
+function gainFor(world, channel, progress = 0.5, type = 'normal') {
   if (channel.controller === undefined) return 1;
   const width = channel.width || 0.6;
-  const opening = smooth((world[channel.controller] - channel.threshold + width) / (2 * width));
+  const hWeight = handoffWeightAt(channel, progress, type);
+  const ctrlCharge = channel.handoffTo !== undefined
+    ? world[channel.controller] * (1 - hWeight) + world[channel.handoffTo] * hWeight
+    : world[channel.controller];
+  const opening = smooth((ctrlCharge - channel.threshold + width) / (2 * width));
   let baseGain = channel.kind === 'gate' ? opening : channel.kind === 'inhibitor' ? 1 - opening : 1 - 2 * opening;
+
+  if (channel.morphToKind && (channel.kind === 'gate' || channel.kind === 'inhibitor')) {
+    const mWeight = morphWeightAt(channel, progress, type);
+    const targetGain = channel.morphToKind === 'gate' ? opening : 1 - opening;
+    baseGain = baseGain + mWeight * (targetGain - baseGain);
+  }
   if (channel.metaController !== undefined) {
     const meta = metaOpeningFor(world, channel);
     if (channel.metaMode === 'invert') {
       const inverted = channel.kind === 'gate' ? 1 - opening : channel.kind === 'inhibitor' ? opening : -baseGain;
       baseGain = baseGain + meta * (inverted - baseGain);
     } else {
-      // 'dampen': smoothly overrides controller authority back toward unobstructed flow (gain = 1)
       baseGain = baseGain + meta * (1 - baseGain);
     }
+  }
+  if (type === 'stabilized') {
+    // Anchoring dampens extreme control swings by 50%
+    baseGain = 0.5 + 0.5 * baseGain;
   }
   return baseGain;
 }
 /** Sample the same simultaneous fluxes used by the fixed-step integrator. */
-function fluxes(world, channels, rates, offset, flux, strength, gains, velocity, controlAmount = 1, outgoing = new Float64Array(4), incoming = new Float64Array(4)) {
+function fluxes(world, channels, rates, offset, flux, strength, gains, velocity, controlAmount = 1, outgoing = new Float64Array(4), incoming = new Float64Array(4), progress = 0.5, type = 'normal') {
   outgoing.fill(0); incoming.fill(0);
   for (let i = 0; i < 6; i++) {
-    const c = channels[i], gain = 1 + controlAmount * (gainFor(world, c) - 1), s = rates[offset + i] * gain;
+    const c = channels[i], gain = 1 + controlAmount * (gainFor(world, c, progress, type) - 1), s = rates[offset + i] * gain;
     gains[i] = gain; strength[i] = s;
     const source = s >= 0 ? c.a : c.b, target = s >= 0 ? c.b : c.a;
-    // Availability changes the rate before a reservoir becomes empty or full.
-    // Overlapping transfers therefore do not commute even away from saturation.
     const f = s * Math.max(0, world[source]) * Math.max(0, CAPACITY - world[target]) / 12;
     flux[i] = f; outgoing[source] += Math.abs(f); incoming[target] += Math.abs(f);
   }
@@ -402,7 +493,7 @@ export function sampleField(world, programme, progress = 0, modifier = { type: '
   const type = typeof modifier === 'string' ? modifier : modifier?.type || 'normal';
   const rates = ratesAt(programme, p, type), flux = new Float64Array(6), strength = new Float64Array(6), gains = new Float64Array(6), velocity = new Float64Array(4);
   const controlAmount = controlEnvelope(p);
-  fluxes(world, programme.channels, rates, 0, flux, strength, gains, velocity, controlAmount);
+  fluxes(world, programme.channels, rates, 0, flux, strength, gains, velocity, controlAmount, new Float64Array(4), new Float64Array(4), p, type);
   return {
     progress: p,
     links: programme.channels.map((channel, i) => ({
@@ -411,6 +502,8 @@ export function sampleField(world, programme, progress = 0, modifier = { type: '
       gate: (channel.kind === 'gate' || channel.kind === 'inhibitor') ? clamp(gains[i], 0, 1) : Math.abs(gains[i]),
       controlStrength: gains[i],
       controlAmount: channel.controller === undefined ? 0 : controlAmount,
+      handoffWeight: handoffWeightAt(channel, p, type),
+      morphWeight: morphWeightAt(channel, p, type),
       metaStrength: channel.metaController === undefined ? 0 : metaOpeningFor(world, channel) * controlAmount,
       from: strength[i] >= 0 ? channel.a : channel.b, to: strength[i] >= 0 ? channel.b : channel.a,
       open: Math.abs(flux[i]) > EPS, enabled: Math.abs(gains[i]) > EPS,
@@ -423,18 +516,19 @@ function integrateField(world, programme, fromStep, toStep, modifier, collect) {
   if (programme?.kind !== 'field' || first === last) return { world: next, flows: [], events: [] };
   const data = compiled(programme, modifier), flux = new Float64Array(6), strength = new Float64Array(6), gains = new Float64Array(6), velocity = new Float64Array(4), outgoing = new Float64Array(4), incoming = new Float64Array(4), totals = collect ? new Float64Array(12) : null;
   for (let step = first; step < last; step++) {
+    const prog = STEP_PROGRESS[step];
     if (data.bounded) {
       velocity.fill(0);
       const envelope = CONTROL_ENVELOPES[step], offset = step * 6;
       for (let i = 0; i < 6; i++) {
-        const c = data.channels[i], gain = 1 + envelope * (gainFor(next, c) - 1), strengthNow = data.coefficients[offset + i] * gain;
+        const c = data.channels[i], gain = 1 + envelope * (gainFor(next, c, prog, data.type) - 1), strengthNow = data.coefficients[offset + i] * gain;
         const source = strengthNow >= 0 ? c.a : c.b, target = strengthNow >= 0 ? c.b : c.a;
         const value = strengthNow * Math.max(0, next[source]) * Math.max(0, CAPACITY - next[target]) / 12;
         velocity[c.a] -= value; velocity[c.b] += value;
         if (totals) totals[i * 2 + (value < 0 ? 1 : 0)] += Math.abs(value) / FIELD_STEPS;
       }
     } else {
-      fluxes(next, data.channels, data.coefficients, step * 6, flux, strength, gains, velocity, CONTROL_ENVELOPES[step], outgoing, incoming);
+      fluxes(next, data.channels, data.coefficients, step * 6, flux, strength, gains, velocity, CONTROL_ENVELOPES[step], outgoing, incoming, prog, data.type);
       if (totals) for (let i = 0; i < 6; i++) totals[i * 2 + (flux[i] < 0 ? 1 : 0)] += Math.abs(flux[i]) / FIELD_STEPS;
     }
     for (let node = 0; node < 4; node++) next[node] += velocity[node] / FIELD_STEPS;
@@ -491,7 +585,6 @@ function resolveStage(world, card, modifier = { type: 'normal' }) {
   return { world: next, flows, links, events };
 }
 
-/** Structural rendering compatibility; live rendering should use sampleField. */
 export function stageLinks(world, card, modifier = { type: 'normal' }) {
   if (!isValidWorld(world)) throw new Error('Invalid stage world.');
   if (card?.kind === 'field') return sampleField(world, card, (card.startStep || 0) / FIELD_STEPS, modifier).links.map(link => ({ ...link, amount: Math.abs(link.signedStrength), actual: Math.abs(link.flux), order: 1 }));
@@ -514,37 +607,66 @@ export function applyProgramme(world, programme, modifier = { type: 'normal' }) 
   }
   return { world: next, before: [...world], afterIntervention: [...world], events, flows, stages, action: HOLD, moved: 0, valid: true };
 }
-function actionWorld(world, action) {
-  const next = [...world], valid = legalAction(next, action);
-  const moved = valid && action !== HOLD ? Math.min(1, next[action], CAPACITY - next[(action + 1) % 4]) : 0;
+function actionWorld(world, action, { canStabilize = true } = {}) {
+  const next = [...world], valid = legalAction(next, action, { canStabilize });
+  const moved = valid && action !== HOLD && action !== STABILIZE ? Math.min(1, next[action], CAPACITY - next[(action + 1) % 4]) : 0;
   if (moved) { next[action] -= moved; next[(action + 1) % 4] += moved; }
-  return { world: next, valid, moved };
+  return { world: next, valid, moved, stabilized: valid && action === STABILIZE };
 }
-export function stepWorld(world, action, programme, modifier = { type: 'normal' }) {
+export function stepWorld(world, action, programme, modifier = { type: 'normal' }, options = {}) {
   if (!isValidWorld(world)) throw new Error('A world must contain six units across four reservoirs, each between zero and four.');
-  const intervention = actionWorld(world, action), afterIntervention = [...intervention.world];
-  const echo = applyProgramme(afterIntervention, programme, modifier), events = [];
-  if (action === HOLD) events.push('You held. The remembered field still runs.');
+  const intervention = actionWorld(world, action, options), afterIntervention = [...intervention.world];
+  const effectiveModifier = intervention.stabilized ? { type: 'stabilized' } : modifier;
+  const echo = applyProgramme(afterIntervention, programme, effectiveModifier), events = [];
+  if (action === HOLD) events.push('You held. The remembered field ran in full.');
+  else if (action === STABILIZE) events.push(intervention.valid ? 'You anchored the system, dampening the returning echo and neutralizing its modifier.' : 'Anchor was on cooldown; the remembered field ran normally.');
   else if (!intervention.valid) events.push('That send was blocked: its source was empty or its neighbour was full.');
   else events.push(`You sent ${numberLabel(intervention.moved)} from ${name(action)} to ${name((action + 1) % 4)}.`);
   const actionFlow = intervention.moved ? [{ from: action, to: (action + 1) % 4, amount: intervention.moved, kind: 'action' }] : [];
-  return { world: echo.world, before: [...world], afterIntervention, events: [...events, ...echo.events], flows: [...actionFlow, ...echo.flows], stages: echo.stages, action, moved: intervention.moved, valid: intervention.valid };
+  return {
+    world: echo.world, before: [...world], afterIntervention,
+    events: [...events, ...echo.events],
+    flows: [...actionFlow, ...echo.flows],
+    stages: echo.stages, action, moved: intervention.moved,
+    valid: intervention.valid, stabilized: intervention.stabilized,
+    effectiveModifier,
+  };
 }
 function fieldWorld(world, field, modifier = { type: 'normal' }) {
   return field?.kind === 'field' ? integrateField(world, field, field.startStep || 0, FIELD_STEPS, modifier, false).world : applyProgramme(world, field, modifier).world;
 }
+function conditionDistance(actual, condition) {
+  const wanted = condition.value;
+  return condition.op === 'band'
+    ? Math.max(0, condition.low - actual, actual - condition.high)
+    : condition.op === 'min'
+      ? Math.max(0, wanted - actual)
+      : condition.op === 'max'
+        ? Math.max(0, actual - wanted)
+        : Math.abs(wanted - actual);
+}
 export function scoreGoal(world, goal) {
   const tolerance = Math.max(0, goal?.tolerance ?? GOAL_TOLERANCE); let cost = 0;
   for (const condition of goal?.conditions || []) {
-    const actual = world[condition.node], wanted = condition.value;
-    const distance = condition.op === 'band' ? Math.max(0, condition.low - actual, actual - condition.high) : condition.op === 'min' ? Math.max(0, wanted - actual) : condition.op === 'max' ? Math.max(0, actual - wanted) : Math.abs(wanted - actual);
-    cost += Math.max(0, distance - tolerance);
+    cost += Math.max(0, conditionDistance(world[condition.node], condition) - tolerance);
   }
   return { met: cost <= EPS, cost: cost <= EPS ? 0 : cost };
+}
+export function scoreConstraint(world, goal) {
+  const constraint = goal?.constraint;
+  if (!constraint) return { met: true, cost: 0 };
+  const tolerance = Math.max(0, goal?.tolerance ?? GOAL_TOLERANCE);
+  const cost = Math.max(0, conditionDistance(world[constraint.node], constraint) - tolerance);
+  return { met: cost <= EPS, cost: cost <= EPS ? 0 : cost };
+}
+export function describeConstraint(constraint) {
+  if (!constraint) return '';
+  return `Keep ${name(constraint.node)} ${constraint.op === 'min' ? '≥' : constraint.op === 'max' ? '≤' : 'near'} ${numberLabel(constraint.value)}`;
 }
 export function describeGoal(goal) {
   return (goal?.conditions || []).map(c => c.op === 'band' ? `${name(c.node)} ${numberLabel(c.low)}–${numberLabel(c.high)}` : `${name(c.node)} ${c.op === 'min' ? 'at least' : c.op === 'max' ? 'at most' : 'near'} ${numberLabel(c.value)}`).join(' · ');
 }
+
 /** Normalize shared programme identities before exact contingent search. */
 function validateForecast(forecast) {
   if (!Array.isArray(forecast) || !forecast.length || forecast.length > 6) throw new Error('A forecast needs one to six pulses.');
@@ -599,9 +721,12 @@ const stateKey = world => world.join(',');
 const compareCost = (a, b) => a.terminal < b.terminal - EPS ? -1 : a.terminal > b.terminal + EPS ? 1 : a.running < b.running - EPS ? -1 : a.running > b.running + EPS ? 1 : 0;
 const INF_COST = Object.freeze({ terminal: Infinity, running: Infinity });
 const NEG_COST = Object.freeze({ terminal: -Infinity, running: -Infinity });
-function physicalGraph(world, context) {
-  const rootKey = stateKey(world); if (context.graphs.has(rootKey)) return context.graphs.get(rootKey);
+function physicalGraph(world, context, { allowStabilize = false, stabilizeReady = true } = {}) {
+  const modeTag = allowStabilize ? `|s:${stabilizeReady ? 1 : 0}` : '';
+  const rootKey = stateKey(world) + modeTag;
+  if (context.graphs.has(rootKey)) return context.graphs.get(rootKey);
   const { slots, groups } = context, initialChoices = groups.map(group => group.fixed), nodes = [], memo = new Map();
+  const actionList = allowStabilize ? EXTENDED_ACTIONS : ACTIONS;
   const resolve = (occurrence, choices) => {
     if (!occurrence) return null;
     if (occurrence.cards.length === 1) return occurrence.cards[0];
@@ -610,70 +735,114 @@ function physicalGraph(world, context) {
     return occurrence.cards[occurrence.mapping.indexOf(selected)];
   };
   const add = node => { node.id = nodes.length; nodes.push(node); return node; };
-  const build = (state, index, choices) => {
+  const build = (state, index, choices, canStab) => {
     if (index === slots.length) { context.leaves.set(stateKey(state), state); return add({ kind: 'terminal', state }); }
-    const key = `${stateKey(state)}:${index}:${choices.join(',')}`;
+    const key = `${stateKey(state)}:${index}:${choices.join(',')}:${canStab ? 1 : 0}`;
     if (memo.has(key)) return memo.get(key);
     const unknown = groups.findIndex(group => choices[group.position] < 0 && group.revealAt <= index);
     let node;
     if (unknown >= 0) {
       const children = [];
       for (let option = 0; option < groups[unknown].fingerprints.length; option++) {
-        const branch = [...choices]; branch[unknown] = option; children.push(build(state, index, branch));
+        const branch = [...choices]; branch[unknown] = option; children.push(build(state, index, branch, canStab));
       }
       node = add({ kind: 'chance', children });
     } else {
       const ready = fieldWorld(state, resolve(slots[index].live, choices));
       const edges = [];
-      for (const action of ACTIONS) {
-        if (!legalAction(ready, action)) continue;
-        const after = fieldWorld(actionWorld(ready, action).world, resolve(slots[index].echo, choices), slots[index].modifier);
-        edges.push({ action, after, child: build(after, index + 1, choices) });
+      for (const action of actionList) {
+        if (!legalAction(ready, action, { canStabilize: canStab })) continue;
+        const mod = action === STABILIZE ? { type: 'stabilized' } : slots[index].modifier;
+        const after = fieldWorld(actionWorld(ready, action, { canStabilize: canStab }).world, resolve(slots[index].echo, choices), mod);
+        const nextStab = allowStabilize ? action !== STABILIZE : false;
+        edges.push({ action, after, child: build(after, index + 1, choices, nextStab) });
       }
       node = add({ kind: 'decision', ready, edges });
     }
     memo.set(key, node); return node;
   };
-  const root = build(world, 0, initialChoices), graph = { root, nodes, states: memo.size };
+  const root = build(world, 0, initialChoices, allowStabilize && stabilizeReady), graph = { root, nodes, states: memo.size, actionList };
   context.graphs.set(rootKey, graph); return graph;
 }
-function planner(world, forecast, goal) {
-  const context = planningContext(forecast), graph = physicalGraph(world, context), values = new Array(graph.nodes.length);
+
+function planner(world, forecast, goal, options = {}) {
+  const allowStabilize = Boolean(options.allowStabilize);
+  const stabilizeReady = options.stabilizeReady !== false;
+  const strictObjective = Boolean(options.strictObjective);
+  const nextCommitment = options.nextCommitment || null;
+  const context = planningContext(forecast), graph = physicalGraph(world, context, { allowStabilize, stabilizeReady }), values = new Array(graph.nodes.length);
+
   for (const node of graph.nodes) {
-    if (node.kind === 'terminal') values[node.id] = { terminal: scoreGoal(node.state, goal).cost, running: 0 };
-    else if (node.kind === 'chance') {
-      let worst = NEG_COST; for (const child of node.children) { const v = values[child.id]; if (compareCost(v, worst) > 0) worst = v; } values[node.id] = worst;
+    if (node.kind === 'terminal') {
+      const goalCost = scoreGoal(node.state, goal).cost;
+      // Softly value preserving readiness for an already-disclosed overlapping commitment!
+      const overlapCost = nextCommitment ? scoreGoal(node.state, nextCommitment).cost * 0.25 : 0;
+      values[node.id] = { terminal: goalCost, running: overlapCost };
+    } else if (node.kind === 'chance') {
+      let worst = NEG_COST;
+      for (const child of node.children) { const v = values[child.id]; if (compareCost(v, worst) > 0) worst = v; }
+      values[node.id] = worst;
     } else {
       let best = INF_COST;
-      for (const edge of node.edges) { const future = values[edge.child.id], v = { terminal: future.terminal, running: scoreGoal(edge.after, goal).cost + future.running }; if (compareCost(v, best) < 0) best = v; }
+      for (const edge of node.edges) {
+        const future = values[edge.child.id];
+        const constraintPenalty = scoreConstraint(edge.after, goal).cost;
+        // When strictObjective is true, intermediate detours away from the final target are NOT penalized
+        // unless they violate an explicit ongoing constraint!
+        const stepRunning = strictObjective ? constraintPenalty : (scoreGoal(edge.after, goal).cost + constraintPenalty);
+        const v = { terminal: future.terminal + constraintPenalty, running: stepRunning + future.running };
+        if (compareCost(v, best) < 0) best = v;
+      }
       values[node.id] = best;
     }
   }
   const root = graph.root;
   if (root.kind !== 'decision') throw new Error('The current field must be observed before choosing.');
-  const choices = ACTIONS.map(action => {
+  const choices = graph.actionList.map(action => {
     const edge = root.edges.find(e => e.action === action);
     if (!edge) return { action, cost: Infinity, terminalCost: Infinity, runningCost: Infinity, valid: false, reachable: false };
-    const future = values[edge.child.id], terminalCost = future.terminal, runningCost = scoreGoal(edge.after, goal).cost + future.running;
+    const future = values[edge.child.id];
+    const constraintPenalty = scoreConstraint(edge.after, goal).cost;
+    const terminalCost = future.terminal + constraintPenalty;
+    const stepRunning = strictObjective ? constraintPenalty : (scoreGoal(edge.after, goal).cost + constraintPenalty);
+    const runningCost = stepRunning + future.running;
     return { action, cost: terminalCost * 1000 + runningCost, terminalCost, runningCost, valid: true, reachable: terminalCost <= EPS };
   });
   const best = values[root.id];
   const terminalLimit = best.terminal <= EPS ? EPS : best.terminal + ACTION_TOLERANCE;
-  const bestActions = choices.filter(choice => choice.valid && choice.terminalCost <= terminalLimit && choice.runningCost <= best.running + ACTION_TOLERANCE * context.slots.length).map(choice => choice.action);
-  return { bestCost: best.terminal * 1000 + best.running, terminalCost: best.terminal, runningCost: best.running, bestActions, choices, reachable: best.terminal <= EPS, states: graph.states, decisionWorld: [...root.ready], tolerance: ACTION_TOLERANCE };
+  const bestActions = choices.filter(choice =>
+    choice.valid
+    && choice.terminalCost <= terminalLimit
+    && (strictObjective ? true : choice.runningCost <= best.running + ACTION_TOLERANCE * context.slots.length)
+  ).map(choice => choice.action);
+  // Also compute preparatoryBestActions: any move guaranteeing optimal terminal objective + explicit constraint
+  const objectiveActions = choices.filter(choice => choice.valid && choice.terminalCost <= terminalLimit).map(choice => choice.action);
+  return {
+    bestCost: best.terminal * 1000 + best.running,
+    terminalCost: best.terminal,
+    runningCost: best.running,
+    bestActions,
+    objectiveActions,
+    choices,
+    reachable: best.terminal <= EPS,
+    states: graph.states,
+    decisionWorld: [...root.ready],
+    tolerance: ACTION_TOLERANCE,
+  };
 }
-export function evaluateChoices(world, forecast, goal) {
-  if (!isValidWorld(world)) throw new Error('Invalid planning world.'); return planner(world, forecast, goal);
+export function evaluateChoices(world, forecast, goal, options = {}) {
+  if (!isValidWorld(world)) throw new Error('Invalid planning world.');
+  return planner(world, forecast, goal, options);
 }
 function compareAnalyses(actual, alternative) {
   const actualSet = new Set(actual.bestActions), otherSet = new Set(alternative.bestActions);
   const relevant = actual.bestActions.some(a => !otherSet.has(a)) || alternative.bestActions.some(a => !actualSet.has(a));
   const strict = actual.bestActions.every(a => !otherSet.has(a));
-  return { relevant, strict, actualBest: actual.bestActions, alternativeBest: alternative.bestActions, actualCost: actual.bestCost, alternativeCost: actual.bestCost === undefined ? Infinity : alternative.bestCost };
+  return { relevant, strict, actualBest: actual.bestActions, alternativeBest: alternative.bestActions, actualCost: actual.bestCost, alternativeCost: alternative.bestCost };
 }
-export function counterfactualAudit(world, forecast, goal, alternativeCard) {
+export function counterfactualAudit(world, forecast, goal, alternativeCard, options = {}) {
   const altered = [{ ...forecast[0], cards: [alternativeCard] }, ...forecast.slice(1)];
-  return compareAnalyses(evaluateChoices(world, forecast, goal), evaluateChoices(world, altered, goal));
+  return compareAnalyses(evaluateChoices(world, forecast, goal, options), evaluateChoices(world, altered, goal, options));
 }
 export function reversedInterior(field) {
   if (field?.kind === 'field') return { ...field, knots: [field.knots[0], { ...field.knots[1], rates: field.knots[2].rates }, { ...field.knots[2], rates: field.knots[1].rates }, field.knots[3]] };
@@ -698,51 +867,68 @@ function strippedControlsCard(field) {
 }
 
 /** Evidence-based counterfactual attribution of a scored decision. */
-export function diagnoseDecision(world, forecast, goal, chosenAction, { activeCard = null, newCard = null, previousAction = null, analysis = null, blocked = false, omission = false, assisted = false } = {}) {
-  const base = analysis || evaluateChoices(world, forecast, goal);
-  const optimal = !omission && !blocked && base.bestActions.includes(chosenAction);
+export function diagnoseDecision(world, forecast, goal, chosenAction, { activeCard = null, newCard = null, previousAction = null, analysis = null, blocked = false, omission = false, assisted = false, allowStabilize = false, stabilizeReady = true } = {}) {
+  const opts = { allowStabilize, stabilizeReady };
+  const base = analysis || evaluateChoices(world, forecast, goal, opts);
+  const optimal = !omission && !blocked && (base.bestActions.includes(chosenAction) || (base.objectiveActions?.includes(chosenAction) && base.reachable));
   const tags = [];
   if (omission) return { outcome: 'omission', optimal: false, assisted, tags: ['omission'] };
   if (blocked) return { outcome: 'blocked', optimal: false, assisted, tags: ['blocked'] };
   if (optimal) return { outcome: assisted ? 'assisted' : 'optimal', optimal: true, assisted, tags: [] };
 
   const diagForecast = forecast.length > 2 ? forecast.slice(0, 2) : forecast;
-  // 1. Shallow / myopic planning check
   if (forecast.length > 1) {
-    const myopic = evaluateChoices(world, forecast.slice(0, 1), goal);
+    const myopic = evaluateChoices(world, forecast.slice(0, 1), goal, opts);
     if (myopic.bestActions.includes(chosenAction)) tags.push('myopic');
   }
-  // 2. Memory lure check (acting as if current live pattern were the returning echo)
   if (newCard && activeCard && cardFingerprint(newCard) !== cardFingerprint(activeCard)) {
     const lureForecast = [{ ...diagForecast[0], cards: [newCard] }, ...diagForecast.slice(1)];
-    if (evaluateChoices(world, lureForecast, goal).bestActions.includes(chosenAction)) tags.push('memoryLure');
+    if (evaluateChoices(world, lureForecast, goal, opts).bestActions.includes(chosenAction)) tags.push('memoryLure');
   }
-  // 3. Within-trial temporal order confusion check (swapped early/late interior)
   if (activeCard?.kind === 'field') {
     const swapped = reversedInterior(activeCard);
     const swapForecast = [{ ...diagForecast[0], cards: [swapped] }, ...diagForecast.slice(1)];
-    if (evaluateChoices(world, swapForecast, goal).bestActions.includes(chosenAction)) tags.push('orderConfusion');
-    // 4. Static final-frame / endpoint shortcut check
+    if (evaluateChoices(world, swapForecast, goal, opts).bestActions.includes(chosenAction)) tags.push('orderConfusion');
     const snap = endpointSnapshotCard(activeCard);
     const snapForecast = [{ ...diagForecast[0], cards: [snap] }, ...diagForecast.slice(1)];
-    if (evaluateChoices(world, snapForecast, goal).bestActions.includes(chosenAction)) tags.push('endpointShortcut');
-    // 5. Higher-order / conditional / feedback rule miss check
+    if (evaluateChoices(world, snapForecast, goal, opts).bestActions.includes(chosenAction)) tags.push('endpointShortcut');
     const hasControl = activeCard.channels.some(ch => ch.controller !== undefined || ch.metaController !== undefined);
     if (hasControl) {
       const bare = strippedControlsCard(activeCard);
       const bareForecast = [{ ...diagForecast[0], cards: [bare] }, ...diagForecast.slice(1)];
-      if (evaluateChoices(world, bareForecast, goal).bestActions.includes(chosenAction)) tags.push('higherOrderMiss');
+      if (evaluateChoices(world, bareForecast, goal, opts).bestActions.includes(chosenAction)) tags.push('higherOrderMiss');
     }
   }
-  // 6. Strategy persistence check (repeating prior trial's exact move when structure changed)
   if (previousAction !== null && previousAction !== undefined && chosenAction === previousAction) {
     tags.push('strategyPersistence');
   }
-  // 7. Competing goals trade-off check
-  if ((goal?.conditions?.length || 0) >= 2) {
+  if ((goal?.conditions?.length || 0) >= 2 || goal?.constraint) {
     tags.push('competingGoals');
   }
   return { outcome: 'suboptimal', optimal: false, assisted, tags };
+}
+
+/** Generate a clear strategic contrast for guided mode (compares optimal vs. tempting alternative). */
+export function explainContrast(world, forecast, goal, analysis, { allowStabilize = false, stabilizeReady = true } = {}) {
+  if (!analysis || !goal) return null;
+  const best = analysis.bestActions[0];
+  if (best === undefined) return null;
+  const opts = { allowStabilize, stabilizeReady };
+  let tempting = null;
+  if (forecast.length > 1) {
+    const myopic = evaluateChoices(world, forecast.slice(0, 1), goal, opts);
+    tempting = myopic.bestActions.find(a => !analysis.bestActions.includes(a)) ?? null;
+  }
+  if (tempting === null) {
+    tempting = analysis.choices.filter(c => c.valid && !analysis.bestActions.includes(c.action)).sort((a, b) => a.cost - b.cost)[0]?.action ?? null;
+  }
+  if (tempting === null) return { best, tempting: null, text: `${actionLabel(best)} keeps every future continuation open.` };
+  const bestChoice = analysis.choices.find(c => c.action === best);
+  const altChoice = analysis.choices.find(c => c.action === tempting);
+  const reason = !altChoice.reachable && bestChoice.reachable
+    ? `${actionLabel(tempting)} looks tempting now but leaves the future target unreachable after the echo.`
+    : `${actionLabel(best)} preserves a stronger balance for the upcoming commitment than ${actionLabel(tempting)}.`;
+  return { best, tempting, text: `Compare ${actionLabel(best)} vs. ${actionLabel(tempting)}: ${reason}` };
 }
 
 const band = (node, centre, width = .5) => {
@@ -752,19 +938,16 @@ const band = (node, centre, width = .5) => {
 };
 
 /** Verified future targets, selected from the actual continuous planning tree. */
-export function chooseGoal(world, forecast, seed, { level = 1, previousGoal = null, counterfactualCard = null, previousAction = null } = {}) {
+export function chooseGoal(world, forecast, seed, { level = 1, previousGoal = null, counterfactualCard = null, previousAction = null, includeConstraint = false, allowStabilize = false, stabilizeReady = true } = {}) {
   const random = rng(seedNumber(seed)), context = planningContext(forecast), remembered = forecast[0].cards[0];
-  // Construct physical trajectories once. Reusing them for candidate targets
-  // avoids hundreds of repeated numerical integrations at a trial boundary.
-  evaluateChoices(world, forecast, { conditions: [], tolerance: GOAL_TOLERANCE });
+  const evalOpts = { allowStabilize, stabilizeReady };
+  evaluateChoices(world, forecast, { conditions: [], tolerance: GOAL_TOLERANCE }, evalOpts);
   const leaves = [...context.leaves.values()], sampled = shuffled(leaves, random).slice(0, 16), candidates = [];
   const myopicForecast = forecast.slice(0, 1);
 
-  // Probe attainable limits to obtain targets where committing now can affect
-  // eventual reachability, rather than relying only on coarse arbitrary bands.
   for (const node of shuffled([0, 1, 2, 3], random)) {
-    const maximum = evaluateChoices(world, forecast, { conditions: [{ node, op: 'min', value: 4 }], tolerance: 0 });
-    const minimum = evaluateChoices(world, forecast, { conditions: [{ node, op: 'max', value: 0 }], tolerance: 0 });
+    const maximum = evaluateChoices(world, forecast, { conditions: [{ node, op: 'min', value: 4 }], tolerance: 0 }, evalOpts);
+    const minimum = evaluateChoices(world, forecast, { conditions: [{ node, op: 'max', value: 0 }], tolerance: 0 }, evalOpts);
     const high = Math.floor((4 - maximum.terminalCost + GOAL_TOLERANCE) * 10 + 1e-8) / 10;
     const low = Math.ceil((minimum.terminalCost - GOAL_TOLERANCE) * 10 - 1e-8) / 10;
     if (high > .1 && high < 4) candidates.push({ conditions: [{ node, op: 'min', value: high }], horizon: forecast.length, tolerance: GOAL_TOLERANCE });
@@ -772,7 +955,6 @@ export function chooseGoal(world, forecast, seed, { level = 1, previousGoal = nu
   }
   for (const reached of sampled) {
     const nodes = shuffled([0, 1, 2, 3], random);
-    // Include competing two-reservoir goals from level 2 onward (richer integration & competition)
     const count = level >= 2 ? 2 : 1;
     candidates.push({ conditions: nodes.slice(0, count).map(node => band(node, Math.round(reached[node] * 10) / 10, .4)), horizon: forecast.length, tolerance: GOAL_TOLERANCE });
     if (count === 2) {
@@ -785,10 +967,10 @@ export function chooseGoal(world, forecast, seed, { level = 1, previousGoal = nu
   const seen = new Set(), viable = [];
   for (const goal of candidates) {
     const key = JSON.stringify(goal.conditions); if (seen.has(key)) continue; seen.add(key);
-    const analysis = evaluateChoices(world, forecast, goal); if (!analysis.reachable) continue;
+    const analysis = evaluateChoices(world, forecast, goal, evalOpts); if (!analysis.reachable) continue;
     const already = scoreGoal(world, goal).met, previous = previousGoal && JSON.stringify(previousGoal.conditions) === key;
     const restrictive = analysis.choices.filter(choice => choice.valid && !choice.reachable).length;
-    const myopic = evaluateChoices(world, myopicForecast, goal), planningAudit = compareAnalyses(analysis, myopic);
+    const myopic = evaluateChoices(world, myopicForecast, goal, evalOpts), planningAudit = compareAnalyses(analysis, myopic);
     const exactMyopic = myopic.choices.filter(c => c.valid && Math.abs(c.terminalCost - myopic.terminalCost) < EPS && Math.abs(c.runningCost - myopic.runningCost) < EPS).map(c => c.action);
     const planningRequired = exactMyopic.every(action => !analysis.bestActions.includes(action));
     const repeatsPolicy = previousAction !== null && previousAction !== undefined && analysis.bestActions.includes(previousAction);
@@ -804,7 +986,6 @@ export function chooseGoal(world, forecast, seed, { level = 1, previousGoal = nu
   }
   viable.sort((a, b) => b.rank - a.rank);
 
-  // Build counterfactual forecasts once so physical graphs are constructed once per alternative!
   const orderedAlternative = reversedInterior(remembered), alternative = counterfactualCard || orderedAlternative;
   const alternativeForecast = [{ ...forecast[0], cards: [alternative] }, ...forecast.slice(1)];
   const orderedForecast = cardFingerprint(alternative) === cardFingerprint(orderedAlternative)
@@ -816,12 +997,12 @@ export function chooseGoal(world, forecast, seed, { level = 1, previousGoal = nu
   let best = null, bestRank = -Infinity;
   const poolLimit = forecast.length >= 4 ? 6 : 12;
   for (const candidate of viable.slice(0, poolLimit)) {
-    const audit = compareAnalyses(candidate.analysis, evaluateChoices(world, alternativeForecast, candidate.goal));
+    const audit = compareAnalyses(candidate.analysis, evaluateChoices(world, alternativeForecast, candidate.goal, evalOpts));
     const orderAudit = orderedForecast === alternativeForecast
       ? audit
-      : compareAnalyses(candidate.analysis, evaluateChoices(world, orderedForecast, candidate.goal));
+      : compareAnalyses(candidate.analysis, evaluateChoices(world, orderedForecast, candidate.goal, evalOpts));
     const endpointAudit = endpointForecast
-      ? compareAnalyses(candidate.analysis, evaluateChoices(world, endpointForecast, candidate.goal))
+      ? compareAnalyses(candidate.analysis, evaluateChoices(world, endpointForecast, candidate.goal, evalOpts))
       : { relevant: false, strict: false };
     const rank = candidate.rank
       + (audit.strict ? 130 : audit.relevant ? 65 : 0)
@@ -845,11 +1026,31 @@ export function chooseGoal(world, forecast, seed, { level = 1, previousGoal = nu
       };
     }
   }
+
+  // Optionally attach one continuing preservation constraint (keep a non-target element ≥ threshold)
+  // verified to keep the commitment strictly reachable!
+  if (best && includeConstraint && level >= 2) {
+    const targetNodes = new Set(best.goal.conditions.map(c => c.node));
+    const otherNodes = shuffled([0, 1, 2, 3].filter(n => !targetNodes.has(n)), random);
+    for (const reserveNode of otherNodes) {
+      for (const floor of [1.2, 0.9, 0.6]) {
+        const withConstraint = { ...best.goal, constraint: { node: reserveNode, op: 'min', value: floor } };
+        const checked = evaluateChoices(world, forecast, withConstraint, evalOpts);
+        if (checked.reachable && checked.bestActions.length < 5) {
+          best.goal = withConstraint;
+          best.analysis = checked;
+          break;
+        }
+      }
+      if (best.goal.constraint) break;
+    }
+  }
+
   if (best) return best;
   const reached = sampled[0] || world;
   for (const width of [1, 1.5, 2, 3, 4]) for (const node of shuffled([0, 1, 2, 3], random)) {
     const goal = { conditions: [band(node, width === 4 ? 2 : Math.round(reached[node] * 4) / 4, width)], horizon: forecast.length, tolerance: GOAL_TOLERANCE };
-    const analysis = evaluateChoices(world, forecast, goal);
+    const analysis = evaluateChoices(world, forecast, goal, evalOpts);
     if (analysis.reachable) return { goal, analysis, memoryRelevant: false, strictMemoryRelevant: false, audit: null, recovery: true };
   }
   throw new Error('Could not construct a reachable target for the conserved field.');
