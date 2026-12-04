@@ -1,299 +1,225 @@
-# Xytelligence — continuous relational n-back
+# Xytelligence — a live relational object
 
-Xytelligence lives at `/xyintelligence/`. The display name intentionally differs
-from the requested URL spelling. It is an unlisted public page: no link is added
-to the homepage, Games catalogue, or CogniVision stage selector. The document
-includes `noindex,nofollow`, and the homepage service worker excludes this route.
+Xytelligence lives at `/xyintelligence/`, with the requested URL spelling. It is
+unlisted from the homepage, Games catalogue, and CogniVision stage selector. Its
+document carries `noindex,nofollow`; the homepage service worker excludes this
+route.
 
-## One pulse is one trial
+## The defining change
 
-The game runs as one continuous stream. Every pulse opens one response window,
-shows one new relationship to remember, accepts one intervention, and settles
-that intervention together with a relationship from exactly **N trials ago**.
-The next pulse opens immediately. Feedback is a short, nonblocking message and
-movement animation; there is no separate study, answer, or review round.
+The relationships themselves change **during a trial**. Each observed programme
+contains three ordered relational stages. Those stages physically change the
+same carried world while the response window remains open. The graph shows the
+currently unfolding stage; the earlier stages are not left as a reference chart.
 
-At 1-back:
+That programme returns as an **echo N trials later**. The player's one selected
+intervention happens immediately before the remembered echo. The next trial
+starts from the world that those events created.
 
-| Pulse | Relationship shown now | Relationship acting at the pulse boundary |
-| --- | --- | --- |
-| 1 | A | Warm-up: no delayed relationship yet |
-| 2 | B | A |
-| 3 | C | B |
-| 4 | D | C |
+A concise explanation is:
 
-At 2-back, A acts on pulse 3 while C is being encoded. The first N pulses keep the
-same rhythm and allow practice sends, but are unscored. A session's trial count
-includes these warm-up pulses; the default 35-pulse, 1-back session contains 34
-scored decisions. There is exactly one action opportunity and one clock per
-pulse. Selecting a response does not advance the clock or start another trial.
+> Watch it act now. It returns N trials later. Choose one move before the return.
 
-The player's charge distribution persists across pulses, goal changes, mistakes,
-pausing, and restoration. The world is not replaced by a fresh puzzle after each
-answer.
+There is one response window per trial, with no separate study, answer, or
+feedback round. The first N trials fill the memory stream, but their live stages
+still act and the player can still intervene. They are excluded from scoring.
 
-## The shared world
+## Within a trial
 
-There are four reservoirs: Sun, Moon, Leaf, and Wave. They share exactly **six
-units of charge**. Each reservoir holds zero to four units.
+The three visual stages begin at progress 0%, 32%, and 64%. Their actual transfers
+settle at 24%, 56%, and 88%. This leaves each stage time to become readable before
+it acts. The scene interpolates the relational geometry continuously between
+these meaningful states. It does not advance the simulation itself.
 
-A selected reservoir sends one unit to its fixed clockwise neighbor:
+At the trial boundary:
 
-| Selected reservoir | Intervention |
+1. Finish any remaining live events, once each.
+2. Apply the player's selected send, or explicit Hold.
+3. Execute the entire programme observed exactly N trials earlier, in order.
+4. Record the decision and any goal deadline.
+5. Open the next trial immediately, retaining the resulting world.
+
+The input window stays open while live stages execute. The player can revise the
+selection throughout the trial. Selecting an empty reservoir is allowed because
+a later live event may fill it before commitment. The send's physical validity
+is evaluated at the boundary. A send that is still blocked is not silently
+credited as Hold.
+
+## One shared world
+
+Four reservoirs—Sun, Moon, Leaf, and Wave—share exactly six units. Each holds zero
+to four. Every operation conserves charge and respects capacity. There are no
+hidden resets after errors, live stage changes, goal changes, or pauses.
+
+The intervention is intentionally simple:
+
+| Selection | Boundary intervention |
 | --- | --- |
-| Sun | Send one from Sun to Moon |
-| Moon | Send one from Moon to Leaf |
-| Leaf | Send one from Leaf to Wave |
-| Wave | Send one from Wave to Sun |
-| Hold | Make no intervention; let the remembered flow run |
+| Sun | Send one unit to Moon |
+| Moon | Send one unit to Leaf |
+| Leaf | Send one unit to Wave |
+| Wave | Send one unit to Sun |
+| Hold | Make no send; the remembered programme still acts |
 
-A send needs a nonempty source and room at its destination. The interface rejects
-an impossible send. **Hold is an explicit response.** An unanswered pulse still
-allows the world's automatic flow to run, but is recorded as an omission and
-cannot earn a correct decision.
+The causal programme is not restricted to those clockwise routes. Its relations
+can connect other reservoirs, depend on a third reservoir, reverse direction,
+compete for limited charge, or trigger further transfers.
 
-At each boundary:
+## The relational grammar
 
-1. Apply the selected clockwise send, or Hold.
-2. Retrieve the relationship announced exactly N pulses earlier.
-3. Apply the current visible modifier to that remembered relationship.
-4. Evaluate its gates against the state after the player's intervention.
-5. Execute its transfers in their stated order.
-6. Carry the resulting world directly into the next trial.
-
-Every transfer moves the same amount out of one reservoir and into another.
-Transfers are limited by the available charge and free destination capacity.
-Charge is never created, silently clipped away, or discarded. Even Hold can
-produce substantial movement because the remembered relationship still acts.
-
-## A relational grammar
-
-The announced relationship identifies which reservoirs influence which others.
-Its roles change throughout the stream. Consecutive announced relationships
-never repeat the same effective rule exactly.
-
-| Family | Behavior |
+| Stage family | Effect |
 | --- | --- |
-| Direct flow | A source transfers one or two units to a destination. |
-| Chain | A source transfers to an intermediate reservoir; that reservoir then transfers to another. |
-| Gate | A transfer runs only when a third reservoir meets a charge threshold. |
-| Conditional reversal | A third reservoir's charge decides which direction a relationship runs. |
-| Feedback | A destination returns charge when the preceding transfer leaves it at or above its threshold. |
-| Competing flows | One source supplies two destinations in order; the first transfer can leave less for the second. |
+| Direct flow | Transfer one or two units between two reservoirs. |
+| Chain | Transfer through an intermediate reservoir in stated order. |
+| Gate | Transfer only if a third reservoir meets a threshold. |
+| Conditional reversal | A third reservoir determines a relation's direction. |
+| Feedback | A transfer can cause its receiver to send charge back. |
+| Competing flows | Supply two destinations in order from the same source. |
 
-A visible pulse modifier uses the remembered direction, reverses it, or doubles
-its transfers. Reversal reverses a chain's order and direction. It reverses both
-arrows of a split. Doubling changes transfer amounts while preserving capacity
-and conservation. Conditional rules and modifiers compose: a conditional
-reversal followed by the visible reverse modifier can restore the original
-direction.
+The generator deliberately makes the first live stage affect a source or
+controller needed by the second. This makes order potentially consequential.
+Higher levels combine these operations while retaining the same four objects.
 
-The four relational levels introduce these families without increasing the
-number of reservoirs:
+A visible echo modifier uses the remembered programme as observed, reverses its
+**whole order and every direction**, or doubles transfer amounts. Gates are
+evaluated against the state at their actual point of execution. A gate can
+therefore change because an earlier stage altered its controller.
 
-| Level | Families |
-| --- | --- |
-| 1 · Flow | Direct flows |
-| 2 · Chains | Direct flows and chains |
-| 3 · Conditions | Direct flows, chains, gates, and conditional reversals |
-| 4 · Feedback | Chains, gates, conditional reversals, feedback, and competing flows |
+## Why a final snapshot is insufficient
 
-## Planning through a persistent deadline
+Every public possibility pair contains the same three stages. Its alternatives
+swap the first two stages and share the same final stage:
 
-A goal specifies a future charge balance, such as “Leaf exactly 3 · Moon at most
-1.” It remains fixed for its displayed deadline, normally two to four pulses.
-The player chooses only the next intervention and must reconsider the remaining
-plan as relationships, visible modifiers, and the carried state evolve.
+- First → second → closing stage.
+- Second → first → the same closing stage.
 
-Goal generation starts from the **actual current world**. The exact solver
-accepts only goals reachable under every disclosed future scenario. Generation
-prefers objectives with constrained first moves and a decision that changes if
-the player confuses the remembered relationship with the conspicuous new cue.
+The last visible relationship therefore cannot identify the observed programme.
+For a concrete fixture, begin at Sun 2, Moon 0, Leaf 1, Wave 3:
 
-A mistaken intervention is not undone, and the target is not changed to excuse
-it. If the old goal becomes unreachable, the solver still identifies the best
-remaining repair. A new goal is generated from the resulting world when the
-current deadline is reached. The generator has a recovery path that shortens a
-goal's horizon if necessary; it never substitutes a tautological objective such
-as “Sun has at least zero.”
+1. Sun sends Moon 2.
+2. Moon sends Leaf 2.
+3. Wave sends Sun 1.
 
-### Independent memory distance and horizon
+This produces `[1, 0, 3, 2]`. Swapping the first two stages produces `[1, 2, 1, 2]`,
+although the closing Wave-to-Sun relationship is identical. Under a Leaf-equals-2
+goal, those two recalled orders require different best interventions.
 
-N ranges from 1 to 5. The planning horizon ranges from 2 to 4 and does not depend
-on N. Relationships already announced are definite future events, even when the
-player must retrieve them from memory. Future events not yet announced have an
-explicit public envelope of two possible relationships. The exact branch is
-announced at its normal pulse before it eventually acts.
+Ordinary play shows the current stage, not a permanent full programme transcript.
+Assisted play and after-session review may disclose the ordered programme and
+are distinguished from independent performance.
 
-For example, with 1-back and a three-pulse horizon:
+## Planning and disclosed uncertainty
 
-- The current automatic relationship is remembered from the preceding pulse.
-- The next automatic relationship is the cue shown on the current pulse.
-- The third automatic relationship has two displayed possibilities. Its exact
-  branch will be announced on the next pulse, before the player's next action.
+Goals describe a future charge balance, with a deadline normally two to four
+trials ahead. The same goal persists through those trials. The player chooses
+only the next intervention, reconsidering the remaining plan as the world and
+observed information change.
 
-The player can prepare for either possibility now, then adapt once the
-announcement supplies the missing information.
+Memory distance and planning horizon are independent. The default is 1-back,
+Chains difficulty, a two-trial horizon, nine seconds per trial, and 35 trials.
+Settings support N=1–5, four relational levels, horizons of two to four, and
+six to twenty-four seconds per trial.
 
-## Fair contingent planning
+The future live programme's **unordered relation set** is disclosed, including
+which stage closes it. The first two stages can occur in either order. The
+solver considers both alternatives; the actual order is learned from the live
+object before that future trial's intervention. It never uses the hidden actual
+branch to grade an earlier choice.
 
-The engine's planner receives only the current world, the goal, and the disclosed
-forecast. It does not read the session seed or call the actual future-card
-selector. An unknown slot contains `cards: [optionA, optionB]` and a `revealAt`
-step. The solver branches at **announcement**, before that step's intervention,
-rather than waiting until the relationship's later execution. This lets a
-future policy use information at precisely the point it becomes available.
+A programme has one identity across its live appearance and later echo. If the
+future live programme takes one order, its later echo must use that same order.
+The planner does not independently randomize those two occurrences or invent
+impossible combinations.
 
-The decision objective is lexicographic:
+For one trial, the conceptual transition is:
 
-1. Minimize the worst-case distance from the requested balance at the deadline.
-2. Among equally good final outcomes, minimize cumulative distance from that
-   balance along the way.
+`carried world → current live programme → intervention → N-back echo → next world`
 
-This means preserving future reachability takes priority over a superficially
-helpful immediate move. When final outcomes tie, bringing the world closer to
-balance earlier is preferable. Internally, cost is `terminalDistance * 1000 +
-runningDistance`; the multiplier dominates every possible intermediate cost in
-the supported horizon. `terminalCost` and `runningCost` are separately exposed.
-A goal is reachable when `terminalCost === 0`, even if `bestCost` is positive.
+During the current trial, already executed live stages are removed from the
+forecast. Re-evaluating the current choice therefore does not apply them twice.
 
-**All equally best legal actions are accepted.** The game does not force answers
-to alternate. An action is graded relative to the information available when it
-was chosen, not to a later hidden branch. Reaching a goal and choosing a strong
-intervention are recorded separately.
+## Exact decision scoring
 
-## Cadence, controls, and recovery
+The planner performs finite contingent search over the conserved charge world.
+Each future action can depend on the programme order observed before that action.
 
-The default interval is six seconds per pulse, configurable from three to
-fifteen seconds. The player can revise the selected intervention until the
-boundary. There is no “run a whole plan” button. The guided stream uses the same
-continuous timing with a visible remembered link and suggested move.
+It first minimizes the worst-case distance from the target at its deadline.
+Among equally good final outcomes, it minimizes cumulative distance from the
+balance along the way. Internally this is `terminalDistance * 1000 +
+runningDistance`; terminal and running costs are reported separately.
 
-| Input | Action |
-| --- | --- |
-| Tap a reservoir or its dock control | Select that reservoir's clockwise send |
-| A / F / J / L, or 1 / 2 / 3 / 4 | Select Sun / Moon / Leaf / Wave |
-| Space | Select Hold |
-| Backspace | Clear the current selection |
-| P | Pause or resume |
-| Settings or Help | Pause the clock while the dialog is open |
+All equally best legal actions are accepted. Selecting the same action twice
+can be appropriate; the game does not force arbitrary button alternation.
+Explicit Hold is a legitimate intervention. An unanswered trial is an omission,
+which physically holds but cannot earn an independent correct decision.
 
-Switching to a hidden browser tab pauses the session. Restored running sessions
-open paused with their remaining time retained. A long elapsed-time gap can
-settle at most one pulse; it cannot generate a chain of unseen misses. Pausing
-does not reveal hidden relationships. The interface supports reduced motion,
-light and dark presentation, and optional synthesized transition bells.
+Goal generation starts from the actual carried world, including its remaining
+live programme. It accepts only reachable objectives under the public future
+alternatives. It prefers targets where remembering the right programme and its
+temporal order change the best action. If an earlier error makes the existing
+goal unreachable, the target stays fixed and the next choice is graded on the
+best available repair. New goals begin only at the old deadline.
 
-## Scoring and practice adaptation
+## Recovery, controls, and records
 
-The main accuracy is the percentage of scored pulses with an explicit,
-unassisted, equally best intervention. Omissions and assisted pulses do not
-count as independent successes. Revealing a remembered relationship marks the
-current pulse as assisted. Guided streams are excluded from progression and
-practice history.
+A / F / J / L (or 1 / 2 / 3 / 4) select Sun / Moon / Leaf / Wave. Space selects
+Hold, Backspace clears selection, and P pauses or resumes. Touch controls and the
+large reservoirs offer the same actions.
 
-After a completed ordinary session, automatic progression raises N by one at
-75% or higher, lowers it below 35%, and otherwise retains it. N remains within
-1–5. Relational level, planning horizon, and pulse speed remain separate choices.
-Ending a session early does not change N.
+Opening Help or Settings pauses play. Hiding the browser tab pauses it. Saved
+sessions replay canonical inputs and restore paused, including partially
+completed live stages, remaining time, and selected intervention. A long elapsed
+gap may complete at most one trial; it cannot create a chain of unseen misses.
 
-Optional practice focus uses the latest twenty saved session summaries. A
-relationship family becomes eligible only after at least **six explicit,
-unassisted observations** and an accuracy below 80%. Omissions are excluded
-from that evidence. The controller selects among sixteen deterministic candidate
-seeds to increase the frequency of the eligible family with the lowest observed
-accuracy. It changes the **next session's mix**, never an already announced
-relationship or a future envelope during the current game.
+Reduced motion disables optional decorative movement and smoothing. It does not
+remove the semantic stage changes or their physical effects.
 
-These observations do not identify why a response failed. The system does not
-infer whether an error came from memory, relational understanding, timing,
-attention, or interface use, and does not claim to estimate six independent
-cognitive abilities. The seed bias is a practice heuristic, not a diagnosis.
+Independent scored accuracy raises N after a completed session at 75% or above,
+lowers it below 35%, and otherwise retains it, bounded to 1–5. Ending early and
+guided play do not change N. Relational level, horizon, and speed remain separate
+choices.
 
-## Modules and API
+Practice focus uses observed unassisted explicit decisions in the component
+relation families. It can emphasize a weaker family in a later session, after
+sufficient observations. This is a practice heuristic, not a diagnosis of a
+particular cognitive deficit. Browser-local records contain no account identity
+or server submission.
 
-| File | Responsibility |
-| --- | --- |
-| `engine.mjs` | Conserved transfers, relational grammar, deterministic cards, contingent search, and goal generation |
-| `session.mjs` | The single running-phase stream, exact N-back indexing, timing, choices, deadlines, scoring, and canonical restoration |
-| `scene.mjs` | Animated shared reservoir board, charge transitions, and transfer visualization |
-| `app.mjs` | UI, controls, coaching, sound, history, and practice seed selection |
-| `index.html` / `style.css` | Responsive full-screen composition, dock, dialogs, and themes |
+## Source contracts
 
-Important engine exports:
+- `engine.mjs`: deterministic programme generation, physical transitions,
+  semantic graph links, exact correlated planning, target generation.
+- `session.mjs`: within-trial event clock, continuous boundaries, n-back queue,
+  canonical persistence, summaries.
+- `scene.mjs`: large morphing causal graph and actual transfer animation.
+- `app.mjs`: controls, rendering, assistance, feedback, history, and settings.
+- `tests/xytelligence-engine.test.cjs`: conserved transitions, programme order,
+  public uncertainty and shared live/echo identities, exact planning, goals.
+- `tests/xytelligence-session.test.cjs`: timing, exactly-once live events,
+  boundaries, scoring, pause/restore, canonical replay.
 
-- `initialWorld(seed)`, `isValidWorld(world)`, `legalAction(world, action)`.
-- `cardAt(seed, index, level)` and `forecastCards(seed, index, level)`.
-- `modifierAt(seed, index, level)`.
-- `stepWorld(world, action, card, modifier)` returns the next world, intermediate
-  world, legality, ordered transfers, and descriptions. `HOLD` is `-1`.
-- `evaluateChoices(world, forecast, goal)` returns every action's cost,
-  `bestActions`, `bestCost`, `terminalCost`, `runningCost`, and `reachable`.
-- `chooseGoal(world, forecast, seed, options)` returns the generated goal, its
-  analysis, and counterfactual memory-relevance diagnostics.
-- `scoreGoal`, `counterfactualAudit`, and the descriptive presentation helpers.
+`cardAt` returns `{kind:'programme', id, index, stages:[stage,stage,stage]}`.
+`forecastCards` returns its two public possible orders. `describeStage` describes
+one stage; whole-programme descriptions are for assistance and review.
 
-Important session exports:
+`applyProgramme(world, programme, modifier)` executes without an intervention.
+`stepWorld(world, action, programme, modifier)` executes the intervention once,
+then the ordered programme. Both accept a single stage for simple fixtures.
 
-- `createSession`, `currentTrial`, `relationAt`, `getForecast`.
-- `chooseAction`, `clearAction`, `revealMemory`.
-- `settleTrial` / `advance`, `tick`, `pauseSession`, `resumeSession`, `endSession`.
-- `summarize`, `serializeSession`, `restoreSession`, and `normalizeSettings`.
+`stageLinks(world, stage, modifier)` returns structural edges even when blocked.
+Each includes `from`, `to`, requested `amount`, transferable `actual`, `open`,
+`enabled`, operation `kind`, and `order`; controller, threshold, reversal, and
+blocking details are included where relevant. Rendering can therefore show the
+same conditions used by physical simulation.
 
-A forecast slot contains `cards`, `modifier`, and `revealAt`. The current slot is
-always definite. Unknown future slots branch at their announcement step. Session
-metadata adds the source index, pulse, and visibility classification.
+A forecast slot contains `liveCards` and `liveId` before the action, `cards` and
+`echoId` after it, plus the echo modifier and reveal timing. Repeated IDs share
+one unknown order. Current `liveCards` contains only the unexecuted suffix.
 
-## Local records
+## Scope of the training claim
 
-Version-two preferences, session inputs, history, and practice context are stored
-under `poi.xytelligence.*.v2`; the existing theme key remains version one. Old
-study–puzzle session records are not interpreted as continuous-stream sessions.
-Preferences and the latest fifty session summaries remain in the browser.
-
-Restoration saves and replays canonical inputs: seed, settings, actual choices,
-assistance, and clock state. It regenerates relationships, goals, carried worlds,
-and outcomes instead of trusting supplied score totals or arbitrary saved
-worlds. Malformed records are rejected. Storage failure does not prevent play.
-The game makes no analytics or remote model calls.
-
-## Verification and limits of the audit
-
-Run the focused automated checks:
-
-```sh
-node --check xyintelligence/engine.mjs
-node --check xyintelligence/session.mjs
-node --check xyintelligence/app.mjs
-node --check xyintelligence/scene.mjs
-node --test tests/xytelligence-engine.test.cjs tests/xytelligence-session.test.cjs
-```
-
-The thirty focused tests cover conservation through thousands of pulses, rule
-composition, invalid sends, deterministic cards, exact search against exhaustive
-enumeration, contingent information timing, unknown-branch independence, goal
-feasibility, uninterrupted one-pulse progression, exact N-back retrieval,
-omissions, assistance, deadlines, pause/restore, and progression. One information
-fairness fixture is deliberately solvable when a future relationship is
-announced early, but impossible when the same information is withheld until its
-execution.
-
-A separate deterministic design audit followed 3,100 optimal-path pulses across
-all four levels, N=1–5, and horizons 2–4. It generated 1,100 reachable goals with
-no horizon shortening. Of those pulses, 73.2% had one best action; 2.7% tied every
-legal action. Substituting the conspicuous current cue for the correct N-back
-relationship changed the optimal action set on 75.8% of pulses; on 52.4%, the two
-sets had no action in common. These are engineering observations from that
-sample, not population performance data or guarantees about every future seed.
-
-The same intervention can legitimately remain best on consecutive pulses.
-Conditional flows can be dormant. The design requires reassessment as the
-world evolves; it does not claim that every pulse requires a different button,
-or that memory distinguishes every otherwise tied action. Browser verification
-must additionally inspect the live cadence, animations, input, responsive
-layouts, and deployment.
-
-Xytelligence is an experimental game designed to engage memory, relational
-integration, and prospective control. Scores describe this task. No IQ value,
-academic improvement, or transfer to everyday reasoning is established by its
-implementation or these checks.
+This is a procedural relational-memory and planning game. It exercises those
+operations within its own environment. Improvements in general intelligence,
+A-level performance, everyday planning, or clinical outcomes have not been
+established by this implementation. The live object is a design hypothesis that
+can be studied with independent outcome measures.

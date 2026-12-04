@@ -8,8 +8,8 @@
   <meta name="description" content="Xytelligence — a continuous relational n-back. Remember changing flows, intervene in a living system, and plan the state that comes next.">
   <title>Xytelligence · Philosophy of Intelligence</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=flow2">
-  <script type="module" src="./app.mjs?v=flow2"></script>
+  <link rel="stylesheet" href="./style.css?v=live3">
+  <script type="module" src="./app.mjs?v=live3"></script>
 </head>
 <body data-phase="idle">
   <div class="ambient-light" aria-hidden="true"></div>
@@ -28,36 +28,41 @@
   </header>
 
   <main class="workspace" aria-label="Continuous relational n-back">
-    <div class="pulse-strip">
-      <section class="memory-cue" aria-label="New relationship to remember">
-        <div class="cue-topline"><span id="cue-title" class="eyebrow">Remember this link</span><span id="cue-detail" class="cue-detail">It acts one pulse later</span></div>
-        <p id="cue-link">Sun sends 1 to Moon</p>
-      </section>
-      <section class="current-cue" aria-label="Change to the remembered relationship">
-        <span id="memory-label" class="eyebrow">Use the link from 1 pulse ago</span>
-        <p id="modifier-text">Keep its direction</p>
-        <span id="modifier-detail" class="cue-detail">Your move happens first.</span>
-      </section>
-      <div class="pulse-clock" aria-label="Time until the next pulse"><span id="timer-text">Ready</span><progress id="timer-progress" max="1" value="1" aria-label="Time remaining in this trial"></progress></div>
-    </div>
+    <section class="world-stage" aria-label="The live relational object">
+      <div id="scene-mount" class="scene-mount"></div>
+      <span id="world-caption" class="sr-only">Watch the connections change within every trial.</span>
+    </section>
 
-    <div class="world-row">
-      <section class="world-stage" aria-label="The living system">
-        <div id="scene-mount" class="scene-mount"></div>
-        <div class="world-caption"><span class="caption-rule" aria-hidden="true"></span><span id="world-caption">Four reservoirs. One connected future.</span><span class="caption-rule" aria-hidden="true"></span></div>
-      </section>
-      <aside class="planning-panel" aria-label="Your goal and forecast">
-        <section class="goal-card"><div class="goal-topline"><span class="eyebrow">Bring the system here</span><span id="goal-deadline" class="goal-deadline">Plan ahead</span></div><h1 id="goal-text">Shape what happens next.</h1><div id="goal-progress" class="goal-progress"></div></section>
-        <section class="forecast-card"><span class="eyebrow">Look ahead</span><div id="forecast-list" class="forecast-list"></div><p id="forecast-note">Keep track of the links you have already seen.</p></section>
-        <button id="reveal-btn" class="reveal-button" type="button">Reveal remembered link · assisted</button>
-      </aside>
-    </div>
-    <div id="status-message" class="live-feedback" role="status" aria-live="polite">Every pulse brings a new relationship and a new decision.</div>
+    <aside class="observation-hud" aria-label="Observation and memory">
+      <div class="memory-cue">
+        <span id="cue-title" class="eyebrow">Watch the changing object</span>
+        <span id="cue-detail" class="cue-detail">Three transformations, one trial</span>
+        <p id="cue-link" class="sr-only">Follow the live connections and remember their order.</p>
+      </div>
+      <div class="current-cue">
+        <span id="memory-label" class="eyebrow">Remember the earlier sequence</span>
+        <span id="modifier-text">Your send, then its echo.</span>
+        <span id="modifier-detail" class="sr-only"></span>
+      </div>
+      <div class="pulse-clock" aria-label="Time until the next trial"><span id="timer-text">Ready</span><progress id="timer-progress" max="1" value="1" aria-label="Time remaining in this trial"></progress></div>
+    </aside>
+
+    <aside class="goal-hud" aria-label="Your future target">
+      <span class="eyebrow">Shape the future</span>
+      <h1 id="goal-text">Watch. Remember. Intervene.</h1>
+      <span id="goal-deadline" class="goal-deadline">Plan ahead</span>
+      <div id="goal-progress" class="goal-progress"></div>
+      <div class="goal-tools"><button id="forecast-toggle" class="quiet-button" type="button" aria-expanded="false" aria-controls="forecast-panel">Look ahead</button><button id="reveal-btn" class="quiet-button" type="button">Memory help</button></div>
+      <section id="forecast-panel" class="forecast-popover" hidden aria-label="Planning forecast"><span class="eyebrow">What is already known</span><div id="forecast-list" class="forecast-list"></div><div id="echo-assist" class="echo-assist" hidden></div><p id="forecast-note">Keep the changing connections in memory.</p></section>
+    </aside>
+
+    <div class="object-legend" aria-label="Connection legend"><span><i class="legend-flow" aria-hidden="true"></i>Flow</span><span><i class="legend-gate" aria-hidden="true"></i>Condition</span><span><i class="legend-return" aria-hidden="true"></i>Return</span><span><i class="legend-choice" aria-hidden="true"></i>Your move</span></div>
+    <div id="status-message" class="live-feedback" role="status" aria-live="polite">Watch how the connections change, and keep their order.</div>
 
     <section id="welcome-overlay" class="screen-layer welcome-overlay" aria-labelledby="welcome-title">
-      <div class="welcome-copy"><span class="eyebrow">One continuous stream of decisions</span><h2 id="welcome-title">Keep the past.<br><em>Change the future.</em></h2><p class="welcome-description">Remember the link. Anticipate its flow.<br>Make one move before the next pulse.</p>
-        <div class="quick-settings"><label><span>Memory</span><select id="quick-n" aria-label="Starting memory distance"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select></label><label><span>Reasoning</span><select id="quick-level" aria-label="Starting reasoning difficulty"><option value="1">Flow</option><option value="2">Chains</option><option value="3">Conditions</option><option value="4">Feedback</option></select></label><label><span>Look ahead</span><select id="quick-horizon" aria-label="Starting planning horizon"><option value="2">2 pulses</option><option value="3">3 pulses</option><option value="4">4 pulses</option></select></label></div>
-        <div class="welcome-actions"><button id="start-btn" class="primary-button" type="button">Start flowing</button><button id="tutorial-btn" class="text-button" type="button">Try a guided stream</button></div><p class="welcome-note">One response each trial. Your world carries on.</p>
+      <div class="welcome-copy"><span class="eyebrow">A living object of relationships</span><h2 id="welcome-title">Observe the change.<br><em>Shape what follows.</em></h2><p class="welcome-description">Connections transform while you watch.<br>Remember their order. Plan one intervention.</p>
+        <div class="quick-settings"><label><span>Memory</span><select id="quick-n" aria-label="Starting memory distance"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select></label><label><span>Reasoning</span><select id="quick-level" aria-label="Starting reasoning difficulty"><option value="1">Flow</option><option value="2" selected>Chains</option><option value="3">Conditions</option><option value="4">Feedback</option></select></label><label><span>Look ahead</span><select id="quick-horizon" aria-label="Starting planning horizon"><option value="2">2 pulses</option><option value="3">3 pulses</option><option value="4">4 pulses</option></select></label></div>
+        <div class="welcome-actions"><button id="start-btn" class="primary-button" type="button">Start flowing</button><button id="tutorial-btn" class="text-button" type="button">Try a guided stream</button></div><p class="welcome-note">One continuous trial. Three live transformations. One decision.</p>
       </div>
     </section>
     <section id="pause-overlay" class="screen-layer pause-overlay" hidden aria-labelledby="pause-title"><span class="eyebrow">The stream is held</span><h2 id="pause-title">Take a breath.</h2><p>Your state, choice, and remaining time are kept.</p><button id="resume-btn" class="primary-button" type="button">Resume</button><button id="end-btn" class="text-button" type="button">End session</button></section>
@@ -80,14 +85,14 @@
 
   <dialog id="settings-dialog" class="modal" aria-labelledby="settings-title"><div class="modal-header"><div><span class="eyebrow">Find your rhythm</span><h2 id="settings-title">Game settings</h2></div><button id="settings-cancel" class="icon-button" type="button" aria-label="Close settings">×</button></div><div class="modal-body">
     <p class="modal-intro">Memory, reasoning, planning, and pace are separate. Starting applies these settings to a new session.</p>
-    <div class="settings-grid"><div class="setting-field"><label for="set-n">Memory distance</label><select id="set-n"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select><p>Which earlier relationship acts now.</p></div><div class="setting-field"><label for="set-level">Reasoning difficulty</label><select id="set-level"><option value="1">1 · Flow</option><option value="2">2 · Chains</option><option value="3">3 · Conditions</option><option value="4">4 · Feedback</option></select><p>How the relationships interact.</p></div><div class="setting-field"><label for="set-horizon">Planning horizon</label><select id="set-horizon"><option value="2">2 pulses ahead</option><option value="3">3 pulses ahead</option><option value="4">4 pulses ahead</option></select><p>How far into the future to think.</p></div><div class="setting-field"><label for="set-seconds">Seconds per trial</label><input id="set-seconds" type="number" min="3" max="15" step=".5" value="6"><p>Every trial advances automatically.</p></div><div class="setting-field"><label for="set-trials">Session length</label><select id="set-trials"><option value="20">20 trials</option><option value="35" selected>35 trials</option><option value="60">60 trials</option></select></div><div class="setting-field"><label for="set-volume">Sound volume</label><div class="range-field"><input id="set-volume" type="range" min="0" max="100" step="5" value="45"><output id="set-volume-value">45%</output></div></div></div>
+    <div class="settings-grid"><div class="setting-field"><label for="set-n">Memory distance</label><select id="set-n"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select><p>Which earlier sequence returns after your move.</p></div><div class="setting-field"><label for="set-level">Reasoning difficulty</label><select id="set-level"><option value="1">1 · Flow</option><option value="2">2 · Chains</option><option value="3">3 · Conditions</option><option value="4">4 · Feedback</option></select><p>How the changing relationships interact.</p></div><div class="setting-field"><label for="set-horizon">Planning horizon</label><select id="set-horizon"><option value="2">2 pulses ahead</option><option value="3">3 pulses ahead</option><option value="4">4 pulses ahead</option></select><p>How far into the future to think.</p></div><div class="setting-field"><label for="set-seconds">Seconds per trial</label><input id="set-seconds" type="number" min="6" max="24" step=".5" value="9"><p>Three transformations unfold within each trial.</p></div><div class="setting-field"><label for="set-trials">Session length</label><select id="set-trials"><option value="20">20 trials</option><option value="35" selected>35 trials</option><option value="60">60 trials</option></select></div><div class="setting-field"><label for="set-volume">Sound volume</label><div class="range-field"><input id="set-volume" type="range" min="0" max="100" step="5" value="45"><output id="set-volume-value">45%</output></div></div></div>
     <label class="toggle-field"><input id="set-sound" type="checkbox" checked><span><strong>Gentle pulse sounds</strong><small>A soft bell marks each new trial.</small></span></label>
-    <label class="toggle-field"><input id="set-motion" type="checkbox" checked><span><strong>Animate the living system</strong><small>Flows show the consequences of each intervention.</small></span></label>
+    <label class="toggle-field"><input id="set-motion" type="checkbox" checked><span><strong>Smooth visual motion</strong><small>Logical changes always run; turn off only decorative smoothing.</small></span></label>
     <label class="toggle-field"><input id="set-adaptive" type="checkbox" checked><span><strong>Adjust N after a session</strong><small>75% or higher: up one. Below 35%: down one.</small></span></label>
     <label class="toggle-field"><input id="set-practice" type="checkbox" checked><span><strong>Practise difficult patterns more often</strong><small>Use observed decisions to guide future practice.</small></span></label>
   </div><div class="modal-actions"><button id="settings-default" class="text-button" type="button">Beginner settings</button><button id="settings-save" class="primary-button" type="button">Start new session</button></div></dialog>
 
-  <dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title"><div class="modal-header"><div><span class="eyebrow">Past · present · possible futures</span><h2 id="help-title">How to play</h2></div><button id="help-close" class="icon-button" type="button" aria-label="Close how to play">×</button></div><div id="help-content" class="modal-body help-content"><p>Each pulse is one trial. Remember the new relationship while choosing your current intervention.</p><h3>One move, then the remembered flow</h3><p>Select a reservoir to send one unit clockwise. Then the relationship from n trials ago acts, with the change shown now. Hold makes no transfer of your own.</p><h3>The world keeps going</h3><p>Your choice changes the starting state of the next trial. Think ahead to the goal, and revise your decision as the relationships change.</p></div></dialog>
+  <dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title"><div class="modal-header"><div><span class="eyebrow">Past · present · possible futures</span><h2 id="help-title">How to play</h2></div><button id="help-close" class="icon-button" type="button" aria-label="Close how to play">×</button></div><div id="help-content" class="modal-body help-content"><p>Each trial contains three visible transformations of the same live object. Observe their order while planning your intervention.</p><h3>One move, then the remembered sequence</h3><p>Select a reservoir to send one unit clockwise. Then the sequence from n trials ago returns, with the change shown now. Hold makes no transfer of your own.</p><h3>The world keeps going</h3><p>Your choice changes the starting state of the next trial. Think ahead to the goal, and revise your decision as the relationships change.</p></div></dialog>
   <dialog id="stats-dialog" class="modal" aria-labelledby="stats-title"><div class="modal-header"><div><span class="eyebrow">Your practice</span><h2 id="stats-title">Session history</h2></div><button id="stats-close" class="icon-button" type="button" aria-label="Close session history">×</button></div><div id="stats-content" class="modal-body"><p>Completed sessions will appear here.</p></div></dialog>
   <div id="announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div><p id="storage-note" class="storage-note" role="status" hidden></p>
 </body>

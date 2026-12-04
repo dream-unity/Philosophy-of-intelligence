@@ -1,219 +1,444 @@
 /**
- * The continuous flow display. Logical values come only from the session.
- * Ambient movement never changes an action, a position, or a relationship.
- * Real transfers are rendered independently, without blocking the next trial.
+ * The object is its current relational structure. It has no independent lattice
+ * or ornamental motion: every ribbon joins actual sources and destinations,
+ * and every packet represents a committed engine transfer.
  */
-import { stepWorld, HOLD, legalAction } from './engine.mjs?v=flow2';
+import { stageLinks, describeStage, legalAction } from './engine.mjs?v=live3';
 
 const NS = 'http://www.w3.org/2000/svg';
 const NODES = [
-  {name:'Sun',key:'A',color:'#b48a45',x:400,y:120},
-  {name:'Moon',key:'F',color:'#8585ac',x:660,y:300},
-  {name:'Leaf',key:'J',color:'#698b73',x:400,y:480},
-  {name:'Wave',key:'L',color:'#618b9b',x:140,y:300},
+  { name: 'Sun', key: 'A', color: '#a78035' },
+  { name: 'Moon', key: 'F', color: '#83729f' },
+  { name: 'Leaf', key: 'J', color: '#4d8468' },
+  { name: 'Wave', key: 'L', color: '#478095' },
 ];
-const clamp = (n,a,b) => Math.max(a,Math.min(b,Number(n)||0));
-const svg = (tag,attrs={}) => {
-  const element=document.createElementNS(NS,tag);
-  for(const [key,value] of Object.entries(attrs))element.setAttribute(key,String(value));
+const clamp = (value, low, high) => Math.max(low, Math.min(high, Number(value) || 0));
+const validNode = value => Number.isInteger(value) && value >= 0 && value < 4;
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+const svg = (tag, attributes = {}) => {
+  const element = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
   return element;
 };
-const curve = (from,to,kind='relation') => {
-  const a=NODES[from],b=NODES[to];
-  if(kind==='action')return {a,b,c:{x:from===0||from===1?660:140,y:from===0||from===3?120:480}};
-  const dx=b.x-a.x,dy=b.y-a.y,distance=Math.hypot(dx,dy)||1;
-  const bend=(from+to)%2===0?48:28;
-  return {a,b,c:{x:(a.x+b.x)/2-dy/distance*bend,y:(a.y+b.y)/2+dx/distance*bend}};
+const set = (element, attributes) => {
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
 };
-const point=(path,t)=>({x:(1-t)**2*path.a.x+2*(1-t)*t*path.c.x+t*t*path.b.x,y:(1-t)**2*path.a.y+2*(1-t)*t*path.c.y+t*t*path.b.y});
-const pathData=path=>`M ${path.a.x} ${path.a.y} Q ${path.c.x} ${path.c.y} ${path.b.x} ${path.b.y}`;
-const tangent=(p,t)=>Math.atan2(2*(1-t)*(p.c.y-p.a.y)+2*t*(p.b.y-p.c.y),2*(1-t)*(p.c.x-p.a.x)+2*t*(p.b.x-p.c.x))*180/Math.PI;
-const validNode=id=>Number.isInteger(id)&&id>=0&&id<4;
+const pathData = path => `M ${path.a.x} ${path.a.y} C ${path.c1.x} ${path.c1.y}, ${path.c2.x} ${path.c2.y}, ${path.b.x} ${path.b.y}`;
+const point = (path, t) => {
+  const u = 1 - t;
+  return {
+    x: u ** 3 * path.a.x + 3 * u * u * t * path.c1.x + 3 * u * t * t * path.c2.x + t ** 3 * path.b.x,
+    y: u ** 3 * path.a.y + 3 * u * u * t * path.c1.y + 3 * u * t * t * path.c2.y + t ** 3 * path.b.y,
+  };
+};
+const tangent = (path, t) => {
+  const a = point(path, Math.max(0, t - .002));
+  const b = point(path, Math.min(1, t + .002));
+  return Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+};
 
 export class FlowScene {
-  constructor(mount,onAction=()=>{}) {
-    if(!mount)throw new Error('FlowScene requires a mount element.');
-    this.mount=mount;
-    this.onAction=onAction;
-    this.model={state:[2,1,2,1],active:false,motion:true,paused:false,selected:null};
-    this.time=0;this.lastNow=null;this.particles=[];this.lastLattice=-1;this.lastState=[2,1,2,1];
-    this.reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||false;
-    this.frameElement=document.createElement('div');this.frameElement.className='flow-frame';
-    this.svg=svg('svg',{viewBox:'0 0 800 600',class:'flow-svg','aria-hidden':'true'});
-    const defs=svg('defs');
-    const glow=svg('radialGradient',{id:'xy-flow-glow'});
-    glow.append(svg('stop',{offset:'0%','stop-color':'#bca66d','stop-opacity':'.14'}),svg('stop',{offset:'100%','stop-color':'#bca66d','stop-opacity':'0'}));
-    const glass=svg('radialGradient',{id:'xy-glass',cx:'35%',cy:'26%',r:'70%'});
-    glass.append(svg('stop',{offset:'0%','stop-color':'#fffefa','stop-opacity':'.55'}),svg('stop',{offset:'55%','stop-color':'#d1cfb2','stop-opacity':'.04'}),svg('stop',{offset:'100%','stop-color':'#a7ad8a','stop-opacity':'.15'}));
-    defs.append(glow,glass);this.svg.append(defs);
-    this.svg.append(svg('ellipse',{cx:400,cy:300,rx:300,ry:222,fill:'url(#xy-flow-glow)'}));
-    this.orbits=svg('g');
-    this.orbits.append(svg('ellipse',{cx:400,cy:300,rx:269,ry:187,class:'orbit-line'}),svg('ellipse',{cx:400,cy:300,rx:300,ry:215,class:'orbit-line','stroke-dasharray':'1 13'}));
-    this.svg.append(this.orbits);
-    this.lattice=svg('g');this.shell=svg('path',{class:'flow-glass'});this.lattice.append(this.shell);
-    this.latticePaths=Array.from({length:21},()=>svg('path',{class:'lattice-path'}));
-    this.lattice.append(...this.latticePaths);this.svg.append(this.lattice);
-    this.links=svg('g');this.actionPaths=[];this.actionHeads=[];
-    for(let i=0;i<4;i++){
-      const p=curve(i,(i+1)%4,'action');
-      const line=svg('path',{d:pathData(p),class:'clockwise-link'});
-      const q=point(p,.66),angle=tangent(p,.66);
-      const arrow=svg('path',{d:'M -8 -5 L 0 0 L -8 5',fill:'none',stroke:'var(--gold)','stroke-width':'1.6',opacity:'.55',transform:`translate(${q.x} ${q.y}) rotate(${angle})`});
-      this.actionPaths.push(line);this.actionHeads.push(arrow);this.links.append(line,arrow);
-    }
-    this.svg.append(this.links);
-    this.remembered=svg('g');this.remembered.style.display='none';this.svg.append(this.remembered);
-    this.transfers=svg('g');this.svg.append(this.transfers);
+  constructor(mount, onAction = () => {}) {
+    if (!mount) throw new Error('FlowScene requires a mount element.');
+    this.mount = mount;
+    this.onAction = onAction;
+    this.model = { state: [2, 1, 2, 1], selected: null, active: false, motion: true, paused: false, live: null };
+    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+    this.edges = [];
+    this.edgeViews = [];
+    this.particles = [];
+    this.afterimages = [];
+    this.previousPoints = null;
+    this.currentPoints = null;
+    this.phaseKey = null;
+    this.changedAt = performance.now();
+    this.lastNow = null;
+    this.lastDraw = -1;
+    this.transferCursor = 0;
+    this.width = 1;
+    this.height = 1;
+    this.nodeSize = 96;
+
+    this.frameElement = document.createElement('div');
+    this.frameElement.className = 'flow-frame';
+    this.frameElement.setAttribute('role', 'group');
+    this.frameElement.setAttribute('aria-label', 'Live relational object');
+    this.svg = svg('svg', { class: 'flow-svg', role: 'img', 'aria-labelledby': 'live-object-title live-object-description' });
+    this.title = svg('title', { id: 'live-object-title' });
+    this.title.textContent = 'Changing relational object';
+    this.description = svg('desc', { id: 'live-object-description' });
+    this.svg.append(this.title, this.description);
+    this.ghostLayer = svg('g', { 'aria-hidden': 'true' });
+    this.edgeLayer = svg('g', { 'data-live-connections': '', 'aria-hidden': 'true' });
+    this.selectionPath = svg('path', { fill: 'none', stroke: 'var(--gold)', 'stroke-width': 2.5, 'stroke-dasharray': '6 8', opacity: .6, 'aria-hidden': 'true' });
+    this.selectionHead = svg('path', { d: 'M -10 -6 L 0 0 L -10 6', fill: 'none', stroke: 'var(--gold)', 'stroke-width': 2.2, opacity: .75, 'aria-hidden': 'true' });
+    this.transferLayer = svg('g', { 'aria-hidden': 'true' });
+    this.dial = svg('g', { 'data-phase-dial': '', 'aria-hidden': 'true' });
+    this.dialRing = svg('circle', { r: 30, class: 'stage-ring' });
+    this.dialArc = svg('circle', { r: 30, class: 'stage-arc', 'stroke-dasharray': 2 * Math.PI * 30, transform: 'rotate(-90)' });
+    this.dialTitle = svg('text', { y: -45, class: 'stage-title' });
+    this.dialTitle.textContent = 'LIVE CHANGE';
+    this.dialNumber = svg('text', { y: 9, class: 'stage-number' });
+    this.dialState = svg('text', { y: 53, class: 'stage-state' });
+    this.dial.append(this.dialRing, this.dialArc, this.dialTitle, this.dialNumber, this.dialState);
+    this.svg.append(this.ghostLayer, this.edgeLayer, this.selectionPath, this.selectionHead, this.transferLayer, this.dial);
     this.frameElement.append(this.svg);
-    this.buttons=NODES.map((node,index)=>{
-      const button=document.createElement('button');button.type='button';button.className='reservoir';button.dataset.node=String(index);button.style.left=`${node.x/8}%`;button.style.top=`${node.y/6}%`;button.style.setProperty('--node-color',node.color);button.disabled=true;
-      const shell=document.createElement('span');shell.className='reservoir-shell';shell.setAttribute('aria-hidden','true');
-      const fill=document.createElement('span');fill.className='reservoir-fill';shell.append(fill);
-      const content=document.createElement('span');content.className='reservoir-content';content.setAttribute('aria-hidden','true');
-      const name=document.createElement('span');name.className='reservoir-name';name.textContent=node.name;
-      const level=document.createElement('span');level.className='reservoir-level';const count=document.createElement('span');count.className='reservoir-count';count.textContent='0';const capacity=document.createElement('small');capacity.textContent='/4';level.append(count,capacity);
-      const key=document.createElement('span');key.className='reservoir-key';key.textContent=node.key;key.setAttribute('aria-hidden','true');
-      content.append(name,level);button.append(shell,content,key);button.addEventListener('click',()=>this.onAction(index));this.frameElement.append(button);return {button,fill,count};
+
+    this.buttons = NODES.map((node, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'reservoir';
+      button.dataset.node = String(index);
+      button.style.setProperty('--node-color', node.color);
+      button.disabled = true;
+      const shell = document.createElement('span');
+      shell.className = 'reservoir-shell';
+      shell.setAttribute('aria-hidden', 'true');
+      const fill = document.createElement('span');
+      fill.className = 'reservoir-fill';
+      shell.append(fill);
+      const content = document.createElement('span');
+      content.className = 'reservoir-content';
+      content.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span');
+      name.className = 'reservoir-name';
+      name.textContent = node.name;
+      const level = document.createElement('span');
+      level.className = 'reservoir-level';
+      const count = document.createElement('span');
+      count.className = 'reservoir-count';
+      count.textContent = '0';
+      const capacity = document.createElement('small');
+      capacity.textContent = '/4';
+      level.append(count, capacity);
+      const key = document.createElement('span');
+      key.className = 'reservoir-key';
+      key.textContent = node.key;
+      key.setAttribute('aria-hidden', 'true');
+      content.append(name, level);
+      button.append(shell, content, key);
+      button.addEventListener('click', () => this.onAction(index));
+      this.frameElement.append(button);
+      return { button, fill, count };
     });
     mount.replaceChildren(this.frameElement);
-    this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(mount);
-    this.resize();this.setWorld(this.model);this.drawLattice(0);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(mount);
+    this.resize();
+    this.setWorld(this.model);
   }
 
-  resize(){
-    const rect=this.mount.getBoundingClientRect();
-    const width=Math.max(1,Math.min(rect.width,rect.height*4/3));
-    this.frameElement.style.width=`${width}px`;this.frameElement.style.height=`${width*.75}px`;this.frameElement.style.setProperty('--board-width',`${width}px`);
+  resize() {
+    const rect = this.mount.getBoundingClientRect();
+    this.width = Math.max(1, rect.width);
+    this.height = Math.max(1, rect.height);
+    const portrait = this.width < this.height * 1.12;
+    this.nodeSize = portrait ? clamp(this.width * .195, 64, 88) : clamp(this.height * .17, 62, 118);
+    this.frameElement.style.setProperty('--node-size', `${this.nodeSize}px`);
+    set(this.svg, { viewBox: `0 0 ${this.width} ${this.height}` });
+    this.previousPoints = null;
+    this.currentPoints = null;
+    this.draw(performance.now(), true);
   }
 
-  setWorld(next={}){
-    this.model={...this.model,...next};
-    const state=Array.isArray(this.model.state)?this.model.state:[0,0,0,0];
-    const selected=Number.isInteger(this.model.selected)?this.model.selected:null;
-    const goalNodes=new Set(Array.isArray(this.model.goalNodes)?this.model.goalNodes:[]);
-    const goal=this.model.goal;
-    if(Array.isArray(goal?.targets))for(const target of goal.targets){const id=typeof target==='object'?target.node:null;if(validNode(id))goalNodes.add(id);}
-    if(Array.isArray(goal?.target))goal.target.forEach((value,index)=>{if(value!==null&&value!==undefined)goalNodes.add(index);});
-    if(validNode(goal?.node))goalNodes.add(goal.node);
-    const moving=this.model.motion!==false&&!this.reducedMotion;
-    this.frameElement.classList.toggle('no-motion',!moving||!!this.model.paused);
-    this.buttons.forEach(({button,fill,count},index)=>{
-      const value=clamp(state[index],0,4);
-      count.textContent=String(value);fill.style.height=`${value*25}%`;
-      const available=legalAction(state,index);
-      button.disabled=!this.model.active||!!this.model.paused||!available;
-      button.classList.toggle('is-unavailable',!available);
-      button.classList.toggle('is-selected',selected===index);
-      button.classList.toggle('is-goal',goalNodes.has(index));
-      button.setAttribute('aria-pressed',String(selected===index));
-      const actionDescription=available?`Send 1 to ${NODES[(index+1)%4].name}. Key ${NODES[index].key}.`:value===0?'Cannot send: this reservoir is empty.':`Cannot send: ${NODES[(index+1)%4].name} is full.`;
-      button.setAttribute('aria-label',`${NODES[index].name}, ${value} of 4 units. ${actionDescription}`);
-      this.actionPaths[index].classList.toggle('is-selected',selected===index&&!!this.model.active);
-      this.actionHeads[index].setAttribute('stroke',selected===index?'var(--green)':'var(--gold)');
-      this.actionHeads[index].setAttribute('opacity',selected===index?'1':'.55');
+  pointsForCurrentEdges() {
+    const { width: w, height: h, nodeSize: size } = this;
+    const cx = w / 2, cy = h / 2;
+    const portrait = w < h * 1.12;
+    const ry = Math.max(30, (h - size) / 2 - 9);
+    const rx = portrait ? Math.max(35, (w - size) / 2 - 12) : Math.min((w - size) / 2 - 16, h * .67);
+    const base = [
+      { x: cx, y: cy - ry },
+      { x: cx + rx, y: cy },
+      { x: cx, y: cy + ry },
+      { x: cx - rx, y: cy },
+    ];
+    // A link changes the tension of its own anchors. The displacement remains
+    // small, preserving identity and tap targets while the topology reconnects.
+    const tension = [0, 0, 0, 0];
+    for (const edge of this.edges) {
+      tension[edge.from] -= .6;
+      tension[edge.to] += .6;
+      if (validNode(edge.controller)) tension[edge.controller] += edge.enabled ? .35 : -.35;
+    }
+    return base.map((p, index) => {
+      const shift = clamp(tension[index], -1, 1) * Math.min(18, h * .026);
+      if (index === 0 || index === 2) return { x: p.x + shift, y: p.y };
+      return { x: p.x, y: p.y + shift };
     });
-    this.lastState=state.slice();
-    const relation=this.model.relation;
-    const from=relation?.from??relation?.source,to=relation?.to??relation?.target;
-    const visible=!!this.model.showRelation&&validNode(from)&&validNode(to)&&from!==to&&!this.model.paused;
-    // This is an explicitly assisted preview. Ordinary play neither simulates
-    // the concealed relation here nor leaves its geometry in the document.
-    this.remembered.replaceChildren();
-    this.remembered.style.display=visible?'':'none';
-    if(visible){
-      const preview=stepWorld(state,validNode(selected)?selected:HOLD,relation,this.model.modifier);
-      const flows=preview.flows.filter(flow=>flow.kind!=='action');
-      for(const [index,flow] of flows.entries()){
-        const p=curve(flow.from,flow.to),q=point(p,.72),label=point(p,.5);
-        const group=svg('g',{'data-preview-flow':index});
-        const title=svg('title');title.textContent=`${index+1}. ${NODES[flow.from].name} sends ${flow.amount} to ${NODES[flow.to].name}${flow.kind==='feedback'?' in feedback':''}.`;
-        const line=svg('path',{class:'memory-link',d:pathData(p)});
-        const head=svg('path',{d:'M -11 -7 L 0 0 L -11 7',fill:'none',stroke:'var(--violet)','stroke-width':'2.4',transform:`translate(${q.x} ${q.y}) rotate(${tangent(p,.72)})`});
-        const amount=svg('text',{'text-anchor':'middle',fill:'var(--violet)','font-family':'var(--sans)','font-size':18,'paint-order':'stroke',stroke:'var(--bg)','stroke-width':5,x:label.x,y:label.y-8});
-        amount.textContent=flows.length>1?`${index+1}: ${flow.amount}`:String(flow.amount);
-        group.append(title,line,head,amount);this.remembered.append(group);
-      }
-      if(!flows.length){
-        const note=svg('text',{'text-anchor':'middle',fill:'var(--violet)','font-family':'var(--sans)','font-size':18,'paint-order':'stroke',stroke:'var(--bg)','stroke-width':5,x:400,y:306});
-        note.textContent='No automatic flow';this.remembered.append(note);
-      }
-    }
-    if(!moving)this.drawLattice(0);
   }
 
-  settle(result={}){
-    this.transfers.replaceChildren();this.particles=[];
-    this.buttons.forEach(({button})=>button.classList.remove('is-arrival','is-departure'));
-    const flows=Array.isArray(result.transfers)?result.transfers:[];
-    if(this.model.motion===false||this.reducedMotion)return;
-    const began=performance.now();
-    let offset=0;
-    for(const transfer of flows){
-      const from=transfer.from,to=transfer.to,amount=clamp(transfer.amount,0,4);
-      if(!validNode(from)||!validNode(to)||from===to||amount<=0)continue;
-      const kind=transfer.kind==='action'?'action':'relation';
-      const p=curve(from,to,kind);const color=kind==='action'?NODES[from].color:'var(--violet)';
-      const trail=svg('path',{d:pathData(p),class:'transfer-trail',stroke:color});this.transfers.append(trail);
-      const count=Math.min(8,Math.max(1,Math.ceil(amount)*2));
-      for(let i=0;i<count;i++){
-        const dot=svg('circle',{r:i%2===0?6.5:3.5,fill:color,class:'transfer-particle',opacity:0});dot.style.color=color;this.transfers.append(dot);
-        this.particles.push({dot,path:p,start:began+offset+i*48,duration:520,trail,from,to,arrived:false});
+  setWorld(next = {}) {
+    // Retain live by reference: the controller updates its progress each frame.
+    this.model = { ...this.model, ...next };
+    const state = Array.isArray(this.model.state) ? this.model.state : [2, 1, 2, 1];
+    const live = this.model.live;
+    const card = live?.card || null;
+    const key = card ? `${card.id || JSON.stringify(card)}:${live.step}` : 'idle';
+    const changed = key !== this.phaseKey;
+    if (changed) {
+      this.previousPoints = this.currentPoints?.map(p => ({ ...p })) || null;
+      this.changedAt = performance.now();
+      this.phaseKey = key;
+      this.phaseBefore = Array.isArray(live?.before) ? [...live.before] : [...state];
+      if (this.edgeLayer.childNodes.length && this.model.motion !== false && !this.reducedMotion && !this.model.paused) {
+        const ghost = this.edgeLayer.cloneNode(true);
+        ghost.removeAttribute('data-live-connections');
+        ghost.classList.add('relation-afterimage');
+        ghost.querySelectorAll('text,title').forEach(element => element.remove());
+        ghost.querySelectorAll('[data-live-edge]').forEach(element => element.removeAttribute('data-live-edge'));
+        this.ghostLayer.append(ghost);
+        this.afterimages.push({ element: ghost, start: this.changedAt });
       }
-      this.buttons[from].button.classList.add('is-departure');offset+=170;
     }
+    if (Array.isArray(live?.before)) this.phaseBefore = [...live.before];
+    this.edges = card ? stageLinks(this.phaseBefore || state, card, { type: 'normal' }) : [];
+    this.frameElement.dataset.liveStage = String((live?.step || 0) + 1);
+    this.frameElement.dataset.liveStages = String(live?.steps || 3);
+    this.frameElement.dataset.phaseExecuted = String(!!live?.executed);
+    this.frameElement.dataset.programmeCard = card?.id || '';
+    this.description.textContent = card ? `Current change ${(live.step || 0) + 1} of ${live.steps || 3}. ${describeStage(card)} ${live.executed ? 'This change has acted.' : 'This change will act shortly.'}` : 'Four reservoirs share six units. Watch their connecting relationships change.';
+    this.title.textContent = card ? `Live change ${(live.step || 0) + 1} of ${live.steps || 3}` : 'Changing relational object';
+    const selected = Number.isInteger(this.model.selected) ? this.model.selected : null;
+    const targets = new Set(this.model.goalNodes || []);
+    this.buttons.forEach(({ button, fill, count }, index) => {
+      const value = clamp(state[index], 0, 4);
+      const available = legalAction(state, index);
+      count.textContent = String(value);
+      fill.style.height = `${value * 25}%`;
+      button.disabled = !this.model.active || !!this.model.paused;
+      button.classList.toggle('is-blocked-now', !available);
+      button.classList.toggle('is-selected', selected === index);
+      button.classList.toggle('is-goal', targets.has(index));
+      button.setAttribute('aria-pressed', String(selected === index));
+      const blocked = available ? '' : ' Currently blocked; later live changes may make it possible.';
+      button.setAttribute('aria-label', `${NODES[index].name}, ${value} of 4 units. Select send to ${NODES[(index + 1) % 4].name}. Key ${NODES[index].key}.${blocked}`);
+      button.title = `Select ${NODES[index].name} to ${NODES[(index + 1) % 4].name}${available ? '' : ' — blocked now; may open before the deadline'}`;
+    });
+    this.frameElement.classList.toggle('no-motion', this.model.motion === false || this.reducedMotion || !!this.model.paused);
+    this.buildEdges();
+    this.draw(performance.now(), true);
   }
 
-  drawLattice(time){
-    const turn=time*.12,tilt=.34+Math.sin(time*.16)*.16;
-    const sy=Math.sin(turn),cy=Math.cos(turn),sx=Math.sin(tilt),cx=Math.cos(tilt);
-    const project=(latitude,longitude)=>{
-      const c=Math.cos(latitude),wave=1+.10*Math.sin(longitude*3+time*.31)*c+.055*Math.sin(latitude*4-time*.24);
-      let x=150*c*Math.cos(longitude)*wave,y=160*Math.sin(latitude)*(1+.06*Math.sin(time*.21)),z=150*c*Math.sin(longitude)*wave;
-      const x2=x*cy+z*sy,z2=-x*sy+z*cy;
-      const y2=y*cx-z2*sx,z3=y*sx+z2*cx;
-      const perspective=1/(1-z3/900);
-      return [400+x2*perspective,300+y2*perspective];
-    };
-    let slot=0;
-    for(let i=0;i<12;i++){
-      const longitude=i*Math.PI/6;let d='';
-      for(let j=0;j<=32;j++){const p=project(-Math.PI/2+j*Math.PI/32,longitude);d+=`${j?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)} `;}
-      this.latticePaths[slot++].setAttribute('d',d);
-    }
-    for(let i=1;i<=9;i++){
-      const latitude=-Math.PI/2+i*Math.PI/10;let d='';
-      for(let j=0;j<=40;j++){const p=project(latitude,j*Math.PI/20);d+=`${j?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)} `;}
-      this.latticePaths[slot++].setAttribute('d',d);
-    }
-    const radiusX=153+8*Math.sin(time*.23),radiusY=163+8*Math.sin(time*.19+.8);
-    this.shell.setAttribute('d',`M ${400-radiusX},300 a ${radiusX},${radiusY} 0 1,0 ${radiusX*2},0 a ${radiusX},${radiusY} 0 1,0 ${-radiusX*2},0`);
+  buildEdges() {
+    this.edgeLayer.replaceChildren();
+    this.edgeViews = this.edges.map((edge, index) => {
+      const color = edge.kind === 'feedback' ? 'var(--violet)' : edge.switched ? 'var(--violet)' : 'var(--green)';
+      const group = svg('g', {
+        'data-live-edge': index,
+        'data-from': edge.from,
+        'data-to': edge.to,
+        'data-amount': edge.amount,
+        'data-actual': edge.actual,
+        'data-enabled': edge.enabled,
+        'data-open': edge.open,
+        'data-kind': edge.kind,
+      });
+      group.style.setProperty('--edge-color', color);
+      const title = svg('title');
+      title.textContent = `${NODES[edge.from].name} to ${NODES[edge.to].name}, ${edge.amount} requested, ${edge.actual} moves${edge.blockedReason ? ', blocked by ' + edge.blockedReason : ''}.`;
+      const ribbon = svg('path', { class: 'live-ribbon' });
+      const strands = Array.from({ length: 5 }, () => svg('path', { class: 'live-strand', 'stroke-width': .8 }));
+      const line = svg('path', { class: `live-edge${!edge.enabled ? ' is-disabled' : !edge.open ? ' is-blocked' : ''}` });
+      const head = svg('path', { class: 'live-arrow', d: 'M 0 0 L -13 -6 L -9 0 L -13 6 Z' });
+      const amount = svg('text', { class: 'live-amount' });
+      amount.textContent = String(edge.amount);
+      const order = svg('text', { class: 'live-order' });
+      order.textContent = this.edges.length > 1 ? `${edge.order}${edge.order === 1 ? 'st' : edge.order === 2 ? 'nd' : 'rd'}` : '';
+      group.append(title, ribbon, ...strands, line, head, amount, order);
+      let control = null;
+      if (validNode(edge.controller)) {
+        const tether = svg('path', { class: 'control-tether' });
+        const diamond = svg('path', { class: 'gate-diamond', d: 'M 0 -11 L 11 0 L 0 11 L -11 0 Z' });
+        const cross = svg('path', { class: 'gate-cross', d: 'M -4 -4 L 4 4 M -4 4 L 4 -4' });
+        const label = svg('text', { class: 'gate-label' });
+        label.textContent = `${NODES[edge.controller].name} ≥ ${edge.threshold}`;
+        if (edge.condition === 'reverses') {
+          const status = svg('tspan', { x: 0, dy: '1.15em' });
+          status.textContent = edge.switched ? 'reversed now' : 'flips direction';
+          label.append(status);
+          title.textContent += ' The arrow shows the current effective direction.';
+        }
+        if (edge.enabled) cross.style.display = 'none';
+        group.append(tether, diamond, cross, label);
+        control = { tether, diamond, cross, label };
+      }
+      this.edgeLayer.append(group);
+      return { edge, group, ribbon, strands, line, head, amount, order, control };
+    });
   }
 
-  frame(now=performance.now()){
-    const delta=this.lastNow===null?0:Math.min(80,Math.max(0,now-this.lastNow));this.lastNow=now;
-    const moving=this.model.motion!==false&&!this.reducedMotion&&!this.model.paused;
-    if(moving){
-      this.time+=delta/1000;
-      if(now-this.lastLattice>32){this.drawLattice(this.time);this.lastLattice=now;}
+  connection(from, to, offset = 0, action = false) {
+    const a0 = this.currentPoints[from], b0 = this.currentPoints[to];
+    const cx = this.width / 2, cy = this.height / 2;
+    const dx = b0.x - a0.x, dy = b0.y - a0.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const nx = -dy / length, ny = dx / length;
+    const mx = (a0.x + b0.x) / 2 - cx, my = (a0.y + b0.y) / 2 - cy;
+    let side = Math.sign(mx * nx + my * ny);
+    if (!side) side = from < to ? 1 : -1;
+    const opposite = (Math.abs(from - to) === 2);
+    const bend = (opposite ? Math.min(this.width, this.height) * .19 : Math.min(this.width, this.height) * .13) * side + offset;
+    const port = this.nodeSize / 2 + 7;
+    const a = { x: a0.x + dx / length * port, y: a0.y + dy / length * port };
+    const b = { x: b0.x - dx / length * port, y: b0.y - dy / length * port };
+    const c1 = { x: mix(a.x, b.x, .28) + nx * bend, y: mix(a.y, b.y, .28) + ny * bend };
+    const c2 = { x: mix(a.x, b.x, .72) + nx * bend, y: mix(a.y, b.y, .72) + ny * bend };
+    if (action) {
+      c1.x += nx * 8 * side; c1.y += ny * 8 * side;
+      c2.x += nx * 8 * side; c2.y += ny * 8 * side;
     }
-    if(this.model.paused){for(const particle of this.particles)particle.start+=delta;return;}
-    let alive=false;
-    for(const particle of this.particles){
-      const t=(now-particle.start)/particle.duration;
-      if(t<0){alive=true;continue;}
-      if(t>=1){
-        particle.dot.setAttribute('opacity','0');
-        if(!particle.arrived){particle.arrived=true;this.buttons[particle.to].button.classList.add('is-arrival');}
+    return { a, b, c1, c2 };
+  }
+
+  draw(now, force = false) {
+    if (!force && now - this.lastDraw < 25) return;
+    this.lastDraw = now;
+    const moving = this.model.motion !== false && !this.reducedMotion && !this.model.paused;
+    const target = this.pointsForCurrentEdges();
+    const elapsed = Math.max(0, now - this.changedAt);
+    const t = moving ? smooth(clamp(elapsed / 390, 0, 1)) : 1;
+    this.currentPoints = target.map((p, i) => this.previousPoints ? { x: mix(this.previousPoints[i].x, p.x, t), y: mix(this.previousPoints[i].y, p.y, t) } : p);
+    this.buttons.forEach(({ button }, index) => {
+      button.style.left = `${this.currentPoints[index].x}px`;
+      button.style.top = `${this.currentPoints[index].y}px`;
+    });
+    const phase = clamp(this.model.live?.phaseProgress, 0, 1);
+    const executed = !!this.model.live?.executed;
+    // The growing band signals the approaching scheduled transfer. The card's
+    // amount/direction remain explicit and do not change with drawing time.
+    const opening = executed ? .72 : .42 + .58 * clamp(phase / .75, 0, 1);
+    for (const view of this.edgeViews) {
+      const edge = view.edge;
+      const path = this.connection(edge.from, edge.to, edge.kind === 'feedback' ? 22 : 0);
+      const width = Math.min(70, Math.max(19, this.height * .07 + edge.amount * 6));
+      set(view.ribbon, { d: pathData(path), 'stroke-width': width * opening, opacity: edge.enabled ? .12 : .055 });
+      view.strands.forEach((strand, index) => {
+        const offset = (index - 2) * width * .16 * opening;
+        set(strand, { d: pathData(this.connection(edge.from, edge.to, offset + (edge.kind === 'feedback' ? 22 : 0))), opacity: edge.enabled ? .32 : .15 });
+      });
+      set(view.line, { d: pathData(path) });
+      const arrow = point(path, .72);
+      set(view.head, { transform: `translate(${arrow.x} ${arrow.y}) rotate(${tangent(path, .72)})`, opacity: edge.enabled ? .95 : .3 });
+      // Move quantities towards a port when the centre dial would obscure them.
+      // The selected point remains on its own curve, preserving association.
+      let label = point(path, .33);
+      for (const at of [.33, .24, .16, .84]) {
+        const candidate = point(path, at);
+        label = candidate;
+        if (Math.abs(candidate.x - this.width / 2) > 63 || Math.abs(candidate.y - this.height / 2) > 83) break;
+      }
+      set(view.amount, { x: label.x, y: label.y - 9 });
+      set(view.order, { x: label.x, y: label.y + 14 });
+      if (view.control) {
+        const gate = point(path, .59);
+        const controller = this.currentPoints[edge.controller];
+        const dx = gate.x - controller.x, dy = gate.y - controller.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        const start = { x: controller.x + dx / distance * (this.nodeSize / 2 + 6), y: controller.y + dy / distance * (this.nodeSize / 2 + 6) };
+        set(view.control.tether, { d: `M ${start.x} ${start.y} Q ${(start.x + gate.x) / 2 + 14} ${(start.y + gate.y) / 2 - 12} ${gate.x} ${gate.y}` });
+        set(view.control.diamond, { transform: `translate(${gate.x} ${gate.y})` });
+        set(view.control.cross, { transform: `translate(${gate.x} ${gate.y})` });
+        const upward = gate.y < this.height / 2;
+        set(view.control.label, { x: gate.x, y: gate.y + (upward ? -35 : 29) });
+        const status = view.control.label.querySelector('tspan');
+        if (status) status.setAttribute('x', String(gate.x));
+      }
+    }
+    const selected = this.model.selected;
+    const showSelection = validNode(selected) && this.model.active && !this.model.paused;
+    this.selectionPath.style.display = showSelection ? '' : 'none';
+    this.selectionHead.style.display = showSelection ? '' : 'none';
+    if (showSelection) {
+      const path = this.connection(selected, (selected + 1) % 4, 0, true);
+      set(this.selectionPath, { d: pathData(path) });
+      const p = point(path, .82);
+      set(this.selectionHead, { transform: `translate(${p.x} ${p.y}) rotate(${tangent(path, .82)})` });
+    }
+    const live = this.model.live;
+    const compactDial = this.width < 600;
+    const dialRadius = compactDial ? 22 : 30;
+    this.dialTitle.style.display = compactDial ? 'none' : '';
+    this.dialState.style.display = compactDial ? 'none' : '';
+    set(this.dialRing, { r: dialRadius });
+    set(this.dialArc, { r: dialRadius, 'stroke-dasharray': 2 * Math.PI * dialRadius });
+    this.dial.style.display = live ? '' : 'none';
+    set(this.dial, { transform: `translate(${this.width / 2} ${this.height / 2})` });
+    this.dialNumber.textContent = `${(live?.step || 0) + 1} / ${live?.steps || 3}`;
+    this.dialState.textContent = live ? executed ? 'Flow passed' : 'Watch its effect' : '';
+    set(this.dialArc, { 'stroke-dashoffset': 2 * Math.PI * dialRadius * (1 - phase) });
+    this.frameElement.dataset.phaseProgress = phase.toFixed(3);
+  }
+
+  settle(result = {}) {
+    const flows = Array.isArray(result.transfers) ? result.transfers : [];
+    this.buttons.forEach(({ button }) => button.classList.remove('is-arrival', 'is-departure'));
+    if (this.model.motion === false || this.reducedMotion || !this.currentPoints) return;
+    const began = Math.max(performance.now(), this.transferCursor);
+    const channel = result.channel || 'live';
+    let offset = 0;
+    for (const flow of flows) {
+      if (!validNode(flow.from) || !validNode(flow.to) || flow.from === flow.to || !(flow.amount > 0)) continue;
+      const color = flow.kind === 'action' ? NODES[flow.from].color : channel === 'echo' ? 'var(--violet)' : 'var(--green)';
+      const path = this.connection(flow.from, flow.to, flow.kind === 'feedback' ? 22 : 0, flow.kind === 'action');
+      const trail = svg('path', { class: 'transfer-trail', stroke: color, d: pathData(path), 'data-flow-channel': channel });
+      this.transferLayer.append(trail);
+      const count = Math.min(8, Math.max(2, Math.ceil(flow.amount) * 2));
+      for (let index = 0; index < count; index++) {
+        const dot = svg('circle', { class: 'transfer-particle', r: index % 2 ? 3.5 : 6, fill: color, opacity: 0 });
+        dot.style.color = color;
+        this.transferLayer.append(dot);
+        this.particles.push({ dot, trail, path, start: began + offset + index * 40, duration: 590, from: flow.from, to: flow.to, arrived: false });
+      }
+      this.buttons[flow.from].button.classList.add('is-departure');
+      offset += 105;
+    }
+    if (offset) this.transferCursor = began + offset + 120;
+  }
+
+  frame(now = performance.now()) {
+    const delta = this.lastNow === null ? 0 : Math.min(100, Math.max(0, now - this.lastNow));
+    this.lastNow = now;
+    if (this.model.paused) {
+      this.changedAt += delta;
+      this.transferCursor += delta;
+      this.particles.forEach(particle => { particle.start += delta; });
+      this.afterimages.forEach(image => { image.start += delta; });
+      return;
+    }
+    this.draw(now);
+    this.afterimages = this.afterimages.filter(image => {
+      const age = now - image.start;
+      if (age >= 390) { image.element.remove(); return false; }
+      image.element.style.opacity = String(.22 * (1 - age / 390));
+      return true;
+    });
+    const alive = [];
+    const usedTrails = new Set();
+    for (const particle of this.particles) {
+      const t = (now - particle.start) / particle.duration;
+      if (t < 0) { alive.push(particle); usedTrails.add(particle.trail); continue; }
+      if (t >= 1) {
+        particle.dot.remove();
+        if (!particle.arrived) this.buttons[particle.to].button.classList.add('is-arrival');
         continue;
       }
-      alive=true;const eased=t*t*(3-2*t),q=point(particle.path,eased);
-      particle.dot.setAttribute('cx',q.x.toFixed(2));particle.dot.setAttribute('cy',q.y.toFixed(2));particle.dot.setAttribute('opacity',String(Math.min(1,t*8,(1-t)*8)));
-      particle.trail.setAttribute('opacity',String(.23*(1-t)));
+      alive.push(particle); usedTrails.add(particle.trail);
+      const p = point(particle.path, smooth(t));
+      set(particle.dot, { cx: p.x, cy: p.y, opacity: Math.min(1, t * 9, (1 - t) * 8) });
+      set(particle.trail, { opacity: .25 * (1 - t) });
     }
-    if(this.particles.length&&!alive){this.transfers.replaceChildren();this.particles=[];}
+    for (const particle of this.particles) if (!usedTrails.has(particle.trail)) particle.trail.remove();
+    this.particles = alive;
   }
 
-  destroy(){this.observer?.disconnect();this.mount.replaceChildren();this.particles=[];}
+  destroy() {
+    this.observer?.disconnect();
+    this.mount.replaceChildren();
+    this.particles = [];
+    this.afterimages = [];
+  }
 }
 
 export default FlowScene;

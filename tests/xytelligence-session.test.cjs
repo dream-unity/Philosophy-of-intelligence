@@ -25,10 +25,10 @@ test('memory, reasoning, planning horizon and cadence are independently bounded'
   assert.deepEqual(api.normalizeSettings(), api.DEFAULT_SETTINGS);
   assert.deepEqual(api.normalizeSettings({ n: 9, level: -1, horizon: 10, seconds: 0, trials: 500, sound: false,
     volume: 130, motion: false, adaptive: false, practice: false }), {
-    n: 5, level: 1, horizon: 4, seconds: 3, trials: 120, sound: false,
+    n: 5, level: 1, horizon: 4, seconds: 6, trials: 120, sound: false,
     volume: 100, motion: false, adaptive: false, practice: false,
   });
-  assert.equal(api.normalizeSettings({ seconds: 4.5 }).seconds, 4.5);
+  assert.equal(api.normalizeSettings({ seconds: 7.5 }).seconds, 7.5);
   assert.equal(api.normalizeSettings({ n: NaN, sound: 'false' }).sound, true);
   assert.equal(api.createSession({ n: 1, horizon: 4 }).settings.horizon, 4);
 });
@@ -64,17 +64,20 @@ test('every interval is one trial: encoding and exact n-back action share one ru
   }
 });
 
-test('one atomic transition carries every intervention and automatic flow into the next trial', async () => {
+test('live programme, one intervention and remembered echo carry into the next trial', async () => {
   const api = await apiPromise, engine = await enginePromise;
   const session = api.createSession({ n: 1, level: 4, horizon: 4, trials: 12 }, 91241);
   while (session.phase === 'running') {
     const trial = api.currentTrial(session);
-    const action = engine.ACTIONS.find(a => engine.legalAction(session.world, a));
+    const live = engine.applyProgramme(trial.world, trial.newCard);
+    const action = engine.ACTIONS.find(a => engine.legalAction(live.world, a));
     api.chooseAction(session, action);
-    const expected = engine.stepWorld(trial.world, action, trial.activeCard, trial.modifier);
+    const expected = engine.stepWorld(live.world, action, trial.activeCard, trial.modifier);
     api.advance(session);
     assert.deepEqual(session.world, expected.world);
-    assert.deepEqual(session.lastResult.before, trial.world);
+    assert.deepEqual(session.lastResult.liveBefore, trial.world);
+    assert.deepEqual(session.lastResult.liveAfter, live.world);
+    assert.deepEqual(session.lastResult.before, live.world);
     assert.deepEqual(session.lastResult.after, expected.world);
     assert.deepEqual(session.lastResult.flows, expected.flows);
     assert.equal(session.world.reduce((a, b) => a + b, 0), 6);
@@ -121,28 +124,35 @@ test('paused clocks and long gaps cannot create phantom missed trials or duplica
 
 test('deadline submission opens the next response window immediately, retaining feedback as data only', async () => {
   const api = await apiPromise;
-  const session = api.createSession({ n: 1, seconds: 3, trials: 8 }, 88);
+  const session = api.createSession({ n: 1, seconds: 6, trials: 8 }, 88);
   enterScored(api, session);
   const index = session.index;
   api.chooseAction(session, api.currentTrial(session).analysis.bestActions[0]);
-  assert.equal(api.tick(session, 2999), false);
+  assert.equal(api.tick(session, 5999), false);
   assert.equal(api.tick(session, 1), true);
   assert.equal(session.lastResult.correct, true);
   assert.equal(session.lastResult.reason, 'timer');
   assert.equal(session.index, index + 1);
   assert.equal(session.phase, 'running');
   assert.equal(session.selected, null);
-  assert.equal(session.remainingMs, 3000);
+  assert.equal(session.remainingMs, 6000);
   assert.notEqual(api.currentTrial(session).newCard, session.lastResult.newCard);
 });
 
-test('forecasts branch only on public possibilities and announce them before their actual execution', async () => {
+test('forecasts correlate live appearances and later echoes by programme identity', async () => {
   const api = await apiPromise, engine = await enginePromise;
   const session = api.createSession({ n: 1, level: 3, horizon: 4 }, 6789);
   enterScored(api, session);
   const index = session.index;
   const forecast = api.getForecast(session, 4);
   assert.equal(forecast[0].sourceIndex, index - 1);
+  assert.equal(forecast[0].liveId, index);
+  assert.equal(forecast[0].echoId, index - 1);
+  assert.equal(forecast[0].liveCards.length, 1);
+  assert.equal(forecast[0].liveCards[0].stages.length, 3);
+  assert.equal(forecast[1].liveCards.length, 2);
+  assert.equal(forecast[2].echoId, forecast[1].liveId);
+  assert.deepEqual(forecast[2].cards, forecast[1].liveCards);
   assert.equal(forecast[0].visibility, 'remembered');
   assert.equal(forecast[1].visibility, 'current');
   for (let j = 2; j < 4; j++) {
@@ -217,7 +227,6 @@ test('goals persist to their deadline and a mistake never resets either the goal
     const trial = api.currentTrial(session);
     const bad = trial.analysis.choices.find(c => c.valid && c.terminalCost > 0);
     if (!bad || trial.goalRemaining < 2) continue;
-    found = true;
     const goal = session.goal;
     const deadline = session.goalEnd;
     api.chooseAction(session, bad.action);
@@ -226,6 +235,10 @@ test('goals persist to their deadline and a mistake never resets either the goal
     assert.equal(session.goalEnd, deadline);
     assert.deepEqual(session.world, session.lastResult.after);
     const repair = api.currentTrial(session);
+    // A formerly uncertain order can turn out favourably. Only an actually
+    // unreachable carried state establishes the repair case below.
+    if (repair.analysis.reachable) continue;
+    found = true;
     assert.equal(repair.analysis.reachable, false);
     assert.ok(repair.analysis.bestActions.length > 0);
     api.chooseAction(session, repair.analysis.bestActions[0]);
@@ -298,7 +311,7 @@ test('75% promotes, 35% holds, below35% demotes; ending early never changes N', 
 
 test('restoration replays exact cards, worlds, objectives and scores; an active save resumes paused', async () => {
   const api = await apiPromise;
-  const session = api.createSession({ n: 2, level: 4, horizon: 4, trials: 16, seconds: 5.5 }, 1648);
+  const session = api.createSession({ n: 2, level: 4, horizon: 4, trials: 16, seconds: 7.5 }, 1648);
   while (session.index < 9) {
     const trial = api.currentTrial(session);
     if (trial.analysis) api.chooseAction(session, trial.analysis.bestActions[0]);
@@ -306,7 +319,7 @@ test('restoration replays exact cards, worlds, objectives and scores; an active 
   }
   api.revealMemory(session);
   api.chooseAction(session, api.currentTrial(session).analysis.bestActions[0]);
-  api.tick(session, 1234);
+  api.tick(session, 4567);
   const restored = api.restoreSession(api.serializeSession(session));
   assert.ok(restored);
   assert.equal(restored.paused, true);
@@ -382,4 +395,181 @@ test('family evidence counts only explicit unassisted decisions, not omissions o
   assert.equal(family.attemptedCorrect, 1);
   assert.equal(family.assisted, 1);
   assert.equal(family.omissions, 1);
+});
+
+test('the same response window contains three changing causal phases and real charge evolution', async () => {
+  const api = await apiPromise, engine = await enginePromise;
+  let sawPhysicalFlow = false;
+  for (let seed = 10; seed < 25; seed++) {
+    const session = api.createSession({ seconds: 10, level: 3 }, seed);
+    const start = api.currentTrial(session);
+    const snapshots = [];
+    for (const target of [0.10, 0.45, 0.85]) {
+      const elapsed = session.settings.seconds * 1000 - session.remainingMs;
+      assert.equal(api.tick(session, target * 10000 - elapsed), false);
+      const trial = api.currentTrial(session);
+      snapshots.push(trial);
+      assert.equal(trial.index, start.index);
+      assert.equal(session.history.length, 0);
+      assert.equal(session.phase, 'running');
+      assert.equal(api.chooseAction(session, engine.HOLD), true);
+      assert.ok(engine.isValidWorld(session.world));
+    }
+    assert.deepEqual(snapshots.map(t => t.livePhase), [0, 1, 2]);
+    assert.deepEqual(snapshots.map(t => t.liveExecuted), [0, 1, 2]);
+    assert.equal(new Set(snapshots.map(t => engine.cardFingerprint(t.liveCard))).size, 3);
+    const firstTwo = { ...start.newCard, stages: start.newCard.stages.slice(0, 2) };
+    assert.deepEqual(session.world, engine.applyProgramme(start.world, firstTwo).world);
+    assert.equal(snapshots[2].liveObservationComplete, false);
+    sawPhysicalFlow ||= session.liveFlows.length > 0;
+    api.tick(session, 400);
+    assert.equal(api.currentTrial(session).liveObservationComplete, true);
+    assert.equal(session.liveExecuted, 3);
+    assert.equal(session.history.length, 0);
+    assert.equal(api.currentTrial(session).forecast.length, 0);
+  }
+  assert.equal(sawPhysicalFlow, true, 'At least one carried world changes before any trial boundary.');
+});
+
+test('each live stage executes exactly once and its before-state remains available for causal rendering', async () => {
+  const api = await apiPromise, engine = await enginePromise;
+  const session = api.createSession({ seconds: 10, level: 4 }, 741);
+  const initial = [...session.world];
+  const programme = api.currentTrial(session).newCard;
+  api.tick(session, 2400);
+  assert.equal(session.liveExecuted, 1);
+  assert.equal(session.lastLiveEvents.length, 1);
+  assert.deepEqual(api.currentTrial(session).liveBefore, initial);
+  const afterFirst = [...session.world];
+  api.tick(session, 100);
+  assert.deepEqual(session.world, afterFirst);
+  assert.equal(session.lastLiveEvents.length, 0);
+  assert.equal(session.liveEvents.length, 1);
+  api.pauseSession(session);
+  api.tick(session, 60000);
+  assert.equal(session.liveExecuted, 1);
+  assert.deepEqual(session.world, afterFirst);
+  api.resumeSession(session);
+  api.tick(session, 700);
+  assert.equal(session.livePhase, 1);
+  assert.deepEqual(api.currentTrial(session).liveBefore, afterFirst);
+  api.tick(session, 5900);
+  assert.equal(session.index, 0);
+  assert.equal(session.liveExecuted, 3);
+  assert.equal(session.lastLiveEvents.length, 2);
+  assert.deepEqual(session.world, engine.applyProgramme(initial, programme).world);
+  assert.equal(new Set(session.liveEvents.map(e => e.stage)).size, 3);
+  api.tick(session, 10000);
+  assert.equal(session.index, 1);
+  assert.equal(session.history.length, 1);
+  assert.equal(session.lastResult.liveEvents.length, 3);
+  assert.equal(session.liveExecuted, 0);
+  assert.equal(session.remainingMs, 10000);
+});
+
+test('remaining-live forecasts do not replay observed stages or change the end-of-trial decision objective', async () => {
+  const api = await apiPromise;
+  const session = api.createSession({ n: 1, level: 3, horizon: 3, seconds: 10 }, 1062);
+  enterScored(api, session);
+  const initial = api.currentTrial(session);
+  const best = initial.analysis.bestActions;
+  const bestCost = initial.analysis.bestCost;
+  for (const target of [0.25, 0.60, 0.90]) {
+    const elapsed = 10000 - session.remainingMs;
+    api.tick(session, target * 10000 - elapsed);
+    const trial = api.currentTrial(session);
+    assert.equal(trial.forecast[0].liveCards[0].stages.length, 3 - session.liveExecuted);
+    assert.deepEqual(trial.analysis.bestActions, best);
+    assert.equal(trial.analysis.bestCost, bestCost);
+    assert.equal(session.goal, initial.goal);
+  }
+});
+
+test('a currently blocked reservoir can be selected prospectively and become legal before commitment', async () => {
+  const api = await apiPromise, engine = await enginePromise;
+  let found = false;
+  for (let seed = 1; seed < 200 && !found; seed++) {
+    const session = api.createSession({ level: 3, seconds: 10 }, seed);
+    const programme = api.currentTrial(session).newCard;
+    const endLive = engine.applyProgramme(session.world, programme).world;
+    const action = [0, 1, 2, 3].find(a => !engine.legalAction(session.world, a) && engine.legalAction(endLive, a));
+    if (action === undefined) continue;
+    found = true;
+    assert.equal(api.chooseAction(session, action), true);
+    assert.equal(api.currentTrial(session).selectedBlockedNow, true);
+    api.tick(session, 9000);
+    assert.equal(session.selected, action);
+    assert.equal(api.currentTrial(session).selectedBlockedNow, false);
+    api.tick(session, 1000);
+    assert.equal(session.lastResult.valid, true);
+    assert.equal(session.lastResult.blocked, false);
+    assert.equal(session.lastResult.omission, false);
+  }
+  assert.equal(found, true);
+});
+
+test('a selected send blocked at commitment is distinct from Hold and omission and cannot score', async () => {
+  const api = await apiPromise, engine = await enginePromise;
+  let found = false;
+  for (let seed = 1; seed < 100 && !found; seed++) {
+    const session = api.createSession({ n: 1, level: 3, seconds: 10 }, seed);
+    enterScored(api, session);
+    const trial = api.currentTrial(session);
+    const endLive = engine.applyProgramme(session.world, trial.newCard).world;
+    const action = [0, 1, 2, 3].find(a => !engine.legalAction(endLive, a));
+    if (action === undefined) continue;
+    found = true;
+    assert.equal(api.chooseAction(session, action), true);
+    api.advance(session);
+    assert.equal(session.lastResult.action, action);
+    assert.equal(session.lastResult.appliedAction, action);
+    assert.equal(session.lastResult.blocked, true);
+    assert.equal(session.lastResult.omission, false);
+    assert.equal(session.lastResult.correct, false);
+    assert.equal(session.lastResult.valid, false);
+  }
+  assert.equal(found, true);
+});
+
+test('partial live evolution restores canonically and resumes without replaying completed stages', async () => {
+  const api = await apiPromise;
+  const session = api.createSession({ n: 1, level: 4, seconds: 10, horizon: 3 }, 441);
+  enterScored(api, session);
+  api.chooseAction(session, 2);
+  api.tick(session, 6100);
+  assert.equal(session.liveExecuted, 2);
+  const restored = api.restoreSession(api.serializeSession(session));
+  assert.ok(restored);
+  assert.equal(restored.paused, true);
+  assert.equal(restored.liveExecuted, 2);
+  assert.equal(restored.livePhase, session.livePhase);
+  assert.deepEqual(restored.world, session.world);
+  assert.deepEqual(restored.liveEvents, session.liveEvents);
+  assert.equal(restored.lastLiveEvents.length, 0);
+  assert.deepEqual(api.currentTrial(restored).liveBefore, api.currentTrial(session).liveBefore);
+  api.resumeSession(restored);
+  api.tick(restored, 2800); api.tick(session, 2800);
+  assert.equal(restored.lastLiveEvents.length, 1);
+  assert.deepEqual(restored.world, session.world);
+  api.tick(restored, 1100); api.tick(session, 1100);
+  assert.deepEqual(restored.lastResult, session.lastResult);
+});
+
+test('ending during a live trial retains its physical changes without recording a response', async () => {
+  const api = await apiPromise;
+  const session = api.createSession({ n: 1, level: 3, seconds: 10 }, 782);
+  enterScored(api, session);
+  api.tick(session, 6000);
+  const world = [...session.world], history = [...session.history];
+  api.endSession(session);
+  assert.equal(session.endedRemainingMs, 4000);
+  assert.deepEqual(session.world, world);
+  assert.deepEqual(session.history, history);
+  const restored = api.restoreSession(api.serializeSession(session));
+  assert.ok(restored);
+  assert.equal(restored.phase, 'results');
+  assert.equal(restored.completed, false);
+  assert.deepEqual(restored.world, world);
+  assert.deepEqual(restored.history, history);
+  assert.equal(restored.liveExecuted, 2);
 });
