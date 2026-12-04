@@ -20,7 +20,7 @@ test('maze generation is reproducible and does not reuse a repeating n-back cycl
 
 test('all levels produce connected trees with exactly the advertised solution forks', async () => {
   const { createMaze, DIRECTIONS, neighbor } = await engine;
-  for (let level = 1; level <= 6; level += 1) {
+  for (let level = 1; level <= 7; level += 1) {
     const startPositions = new Set();
     const endPositions = new Set();
     for (let seed = 0; seed < 100; seed += 1) {
@@ -184,7 +184,8 @@ test('wrong recall advances once without corrupting history; incomplete recall d
 
 test('invalid level, lag, and round count cannot create incoherent sessions', async () => {
   const { createSession, createMaze } = await engine;
-  for (const level of [0, 7, 1.5, NaN]) assert.throws(() => createMaze({ level }), RangeError);
+  for (const level of [0, 8, 1.5, NaN]) assert.throws(() => createMaze({ level }), RangeError);
+  assert.throws(() => createSession({ level: 7 }), RangeError, 'Legacy recall sessions retain their original level range');
   for (const n of [0, 6, 1.5]) assert.throws(() => createSession({ n }), RangeError);
   for (const rounds of [0, 101, 1.5]) assert.throws(() => createSession({ rounds }), RangeError);
 });

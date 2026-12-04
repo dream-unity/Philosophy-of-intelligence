@@ -1,8 +1,9 @@
-import { createMaze } from './engine.mjs';
+import { makeRng } from './engine.mjs?v=cv3';
+import { createPatternMaze, extractPattern, patternsMatch } from './patterns.mjs?v=cv3';
 
-// Fork positions are channels. Their values come only from the unchanged maze
-// generator's canonical solution, never from an exploratory detour or response.
-export const DEFAULT_KEYS = Object.freeze(['a', 'f', 'j', 'l', 's', 'k']);
+// The complete ordered branching structure is one stimulus and one response.
+// Levels add structural decisions inside that pattern, never extra match keys.
+export const DEFAULT_KEYS = Object.freeze(['a']);
 export const DEFAULT_SETTINGS = Object.freeze({
   level: 1,
   n: 1,
@@ -76,18 +77,48 @@ function addVerdicts(previous, verdicts) {
 }
 
 function patternCopy(pattern) {
-  return { kind: pattern.kind, features: [...pattern.features] };
+  return JSON.parse(JSON.stringify(pattern));
+}
+
+// Seeded, shuffled blocks give a useful mix even in short sessions. The first n
+// trials remain warm-up; roughly 30% of the remaining trials repeat a complete
+// earlier structure. Their rendered boards are created separately by patterns.
+function scheduledMatch(settings, seed, trialIndex) {
+  if (trialIndex < settings.n) return false;
+  const start = settings.n + Math.floor((trialIndex - settings.n) / 10) * 10;
+  const length = Math.min(10, settings.numTrials - start);
+  const count = Math.max(1, Math.round(length * 0.3));
+  const ranked = Array.from({ length }, (_, offset) => ({
+    index: start + offset,
+    rank: makeRng(`${seed}|target:${start + offset}`)(),
+  })).sort((first, second) => first.rank - second.rank || first.index - second.index);
+  return ranked.slice(0, count).some(entry => entry.index === trialIndex);
 }
 
 function makeTrial(settings, seed, trialIndex, history) {
-  const maze = createMaze({ level: settings.level, seed: `${seed}|maze:${trialIndex}` });
   const earlier = trialIndex >= settings.n ? history[trialIndex - settings.n] : null;
+  const shouldMatch = Boolean(earlier && scheduledMatch(settings, seed, trialIndex));
+  const options = { level: settings.level, seed: `${seed}|maze:${trialIndex}` };
+  if (earlier) {
+    options.sourceMaze = earlier.maze;
+    if (shouldMatch) options.matchPattern = earlier.pattern;
+    else {
+      options.avoidPattern = earlier.pattern;
+      options.nearMiss = makeRng(`${seed}|near-miss:${trialIndex}`)() < 0.6;
+    }
+  }
+  const generated = createPatternMaze(options);
+  // Re-extract from the actual passages and solution. A requested target or
+  // shared seed is never itself evidence that two patterns match.
+  const maze = { ...generated, pattern: extractPattern(generated) };
+  const isTarget = Boolean(earlier && patternsMatch(maze.pattern, earlier.pattern));
+  if (earlier && isTarget !== shouldMatch) throw new Error('Maze structure does not satisfy its n-back comparison.');
   return {
     maze,
     targetTrialIndex: earlier ? earlier.trialIndex : null,
-    targets: maze.pattern.features.map((value, index) => Boolean(earlier && value === earlier.pattern.features[index])),
-    responses: Array(settings.level).fill(false),
-    responseTimes: Array(settings.level).fill(null),
+    targets: [isTarget],
+    responses: [false],
+    responseTimes: [null],
   };
 }
 
@@ -95,7 +126,7 @@ export function createSession({ settings: raw = {}, seed = `${Date.now().toStrin
   const settings = sanitizeSettings(raw);
   const sessionSeed = String(seed);
   return {
-    version: 2,
+    version: 3,
     settings,
     seed: sessionSeed,
     trialIndex: 0,
@@ -103,7 +134,7 @@ export function createSession({ settings: raw = {}, seed = `${Date.now().toStrin
     ...makeTrial(settings, sessionSeed, 0, []),
     complete: false,
     score: emptyScore(),
-    perFeature: Array.from({ length: settings.level }, emptyScore),
+    perFeature: [emptyScore()],
     lastResult: null,
   };
 }
@@ -111,7 +142,7 @@ export function createSession({ settings: raw = {}, seed = `${Date.now().toStrin
 /** A click or shortcut immediately records one match response for this channel. */
 export function recordResponse(session, featureIndex, elapsedMs = 0) {
   if (session.complete || !Number.isInteger(featureIndex) || featureIndex < 0
-      || featureIndex >= session.settings.level || session.responses[featureIndex]
+      || featureIndex !== 0 || session.responses[featureIndex]
       || !Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= session.settings.trialTime) return session;
   const responses = [...session.responses];
   const responseTimes = [...session.responseTimes];
@@ -137,6 +168,7 @@ export function finishTrial(session, {
     trialIndex: session.trialIndex,
     warmup: session.trialIndex < session.settings.n,
     targetTrialIndex: session.targetTrialIndex,
+    maze: session.maze,
     pattern: patternCopy(session.maze.pattern),
     targetPattern: earlier ? patternCopy(earlier.pattern) : null,
     targets: [...session.targets],
@@ -152,9 +184,9 @@ export function finishTrial(session, {
   const next = complete ? {
     maze: null,
     targetTrialIndex: null,
-    targets: Array(session.settings.level).fill(false),
-    responses: Array(session.settings.level).fill(false),
-    responseTimes: Array(session.settings.level).fill(null),
+    targets: [false],
+    responses: [false],
+    responseTimes: [null],
   } : makeTrial(session.settings, session.seed, trialIndex, history);
   return {
     ...session,

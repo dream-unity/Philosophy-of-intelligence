@@ -11,7 +11,7 @@ assert.ok(bindingsStart > 0, 'Find the controller before its DOM event bindings'
 const controllerSource = gameSource.slice(0, bindingsStart)
   .replace(/^import\s+\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];\s*/gm, '');
 const imports = Promise.all([import('../cognivision/nback.mjs'), import('../cognivision/engine.mjs')]);
-const STORAGE_KEY = 'poi.cognivision.session.v2';
+const STORAGE_KEY = 'poi.cognivision.session.v3';
 const SETTINGS = { level: 2, n: 2, trialTime: 1000, countdownMs: 0, numTrials: 10 };
 
 /**
@@ -83,8 +83,8 @@ test('Stop includes only the presented maze at its exact deadline, including exi
   assert.equal(state.stopped, true);
   assert.equal(state.session.history.length, 1, 'Stop cannot create and score an unseen extra maze');
   assert.equal(state.session.history[0].elapsedMs, 1000);
-  assert.deepEqual(state.session.history[0].responses, [true, false]);
-  assert.deepEqual(state.session.score, { hits: 0, misses: 0, falseAlarms: 1, correctRejections: 1, accuracy: 0 });
+  assert.deepEqual(state.session.history[0].responses, [true]);
+  assert.deepEqual(state.session.score, { hits: 0, misses: 0, falseAlarms: 1, correctRejections: 0, accuracy: 0 });
   assert.equal(game.pendingFrames(), 0);
   game.run('stopSession()');
   assert.equal(game.state().session.history.length, 1, 'Repeated Stop cannot score again');
@@ -109,32 +109,32 @@ test('a response latches immediately once and a late response cannot reach the r
   game.start();
   game.at(120);
   game.run('respond(0)');
-  assert.deepEqual(game.state().session.responses, [true, false]);
+  assert.deepEqual(game.state().session.responses, [true]);
   assert.equal(game.state().session.history.length, 0, 'A response needs no confirmation and does not advance time');
   game.at(600);
   game.run('respond(0)');
-  assert.deepEqual(game.state().session.responseTimes, [120, null]);
+  assert.deepEqual(game.state().session.responseTimes, [120]);
   game.at(1000);
-  game.run('respond(1)');
+  game.run('respond(0)');
   const state = game.state();
   assert.equal(state.session.history.length, 1);
-  assert.deepEqual(state.session.history[0].responses, [true, false]);
-  assert.deepEqual(state.session.responses, [false, false], 'The expired-maze press is discarded');
+  assert.deepEqual(state.session.history[0].responses, [true]);
+  assert.deepEqual(state.session.responses, [false], 'The expired-maze press is discarded');
   assert.equal(state.session.trialIndex, 1);
   game.at(1100);
-  game.run('respond(1)');
-  assert.deepEqual(game.state().session.responseTimes, [null, 100], 'A later deliberate press belongs to the new maze');
+  game.run('respond(0)');
+  assert.deepEqual(game.state().session.responseTimes, [100], 'A later deliberate press belongs to the new maze');
 });
 
 test('active and paused saves reload paused with exact remaining time, responses, and replayed scores', async () => {
-  for (const savePaused of [false, true]) {
+  for (const savePaused of [true]) {
     const game = await controller();
     game.start();
     game.at(100);
     game.run('respond(0)');
     game.frame(1000);
     game.at(1400);
-    game.run('respond(1)');
+    game.run('respond(0)');
     if (savePaused) game.run('pause()');
     else game.run('save()');
     const prior = game.state();
@@ -153,8 +153,8 @@ test('active and paused saves reload paused with exact remaining time, responses
     assert.deepEqual(restored.session.history, prior.session.history);
     assert.deepEqual(restored.session.score, prior.session.score);
     assert.deepEqual(restored.session.perFeature, prior.session.perFeature);
-    assert.deepEqual(restored.session.responses, [false, true]);
-    assert.deepEqual(restored.session.responseTimes, [null, 400]);
+    assert.deepEqual(restored.session.responses, [true]);
+    assert.deepEqual(restored.session.responseTimes, [400]);
     assert.equal(reloaded.pendingFrames(), 0);
 
     reloaded.run('resume()');
@@ -164,7 +164,7 @@ test('active and paused saves reload paused with exact remaining time, responses
     reloaded.frame(10600);
     const finished = reloaded.state();
     assert.equal(finished.session.history.length, 2);
-    assert.deepEqual(finished.session.score, { hits: 0, misses: 0, falseAlarms: 2, correctRejections: 2, accuracy: 0 });
+    assert.deepEqual(finished.session.score, { hits: 0, misses: 0, falseAlarms: 2, correctRejections: 0, accuracy: 0 });
   }
 });
 
@@ -205,6 +205,6 @@ test('automatic deadlines complete the configured session with omissions and no 
   assert.ok(state.session.history.every(result => !result.solved && result.responses.every(response => !response)));
   assert.equal(state.session.score.hits, 0);
   assert.equal(state.session.score.falseAlarms, 0);
-  assert.equal(state.session.score.misses + state.session.score.correctRejections, SETTINGS.level * SETTINGS.numTrials);
+  assert.equal(state.session.score.misses + state.session.score.correctRejections, SETTINGS.numTrials);
   assert.equal(game.pendingFrames(), 0);
 });

@@ -581,3 +581,102 @@ dialog .settings-note { font-size: .8rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* A single whole-pattern response remains legible at every screen size. */
+.match-button.pattern-button {
+  min-width: 150px;
+  width: 150px;
+  min-height: 62px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 9px 14px;
+  font-size: .95rem;
+}
+.pattern-button .pattern-label { display: inline; }
+.pattern-button .match-result {
+  position: static;
+  flex-basis: 100%;
+  margin: 0;
+  min-height: 0;
+  font-size: .7rem;
+  line-height: 1.2;
+  background: transparent;
+}
+.keybindings { grid-template-columns: minmax(0, 170px); }
+.examples-link {
+  display: inline-block;
+  margin-top: 15px;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--lime);
+  font-size: .88rem;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #71834e;
+  text-underline-offset: 4px;
+  border: 0;
+  background: transparent;
+}
+.examples-link:hover { color: #edf6d6; text-decoration-color: currentColor; }
+
+/* Worked examples use actual maze geometry and the live structural matcher. */
+#help-dialog { width: min(940px, calc(100vw - 28px)); }
+.help-intro { font-size: 1rem; line-height: 1.7; color: var(--text); margin: -7px 0 22px; max-width: 760px; }
+#help-dialog .help-steps p { font-size: .94rem; }
+#help-dialog .help-steps strong { font-size: 1rem; }
+.pattern-rule-note { padding: 18px 20px; border: 1px solid #59664e; border-radius: 11px; margin: 25px 0; background: #223125; }
+.pattern-rule-note strong { font-size: 1rem; font-weight: 600; color: var(--lime); }
+.pattern-rule-note p { font-size: .94rem; line-height: 1.7; color: var(--muted); margin-top: 8px; }
+.worked-examples { border-top: 1px solid var(--line); padding-top: 25px; margin: 28px 0; scroll-margin-top: 20px; outline: none; }
+.worked-examples h3 { font-size: 1.65rem; font-weight: 550; line-height: 1.25; letter-spacing: -.03em; margin: 8px 0 13px; }
+.examples-intro, .examples-footnote { font-size: .94rem; line-height: 1.7; color: var(--muted); }
+.examples-footnote { margin-top: 18px; }
+.example-mazes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 23px; }
+.worked-maze { min-width: 0; border: 1px solid #48594b; border-radius: 14px; background: #14211c; padding: 18px; }
+.worked-maze-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.worked-maze-heading h4 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.example-verdict { border: 1px solid #6d7755; border-radius: 20px; padding: 4px 9px; color: var(--lime); font-size: .85rem; white-space: nowrap; }
+.example-verdict.match { color: #a4e4c6; border-color: #527b62; background: #20392c; }
+.example-verdict.different { color: #f0ca8c; border-color: #7b6542; background: #352f22; }
+.example-comparison { font-size: .88rem; color: var(--muted); margin-top: 6px; }
+.example-board { width: min(100%, 320px); margin: 17px auto 18px; }
+.example-board svg { width: 100%; height: auto; display: block; overflow: visible; }
+.example-board .maze-route { opacity: .92; stroke-width: 7; }
+.example-branch { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+.example-branch-1 { stroke: var(--gold); }
+.example-branch-2 { stroke: #baa7e5; }
+.example-fork { stroke: #17251d; stroke-width: 2; }
+.example-fork-1 { fill: var(--gold); }
+.example-fork-2 { fill: #baa7e5; }
+.example-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.example-steps li { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px; font-size: .88rem; line-height: 1.5; }
+.example-steps strong { font-weight: 550; color: var(--gold); }
+.example-steps li:nth-child(2) strong { color: #c8b7ee; }
+.example-steps span { color: var(--text); }
+.example-explanation { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; line-height: 1.7; }
+
+@media (max-width: 650px) {
+  .example-mazes { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  #help-dialog { padding-inline: 21px; }
+  .worked-maze { padding: 17px; }
+}
+@media (max-width: 500px) {
+  .match-button.pattern-button { min-width: 138px; width: 138px; min-height: 58px; font-size: .9rem; padding: 7px 12px; gap: 3px 10px; }
+  .pattern-button .match-result { position: static; font-size: .68rem; }
+  #help-dialog { padding-inline: 18px; }
+  .pattern-rule-note { padding: 15px; }
+  .worked-maze { padding: 14px; }
+  .example-steps li { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; }
+}
+@media (orientation: landscape) and (min-width: 480px) and (max-height: 600px) {
+  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .match-button.pattern-button {
+    min-width: 142px;
+    width: 142px;
+    min-height: 48px;
+    padding: 5px 10px;
+    font-size: .88rem;
+    gap: 3px 9px;
+  }
+  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .pattern-button .match-result { font-size: .65rem; }
+}

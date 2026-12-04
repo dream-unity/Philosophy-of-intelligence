@@ -1,14 +1,15 @@
-import { DIRECTIONS, neighbor } from './engine.mjs';
+import { DIRECTIONS, neighbor } from './engine.mjs?v=cv3';
 import {
   sanitizeSettings, createSession, recordResponse, finishTrial,
   createClock, clockStep, pauseClock, resumeClock,
-} from './nback.mjs?v=cv2';
+} from './nback.mjs?v=cv3';
+import { renderWorkedExamples } from './examples.mjs?v=cv3';
 
 const $ = id => document.getElementById(id);
 const LABELS = { N: 'Up', E: 'Right', S: 'Down', W: 'Left' };
 const VERDICTS = { hit: 'Hit', miss: 'Miss', falseAlarm: 'False alarm', correctRejection: 'Correct rejection' };
-const STORAGE_KEY = 'poi.cognivision.session.v2';
-const SETTINGS_KEY = 'poi.cognivision.settings.v2';
+const STORAGE_KEY = 'poi.cognivision.session.v3';
+const SETTINGS_KEY = 'poi.cognivision.settings.v3';
 const CELL = 44;
 const PAD = 14;
 let settings = loadSettings();
@@ -35,8 +36,10 @@ function loadSettings() {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     if (saved) return sanitizeSettings(JSON.parse(saved));
-    // Old direction-entry sessions cannot become match-response sessions. Only
-    // their level/distance preferences carry forward; old saves remain intact.
+    // Timing/preferences can carry forward. Directional response histories
+    // cannot be replayed as judgments about complete structural patterns.
+    const timed = localStorage.getItem('poi.cognivision.settings.v2');
+    if (timed) return sanitizeSettings(JSON.parse(timed));
     const old = JSON.parse(localStorage.getItem('poi.cognivision.session.v1') || 'null');
     return sanitizeSettings(old ? { level: old.level, n: old.n } : {});
   } catch { return sanitizeSettings(); }
@@ -49,7 +52,7 @@ function save() {
     else {
       const snapshotClock = clock && active() ? clockStep(clock, performance.now()) : clock;
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 2, settings: session.settings, seed: session.seed, phase, pausedPhase, stopped,
+        version: 3, settings: session.settings, seed: session.seed, phase, pausedPhase, stopped,
         history: session.history.map(result => ({
           responses: result.responses, responseTimes: result.responseTimes,
           solved: result.solved, elapsedMs: result.elapsedMs,
@@ -75,9 +78,9 @@ function validRoute(candidate, maze) {
 }
 
 function replayResponses(rebuilt, record) {
-  if (!Array.isArray(record.responses) || record.responses.length !== rebuilt.settings.level
+  if (!Array.isArray(record.responses) || record.responses.length !== rebuilt.responses.length
       || record.responses.some(value => typeof value !== 'boolean')
-      || !Array.isArray(record.responseTimes) || record.responseTimes.length !== rebuilt.settings.level) throw new Error('Invalid responses');
+      || !Array.isArray(record.responseTimes) || record.responseTimes.length !== rebuilt.responses.length) throw new Error('Invalid responses');
   for (let index = 0; index < record.responses.length; index += 1) {
     if (!record.responses[index]) continue;
     const elapsed = record.responseTimes[index];
@@ -92,7 +95,7 @@ function restore() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw || raw.length > 1500000) return false;
     const saved = JSON.parse(raw);
-    if (saved.version !== 2 || typeof saved.seed !== 'string' || saved.seed.length > 160
+    if (saved.version !== 3 || typeof saved.seed !== 'string' || saved.seed.length > 160
         || !Array.isArray(saved.history) || !['countdown', 'playing', 'paused', 'summary'].includes(saved.phase)) return false;
     let rebuilt = createSession({ settings: saved.settings, seed: saved.seed });
     if (saved.history.length > rebuilt.settings.numTrials) return false;
@@ -276,7 +279,7 @@ function metric(id, value, detail) {
 }
 
 function renderMetrics() {
-  metric('level-label', `Level ${settings.level}`, `${settings.level} ${settings.level === 1 ? 'fork' : 'forks'}`);
+  metric('level-label', `Level ${settings.level}`, `${settings.level + 1} decisions · one pattern`);
   metric('n-label', `${settings.n}-back`, settings.n === 1 ? 'previous maze' : `${settings.n} mazes earlier`);
   const trial = phase === 'summary' ? session.history.length : session ? session.trialIndex + 1 : 0;
   metric('round-label', trial ? `Maze ${trial}` : 'Ready', `of ${settings.numTrials}`);
@@ -334,7 +337,7 @@ function renderMaze() {
   svg.innerHTML = `<title id="maze-title">Maze ${session.trialIndex + 1}</title><desc id="maze-description">${description}</desc>${layers.join('')}`;
   const available = DIRECTIONS.filter(direction => neighbor(maze, current, direction) !== null);
   setText('position-status', phase === 'playing'
-    ? `Row ${Math.floor(current / maze.size) + 1}, column ${current % maze.size + 1}. ${isSolved() ? 'Exit reached. Compare the fork directions and respond before time expires.' : `Open directions: ${available.map(direction => LABELS[direction]).join(', ')}.`}`
+    ? `Row ${Math.floor(current / maze.size) + 1}, column ${current % maze.size + 1}. ${isSolved() ? 'Exit reached. Compare the complete branching pattern and respond before time expires.' : `Open directions: ${available.map(direction => LABELS[direction]).join(', ')}.`}`
     : 'Maze controls become available when play resumes.');
   for (const button of document.querySelectorAll('[data-move]')) button.disabled = phase !== 'playing' || !available.includes(button.dataset.move);
   $('undo-route').disabled = phase !== 'playing' || route.length <= 1;
@@ -360,30 +363,30 @@ function renderBoardState() {
   $('cover-resume').hidden = phase !== 'paused';
   setText('phase-tag', phase === 'paused' ? 'Paused' : phase === 'countdown' ? 'Get ready' : phase === 'ready' ? 'Ready'
     : session.trialIndex < settings.n ? `Warm-up ${session.trialIndex + 1} / ${settings.n}` : `${settings.n}-back`);
-  setText('maze-kicker', session ? `Maze ${session.trialIndex + 1} · ${settings.level} ${settings.level === 1 ? 'fork choice' : 'fork choices'}` : 'Planning × working memory');
-  setText('maze-heading', phase === 'ready' ? 'Find the route. Spot the match.' : phase === 'paused' ? 'Your place is kept.' : isSolved() ? 'Route found. Compare the forks.' : 'Find the exit.');
+  setText('maze-kicker', session ? `Maze ${session.trialIndex + 1} · ${settings.level + 1} decisions · one pattern` : 'Planning × working memory');
+  setText('maze-heading', phase === 'ready' ? 'Find the route. Remember its structure.' : phase === 'paused' ? 'Your place is kept.' : isSolved() ? 'Route found. Compare the whole pattern.' : 'Find the exit.');
   if (phase === 'ready') {
     setText('cover-title', 'A route becomes a memory.');
     setText('cover-detail', 'Choose your pace, then press Play. Each maze has its own countdown.');
   } else if (phase === 'countdown') {
     setText('cover-title', 'Get ready.');
-    setText('cover-detail', `${settings.trialTime / 1000} seconds per maze. Press a fork’s letter only when its direction matches ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
+    setText('cover-detail', `${settings.trialTime / 1000} seconds per maze. Press ${settings.keybindings[0].toUpperCase()} only when the whole decision pattern matches ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
   } else if (phase === 'paused') {
     setText('cover-title', 'Session paused.');
     setText('cover-detail', pauseReason);
   }
   if (session) {
     const warmup = session.trialIndex < settings.n;
-    setText('match-heading', warmup ? 'Build the first memory.' : 'Same fork. Same direction?');
+    setText('match-heading', warmup ? 'Remember the whole pattern.' : 'Same structure, all the way through?');
     setText('match-instruction', warmup
-      ? `Remember this maze’s fork directions in order. The first ${settings.n === 1 ? 'maze has' : `${settings.n} mazes have`} no earlier match yet.`
-      : `Compare each fork’s direction with the same fork in maze ${session.targetTrialIndex + 1}, exactly ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
+      ? `Follow the correct route’s ${settings.level + 1} decision points in order. Remember how the alternative branches at each point end or divide again. The first ${settings.n === 1 ? 'maze has' : `${settings.n} mazes have`} no earlier match yet.`
+      : `Compare the entire ordered branching pattern with maze ${session.targetTrialIndex + 1}, exactly ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back. Every decision point and the complete branching structure of its alternatives must agree.`);
     setText('match-detail', warmup
       ? 'Leave the response buttons untouched during warm-up. A press counts as a false alarm. The timer still advances automatically.'
-      : 'If a direction matches, tap that fork’s button or press its letter once. If it differs, leave it untouched. Each fork is scored separately.');
+      : `One altered branch or changed decision order makes a non-match. Screen directions, corridor lengths and bends do not count. Press Pattern (${settings.keybindings[0].toUpperCase()}) once only for a whole-pattern match.`);
     const result = session.lastResult;
     setText('last-trial-feedback', result && settings.feedback === 'show'
-      ? `Maze ${result.trialIndex + 1}: ${result.verdicts.map((verdict, index) => `Fork ${index + 1} — ${VERDICTS[verdict].toLowerCase()}`).join('; ')}.` : '');
+      ? `Maze ${result.trialIndex + 1}: ${VERDICTS[result.verdicts[0]]}.` : '');
   }
   const ruleKey = document.querySelector('.rule-key');
   if (ruleKey) ruleKey.textContent = settings.keybindings[0].toUpperCase();
@@ -391,56 +394,49 @@ function renderBoardState() {
 }
 
 function renderDock() {
-  const signature = `${settings.level}:${settings.keybindings.join('')}`;
+  const signature = settings.keybindings[0];
   if (signature !== dockSignature) {
     dockSignature = signature;
     $('dock-left').replaceChildren();
     $('dock-right').replaceChildren();
-    const left = settings.level <= 3 ? Array.from({ length: Math.ceil(settings.level / 2) }, (_, i) => i) : [0, 1, 4].filter(i => i < settings.level);
-    for (let index = 0; index < settings.level; index += 1) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'match-button';
-      button.dataset.feature = String(index);
-      const label = document.createElement('span');
-      label.className = 'match-label';
-      const word = document.createElement('span');
-      word.className = 'feature-word';
-      word.textContent = 'Fork ';
-      label.append(word, document.createTextNode(String(index + 1)));
-      const key = document.createElement('kbd');
-      key.className = 'key-cap';
-      key.textContent = settings.keybindings[index].toUpperCase();
-      const result = document.createElement('small');
-      result.className = 'match-result';
-      button.append(label, key, result);
-      $(left.includes(index) ? 'dock-left' : 'dock-right').append(button);
-    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'match-button pattern-button';
+    button.dataset.feature = '0';
+    const label = document.createElement('span');
+    label.className = 'match-label pattern-label';
+    label.textContent = 'Pattern';
+    const key = document.createElement('kbd');
+    key.className = 'key-cap';
+    key.textContent = settings.keybindings[0].toUpperCase();
+    const result = document.createElement('small');
+    result.className = 'match-result';
+    button.append(label, key, result);
+    $('dock-left').append(button);
   }
-  for (const button of document.querySelectorAll('[data-feature]')) {
-    const index = Number(button.dataset.feature);
-    const pressed = Boolean(session?.responses[index] && phase !== 'summary');
-    const feedback = pressed && settings.feedback === 'show';
-    const hit = feedback && session.targets[index];
-    button.disabled = phase !== 'playing' || pressed;
-    button.setAttribute('aria-pressed', String(pressed));
-    button.setAttribute('aria-label', `Fork ${index + 1}: match (${settings.keybindings[index].toUpperCase()})${pressed ? ' — response recorded' : ''}`);
-    button.classList.toggle('is-pressed', pressed);
-    button.classList.toggle('is-hit', Boolean(hit));
-    button.classList.toggle('is-false', feedback && !hit);
-    button.querySelector('.match-result').textContent = pressed ? feedback ? hit ? 'Hit' : 'False alarm' : 'Recorded' : 'Match';
-  }
+  const button = document.querySelector('[data-feature="0"]');
+  const pressed = Boolean(session?.responses[0] && phase !== 'summary');
+  const feedback = pressed && settings.feedback === 'show';
+  const hit = feedback && session.targets[0];
+  button.disabled = phase !== 'playing' || pressed;
+  button.setAttribute('aria-pressed', String(pressed));
+  button.setAttribute('aria-label', `Whole pattern match (${settings.keybindings[0].toUpperCase()})${pressed ? ' — response recorded' : ''}`);
+  button.classList.toggle('is-pressed', pressed);
+  button.classList.toggle('is-hit', Boolean(hit));
+  button.classList.toggle('is-false', feedback && !hit);
+  button.querySelector('.match-result').textContent = pressed ? feedback ? hit ? 'Hit' : 'False alarm' : 'Recorded' : 'Match';
   setText('play-toggle', phase === 'ready' || phase === 'summary' ? 'Play' : 'Stop');
   $('play-toggle').setAttribute('aria-label', phase === 'ready' || phase === 'summary' ? 'Play session' : 'Stop session');
   const warmup = session && session.trialIndex < settings.n;
   setText('dock-instruction', phase === 'summary' ? 'Session recorded. Play again or change your settings.'
-    : phase === 'playing' && warmup ? 'Warm-up: remember the directions. No matches yet.'
-    : `Press a fork’s letter only when its direction matches ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
+    : phase === 'playing' && warmup ? 'Warm-up: remember the whole branching pattern. No match yet.'
+    : `Press Pattern only when the complete structure matches ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
   setText('dock-status', phase === 'ready' ? 'Choose your settings, then press Play.'
     : phase === 'paused' ? 'Paused · Resume above · Space stops the session'
     : phase === 'countdown' ? 'Get ready · Your first maze appears after the countdown'
     : phase === 'summary' ? `${session.history.length} ${session.history.length === 1 ? 'trial' : 'trials'} recorded`
-    : `${session.responses.filter(Boolean).length} of ${settings.level} match responses recorded · Next maze is automatic`);
+    : pressed ? 'Match response recorded · Next maze is automatic'
+    : 'No response means no match · Next maze is automatic');
 }
 
 function renderSummary() {
@@ -458,7 +454,7 @@ function renderSummary() {
   setText('summary-correct-rejections', score.correctRejections);
   $('feature-results').replaceChildren(...session.perFeature.map((result, index) => {
     const row = document.createElement('tr');
-    for (const [column, value] of [index + 1, result.hits, result.misses, result.falseAlarms, result.correctRejections, `${result.accuracy}%`].entries()) {
+    for (const [column, value] of ['Pattern', result.hits, result.misses, result.falseAlarms, result.correctRejections, `${result.accuracy}%`].entries()) {
       const cell = document.createElement(column ? 'td' : 'th');
       if (!column) cell.scope = 'row';
       cell.textContent = String(value);
@@ -467,7 +463,7 @@ function renderSummary() {
     return row;
   }));
   setText('summary-suggestion', settings.level < 6
-    ? `Level ${settings.level + 1} adds one more fork to compare. Your n-back distance stays at ${settings.n}. You can also repeat this level with fresh mazes.`
+    ? `Level ${settings.level + 1} adds one more decision point to the pattern. Every part still has to match together. Your n-back distance stays at ${settings.n}. You can also repeat this level with fresh mazes.`
     : 'Repeat with fresh mazes, or change your n-back distance and pace in Settings.');
   $('next-level').hidden = settings.level >= 6;
   setText('next-level', `Try level ${settings.level + 1}`);
@@ -475,7 +471,7 @@ function renderSummary() {
 
 function render() {
   document.body.dataset.phase = phase;
-  document.body.dataset.features = settings.level;
+  document.body.dataset.features = 1;
   $('play-area').hidden = phase === 'summary';
   $('summary-panel').hidden = phase !== 'summary';
   $('setup-panel').hidden = phase !== 'ready';
@@ -567,7 +563,7 @@ function fillSettings() {
   $('feedback-select').value = settings.feedback;
   $('keybindings').replaceChildren(...settings.keybindings.map((key, index) => {
     const label = document.createElement('label');
-    label.textContent = `Fork ${index + 1}`;
+    label.textContent = 'Whole pattern';
     const input = document.createElement('input');
     input.type = 'text';
     input.maxLength = 1;
@@ -575,7 +571,7 @@ function fillSettings() {
     input.required = true;
     input.autocomplete = 'off';
     input.spellcheck = false;
-    input.setAttribute('aria-label', `Response key for Fork ${index + 1}`);
+    input.setAttribute('aria-label', 'Pattern response key');
     input.dataset.keybinding = index;
     input.dataset.previous = key.toUpperCase();
     input.value = key.toUpperCase();
@@ -653,7 +649,7 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (phase !== 'playing') return;
-  const feature = settings.keybindings.slice(0, settings.level).indexOf(key);
+  const feature = settings.keybindings.indexOf(key);
   if (feature >= 0) {
     event.preventDefault();
     if (!event.repeat) respond(feature);
@@ -673,10 +669,14 @@ $('setup-form').addEventListener('change', () => {
   settings = readSetup();
   render(); save();
 });
-$('help-open').addEventListener('click', () => {
+function openHelp(showExamples = false) {
   pause('Instructions are closed. Resume when you are ready.');
+  renderWorkedExamples($('example-mazes'));
   $('help-dialog').showModal();
-});
+  if (showExamples) $('worked-examples').scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+$('help-open').addEventListener('click', () => openHelp());
+for (const button of document.querySelectorAll('[data-open-examples]')) button.addEventListener('click', () => openHelp(true));
 $('settings-open').addEventListener('click', () => {
   if (phase === 'ready' && $('setup-form').checkValidity()) settings = readSetup();
   pause('Settings are closed. Resume to keep this session and its remaining time.');

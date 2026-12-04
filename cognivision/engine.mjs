@@ -6,7 +6,7 @@
  */
 export const DIRECTIONS = Object.freeze(['N', 'E', 'S', 'W']);
 const DELTAS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const SIZES = [5, 5, 6, 7, 8, 9];
+const SIZES = [5, 5, 6, 7, 8, 9, 10];
 
 function integerInRange(value, minimum, maximum, name) {
   if (!Number.isInteger(value) || value < minimum || value > maximum) {
@@ -193,7 +193,7 @@ function directionBetween(size, first, second) {
 }
 
 export function createMaze({ level = 1, seed = freshSeed() } = {}) {
-  integerInRange(level, 1, 6, 'Level');
+  integerInRange(level, 1, 7, 'Level');
   const size = SIZES[level - 1];
   const rng = makeRng(seed);
   const meetsPlanningMinimum = candidate => candidate.path.length >= size + level * 2

@@ -2,7 +2,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const nback = import('../cognivision/nback.mjs');
 const ntropy = import('../N-tropy/engine.mjs');
-const mazeEngine = import('../cognivision/engine.mjs');
+const patterns = import('../cognivision/patterns.mjs');
+
+const verdictKey = { hit: 'hits', miss: 'misses', falseAlarm: 'falseAlarms', correctRejection: 'correctRejections' };
+
+function compassChoices(maze) {
+  return maze.decisionCells.map(cell => {
+    const index = maze.solution.indexOf(cell);
+    const difference = maze.solution[index + 1] - cell;
+    return difference === -maze.size ? 'N' : difference === maze.size ? 'S' : difference === 1 ? 'E' : 'W';
+  }).join('');
+}
 
 test('four response and omission outcomes and accuracy match N-tropy exactly', async () => {
   const { evaluateResponses, computeAccuracy } = await nback;
@@ -27,15 +37,15 @@ test('four response and omission outcomes and accuracy match N-tropy exactly', a
   assert.equal(computeAccuracy(1, 1, 1), 33);
 });
 
-test('timed settings retain valid controls, clamp invalid ranges and guarantee unique shortcuts', async () => {
+test('timed settings retain one whole-pattern key, valid timing, and bounded levels', async () => {
   const { sanitizeSettings, DEFAULT_KEYS } = await nback;
   assert.deepEqual(sanitizeSettings(), {
     level: 1, n: 1, trialTime: 20000, countdownMs: 3000, numTrials: 35,
-    feedback: 'show', keybindings: ['a', 'f', 'j', 'l', 's', 'k'],
+    feedback: 'show', keybindings: ['a'],
   });
   const settings = sanitizeSettings({
     level: 99, n: 0, trialTime: 999999, countdownMs: -8, numTrials: 3,
-    feedback: 'hide', keybindings: [' F ', 'f', 'Shift', 'é', '3', '3'],
+    feedback: 'hide', keybindings: [' F ', 'j', 'l'],
   });
   assert.equal(settings.level, 6);
   assert.equal(settings.n, 1);
@@ -43,11 +53,10 @@ test('timed settings retain valid controls, clamp invalid ranges and guarantee u
   assert.equal(settings.countdownMs, 0);
   assert.equal(settings.numTrials, 10);
   assert.equal(settings.feedback, 'hide');
-  assert.equal(settings.keybindings[0], 'f');
-  assert.equal(settings.keybindings[4], '3');
-  assert.equal(new Set(settings.keybindings).size, 6);
-  assert.ok(settings.keybindings.every(key => /^[a-z0-9]$/.test(key)));
-  assert.deepEqual(DEFAULT_KEYS, ['a', 'f', 'j', 'l', 's', 'k']);
+  assert.deepEqual(settings.keybindings, ['f'], 'Old fork bindings must not create hidden response channels');
+  assert.deepEqual(sanitizeSettings({ keybindings: ['Shift'] }).keybindings, ['a']);
+  assert.deepEqual(sanitizeSettings({ keybindings: ['3'] }).keybindings, ['3']);
+  assert.deepEqual(DEFAULT_KEYS, ['a']);
   assert.equal(sanitizeSettings({ trialTime: 14235 }).trialTime, 14200);
   assert.equal(sanitizeSettings({ trialTime: 0 }).trialTime, 1000);
   assert.equal(sanitizeSettings({ trialTime: NaN }).trialTime, 20000);
@@ -55,96 +64,129 @@ test('timed settings retain valid controls, clamp invalid ranges and guarantee u
   assert.equal(sanitizeSettings(null).n, 1);
 });
 
-test('responses latch once immediately and are rejected at or after the deadline', async () => {
+test('one whole-pattern response latches immediately; extra fork channels and late responses are rejected', async () => {
   const { createSession, recordResponse } = await nback;
-  const session = createSession({ settings: { level: 3, trialTime: 1000 }, seed: 'responses' });
+  const session = createSession({ settings: { level: 3, trialTime: 1000 }, seed: 'responses-v3' });
   const before = JSON.stringify(session);
-  const changed = recordResponse(session, 1, 235);
+  const changed = recordResponse(session, 0, 235);
   assert.notEqual(changed, session);
-  assert.deepEqual(changed.responses, [false, true, false]);
-  assert.deepEqual(changed.responseTimes, [null, 235, null]);
+  assert.deepEqual(changed.responses, [true]);
+  assert.deepEqual(changed.responseTimes, [235]);
   assert.equal(JSON.stringify(session), before);
   assert.equal(changed.trialIndex, 0);
   assert.equal(changed.history.length, 0);
-  assert.equal(recordResponse(changed, 1, 500), changed, 'repeated press cannot replace original response');
-  assert.equal(recordResponse(changed, -1, 500), changed);
-  assert.equal(recordResponse(changed, 3, 500), changed);
-  assert.equal(recordResponse(changed, 0.5, 500), changed);
-  assert.equal(recordResponse(changed, 0, -1), changed);
-  assert.equal(recordResponse(changed, 0, NaN), changed);
-  assert.equal(recordResponse(changed, 0, 1000), changed);
-  assert.equal(recordResponse(changed, 0, 1500), changed);
-  assert.equal(recordResponse(changed, 0, 999).responses[0], true);
+  assert.equal(recordResponse(changed, 0, 500), changed, 'Repeated press cannot replace the first response');
+  assert.equal(recordResponse(session, -1, 500), session);
+  assert.equal(recordResponse(session, 1, 500), session);
+  assert.equal(recordResponse(session, 0.5, 500), session);
+  assert.equal(recordResponse(session, 0, -1), session);
+  assert.equal(recordResponse(session, 0, NaN), session);
+  assert.equal(recordResponse(session, 0, 1000), session);
+  assert.equal(recordResponse(session, 0, 1500), session);
+  assert.equal(recordResponse(session, 0, 999).responses[0], true);
 });
 
-test('warm-up presses are false alarms and silence is a correct rejection like N-tropy', async () => {
+test('warm-up has no matching pattern; presses are false alarms and silence is a correct rejection', async () => {
   const { createSession, recordResponse, finishTrial } = await nback;
-  let session = createSession({ settings: { level: 2, n: 3 }, seed: 'warmup' });
+  let session = createSession({ settings: { level: 2, n: 3 }, seed: 'warmup-v3' });
   for (let trialIndex = 0; trialIndex < 3; trialIndex += 1) {
-    assert.deepEqual(session.targets, [false, false]);
+    assert.deepEqual(session.targets, [false]);
     assert.equal(session.targetTrialIndex, null);
-    session = recordResponse(session, 0, 100);
+    if (trialIndex !== 1) session = recordResponse(session, 0, 100);
     session = finishTrial(session);
     assert.equal(session.lastResult.warmup, true);
-    assert.deepEqual(session.lastResult.verdicts, ['falseAlarm', 'correctRejection']);
+    assert.deepEqual(session.lastResult.verdicts, [trialIndex === 1 ? 'correctRejection' : 'falseAlarm']);
   }
   assert.equal(session.history.length, 3);
-  assert.deepEqual(session.score, { hits: 0, misses: 0, falseAlarms: 3, correctRejections: 3, accuracy: 0 });
+  assert.deepEqual(session.score, { hits: 0, misses: 0, falseAlarms: 2, correctRejections: 1, accuracy: 0 });
   assert.equal(session.targetTrialIndex, 0);
 });
 
-test('every presented maze enters exact-lag history even with no solved route or response', async () => {
+test('all levels and lags compare the complete branching pattern of the exact earlier presented maze', async () => {
   const { createSession, finishTrial, recordResponse } = await nback;
-  const { createMaze } = await mazeEngine;
+  const { extractPattern, patternsMatch } = await patterns;
+  let directionChangedOnMatch = false;
+  let partialPatternRejected = false;
   for (let level = 1; level <= 6; level += 1) {
     for (let n = 1; n <= 5; n += 1) {
-      let session = createSession({ settings: { level, n, numTrials: 10 }, seed: `lag-${level}-${n}` });
+      let session = createSession({ settings: { level, n, numTrials: 10 }, seed: `structure-lag-${level}-${n}` });
+      assert.equal(session.version, 3);
       const counts = { hits: 0, misses: 0, falseAlarms: 0, correctRejections: 0 };
+      let matches = 0;
       for (let trialIndex = 0; trialIndex < 10; trialIndex += 1) {
-        assert.deepEqual(session.maze, createMaze({ level, seed: `lag-${level}-${n}|maze:${trialIndex}` }), 'maze generator must remain identical');
         const earlier = trialIndex >= n ? session.history[trialIndex - n] : null;
-        const expected = session.maze.pattern.features.map((direction, index) => Boolean(earlier && direction === earlier.pattern.features[index]));
-        assert.deepEqual(session.targets, expected);
+        const observed = extractPattern(session.maze);
+        assert.deepEqual(session.maze.pattern, observed, 'Pattern is extracted from the displayed passages');
+        assert.equal(observed.features.length, level + 1, 'Level 1 starts with a composite of two ordered decisions');
+        const expected = Boolean(earlier && patternsMatch(observed, earlier.pattern));
+        assert.deepEqual(session.targets, [expected]);
         assert.equal(session.targetTrialIndex, trialIndex >= n ? trialIndex - n : null);
-        // Only respond on alternating targets; all other channels test silence.
-        for (let feature = 0; feature < level; feature += 1) {
-          if (expected[feature] && trialIndex % 2) session = recordResponse(session, feature, 100);
+        if (expected) {
+          matches += 1;
+          if (compassChoices(session.maze) !== compassChoices(earlier.maze)) directionChangedOnMatch = true;
+          assert.notDeepEqual(session.maze.cells, earlier.maze.cells, 'A matching structure is redrawn as a different maze');
+        } else if (earlier && observed.features.some((feature, index) => JSON.stringify(feature) === JSON.stringify(earlier.pattern.features[index]))) {
+          partialPatternRejected = true;
         }
+        // Alternate true-target responses, retaining both hits and omissions.
+        if (expected && trialIndex % 2) session = recordResponse(session, 0, 100);
         const pattern = structuredClone(session.maze.pattern);
         const before = JSON.stringify(session);
         const next = finishTrial(session, { solved: false, expectedTrialIndex: trialIndex });
-        assert.equal(JSON.stringify(session), before, 'closing a trial is immutable');
+        assert.equal(JSON.stringify(session), before, 'Closing and constructing the next trial do not mutate its source');
         assert.equal(next.history.length, trialIndex + 1);
         assert.deepEqual(next.history[trialIndex].pattern, pattern);
+        assert.deepEqual(extractPattern(next.history[trialIndex].maze), pattern);
         assert.equal(next.history[trialIndex].solved, false);
         assert.equal(next.trialIndex, trialIndex + 1);
-        for (const verdict of next.lastResult.verdicts) counts[({ hit: 'hits', miss: 'misses', falseAlarm: 'falseAlarms', correctRejection: 'correctRejections' })[verdict]] += 1;
+        assert.equal(next.lastResult.verdicts.length, 1);
+        counts[verdictKey[next.lastResult.verdicts[0]]] += 1;
         session = next;
       }
+      assert.ok(matches >= 1 && matches <= 4, `A short session contains a useful mixture at level ${level}, n=${n}`);
       assert.equal(session.complete, true);
       assert.equal(session.maze, null);
-      assert.equal(session.history.length, 10, 'configured total includes warm-up');
+      assert.equal(session.history.length, 10, 'Configured total includes warm-up');
       for (const [key, value] of Object.entries(counts)) assert.equal(session.score[key], value);
-      assert.equal(Object.values(counts).reduce((sum, value) => sum + value, 0), level * 10);
-      assert.equal(session.perFeature.length, level);
-      assert.equal(session.perFeature.reduce((sum, score) => sum + score.misses, 0), session.score.misses);
+      assert.equal(Object.values(counts).reduce((sum, value) => sum + value, 0), 10, 'One scored comparison per presented maze');
+      assert.equal(session.perFeature.length, 1);
+      assert.deepEqual(session.perFeature[0], session.score);
       assert.equal(finishTrial(session), session);
       assert.equal(recordResponse(session, 0, 10), session);
     }
   }
+  assert.ok(directionChangedOnMatch, 'Changing compass choices must not prevent a whole-structure match');
+  assert.ok(partialPatternRejected, 'Sharing some fork situations must not be mistaken for a complete match');
 });
 
-test('stale boundary callbacks cannot finish the next trial and saved state continues exactly', async () => {
+test('target scheduling and maze generation are deterministic and independent of player responses', async () => {
+  const { createSession, finishTrial, recordResponse } = await nback;
+  let responding = createSession({ settings: { level: 3, n: 2, numTrials: 10 }, seed: 'same-stream' });
+  let silent = createSession({ settings: { level: 3, n: 2, numTrials: 10 }, seed: 'same-stream' });
+  for (let index = 0; index < 10; index += 1) {
+    assert.deepEqual(responding.maze, silent.maze);
+    assert.deepEqual(responding.targets, silent.targets);
+    responding = finishTrial(recordResponse(responding, 0, 100), { solved: true });
+    silent = finishTrial(silent, { solved: false });
+  }
+  assert.deepEqual(responding.history.map(result => result.targets), silent.history.map(result => result.targets));
+  assert.notDeepEqual(responding.score, silent.score);
+});
+
+test('structural patterns are deep-copied, and saved state continues through the same deterministic maze stream', async () => {
   const { createSession, recordResponse, finishTrial } = await nback;
-  let session = createSession({ settings: { level: 4, n: 2 }, seed: 'restored' });
-  session = recordResponse(session, 1, 1200);
+  let session = createSession({ settings: { level: 4, n: 2 }, seed: 'restored-v3' });
+  session = recordResponse(session, 0, 1200);
   session = finishTrial(session, { solved: true, expectedTrialIndex: 0 });
   assert.equal(finishTrial(session, { expectedTrialIndex: 0 }), session);
-  session = recordResponse(session, 3, 1700);
+  assert.notEqual(session.history[0].pattern, session.history[0].maze.pattern);
+  assert.notEqual(session.history[0].pattern.features, session.history[0].maze.pattern.features);
+  assert.notEqual(session.history[0].pattern.features[0], session.history[0].maze.pattern.features[0]);
+  session = recordResponse(session, 0, 1700);
   const restored = JSON.parse(JSON.stringify(session));
   assert.deepEqual(finishTrial(restored, { solved: false }), finishTrial(session, { solved: false }));
-  assert.deepEqual(restored.responses, [false, false, false, true]);
-  assert.deepEqual(restored.responseTimes, [null, null, null, 1700]);
+  assert.deepEqual(restored.responses, [true]);
+  assert.deepEqual(restored.responseTimes, [1700]);
 });
 
 test('deadline clocks preserve elapsed time across pause, resume, serialization and zero countdown', async () => {
