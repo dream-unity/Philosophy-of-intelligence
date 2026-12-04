@@ -1,9 +1,17 @@
-# Numbervision
+# NumberVision
 
-An unlisted number-series version of Cognivision at `/numbervision/`. It keeps
-the same timed, one-response N-back task while replacing maze structures with
-complete ordered arithmetic patterns. The homepage and `/games/` do not link to
-it. The page uses directory-index routing and `noindex, nofollow` metadata.
+Stage 2 of the unlisted CogniVision suite, at `/cognivision/numbervision/`.
+The suite front page at `/cognivision/` offers MazeVision (Stage 1) and
+NumberVision (Stage 2), and each game links back to the stage choices.
+
+The former `/numbervision/` entry redirects to the new stage route, preserving
+its query and fragment. The runtime assets remain in this directory and are
+shared by the stage page. Existing `poi.numbervision` storage keys are retained,
+so progress and preferences survive the move. The homepage and `/games/` remain
+unlinked. Directory-index routing and `noindex, nofollow` metadata are preserved.
+
+The game keeps the same timed, one-response N-back task while replacing maze
+structures with complete ordered arithmetic patterns.
 
 ## The pattern being remembered
 
@@ -61,7 +69,7 @@ series and advances automatically, including when the player gives no response.
 | Whole pattern differs | Press | False alarm |
 | Whole pattern differs | No press | Correct rejection |
 
-The first n trials have no prior comparison. As in Cognivision and N-tropy,
+The first n trials have no prior comparison. As in MazeVision and N-tropy,
 presses during warm-up are false alarms and silence is a correct rejection.
 Warm-up is included in the configured trial count.
 
@@ -86,8 +94,8 @@ Matching series use different starting values. Non-matches include close rules
 that share some operations but differ in at least one required relationship.
 The same seed and settings regenerate the same stream regardless of responses.
 
-Numbervision stores settings under `poi.numbervision.settings.v1` and session
-progress under `poi.numbervision.session.v1`, independently of Cognivision.
+NumberVision stores settings under `poi.numbervision.settings.v1` and session
+progress under `poi.numbervision.session.v1`, independently of MazeVision.
 Restoration replays recorded responses against regenerated stimuli and
 recomputes outcomes. It does not trust saved score totals or arbitrary series
 data. Storage failure does not prevent play.
@@ -100,8 +108,10 @@ data. Storage failure does not prevent play.
   settings, and deadline clocks.
 - `game.mjs`: automatic session lifecycle, response dock, pause, instructions,
   setup, results, and defensive save restoration.
-- `index.html`, `game.css`, and `examples.mjs`: the responsive Cognivision-style
-  interface adapted to number series and worked examples.
+- `../cognivision/numbervision/index.html`, `game.css`, and `examples.mjs`: the
+  responsive game interface adapted to number series and worked examples.
+- `index.html` and `suite-redirect.js`: the former standalone entry point,
+  redirecting to Stage 2 while preserving query and fragment.
 
 ## Verification
 

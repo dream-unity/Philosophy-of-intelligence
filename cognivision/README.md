@@ -1,8 +1,29 @@
-# Cognivision
+# CogniVision
 
-An unlisted planning and timed n-back game at `/cognivision/`. The homepage and
-`/games/` do not link to it. Directory-index routing works on the repository's
-Express server and GitHub Pages. The root service worker bypasses this directory.
+The unlisted game suite at `/cognivision/`. Its front page offers two independent
+stage choices, each opening the complete setup screen for that game:
+
+| Stage | Game | Entry point |
+| --- | --- | --- |
+| 1 | MazeVision | `/cognivision/mazevision/` |
+| 2 | NumberVision | `/cognivision/numbervision/` |
+
+Stage 3 is marked as in development and is not a selectable game. The homepage
+and `/games/` do not link to the suite. Each game links back to **CogniVision ·
+All stages**. The former `/numbervision/` entry redirects to Stage 2, preserving
+its query and fragment.
+
+The stage pages reuse the existing game assets. MazeVision's runtime remains in
+this directory; NumberVision's remains in `/numbervision/`. Existing settings
+and progress retain their original storage keys, so moving between the suite and
+a stage does not reset a session. Returning to a stage restores active progress
+paused. The root service worker already bypasses this directory and all nested
+stage routes. Directory-index routing works on Express and GitHub Pages.
+
+## Stage 1 · MazeVision
+
+The maze game previously named Cognivision is now MazeVision. This suite change
+renames and relocates its entry screen without changing its rules or controls.
 
 ## Version 3: a whole structural pattern
 
