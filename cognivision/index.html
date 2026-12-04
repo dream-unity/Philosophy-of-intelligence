@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101919">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Plan a way through a maze. Remember the choices that got you there. A maze planning and n-back recall game.">
+  <meta name="description" content="Plan a maze route, remember its fork choices, and spot matches n mazes back. A timed planning and working-memory game.">
   <title>Cognivision · Philosophy of Intelligence</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="game.css?v=cv1">
-  <script type="module" src="game.mjs?v=cv1"></script>
+  <link rel="stylesheet" href="game.css?v=cv2">
+  <script type="module" src="game.mjs?v=cv2"></script>
 </head>
 <body>
   <div class="shell">
@@ -18,57 +18,81 @@
         <svg class="brand-mark" viewBox="0 0 44 44" aria-hidden="true"><path d="M5 5h34v34H5V17h22v10H16M16 5v12m11 10h12M16 27v12"/><circle cx="16" cy="27" r="3"/></svg>
         <div><a class="parent-brand" href="/">Philosophy of Intelligence</a><h1>Cogni<span>vision</span></h1></div>
       </div>
-      <div class="header-actions"><span class="edition">Maze / N-back</span><button id="help-open" class="quiet" type="button">How to play</button><button id="settings-open" class="quiet" type="button">Settings</button></div>
+      <div class="header-actions">
+        <span class="edition">Maze / N-back</span>
+        <button id="pause-toggle" class="quiet" type="button" disabled>Pause</button>
+        <button id="help-open" class="quiet" type="button">How to play</button>
+        <button id="settings-open" class="quiet" type="button">Settings</button>
+      </div>
     </header>
 
     <div class="session-bar" aria-label="Session progress">
       <div class="metric"><span class="eyebrow">Pattern</span><strong id="level-label">Level 1 <small>1 fork</small></strong></div>
       <div class="metric"><span class="eyebrow">Memory</span><strong id="n-label">1-back <small>previous maze</small></strong></div>
-      <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Maze 1 <small>of 9</small></strong></div>
-      <div class="metric"><span class="eyebrow">Recall</span><strong id="score-label">— <small>building memory</small></strong></div>
-      <div class="session-progress" id="session-progress" aria-label="Session rounds"></div>
+      <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>35 trials</small></strong></div>
+      <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>no responses yet</small></strong></div>
     </div>
 
     <main class="game-layout" id="play-area">
       <section class="maze-panel" aria-labelledby="maze-heading">
-        <div class="panel-heading"><div><span class="eyebrow" id="maze-kicker">The current maze</span><h2 id="maze-heading">Find the exit.</h2></div><span class="phase-tag" id="phase-tag">Build memory</span></div>
+        <div class="panel-heading">
+          <div><span class="eyebrow" id="maze-kicker">Planning × working memory</span><h2 id="maze-heading">Find the route. Spot the match.</h2></div>
+          <span class="phase-tag" id="phase-tag">Ready</span>
+        </div>
+        <div class="trial-clock" aria-label="Time remaining in this maze">
+          <div class="clock-label"><span id="timer-label">Time per maze</span><output id="time-left" aria-live="off">20.0s</output></div>
+          <progress id="time-progress" max="1" value="1" aria-label="Maze time remaining"></progress>
+        </div>
         <div class="maze-frame" id="maze-frame" tabindex="0" role="group" aria-label="Maze controls" aria-describedby="maze-instructions position-status">
-          <svg id="maze" viewBox="0 0 420 420" role="img" aria-labelledby="maze-title maze-description"><title id="maze-title">Your maze</title><desc id="maze-description">Loading a new maze.</desc></svg>
+          <svg id="maze" viewBox="0 0 420 420" role="img" aria-labelledby="maze-title maze-description" style="visibility:hidden"><title id="maze-title">Your maze</title><desc id="maze-description">The maze appears when the session starts.</desc></svg>
+          <div class="stage-cover" id="stage-cover">
+            <div class="cover-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3 id="cover-title">A route becomes a memory.</h3>
+            <p id="cover-detail">Choose your pace, then press Play. Each maze has its own countdown.</p>
+            <output id="cover-countdown" class="cover-countdown" aria-live="polite"></output>
+            <button id="cover-resume" class="primary" type="button" hidden>Resume</button>
+          </div>
         </div>
-        <div class="maze-legend"><span><i class="start-key"></i>Start</span><span><i class="exit-key"></i>Exit</span><span><i class="fork-key"></i>Fork</span><span class="legend-hint">Only fork choices count.</span></div>
+        <div class="maze-legend"><span><i class="start-key"></i>Start</span><span><i class="exit-key"></i>Exit</span><span><i class="fork-key"></i>Fork</span><span class="legend-hint">Count forks from start to exit.</span></div>
         <div class="route-controls">
-          <div class="route-actions"><button id="undo-route" class="secondary" type="button">Undo</button><button id="reset-route" class="quiet" type="button">Clear route</button></div>
-          <div class="move-pad" aria-label="Move through the maze"><button type="button" data-move="N" aria-label="Move up">Up</button><button type="button" data-move="W" aria-label="Move left">Left</button><button type="button" data-move="S" aria-label="Move down">Down</button><button type="button" data-move="E" aria-label="Move right">Right</button></div>
+          <div class="route-actions"><button id="undo-route" class="secondary" type="button" disabled>Undo</button><button id="reset-route" class="quiet" type="button" disabled>Clear route</button></div>
+          <div class="move-pad" aria-label="Move through the maze"><button type="button" data-move="N" aria-label="Move up" disabled>↑</button><button type="button" data-move="W" aria-label="Move left" disabled>←</button><button type="button" data-move="S" aria-label="Move down" disabled>↓</button><button type="button" data-move="E" aria-label="Move right" disabled>→</button></div>
         </div>
-        <p class="control-note" id="maze-instructions">Trace with a finger or mouse, tap the next square, or use arrow keys / WASD. Backspace undoes.</p>
+        <p class="control-note" id="maze-instructions">Trace with a finger or mouse, tap a neighbouring square, or use arrow keys. Backspace undoes. Letter keys register matches.</p>
         <p class="sr-only" id="position-status" aria-live="polite"></p>
       </section>
 
-      <aside class="console" aria-label="Memory and round controls">
-        <section class="memory-panel" aria-labelledby="memory-heading">
-          <div class="panel-heading compact"><span class="eyebrow" id="memory-kicker">The memory</span><span class="memory-distance" id="memory-distance">1-back</span></div>
-          <h2 id="memory-heading">First, make a memory.</h2>
-          <p class="memory-instruction" id="memory-instruction">Solve this maze. Remember the direction you take at each fork on the final route.</p>
-          <div class="warmup-visual" id="warmup-visual" aria-hidden="true"><span class="memory-node"></span><span class="memory-line"></span><span class="memory-node future"></span><span class="memory-line"></span><span class="memory-node future"></span></div>
-          <div id="recall-controls" hidden>
-            <div class="pattern-slots" id="recall-slots" role="group" aria-label="Your remembered fork choices"></div>
-            <div class="recall-pad" aria-label="Recall a direction"><button type="button" data-recall="N"><b>N</b><span>Up</span></button><button type="button" data-recall="E"><b>E</b><span>Right</span></button><button type="button" data-recall="S"><b>S</b><span>Down</span></button><button type="button" data-recall="W"><b>W</b><span>Left</span></button></div>
-            <div class="recall-actions"><button id="undo-recall" class="text-button" type="button">Undo choice</button><button id="clear-recall" class="text-button" type="button">Clear</button></div>
-          </div>
-          <p class="memory-footnote" id="memory-footnote">The first maze builds your memory. Recall starts on the next one.</p>
+      <aside class="console" aria-label="Session setup and match guidance">
+        <section class="setup-panel" id="setup-panel" aria-labelledby="setup-heading">
+          <span class="eyebrow">Your starting point</span>
+          <h2 id="setup-heading">Set your pace.</h2>
+          <p class="panel-copy">Solve the route in your mind or trace it. Remember the direction you take at each fork.</p>
+          <form id="setup-form">
+            <div class="settings-grid">
+              <label class="setting" for="setup-level"><strong>Pattern level</strong><select id="setup-level" name="level"><option value="1">Level 1 · 1 fork</option><option value="2">Level 2 · 2 forks</option><option value="3">Level 3 · 3 forks</option><option value="4">Level 4 · 4 forks</option><option value="5">Level 5 · 5 forks</option><option value="6">Level 6 · 6 forks</option></select></label>
+              <label class="setting" for="setup-n"><strong>N-back distance</strong><select id="setup-n" name="n"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select></label>
+              <label class="setting setting-wide" for="setup-trial-time"><strong>Seconds per maze</strong><span>Your response window before the next maze.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
+              <label class="setting" for="setup-countdown"><strong>Start countdown</strong><span>Seconds before play.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
+              <label class="setting" for="setup-trials"><strong>Trials</strong><span>Mazes per session.</span><input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
+            </div>
+            <p class="settings-note">The timer moves to the next maze automatically, even if you leave a response blank or the route unfinished.</p>
+            <button class="primary setup-start" type="submit">Start session</button>
+          </form>
         </section>
 
-        <section class="action-panel" aria-label="Finish this round">
-          <div class="checklist"><p id="route-check"><span class="check-dot" aria-hidden="true"></span><span id="route-check-text">Connect start to exit</span></p><p id="recall-check"><span class="check-dot" aria-hidden="true"></span><span id="recall-check-text">No recall during warm-up</span></p></div>
-          <button id="submit-round" class="primary" type="button" disabled>Lock in route</button>
-          <p class="submission-note" id="submission-note">Take your time. There is no timer.</p>
-        </section>
-
-        <section class="feedback-panel" id="feedback-panel" hidden aria-labelledby="feedback-heading" aria-live="polite">
-          <span class="eyebrow" id="feedback-kicker">Route found</span><h2 id="feedback-heading">Keep this pattern.</h2><p id="feedback-detail"></p>
-          <div id="previous-answer" hidden><span class="eyebrow" id="previous-answer-label">The earlier pattern</span><div class="pattern-readout" id="expected-pattern"></div><p class="answer-note" id="answer-note"></p></div>
-          <div class="encode-block"><span class="eyebrow" id="encode-label">Remember this maze</span><div class="pattern-readout" id="current-pattern"></div><p id="encode-note">These choices become a later memory.</p></div>
-          <button id="next-round" class="primary" type="button">Next maze</button>
+        <section class="match-panel" id="match-panel" hidden aria-labelledby="match-heading">
+          <span class="eyebrow">The n-back task</span>
+          <h2 id="match-heading">Same fork. Same direction?</h2>
+          <p class="match-instruction" id="match-instruction">Compare each fork choice with the same fork in the maze one trial earlier.</p>
+          <p class="match-detail" id="match-detail">If it matches, tap that fork’s button below or press its letter once. If it differs, leave it untouched.</p>
+          <div class="response-rule"><span class="rule-key" aria-hidden="true">A</span><p><strong>One press records a match.</strong><br>Nothing to submit. Keep planning until time runs out.</p></div>
+          <dl class="score-guide">
+            <div><dt><i class="score-dot hit"></i>Hit</dt><dd>Press on a match</dd></div>
+            <div><dt><i class="score-dot miss"></i>Miss</dt><dd>No press on a match</dd></div>
+            <div><dt><i class="score-dot false-alarm"></i>False alarm</dt><dd>Press without a match</dd></div>
+            <div><dt><i class="score-dot correct-rejection"></i>Correct rejection</dt><dd>No press, no match</dd></div>
+          </dl>
+          <p id="last-trial-feedback" class="last-trial-feedback" role="status" aria-live="polite"></p>
         </section>
 
         <div class="principle"><span class="principle-line"></span><p>Plan the way.<br><em>Remember the choices.</em></p></div>
@@ -76,33 +100,58 @@
     </main>
 
     <section class="summary-panel" id="summary-panel" hidden aria-labelledby="summary-heading">
-      <span class="eyebrow">Session complete</span><h2 id="summary-heading">A route becomes a memory.</h2><p id="summary-description"></p>
-      <div class="summary-stats"><div><strong id="summary-mazes">9</strong><span>Mazes solved</span></div><div><strong id="summary-recall">0 / 8</strong><span>Patterns recalled</span></div><div><strong id="summary-features">0 / 8</strong><span>Fork choices recalled</span></div></div>
-      <p id="summary-suggestion"></p><div class="summary-actions"><button type="button" id="next-level" class="primary">Try level 2</button><button type="button" id="play-again" class="secondary">Play again</button></div>
+      <span class="eyebrow">Session complete</span>
+      <h2 id="summary-heading">A route becomes a memory.</h2>
+      <p id="summary-description"></p>
+      <div class="summary-stats"><div><strong id="summary-trials">35</strong><span>Trials completed</span></div><div><strong id="summary-solved">0</strong><span>Routes traced to exit</span></div><div><strong id="summary-accuracy">0%</strong><span>N-back accuracy</span></div></div>
+      <dl class="outcome-stats"><div><dt>Hits</dt><dd id="summary-hits">0</dd></div><div><dt>Misses</dt><dd id="summary-misses">0</dd></div><div><dt>False alarms</dt><dd id="summary-false-alarms">0</dd></div><div><dt>Correct rejections</dt><dd id="summary-correct-rejections">0</dd></div></dl>
+      <div class="results-table-wrap"><table class="results-table"><caption>Responses by fork</caption><thead><tr><th scope="col">Fork</th><th scope="col">Hits</th><th scope="col">Misses</th><th scope="col">False alarms</th><th scope="col">Correct rejections</th><th scope="col">Accuracy</th></tr></thead><tbody id="feature-results"></tbody></table></div>
+      <p class="accuracy-note">Accuracy = hits ÷ (hits + misses + false alarms). Correct rejections are recorded separately. With no hits, misses or false alarms, accuracy is 100%.</p>
+      <p id="summary-suggestion"></p>
+      <div class="summary-actions"><button type="button" id="next-level" class="primary">Try level 2</button><button type="button" id="play-again" class="secondary">Play again</button></div>
     </section>
-    <footer class="footer"><span>Planning × working memory</span><span id="save-status" role="status">Progress saved on this device</span></footer>
+    <div class="page-footer"><span>Planning × working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
   </div>
+
+  <footer class="dock-shell" id="dock-shell" aria-label="Match response controls">
+    <p class="dock-instruction" id="dock-instruction">Press a fork’s letter only when its direction matches n mazes back.</p>
+    <div class="response-dock" id="response-dock" role="toolbar" aria-label="N-back match responses">
+      <div class="dock-group" id="dock-left"></div>
+      <button id="play-toggle" class="play-button" type="button">Play</button>
+      <div class="dock-group" id="dock-right"></div>
+    </div>
+    <p class="dock-status" id="dock-status" aria-live="polite">Choose your settings, then press Play.</p>
+  </footer>
 
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-header"><span class="eyebrow">Cognivision</span><button class="quiet" data-close="help-dialog" type="button" aria-label="Close instructions">Close</button></div>
-    <h2 id="help-title">The route is the memory.</h2>
+    <h2 id="help-title">Plan. Compare. Keep moving.</h2>
     <ol class="help-steps">
-      <li><strong>Solve the maze.</strong><p>Trace a continuous path from the green start to the gold exit. You can undo and backtrack as much as you like.</p></li>
-      <li><strong>Remember your fork choices.</strong><p>A hollow circle marks a fork: a place with more than one way forward. Remember the direction you leave each fork on the final start-to-exit route. Ignore bends and dead-end detours.</p></li>
-      <li><strong>Recall an earlier route.</strong><p>At 1-back, enter the previous maze’s fork choices. At 2-back, enter the choices from two mazes ago. You can enter them while planning the new maze. Submit once both tasks are ready.</p></li>
+      <li><strong>Find the route from start to exit.</strong><p>A hollow circle marks a fork. Remember the direction you leave each fork on the correct route, in order from start to exit. Bends and dead-end detours do not count. You can trace the route or solve it in your mind.</p></li>
+      <li><strong>Compare the same fork n mazes back.</strong><p>At 1-back, compare with the previous maze. At 2-back, compare with the maze two trials earlier. Fork 1 always compares with Fork 1, Fork 2 with Fork 2, and so on.</p></li>
+      <li><strong>Press once if the directions match.</strong><p>Tap the matching fork’s button in the bottom bar or press its letter. Each fork is a separate response. If its direction differs, do nothing. Responses register immediately; there is no direction sequence to enter and no confirmation.</p></li>
+      <li><strong>Let the timer take you forward.</strong><p>Choose the time per maze and start countdown before playing. The next maze appears when time expires, including when you have not responded or finished tracing. The first n mazes build memory: there are no matches yet, so a press counts as a false alarm.</p></li>
     </ol>
-    <div class="example"><span class="eyebrow">A level 3 pattern could be</span><div class="example-pattern"><b>Up</b><span>then</span><b>Right</b><span>then</span><b>Down</b></div><p>These are directions on the screen, not turns relative to where you are facing.</p></div>
-    <p class="help-bottom">Each level adds one fork choice to remember. N-back changes the memory distance. The first n mazes are warm-up; then there are 8 scored recalls. A missed recall shows the answer and lets you continue.</p>
-    <button class="primary" data-close="help-dialog" type="button">Let’s play</button>
+    <div class="example"><span class="eyebrow">A 1-back example</span><p>Fork 1 went <strong>East</strong> in the previous maze. Fork 1 goes <strong>East</strong> again in this maze: press <kbd>A</kbd>. If it goes North, South or West, leave the button untouched.</p><p>Directions are relative to the screen, not to the direction you are facing.</p></div>
+    <p class="help-bottom">Every level adds one fork to compare. N-back changes how far back you remember. A match without a response is a miss; a response without a match is a false alarm. Correctly leaving a non-match untouched is a correct rejection.</p>
+    <button class="primary" data-close="help-dialog" type="button">Got it</button>
   </dialog>
 
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-header"><span class="eyebrow">Make it your challenge</span><button class="quiet" data-close="settings-dialog" type="button" aria-label="Close settings">Close</button></div>
-    <h2 id="settings-title">Two ways to go deeper.</h2>
+    <h2 id="settings-title">Your session.</h2>
     <form id="settings-form">
-      <label class="setting" for="level-select"><strong>Pattern level</strong><span>One more fork choice with each level.</span><select id="level-select" name="level"><option value="1">Level 1 · 1 fork choice</option><option value="2">Level 2 · 2 fork choices</option><option value="3">Level 3 · 3 fork choices</option><option value="4">Level 4 · 4 fork choices</option><option value="5">Level 5 · 5 fork choices</option><option value="6">Level 6 · 6 fork choices</option></select></label>
-      <label class="setting" for="n-select"><strong>N-back distance</strong><span>How many mazes back you recall.</span><select id="n-select" name="n"><option value="1">1-back · the previous maze</option><option value="2">2-back · two mazes earlier</option><option value="3">3-back · three mazes earlier</option><option value="4">4-back · four mazes earlier</option><option value="5">5-back · five mazes earlier</option></select></label>
-      <p class="settings-note">Start a fresh session with these settings. Your current maze and memory stream will be replaced.</p><button type="submit" class="primary">Start new session</button>
+      <div class="settings-grid">
+        <label class="setting" for="level-select"><strong>Pattern level</strong><span>One more fork with each level.</span><select id="level-select" name="level"><option value="1">Level 1 · 1 fork</option><option value="2">Level 2 · 2 forks</option><option value="3">Level 3 · 3 forks</option><option value="4">Level 4 · 4 forks</option><option value="5">Level 5 · 5 forks</option><option value="6">Level 6 · 6 forks</option></select></label>
+        <label class="setting" for="n-select"><strong>N-back distance</strong><span>How many mazes back to compare.</span><select id="n-select" name="n"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select></label>
+        <label class="setting" for="trial-time"><strong>Seconds per maze</strong><span>1–300 seconds, in half-second steps.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
+        <label class="setting" for="countdown-time"><strong>Start countdown</strong><span>0–10 seconds before play.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
+        <label class="setting" for="num-trials"><strong>Trials per session</strong><span>10–999 mazes.</span><input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
+        <label class="setting" for="feedback-select"><strong>Response feedback</strong><span>Show scores while you play.</span><select id="feedback-select" name="feedback"><option value="show">Show feedback</option><option value="hide">Hide until results</option></select></label>
+      </div>
+      <fieldset class="keybinding-fieldset"><legend>Response letters</legend><p>One key per fork. Arrow keys are reserved for moving through the maze.</p><div id="keybindings" class="keybindings"></div></fieldset>
+      <p class="settings-note">Saving starts a new session with an empty memory stream. Close settings to return to the paused game.</p>
+      <button type="submit" class="primary">Save &amp; start new session</button>
     </form>
   </dialog>
   <noscript><div class="noscript">Cognivision needs JavaScript to generate and play its mazes. Please enable JavaScript and reload.</div></noscript>
