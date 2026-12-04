@@ -122,7 +122,7 @@ test('manifest.webmanifest is valid, excludes Common Earth, and all referenced P
   assert.ok(bad.errors.some(e => /combine/.test(e)));
 });
 
-test('sw.js passes syntax check, precaches only existing PoI assets, and bypasses /common-earth', () => {
+test('sw.js passes syntax check, precaches only existing PoI assets, and bypasses standalone games', () => {
   const swPath = path.join(root, 'sw.js');
   const check = spawnSync(process.execPath, ['--check', swPath], { encoding: 'utf8' });
   assert.equal(check.status, 0, check.stderr);
@@ -164,13 +164,16 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
       assert.equal(fs.existsSync(diskPath), true, `Precached asset missing on disk: ${url}`);
     }
 
-    // Verify fetch handler bypasses /common-earth and cross-origin URLs
+    // Verify fetch handler bypasses standalone games and cross-origin URLs
     const fetchHandler = listeners.get('fetch');
     for (const bypassUrl of [
       'https://www.philosophyofintelligence.life/common-earth',
       'https://www.philosophyofintelligence.life/common-earth/',
       'https://www.philosophyofintelligence.life/common-earth/index.html',
       'https://www.philosophyofintelligence.life/common-earth/app.js',
+      'https://www.philosophyofintelligence.life/cognivision',
+      'https://www.philosophyofintelligence.life/cognivision/',
+      'https://www.philosophyofintelligence.life/cognivision/engine.mjs?v=cv1',
       'https://suno.com/embed/9d62272c-0a81-4f29-b6b0-52f03324b7b8'
     ]) {
       let responded = false;
