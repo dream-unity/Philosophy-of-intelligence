@@ -381,203 +381,6 @@ dialog .settings-note { font-size: .8rem; }
   .dock-shell { padding-top: 10px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); gap: 5px; }
 }
 
-/* In a short landscape viewport, keep the maze and response dock together. */
-@media (orientation: landscape) and (min-width: 480px) and (max-height: 600px) {
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) {
-    --compact-board: clamp(120px, min(calc(100dvh - 180px - env(safe-area-inset-bottom)), calc(100vw - 330px)), 410px);
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .shell {
-    padding: 7px 10px calc(115px + env(safe-area-inset-bottom));
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .masthead {
-    flex-wrap: nowrap;
-    gap: 12px;
-    padding-bottom: 6px;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .identity { gap: 9px; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .brand-mark { width: 27px; height: 27px; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) h1 { font-size: 1.4rem; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .header-actions {
-    flex-basis: auto;
-    margin: 0;
-    gap: 0;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .header-actions .quiet {
-    min-height: 44px;
-    padding: 8px 10px;
-    font-size: .72rem;
-    white-space: nowrap;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) :is(.parent-brand, .edition, .session-bar, .console, .page-footer) { display: none; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .game-layout {
-    display: block;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .maze-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--compact-board) minmax(0, 1fr);
-    grid-template-rows: var(--compact-board);
-    column-gap: 12px;
-    align-items: start;
-    padding: 8px;
-    border-radius: 13px;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .panel-heading {
-    grid-area: 1 / 1;
-    display: block;
-    align-self: start;
-    min-width: 0;
-    margin: 0;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .panel-heading .eyebrow {
-    font-size: .57rem;
-    letter-spacing: .07em;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .panel-heading h2 {
-    max-width: 205px;
-    margin-top: 4px;
-    font-size: 1rem;
-    line-height: 1.2;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .phase-tag {
-    display: inline-block;
-    margin-top: 6px;
-    padding: 3px 7px;
-    font-size: .6rem;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .trial-clock {
-    grid-area: 1 / 1;
-    align-self: end;
-    margin: 0 0 3px;
-    min-width: 0;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .clock-label {
-    gap: 5px;
-    font-size: .61rem;
-    line-height: 1.3;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) #time-left { font-size: .9rem; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .maze-frame {
-    grid-area: 1 / 2;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .maze-legend {
-    grid-area: 1 / 3;
-    align-self: start;
-    margin: 2px 0 0;
-    gap: 5px 9px;
-    font-size: .6rem;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .maze-legend span { gap: 4px; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .maze-legend i { width: 7px; height: 7px; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .maze-legend .legend-hint { display: none; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .route-controls {
-    grid-area: 1 / 3;
-    align-self: end;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    border: 0;
-    padding: 0;
-    width: 100%;
-    margin: 0;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .route-actions {
-    order: 1;
-    gap: 2px;
-    justify-content: center;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .route-actions button {
-    min-height: 44px;
-    padding: 6px;
-    font-size: .66rem;
-    white-space: nowrap;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .move-pad {
-    width: 100%;
-    max-width: 168px;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 3px;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .move-pad button {
-    min-width: 0;
-    width: 100%;
-    min-height: 44px;
-    padding: 5px;
-    font-size: 1rem;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) :is(.control-note, #cover-detail) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .stage-cover {
-    gap: 8px;
-    padding: 10px;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .cover-mark { display: none; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .stage-cover h3 { font-size: 1rem; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .cover-countdown { font-size: 3rem; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) #cover-resume {
-    min-height: 44px;
-    padding: 7px 10px;
-    font-size: .8rem;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-shell {
-    padding: 7px 8px calc(5px + env(safe-area-inset-bottom));
-    gap: 3px;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-instruction {
-    font-size: .63rem;
-    line-height: 1.25;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .response-dock {
-    min-height: 58px;
-    padding: 4px;
-    gap: 4px;
-    border-radius: 14px;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-group { gap: 3px; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .match-button {
-    width: clamp(48px, 7.5vw, 76px);
-    min-width: 0;
-    min-height: 48px;
-    padding: 5px;
-    gap: 3px 4px;
-    border-radius: 10px;
-    font-size: .75rem;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .feature-word { display: none; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .key-cap { width: 22px; height: 22px; font-size: .75rem; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .match-result {
-    min-width: 0;
-    font-size: .55rem;
-    line-height: 1.1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .play-button {
-    min-width: 72px;
-    min-height: 48px;
-    padding: 7px 10px;
-    border-radius: 10px;
-    font-size: 1rem;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-status {
-    min-height: 0;
-    font-size: .6rem;
-    line-height: 1.25;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
 }
@@ -669,17 +472,7 @@ dialog .settings-note { font-size: .8rem; }
   .worked-maze { padding: 14px; }
   .example-steps li { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; }
 }
-@media (orientation: landscape) and (min-width: 480px) and (max-height: 600px) {
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .match-button.pattern-button {
-    min-width: 142px;
-    width: 142px;
-    min-height: 48px;
-    padding: 5px 10px;
-    font-size: .88rem;
-    gap: 3px 9px;
-  }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .pattern-button .match-result { font-size: .65rem; }
-}
+
 
 /* Settings are the first task, and remain one clear action away during play. */
 .settings-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 11px 16px; border: 1px solid var(--lime); border-radius: 10px; background: var(--lime); color: #172818; font-size: .95rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
@@ -768,20 +561,7 @@ body[data-phase="ready"] .maze-frame { width: min(100%, 430px); }
   .dock-meta .dock-settings { padding-inline: 13px; }
   .shell { padding-bottom: calc(245px + env(safe-area-inset-bottom)); }
 }
-@media (orientation: landscape) and (min-width: 480px) and (max-height: 600px) {
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .settings-overview { flex-direction: row; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 8px; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .settings-overview h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) #settings-summary { margin-top: 0; font-size: .875rem; line-height: 1.35; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) #settings-overview-note { display: none; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .settings-overview .settings-trigger { width: auto; min-height: 44px; max-width: none; font-size: .875rem; padding: 8px 12px; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-shell { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; column-gap: 12px; row-gap: 3px; padding: 7px 8px calc(6px + env(safe-area-inset-bottom)); }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-instruction { grid-column: 1 / -1; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .response-dock { grid-column: 1; grid-row: 2; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-meta { display: contents; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-settings { grid-column: 2; grid-row: 2; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .dock-status { grid-column: 1 / -1; grid-row: 3; text-align: center; font-size: .875rem; }
-  body:is([data-phase="playing"], [data-phase="countdown"], [data-phase="paused"]) .shell { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
-}
+
 
 body[data-phase="ready"] .dock-shell { display: none; }
 body[data-phase="ready"] .shell { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
@@ -905,3 +685,226 @@ body[data-phase="ready"] .shell { padding-bottom: calc(32px + env(safe-area-inse
 .n-progression .n-progression-rule { margin-top: 12px; color: var(--muted); font-size: .875rem; }
 .n-progression[data-outcome="down"] { border-color: #927743; border-left-color: var(--gold); background: #302d20; }
 .n-progression[data-outcome="incomplete"] { background: var(--panel); border-color: var(--line); }
+
+/* During a session, the maze owns the available screen. Setup and results
+   retain normal document scrolling; the play surface and dock never overlap. */
+.maze-space { min-width: 0; min-height: 0; }
+.compact-label { display: none; }
+.rule-details { margin-top: 12px; }
+.rule-details summary { min-height: 44px; padding-block: 10px; color: var(--lime); cursor: pointer; font-size: .875rem; }
+.rule-details[open] summary { padding-bottom: 4px; }
+.response-zone { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; }
+body:not(.session-active) .route-tools { display: none; }
+.session-active {
+  height: 100dvh;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.session-active .shell {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+}
+.session-active .masthead { padding: 0; flex-wrap: nowrap; gap: 16px; }
+.session-active .identity { flex: initial; gap: 11px; }
+.session-active .brand-mark { width: 36px; height: 36px; }
+.session-active h1 { font-size: 1.75rem; }
+.session-active .parent-brand { font-size: .75rem; letter-spacing: .06em; }
+.session-active .header-actions { flex-basis: auto; flex-wrap: nowrap; margin: 0; gap: 7px; }
+.session-active .header-actions .quiet { min-height: 44px; padding: 8px 12px; font-size: .875rem; }
+.session-active .settings-trigger { min-height: 46px; font-size: .9375rem; padding: 10px 16px; }
+.session-active :is(.edition, .settings-overview, .page-footer, .principle) { display: none; }
+.session-active .game-layout {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(16.5rem, 25vw, 22rem);
+  gap: clamp(14px, 2vw, 28px);
+  align-items: stretch;
+}
+.session-active .maze-panel {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: clamp(10px, 1.4vw, 20px);
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 45%, #1d3028, #14211e 85%);
+}
+.session-active .maze-space { container-type: size; display: grid; place-items: center; }
+.session-active .maze-frame {
+  width: min(100cqw, 100cqh);
+  height: auto;
+  max-width: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  flex: none;
+}
+.session-active .maze-legend { margin: 10px 0 0; gap: 6px 20px; font-size: .875rem; line-height: 1.4; }
+.session-active .maze-legend .legend-hint { display: none; }
+.session-active .maze-legend i { width: 10px; height: 10px; }
+.session-active .console { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #60765c transparent; gap: 14px; padding-right: 3px; }
+.session-active .console > * { flex: none; }
+.session-active .trial-overview { padding: 16px 17px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.session-active .panel-heading { margin: 0 0 15px; gap: 8px; align-items: start; }
+.session-active .panel-heading .eyebrow { font-size: .75rem; letter-spacing: .07em; line-height: 1.5; }
+.session-active .panel-heading h2 { font-size: 1.3rem; margin-top: 5px; line-height: 1.3; }
+.session-active .phase-tag { font-size: .75rem; padding: 5px 9px; }
+.session-active .trial-clock { margin: 0; }
+.session-active .clock-label { font-size: .875rem; margin-bottom: 8px; }
+.session-active #time-left { font-size: 1.6rem; font-weight: 550; line-height: 1.1; }
+.session-active #time-progress { height: 5px; }
+.session-active .session-bar { grid-template-columns: 1fr 1fr; gap: 14px 16px; margin: 16px 0 0; padding: 14px 0 0; border-bottom: 0; }
+.session-active .metric .eyebrow { font-size: .75rem; letter-spacing: .07em; }
+.session-active .metric strong { font-size: 1rem; margin-top: 3px; }
+.session-active .metric small { display: none; }
+.metric-guide { appearance: none; text-align: left; color: inherit; background: none; padding: 0; border: 0; border-radius: 4px; min-height: 44px; }
+.metric-guide strong { color: var(--lime); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #71834e; }
+.metric-guide:hover strong { text-decoration-color: currentColor; }
+.session-active .level-guide { padding: 17px; margin: 0; border-radius: 16px; }
+.session-active .level-guide .eyebrow { font-size: .75rem; }
+.session-active .level-guide h2 { margin: 7px 0 9px; font-size: 1.2rem; }
+.session-active .level-guide p { font-size: 1rem; line-height: 1.55; }
+.session-active .level-guide ol { font-size: .9375rem; line-height: 1.55; margin: 10px 0; }
+.session-active .level-guide li + li { margin-top: 9px; }
+.session-active .level-guide .examples-link { margin: 4px 0 0; padding: 8px 0; font-size: .875rem; }
+.session-active .match-panel { padding: 16px 17px; border-radius: 16px; }
+.session-active .match-panel > .eyebrow { font-size: .75rem; }
+.session-active .match-panel h2 { font-size: 1.1rem; line-height: 1.35; }
+.session-active .match-instruction { margin-top: 9px; font-size: .9375rem; line-height: 1.55; }
+.session-active .match-panel :is(.match-detail, .response-rule, .score-guide, .examples-link) { display: none; }
+.session-active .last-trial-feedback { margin-top: 12px; padding-top: 10px; font-size: .875rem; }
+.session-active .dock-shell {
+  position: static;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(18.5rem, 1fr) auto minmax(9rem, 1fr);
+  gap: 12px 20px;
+  align-items: center;
+  padding: 12px max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: var(--bg);
+}
+.session-active .route-tools { min-width: 0; pointer-events: auto; }
+.session-active .route-controls { border: 0; padding: 0; margin: 0; gap: 8px; justify-content: start; flex-wrap: nowrap; }
+.session-active .route-actions { order: 1; gap: 2px; }
+.session-active .route-actions button { min-width: 44px; min-height: 44px; padding: 8px; font-size: .875rem; }
+.session-active .move-pad { width: auto; grid-template-columns: repeat(4, 44px); gap: 4px; }
+.session-active .move-pad button { width: 44px; min-width: 44px; min-height: 44px; padding: 6px; font-size: 1.2rem; }
+.session-active .control-note { font-size: .75rem; line-height: 1.4; margin-top: 7px; max-width: 29rem; }
+.session-active .dock-instruction { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.session-active .response-dock { min-height: 68px; padding: 5px; gap: 6px; border-radius: 17px; }
+.session-active .match-button.pattern-button { min-width: 164px; width: 164px; min-height: 56px; font-size: 1rem; padding: 8px 15px; gap: 3px 12px; }
+.session-active .pattern-button .match-result { font-size: .75rem; }
+.session-active .key-cap { width: 28px; height: 28px; font-size: .9375rem; }
+.session-active .play-button { min-width: 96px; min-height: 56px; font-size: 1.125rem; }
+.session-active .dock-meta { flex-direction: column; align-items: end; gap: 7px; width: auto; padding: 0; }
+.session-active .dock-meta .dock-settings { min-height: 44px; font-size: .875rem; padding: 8px 14px; }
+.session-active .dock-meta .dock-status { font-size: .875rem; line-height: 1.4; max-width: 19rem; text-align: right; }
+.session-active .stage-cover { padding: 22px; }
+.session-active .stage-cover h3 { max-width: 90%; font-size: clamp(1.5rem, 3vw, 2.3rem); }
+.session-active .stage-cover p { max-width: 30rem; font-size: 1rem; }
+
+/* Portrait: a full-width maze, a compact scrollable reminder, and one dock. */
+@media (orientation: portrait) {
+  .session-active .shell { padding: max(10px, env(safe-area-inset-top)) 12px 0; gap: 10px; }
+  .session-active .masthead { flex-wrap: wrap; gap: 8px 12px; }
+  .session-active .header-actions { margin-left: auto; }
+  .session-active .game-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+  .session-active .maze-panel { padding: 8px; border-radius: 16px; }
+  .session-active .maze-legend { margin-top: 6px; gap: 5px 16px; }
+  .session-active .console { display: grid; grid-template-columns: 1fr 1fr; align-items: start; max-height: clamp(120px, 18dvh, 210px); gap: 10px; padding: 0; }
+  .session-active .trial-overview { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px 20px; padding: 11px 14px; }
+  .session-active .panel-heading { margin: 0; grid-area: 1 / 1; }
+  .session-active .panel-heading h2 { font-size: 1.1rem; }
+  .session-active .panel-heading .eyebrow { display: none; }
+  .session-active .trial-clock { grid-area: 2 / 1; }
+  .session-active .clock-label { margin-bottom: 4px; }
+  .session-active #time-left { font-size: 1.25rem; }
+  .session-active .session-bar { grid-area: 1 / 2 / 3 / 3; margin: 0; padding: 0 0 0 16px; border-top: 0; border-left: 1px solid var(--line); gap: 4px 10px; }
+  .session-active .metric strong { font-size: .9375rem; margin: 0; }
+  .session-active .level-guide, .session-active .match-panel { padding: 13px 14px; }
+  .session-active .level-guide h2 { font-size: 1.1rem; }
+  .session-active .level-guide p, .session-active .match-instruction { font-size: .9375rem; }
+  .session-active .dock-shell { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)); }
+  .session-active .route-tools { grid-column: 1 / -1; }
+  .session-active .route-controls { justify-content: center; }
+  .session-active .control-note { display: none; }
+  .session-active .response-zone { grid-column: 1; align-items: end; gap: 4px; }
+  .session-active .dock-instruction { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .session-active .dock-meta { grid-column: 2; align-items: start; }
+  .session-active .dock-meta .dock-status { font-size: .875rem; max-width: 16rem; text-align: left; }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  .session-active .masthead { flex-wrap: nowrap; gap: 5px; }
+  .session-active .identity { width: auto; gap: 0; }
+  .session-active .brand-mark, .session-active .parent-brand { display: none; }
+  .session-active h1 { font-size: 1.25rem; }
+  .session-active .header-actions { margin-left: auto; width: auto; gap: 2px; }
+  .session-active .header-actions .quiet { font-size: .875rem; padding: 8px 6px; }
+  .session-active .settings-trigger { min-height: 44px; padding: 8px 10px; font-size: .875rem; text-transform: capitalize; }
+  .session-active .header-actions .wide-label { display: none; }
+  .session-active .header-actions .compact-label { display: inline; }
+  .session-active .console { grid-template-columns: 1fr; max-height: 126px; }
+  .session-active .trial-overview { padding: 9px 11px; gap: 6px 12px; }
+  .session-active .phase-tag { font-size: .75rem; padding: 4px 6px; }
+  .session-active .panel-heading h2 { display: none; }
+  .session-active .panel-heading { align-items: center; }
+  .session-active .session-bar { padding-left: 12px; }
+  .session-active .metric .eyebrow { font-size: .6875rem; }
+  .session-active .dock-shell { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .session-active .response-zone { align-items: center; }
+  .session-active .response-dock { width: max-content; }
+  .session-active .match-button.pattern-button { width: 142px; min-width: 142px; }
+  .session-active .play-button { min-width: 64px; padding: 8px; }
+  .session-active .dock-meta { display: none; }
+  .session-active .dock-meta .dock-status { display: none; }
+  .session-active .dock-meta .dock-settings { padding-inline: 10px; }
+  .session-active .maze-legend { font-size: .75rem; gap: 4px 11px; }
+  .session-active .legend-extended { display: none; }
+}
+/* Short landscape keeps the same composition and touch targets. */
+@media (orientation: portrait) and (max-height: 1100px) {
+  .session-active .console { display: block; max-height: none; overflow: visible; }
+  .session-active .console :is(.level-guide, .match-panel) { display: none; }
+}
+@media (orientation: portrait) and (min-width: 700px) {
+  .session-active .dock-shell { grid-template-columns: minmax(18.5rem, 1fr) auto auto; }
+  .session-active .route-tools, .session-active .response-zone, .session-active .dock-meta { grid-column: auto; }
+  .session-active .route-controls { justify-content: start; }
+  .session-active .dock-meta .dock-status { display: none; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .session-active .shell { padding: 6px 10px 0; gap: 7px; }
+  .session-active .parent-brand, .session-active .brand-mark { display: none; }
+  .session-active h1 { font-size: 1.4rem; }
+  .session-active .game-layout { grid-template-columns: minmax(0, 1fr) 15rem; gap: 10px; }
+  .session-active .maze-panel { padding: 6px; border-radius: 13px; }
+  .session-active .maze-legend { font-size: .75rem; margin-top: 4px; gap: 4px 12px; }
+  .session-active .trial-overview { padding: 10px 12px; }
+  .session-active .panel-heading { margin-bottom: 8px; }
+  .session-active .panel-heading .eyebrow { display: none; }
+  .session-active .panel-heading h2 { font-size: 1rem; }
+  .session-active #time-left { font-size: 1.2rem; }
+  .session-active .session-bar { margin-top: 10px; padding-top: 9px; gap: 7px 10px; }
+  .session-active .level-guide, .session-active .match-panel { padding: 12px; }
+  .session-active .dock-shell { grid-template-columns: minmax(18.5rem, 1fr) auto auto; gap: 10px; padding: 6px 10px max(6px, env(safe-area-inset-bottom)); }
+  .session-active .control-note, .session-active .dock-meta .dock-status { display: none; }
+  .session-active .dock-instruction { max-width: 21rem; font-size: .75rem; }
+  .session-active .match-button.pattern-button { width: 142px; min-width: 142px; min-height: 48px; padding: 4px 10px; }
+  .session-active .play-button { min-width: 72px; min-height: 48px; padding: 6px 10px; }
+  .session-active .response-dock { min-height: 58px; }
+  .session-active .dock-meta { align-items: center; }
+  .session-active .cover-mark { display: none; }
+  .session-active .stage-cover { padding: 14px; gap: 8px; }
+  .session-active .stage-cover h3 { font-size: 1.2rem; }
+  .session-active .stage-cover p { font-size: .875rem; }
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  .session-active .dock-shell { grid-template-columns: minmax(18.5rem, 1fr) auto; }
+  .session-active .dock-meta { display: none; }
+}

@@ -145,12 +145,9 @@ function cancelFrame() {
 }
 
 function revealBoard() {
-  const board = $('maze-frame').getBoundingClientRect();
-  const availableBottom = $('dock-shell').getBoundingClientRect().top - 12;
-  if (board.top < 12 || board.bottom > availableBottom) {
-    const top = Math.max(12, (availableBottom - board.height) / 2);
-    window.scrollBy({ top: board.top - top, behavior: 'instant' });
-  }
+  // Active play owns the viewport; changing from the long setup page must not
+  // leave the header or response controls scrolled out of view.
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 function scheduleFrame() {
@@ -295,7 +292,7 @@ function renderMetrics() {
   metric('level-label', `Level ${shown.level}`, getLevelRule(shown.level).name);
   metric('n-label', `${shown.n}-back`, shown.n === 1 ? 'previous maze' : `${shown.n} mazes earlier`);
   const trial = phase === 'summary' ? session.history.length : session ? session.trialIndex + 1 : 0;
-  metric('round-label', trial ? `Maze ${trial}` : 'Ready', `of ${settings.numTrials}`);
+  metric('round-label', trial ? `${trial} / ${settings.numTrials}` : 'Ready', 'mazes');
   const showScore = session?.history.length && (settings.feedback === 'show' || phase === 'summary');
   metric('score-label', showScore ? `${session.score.accuracy}%` : '—',
     showScore ? `${session.score.hits} hits · ${session.score.misses} misses` : settings.feedback === 'hide' ? 'shown at the end' : 'n-back accuracy');
@@ -469,7 +466,7 @@ function renderLearningGuide() {
   const rule = getLevelRule(settings.level);
   $('area-legend').hidden = settings.level < 2;
   $('alternate-legend').hidden = settings.level < 6;
-  setText('level-guide-title', `What to remember: ${rule.name}`);
+  setText('level-guide-title', rule.name);
   setText('level-guide-copy', rule.description);
   setText('setup-level-summary', rule.short);
   $('level-rule-list').replaceChildren(...rule.parts.map(part => {
@@ -481,6 +478,7 @@ function renderLearningGuide() {
 
 function render() {
   document.body.dataset.phase = phase;
+  document.body.classList.toggle('session-active', ['playing', 'countdown', 'paused'].includes(phase));
   document.body.dataset.features = 1;
   $('play-area').hidden = phase === 'summary';
   $('summary-panel').hidden = phase !== 'summary';
@@ -651,7 +649,7 @@ document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')
       || event.target.closest('input,select,textarea,[contenteditable="true"]')) return;
   const key = event.key.toLowerCase();
-  if (key === ' ' && event.target.closest('button')) {
+  if (key === ' ' && event.target.closest('button, summary')) {
     const matchButton = event.target.closest('[data-feature]');
     if (matchButton) {
       event.preventDefault();
