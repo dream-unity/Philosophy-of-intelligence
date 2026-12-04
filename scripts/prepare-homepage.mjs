@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { dirname, resolve } from 'node:path';
@@ -12,8 +12,10 @@ const { STAGES } = require('../src/shape-practice.js');
 // Keep a cached page paired with the versions of its scripts and styles it uses.
 function versionAssets(html, directory) {
   return html.replace(/(<(?:link|script|img)\b[^>]*\b(?:href|src)=")([^"?#]+\.(?:css|js|svg|webp))(?:\?[^"#]*)?("[^>]*>)/g,
-    (_, open, asset, close) => {
-      const version = createHash('sha256').update(readFileSync(resolve(directory, asset))).digest('hex').slice(0, 12);
+    (match, open, asset, close) => {
+      const target = resolve(directory, asset);
+      if (!existsSync(target)) return match;
+      const version = createHash('sha256').update(readFileSync(target)).digest('hex').slice(0, 12);
       return `${open}${asset}?v=${version}${close}`;
     });
 }

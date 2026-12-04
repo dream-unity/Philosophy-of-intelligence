@@ -1,0 +1,658 @@
+I’m sorry you’ve had to ask again. Here is the review, directly in the chat, including the metronome, bells, automatic progression, all fourteen shapes, the existing exercises, and the broader psychological and philosophical method.
+
+Self of Loci: a comprehensive review
+
+My considered view is that the idea has substantial merit as a practice for making meaningful experience easier to remember, examine and use. Its strongest potential lies in connecting memory training with emotional awareness and deliberate action.
+
+Your description of giving consciousness more context is central. Someone could experience disappointment while also remembering previous occasions when they adapted, received help, showed care or changed their approach. The current feeling remains part of experience, while a wider range of relevant information becomes available.
+
+The most ambitious aim—lasting improvement in identity, self-esteem, agency and wellbeing—remains something to investigate. The method contains components with research support, but that does not establish the effectiveness of their complete combination.
+
+1. What I understand the method to be
+
+Self of Loci combines several practices:
+
+1. Learning to construct and navigate memory palaces.
+2. Associating meaningful experiences with distinct locations.
+3. Using breathing, sound and visual structure to coordinate attention.
+4. Observing the feelings, sensations and thoughts that arise.
+5. Examining what remembered experiences suggest about oneself.
+6. Remembering procedures for responding to difficulties.
+7. Choosing actions that create new experiences and update the original understanding.
+
+The proposed development loop is therefore:
+
+flowchart TD
+    A["Present situation and feeling"] --> B["Retrieve a relevant memory or skill"]
+    A --> C["Consider meaning and uncertainty"]
+    B --> C
+    C --> D["Choose a feasible response"]
+    D --> E["Act and observe the result"]
+    E --> F["Update the palace and interpretation"]
+    F --> B
+
+The present situation contributes information directly. An unfamiliar experience should be allowed to change the map, rather than always being interpreted through what is already stored.
+
+Several outcomes need to remain distinguishable
+
+Outcome	What improvement would mean
+
+Memory skill	Being able to create a route, place material along it and retrieve it later.
+Emotional awareness	Recognising sensations, feelings and impulses with greater specificity.
+Emotional flexibility	Allowing a feeling while considering several possible responses.
+Self-efficacy	Making a realistic judgment about one’s ability to perform a particular action.
+Self-esteem and self-respect	Relating to oneself with dignity, including during difficulty or failure.
+Agency	Choosing, acting, observing consequences and revising one’s approach.
+Identity development	Maintaining an increasingly rich, accurate and revisable account of oneself.
+
+
+A person can improve in one area without immediately improving in all the others. They might retrieve a useful memory and remain upset. They might act effectively while uncertain. They might recognise an error while retaining self-respect.
+
+The practice should permit those combinations.
+
+What agency over identity means here
+
+I understand the aim as increasing someone’s ability to influence what they attend to, which interpretations they accept, which values they practise and what they choose to do next.
+
+Identity remains responsive to circumstances, relationships, limitations and unexpected experiences.
+
+A useful remembered conclusion might be:
+
+> “I have returned to a difficult task before, and I can consider how to do that again.”
+
+
+
+That is a specific piece of personal knowledge. Its credibility matters. Research on broad positive self-statements found that some people with low self-esteem felt worse after repeating them. This does not discredit encouragement; it supports making interpretations believable and grounded in actual experience. 
+
+2. How Self of Loci fits into your existing practice system
+
+The original site already contains a substantial architecture under Unity Psiduction. Self of Loci should be understood in relation to that work.
+
+Existing practice	Its role	Relationship to Self of Loci
+
+Signal Psiduction	Examine bodily experience through fourteen cumulative qualities.	Supplies the original questions, examples, shape pairings and attentional vocabulary.
+Heart Activation	Recognise and sustain a sincere felt quality of love around the heart/chest, through shape-specific lessons.	Could provide an optional preparation involving care or appreciation.
+Transmutation	Move between and combine felt qualities, including through the adaptable Agency hexagram.	Particularly relevant to the wish to develop an experienced capacity to choose and act.
+Frequency Practice	Notice a felt state and how it interacts with thoughts and imagery.	Relates to the feedback between emotional experience and interpretation.
+Wave Psiduction	Follow images, words, thoughts, feelings and sensations, noticing relationships within their unfolding.	Helps identify experiences and relationships that might later be mapped.
+Oscillatory Psiduction	Learn placement, retrieval and connections between memory-palace entries.	Provides an existing foundation for the spatial-memory component.
+Synchronised Psiduction	Bring bodily awareness, felt state, unfolding experience and remembered material into an integrated practice.	Resembles the eventual fluent use of skills initially learned separately.
+
+
+These are described in the original practice controller and curriculum.
+
+The original Oscillatory practice already contains three courses:
+
+- Encode an entry: create associations around an experience.
+- Connect palace entries: establish retrieval paths between experiences.
+- Combined practice: use an entry’s associations within a larger connected map.
+
+Self of Loci gives that work a particular autobiographical purpose: connecting a real event with its emotional context, its meaning today and a possible future action.
+
+Its editable palaces, named stops, distinct note fields and automatically progressing instructional course are additional implementation choices.
+
+The meaning of “frequency”
+
+Within your practice framework, felt frequency describes the character of an experience. The sound engine’s numerical frequency settings describe an audio signal. Those meanings should remain explicit.
+
+The original site also proposes explanations involving “cellular learning,” energetic–emotional–meaning entrainment and correspondence between inner and outer experience. These belong to the project’s philosophical model or hypotheses. The reviewed implementation and research do not demonstrate those proposed mechanisms.
+
+The observable effects of the practical exercises can be investigated independently of those explanations.
+
+3. What an emotional architecture would contain
+
+The phrase becomes concrete when it refers to a relationship between:
+
+A location, a retrieval cue, a remembered event, its present interpretation and an available response.
+
+The location makes something easier to approach. It cannot guarantee that a particular emotion will return.
+
+Four distinct parts of an entry
+
+The current prototype separates four useful elements.
+
+Element	Example	Purpose
+
+Memory cue	An imagined notebook opening on a familiar table.	A deliberately constructed reminder.
+The event	“I became frustrated, took a break and later returned.”	What the person remembers happening.
+Meaning today	“Returning after difficulty is something I have done.”	A current interpretation that can change.
+Next action	“When I get stuck, I will identify one specific question.”	A response that can be tried.
+
+
+This separation is one of the strongest design decisions.
+
+The cue may be invented. The event should remain what is actually remembered. The interpretation can be revised without rewriting the event. The proposed action can be evaluated after it occurs.
+
+Three content types should also remain distinguishable:
+
+- A remembered event: something believed to have happened.
+- A procedure: instructions for observing, examining or responding.
+- A future simulation: an imagined rehearsal of what might happen.
+
+Emotional recall involves several moments
+
+There is what someone remembers feeling at the time, what they feel during recall now, and what they hope or expect to feel later.
+
+Those experiences may differ. Remembering support might bring gratitude, sadness, relief or little immediate feeling.
+
+Consequently, “encoding an emotional memory with the breath” often means establishing a new association with an already remembered event. The practice may also become a new experience of relating to that event.
+
+It should not require reproducing the original emotion exactly.
+
+Accuracy and vividness need separate treatment
+
+Research on imagination inflation found that imagining events could increase confidence that they had occurred. Research on emotionally vivid memories has also shown that confidence can remain high while consistency declines. These findings support keeping invented mnemonic details separate from uncertain historical details. They do not establish that Self of Loci causes false memories. 
+
+An elaborate symbol can therefore be useful without making the underlying event more certain.
+
+Identity should remain open to new evidence
+
+The palace could contain occasions of courage, persistence and kindness. It should also accommodate asking for help, recognising a limit, repairing a mistake, accepting care and changing one’s mind.
+
+Otherwise, repeated retrieval could make a preferred self-description increasingly convincing while excluding experiences that deserve consideration.
+
+The reciprocal relationship between autobiographical remembering and the working self has a substantial theoretical precedent in Conway and Pleydell-Pearce’s self-memory system. That provides a conceptual foundation for the proposal, although it does not validate this specific intervention. 
+
+4. Learning familiar places and then imagined palaces
+
+Your proposed progression makes sense as a teaching design. A familiar setting initially reduces the amount the learner must construct.
+
+Begin with a small route
+
+A doorway, table and window can provide an adequate starting palace.
+
+The learner should practise entering from a consistent point, visiting the stops in order and returning without relying on the written list.
+
+A palace does not need to be magnificent or visually intricate. Distinctiveness and reliable access are the practical criteria.
+
+Learn placement before adding complexity
+
+An ordinary object or neutral piece of information can introduce the mechanics. The learner can then apply the same method to a manageable autobiographical event.
+
+That event need not be dramatic. A small example of returning to a task, admitting uncertainty or receiving support may provide useful material.
+
+Separate retrieval from rereading
+
+The learner should try to remember before revealing the note.
+
+Experiments comparing repeated study with retrieval practice found stronger delayed retention after retrieval, even when restudy produced greater confidence. Those studies concerned learning materials rather than identity work, but they support including a genuine retrieval attempt. 
+
+Extend a familiar place before constructing everything
+
+An imagined doorway or additional room provides an intermediate step. A wholly imagined palace can follow once the learner can maintain a stable entrance, layout and route.
+
+Research has shown that a briefly explored virtual environment can serve as a memory-palace setting. That supports flexibility beyond long-familiar physical places, with qualifications about whether participants actually followed the method. It does not directly establish the value of constructing a completely new imagined palace every session. 
+
+For someone with faint visual imagery, spatial descriptions and verbal landmarks could be explored as adaptations. Success would be judged through recall.
+
+Fresh construction and durable retrieval are different skills
+
+Your wish to teach people to create fresh palaces should remain part of the method.
+
+However, constructing a new environment and reliably accessing established memories serve different purposes. I would retain stable routes for material worth revisiting while using separate practice to develop fresh construction.
+
+A growing collection may eventually need a simple index: where each palace begins, its purpose and what it contains.
+
+The current prototype offers familiar places, imagined extensions and entirely imagined palaces. It does not assess mastery or automatically graduate someone through them.
+
+5. The metronome: construction, timing and automatic movement
+
+The metronome coordinates several processes:
+
+- Breathing phase.
+- Orb expansion and contraction.
+- Selected attentional quality.
+- Guided instruction.
+- Palace-location changes requested by the guide.
+- Bells and ambient sound.
+- Session time and progress.
+
+They share a clock, but they do not all advance identically.
+
+The behaviour below comes from the shared clock and audio engine, Self of Loci controller and course sequencer.
+
+The default breathing cycle
+
+The default is five seconds inhaling and five seconds exhaling, during a fifteen-minute session.
+
+1. Start begins an inhale and the higher bell.
+2. The orb expands for five seconds.
+3. The lower bell marks the exhale.
+4. The orb contracts for five seconds.
+5. At the next inhale, the guide advances and the selected quality advances if automatic focus movement is enabled.
+
+That produces six scheduled cycles per minute and ninety cycles in fifteen minutes.
+
+All shapes use the same adjustable two-phase breathing structure. Square does not prescribe four-phase box breathing, and Triangle does not introduce a third phase. There are no programmed breath holds.
+
+What moves automatically
+
+Element	Behaviour in Self of Loci
+
+Breathing phase	Alternates according to the selected durations.
+Short instruction	Advances with complete scheduled cycles within the course stages.
+Selected quality	Advances once per full cycle when automatic focus movement is enabled.
+Palace location	Changes when the current instruction specifies another stop.
+Geometric outline	Remains selected until the user chooses another shape.
+
+
+At the default rhythm, Square’s four qualities make a circuit in forty seconds. Sphere’s fourteen qualities take 140 seconds.
+
+The app follows scheduled cycles. It does not sense actual breathing, emotional state, attention, successful recall, heart rate or brain activity.
+
+How this differs across the original practices
+
+The original shared metronome supports different instructional behaviours:
+
+Original practice	Automatic focus behaviour
+
+Signal	Moves to the next cumulative vector after a complete breath.
+Transmutation	Changes qualities or blends with successive breaths and modulates their presentation within phases.
+Heart Activation	The chosen shape supplies its lesson; it does not automatically cycle Signal vectors.
+Ordinary Frequency Practice	Quality positions are manually selected.
+Wave	Prompts respond to breathing, while the chosen relationship remains manually selected.
+Oscillatory	Initial placement gives way to the selected lesson; later cue selection is manual.
+Synchronised	No prescribed geometric progression; natural rhythm is the default.
+
+
+Self of Loci’s automatically progressing instructional course is an additional layer. Automatic breathing and automatic teaching progression are related but distinct functions.
+
+Duration and rhythm settings
+
+The duration choices are 1, 3, 5, 8, 10, 15, 30, 60, 120 and 180 minutes.
+
+The breathing choices are:
+
+- Five seconds in / five seconds out.
+- Four seconds in / six seconds out.
+- Four seconds in / four seconds out.
+- Custom timing.
+- My own rhythm.
+
+Custom timing accepts decimals and has permissive numerical limits, including 0.1 seconds. These are software validation limits, not recommended practice durations.
+
+Likewise, the available session lengths are not established therapeutic doses.
+
+Timing edits remain drafts until Apply rhythm is selected. Applying them starts a fresh inhale, preserves the current instruction and quality, and reallocates the remaining course.
+
+Controls and their exact meanings
+
+Control	Behaviour
+
+Start	Begins breathing, sound and automatic guidance together.
+Pause / Resume	Freezes and resumes active time, breathing phase and guidance.
+Stay here	Holds the guide and associated automatic palace visits while breathing and session time continue.
+Continue guide	Resumes guidance and redistributes the remaining instructions.
+Back / Skip ahead / stage dots	Select another stage without restarting the current breath.
+Move focus with each full breath	Controls quality cycling independently of guide progression.
+Apply rhythm	Applies timing edits together and retimes the remaining course.
+Choose another shape	Ends the current session and prepares a fresh Start.
+End practice	Ends the interval without marking a completed timed course.
+
+
+Stay here does not stop quality cycling. Someone who wants both the same instruction and the same quality should also disable automatic focus movement.
+
+Typing a reminder temporarily holds the guide so a location change cannot redirect the text being written.
+
+The sequencer reserves at least one complete cycle for each remaining stage. A long hold or slower rhythm can therefore extend the effective duration. Very short sessions can sample the available instructions rather than presenting every cue.
+
+“My own rhythm”
+
+Natural-rhythm mode:
+
+- Removes the inhale/exhale countdown.
+- Removes periodic phase bells.
+- Retains an enabled completion bell.
+- Leaves the quality under manual control.
+- Continues timed guidance using the stored cycle interval.
+- Displays a gentle twelve-second pulse.
+
+The pulse does not detect breathing. This is natural respiration alongside timed instructions.
+
+Clock and animation
+
+One elapsed-time clock drives phase, countdown and progress. The interface updates approximately every fifty milliseconds, but breathing timing is calculated from elapsed time rather than by counting updates.
+
+Delayed updates catch up to the current phase without replaying missed bells.
+
+The orb expands to approximately 1.18 times its resting size and contracts during exhalation. Shape-specific proportions are preserved: approximately 56% of the stage for Circle, 36% for Triangle and Half-circle, and 48% for the others. Half-circle uses its own wide crop.
+
+The geometric outline remains fixed. Reduced-motion preferences suppress the animations.
+
+Background visibility alone does not pause practice. Navigation away pauses and cleans up its audio. Mobile browsers and operating systems can still restrict background or locked-screen operation.
+
+Bell construction
+
+The bowl-like bell is synthesized through Web Audio.
+
+- Inhale fundamental: 392 Hz.
+- Exhale fundamental: 293.66 Hz.
+- Each strike combines partials near 1×, 1.003×, 2× and 2.76× the fundamental.
+- Detuning, stereo placement, a short attack, declining filtering and reverberation create its character.
+- Ordinary phase strikes decay over roughly 3.3 seconds.
+- Completion uses a longer higher bowl followed three seconds later by a longer lower bowl.
+- Test bell plays the two cues 650 milliseconds apart through an independent audio instance.
+
+The bell provides an audible boundary and reduces the need to watch the breathing display. It does not communicate the next written instruction.
+
+The bell is enabled by default and begins through a user gesture. Its volume control runs from 0–150%. Above 100%, gain increases more strongly: 150% maps to 2.5 times the internal amplitude multiplier at 100%. That is not a statement about perceived loudness.
+
+The slider controls bell volume. There is currently no separate ambient-volume slider.
+
+Ambient sound
+
+The available settings are Off, 1, 2, 3, 8, 10 and 12 Hz, with 10 Hz as the default.
+
+The sound combines a stereo frequency difference with amplitude modulation. Lower presets use paired voices around 110 Hz; higher presets use paired voices around 220 Hz, with additional sound layers.
+
+The rate moves towards its target over sixty seconds:
+
+Target	Initial rate → target
+
+1 Hz	3 → 1 Hz
+2 Hz	4 → 2 Hz
+3 Hz	4 → 3 Hz
+8 Hz	10 → 8 Hz
+10 Hz	12 → 10 Hz
+12 Hz	12 → 12 Hz
+
+
+Default breathing is 0.1 Hz, meaning one complete cycle every ten seconds. Ambient modulation at 10 Hz is a different signal. Neither measures brain activity.
+
+The sound can serve as an optional attentional or atmospheric aid. The app does not establish that a chosen rate produces a corresponding brain state or improves autobiographical encoding.
+
+The psychological role of the metronome
+
+Its credible functions are continuity, repeatable pacing, recognisable boundaries and reduced button management.
+
+A randomised study of brief daily breathing practices and mindfulness found benefits on some mood and physiological outcomes, with differences between techniques. It did not test this five-in/five-out memory-palace programme. 
+
+Research has also found breathing-phase effects in a particular visual recognition task. The relevant analysis found a retrieval-phase effect without an encoding-phase main effect. It therefore does not establish a general rule that inhalation encodes autobiographical memories and exhalation consolidates them. Such phase assignments remain instructional choices here. 
+
+The metronome can coordinate practice. It cannot know that a reflection is complete or that an emotion has been processed.
+
+6. All fourteen shapes and their corresponding exercises
+
+Two curricula coexist.
+
+Signal adds qualities cumulatively: Square includes the first four, while Sphere includes all fourteen.
+
+Oscillatory uses the forms to teach relationships between cues and memories.
+
+Shape	Added Signal quality	Original Oscillatory lesson	Application to Self of Loci
+
+Circle	Awareness	Placement: locate an experience and return to it.	Notice the memory and present surroundings.
+Half-circle	Attention	Distinction: distinguish a cue from what it retrieves.	Recognise what brings a memory to mind and direct attention deliberately.
+Triangle	Location and boundary	System: establish a loop of three associations or entries.	Give the memory a clear address and distinguish imagined past from actual present.
+Square	Quality	Network: create alternative routes to a destination.	Use recognisable qualities and more than one retrieval route.
+Pentagon	Intensity	Perspective: reconstruct a connection from another starting point.	Allow strong, faint or unclear experience while considering another perspective.
+Hexagon	Time and rhythm	Mediation: use an intermediate association to carry or transform a cue.	Distinguish then, now and next; identify an intermediate step.
+Heptagon	Movement	Context: make a connection conditional on circumstances.	Notice changes and the conditions under which an earlier response fits.
+Octagon	Direction	Parallel paths: follow separate routes and compare their outcomes.	Consider alternative directions for attention or action.
+Triangular prism	Felt tone	Correspondence: connect equivalent roles in two systems.	Include pleasant, unpleasant, neutral and mixed experience while comparing situations.
+Cube	Impulse	Alignment: check corresponding relationships across networks.	Notice an urge and assess whether an earlier response suits the present.
+Dodecahedron	Coherence	Architecture: connect groups through shared relationships.	Examine how event, feeling, meaning and action fit, including gaps.
+Icosahedron	Meaning	Duality: treat an association group as a position in a larger map.	Form a believable meaning while retaining access to its supporting experiences.
+Geodesic sphere	Confidence and uncertainty	Resolution: refine a broad connection with a more precise cue.	Separate what is remembered, inferred and unknown.
+Sphere	Responsiveness	Wholeness: enter a map through different routes and check consistency.	Choose a fitting response and revise the account when circumstances change.
+
+
+The final column is an interpretation of how these structures can support the proposed method. It is not evidence that a particular shape causes its associated psychological effect.
+
+Original Signal analogies include Circle’s continuous line for whole-body awareness, a folded circle for selective attention, Triangle for boundaries, Square as a frame, and Cube’s alternative edges for possible responses.
+
+The current Signal exercise tab retains fourteen sets of four questions—56 questions—with examples and shape explanations. The Loci practice tab supplies the newer applications. These appear in the Signal exercises and Self of Loci content.
+
+Why the screenshot shows Square and “Circle · Awareness”
+
+The central outline identifies the selected practice: Square.
+
+Awareness is one of Square’s four available qualities, and its originating shape is Circle. The right panel therefore shows Circle’s explanation while the central Square remains.
+
+At the following complete breath, attention can move to the next quality and its corresponding explanation.
+
+More complex shapes should remain a learning option
+
+The higher Oscillatory lessons describe substantial relational structures, including connections shared across pentagons and subdivided triangles.
+
+These are teaching proposals. They should not become requirements for emotional maturity or measures of personal worth.
+
+A reliable three-location palace can already serve a useful purpose.
+
+7. Remembering emotional-processing procedures
+
+The current prototype offers four modes.
+
+Mode	Primary task
+
+Build and encode	Construct a route, choose an event, associate it with a location, retrieve it and choose an action.
+Recall and use	Revisit an existing palace, attempt recall before revealing notes and consider present relevance.
+Observe and allow	Orient to the present and notice experience without requiring change.
+Examine a thought	Distinguish situation, feeling, conclusion, evidence, interpretation and action.
+
+
+They are separate practices. Completing all four in one sitting should not become an obligation.
+
+Vipassana-inspired observation
+
+A location can cue a remembered procedure:
+
+> Notice what is present. Notice its felt tone. Allow changes to become apparent. Return when attention wanders.
+
+
+
+After retrieving the instruction, the learner can let palace imagery recede and attend to actual experience.
+
+In Goenka’s teaching, Vipassana involves systematic observation of bodily sensations with equanimity; natural breathing also plays a role in preparatory practice. That is a particular tradition, and the combined palace exercise should be described as inspired by relevant principles rather than presented as the complete discipline. 
+
+Acceptance deserves a substantive place. A randomised study comparing monitoring-plus-acceptance training with monitoring alone and a comparison intervention found advantages on some physiological stress responses. This supports taking acceptance seriously as a component, without validating the full proposed programme. 
+
+CBT-inspired examination
+
+A remembered sequence could ask:
+
+1. What happened?
+2. What did I feel?
+3. What conclusion did I draw?
+4. What supports it?
+5. What complicates it or remains unknown?
+6. What interpretation best fits the evidence?
+7. What action would help respond to or test it?
+
+CBT examines relationships between perceptions, emotions and behaviour. A balanced interpretation can acknowledge that an external problem is real. 
+
+The palace can help make the procedure available. Learning to apply it requires practice beyond remembering its name.
+
+Observation and examination also need not happen together. Sometimes allowing experience is sufficient. At another point, investigating a conclusion may be useful.
+
+8. A complete practice session
+
+With a three-stop palace, fifteen minutes and five-second inhale/exhale phases, the current Build course allocates ninety cycles as follows:
+
+Stage	Time window	Cycles
+
+Arrive	0:00–1:00	6
+Choose your place	1:00–2:40	10
+Build your route	2:40–5:30	17
+Choose a real moment	5:30–8:00	15
+Give it a location	8:00–11:00	18
+Step away and return	11:00–13:10	13
+Carry it forward	13:10–15:00	11
+
+
+These are scheduling choices, not established optimal learning or emotional-processing durations. Holding or retiming changes them.
+
+Example
+
+Someone chooses an occasion when they became frustrated with learning, paused and returned.
+
+They imagine a familiar room with a doorway, table and window. At the table, they place a notebook that closes briefly and opens again.
+
+The notebook is the invented cue. The actual remembered event remains distinct.
+
+They notice whatever is present now: frustration, relief, uncertainty or little emotion.
+
+A proportionate meaning might be:
+
+> “I have sometimes been able to return after a break. That is an option I can consider again.”
+
+
+
+They then attempt to retrieve the event without looking at the reminder.
+
+Finally, they choose a response:
+
+> “When I notice myself circling the same problem, I will write one specific question and decide whether I need a break or help.”
+
+
+
+Research on implementation intentions supports specifying an occasion and an action. It does not establish an added benefit from palace imagery, but it supplies a plausible connection between reflection and behaviour. 
+
+After trying it, the learner can review what happened. Perhaps the plan helped. Perhaps a clearer explanation or a different approach was needed.
+
+That outcome becomes new material for understanding.
+
+9. Evidence and originality
+
+There is direct research precedent for part of your proposal.
+
+Self-affirming autobiographical memory palaces have been studied
+
+In 2013, Dalgleish and colleagues investigated method-of-loci training for retrieving positive, self-affirming personal memories in people with current or remitted depression. Participants selected fifteen real events. Loci training supported better retention at a surprise follow-up than rehearsal. The study did not establish a significant advantage in depressive symptom improvement. 
+
+In 2016, Werner-Seidler and Dalgleish found better later retention and greater reported everyday use following loci training. Both trained groups showed comparable mood improvement when recalling their memories. The strongest interpretation is improved availability and use, rather than making every retrieved memory more emotionally powerful. 
+
+Other research shows that mnemonic training can improve word-list recall, including at later follow-up. That supports teaching a learnable strategy; it does not establish broad intelligence gains or identity transformation. 
+
+Positive autobiographical recall has also reduced aspects of acute stress responding in laboratory research. That provides adjacent support for the idea of memories supplying useful emotional context. 
+
+My judgment on originality
+
+The broad emotional-memory-palace idea has established precedent. Your own site also already contains spatial mapping, felt-state practice and integration.
+
+The potential distinctiveness of Self of Loci lies in its particular combination:
+
+- Familiar-to-imagined palace learning.
+- Automatic breathing and instructional progression.
+- Geometric exercises for examining experience.
+- Permission for mixed and difficult emotions.
+- Separation of event, cue, interpretation and action.
+- Retrieval of practical mental procedures.
+- Identity revised through subsequent experience.
+
+That is a meaningful design contribution. I would describe it as a potentially distinctive integrated practice.
+
+The research reviewed here does not establish durable improvements from the complete combination in self-esteem, agency, identity or clinical wellbeing. It also does not establish that no equivalent programme exists elsewhere.
+
+10. The weaknesses and additions that matter most
+
+Cognitive load
+
+A beginner may simultaneously be breathing to a timer, reading two changing prompts, watching an orb, imagining a place and recalling an emotional event.
+
+Sharing a clock does not automatically make those tasks compatible.
+
+My strongest design recommendation is:
+
+> Give each interval one primary mental task, with the other elements supporting it.
+
+
+
+The automatic metronome can continue while a demanding question remains relevant over several breaths.
+
+The guidance streams could be matched more deliberately
+
+The course and selected quality currently coincide in time without always corresponding in meaning.
+
+An authored option could pair route construction with Location and boundary, interpretation with Meaning and Confidence, and action selection with Responsiveness.
+
+Free cycling could remain available.
+
+Progression needs meaningful learning checks
+
+Useful checks would include:
+
+- Finding the stops without their written names.
+- Retrieving an event before revealing the cue.
+- Expressing its meaning without an absolute claim.
+- Recalling it on another day.
+
+A timer finishing establishes that the scheduled interval ran.
+
+Delayed recall and practical use need attention
+
+Spacing research supports returning to learned material across separate sessions, while showing that useful intervals depend on the retention goal. A fixed emotional-memory schedule should therefore be presented as a starting design rather than an established formula. 
+
+The practice should eventually work with fewer aids: without the screen, without the same sound and during an ordinary decision.
+
+Emotional intensity should remain optional
+
+A faint or mixed response can still be meaningful. A previously comforting memory can have a different significance today.
+
+Changing the memory, returning attention to surroundings or ending the exercise should remain ordinary choices. The prototype should not be presented as a validated method for recovering lost memories or undertaking intensive emotional treatment.
+
+Eyes-closed guidance is incomplete
+
+Bells mark respiratory phases. They do not explain the next task.
+
+Optional spoken cues, a distinct stage-transition sound or a short sequence learned beforehand would make eyes-closed use more practical. Spoken guidance is not currently implemented.
+
+Existing features and privacy
+
+The standalone page is at philosophyofintelligence.life/self-of-loci/.
+
+It supports named palaces and stops, optional writing, concealed reminders during recall, examples, backup and restore, responsive presentation, keyboard focus and reduced motion.
+
+The model permits thirty palaces and twelve stops per palace. These are software limits, unrelated to the fourteen qualities or someone’s mental capacity.
+
+Notes are saved in browser storage. They are not encrypted by the app or synchronised through an account. Clearing storage can remove them; exported backups contain the written material. Current longitudinal metadata are limited to a session count and last-practised time. These details appear in the palace and note model.
+
+The most useful additions would be:
+
+Addition	Contribution
+
+Delayed-recall practice	Determine whether memories remain accessible later.
+Action-outcome record	Connect intentions with what happened.
+Interpretation history	Preserve changes in meaning without rewriting the event.
+Date and uncertainty notes	Distinguish remembered details from later inference.
+Simpler beginner presentation	Reduce competing tasks.
+Optional spoken guidance	Support eyes-closed practice.
+Palace index	Organise a growing collection.
+Practice with fewer aids	Encourage use outside the interface.
+
+
+Existing Wave breath-return exercises, Transmutation’s Agency map and Oscillatory’s relational curriculum could also inform development. Some original record-comparison and learning-laboratory routines exist in source but are hidden or marked as forthcoming; they should not be presented as available user features.
+
+11. How I would judge whether the method succeeds
+
+The central test is whether useful experience and procedures become available in ordinary life.
+
+Outcome	Useful evidence
+
+Mnemonic learning	Unaided route and content retrieval after a delay.
+Practical access	A relevant memory or procedure comes to mind outside the session.
+Agency	The person chooses a feasible response, tries it and learns from the result.
+Emotional flexibility	The person can allow a feeling while considering options.
+Identity development	Interpretations become more specific, realistic and revisable.
+Wellbeing	Sustained changes beyond the enjoyment of an individual session.
+
+
+Remembering a written record would demonstrate access to that record. It would not independently verify historical accuracy.
+
+A useful pilot could compare the full practice with matched memory/reflection and breathing/reflection versions. Geometry and sound could be examined separately later.
+
+Software checks establish whether timing, bells, progression and storage work. Psychological effectiveness requires different evidence.
+
+My overall assessment
+
+The most compelling part of your proposal is learning to retrieve a wider account of one’s experience while remaining open to what is happening now.
+
+The palace supplies locations. The metronome supplies continuity. The shapes supply questions. Observation makes room for present experience. Reflection examines meaning. Action supplies new evidence.
+
+I would develop the method around this capability:
+
+> “I can find experiences that matter, distinguish them from my interpretations, remember ways of responding and choose what to try next. What happens next can change my understanding.”
+
+
+
+That preserves your emphasis on context, identity development and agency while giving the method clear skills to teach and meaningful outcomes to evaluate.
