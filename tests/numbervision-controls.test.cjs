@@ -11,6 +11,7 @@ assert.ok(bindingsStart > 0, 'Find the controller before its DOM event bindings'
 const controllerSource = gameSource.slice(0, bindingsStart)
   .replace(/^import\s+\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];\s*/gm, '');
 const imports = import('../numbervision/nback.mjs');
+const progressionImports = import('../cognivision/progression.mjs');
 const STORAGE_KEY = 'poi.numbervision.session.v1';
 const SETTINGS = { level: 2, n: 2, trialTime: 1000, countdownMs: 0, numTrials: 10 };
 
@@ -20,13 +21,14 @@ const SETTINGS = { level: 2, n: 2, trialTime: 1000, countdownMs: 0, numTrials: 1
  * without depending on layout or wall-clock delays. No lifecycle logic is copied.
  */
 async function controller({ stored = new Map(), now = 0 } = {}) {
-  const nback = await imports;
+  const [nback, progression] = await Promise.all([imports, progressionImports]);
   let time = now;
   let nextFrameId = 0;
   const frames = new Map();
   const elements = new Map();
   const world = vm.createContext({
     ...nback,
+    ...progression,
     performance: { now: () => time },
     crypto: { randomUUID: () => 'controller-regression' },
     localStorage: {
@@ -56,7 +58,7 @@ async function controller({ stored = new Map(), now = 0 } = {}) {
     run,
     at(value) { time = value; },
     start(settings = SETTINGS) { run(`startSession(${JSON.stringify(settings)})`); },
-    state() { return JSON.parse(run('JSON.stringify({ phase, pausedPhase, stopped, session, clock })')); },
+    state() { return JSON.parse(run('JSON.stringify({ phase, pausedPhase, stopped, session, settings, clock })')); },
     pendingFrames() { return frames.size; },
     frame(value) {
       time = value;
@@ -301,4 +303,113 @@ test('expanded Level 1 sessions save their generator version and restore the sam
   assert.deepEqual(restored.session.history, original.session.history);
   assert.deepEqual(restored.session.score, original.session.score);
   assert.deepEqual(restored.session.responses, original.session.responses);
+});
+
+
+function finishWithResponses(game, { targetPresses = Infinity, nonTargetPresses = 0 } = {}) {
+  const { numTrials, trialTime } = game.state().settings;
+  for (let trial = 0; trial < numTrials; trial += 1) {
+    const target = game.state().session.targets[0];
+    game.at(trial * trialTime + 100);
+    if (target && targetPresses > 0) {
+      game.run('respond(0)');
+      targetPresses -= 1;
+    } else if (!target && nonTargetPresses > 0) {
+      game.run('respond(0)');
+      nonTargetPresses -= 1;
+    }
+    game.frame((trial + 1) * trialTime);
+  }
+}
+
+test('completed sessions automatically apply 75% promotion, below-35% demotion, and the unchanged middle band', async () => {
+  const cases = [
+    { trials: 12, responses: { nonTargetPresses: 1 }, accuracy: 75, nextN: 3 },
+    { trials: 12, responses: {}, accuracy: 100, nextN: 3 },
+    { trials: 12, responses: { targetPresses: 1 }, accuracy: 33, nextN: 1 },
+    { trials: 12, responses: { targetPresses: 2 }, accuracy: 67, nextN: 2 },
+    { trials: 69, responses: { targetPresses: 7 }, accuracy: 35, nextN: 2 },
+  ];
+  for (const example of cases) {
+    const game = await controller();
+    game.start({ ...SETTINGS, numTrials: example.trials });
+    finishWithResponses(game, example.responses);
+    const result = game.state();
+    assert.equal(result.phase, 'summary');
+    assert.equal(result.session.score.accuracy, example.accuracy);
+    assert.equal(result.settings.n, example.nextN, `${example.accuracy}% sets the next session's distance`);
+    assert.equal(result.session.settings.n, 2, 'completed results retain the distance actually played');
+    assert.equal(result.settings.level, SETTINGS.level, 'pattern difficulty is separate');
+    assert.equal(JSON.parse(game.stored.get('poi.numbervision.settings.v1')).n, example.nextN);
+    assert.equal(JSON.parse(game.stored.get(STORAGE_KEY)).settings.n, 2);
+    assert.equal(game.pendingFrames(), 0, 'a changed distance does not start another session automatically');
+    game.run('startSession()');
+    assert.equal(game.state().session.settings.n, example.nextN, 'the normal next-session action uses the adjusted distance');
+    assert.equal(game.state().session.settings.level, SETTINGS.level);
+    assert.equal(game.state().session.history.length, 0);
+  }
+});
+
+test('completed-session reloads restore one automatic n-level adjustment without repeating it', async () => {
+  for (const responses of [{}, { targetPresses: 0 }]) {
+    const game = await controller();
+    game.start({ ...SETTINGS, numTrials: 12 });
+    finishWithResponses(game, responses);
+    const expectedN = responses.targetPresses === 0 ? 1 : 3;
+    for (let reload = 0; reload < 3; reload += 1) {
+      const restored = await controller({ stored: game.stored, now: 50000 + reload * 1000 });
+      assert.equal(restored.run('restore()'), true);
+      assert.equal(restored.state().phase, 'summary');
+      assert.equal(restored.state().settings.n, expectedN);
+      assert.equal(restored.state().session.settings.n, 2);
+      restored.run('save()');
+      assert.equal(JSON.parse(game.stored.get('poi.numbervision.settings.v1')).n, expectedN);
+    }
+  }
+});
+
+test('automatic distance stays at the supported boundaries and never changes after an incomplete stop', async () => {
+  for (const example of [{ n: 1, responses: { targetPresses: 0 } }, { n: 5, responses: {} }]) {
+    const game = await controller();
+    game.start({ ...SETTINGS, n: example.n, numTrials: 15 });
+    finishWithResponses(game, example.responses);
+    assert.equal(game.state().settings.n, example.n);
+  }
+  for (const press of [false, true]) {
+    const game = await controller();
+    game.start();
+    game.at(100);
+    if (press) game.run('respond(0)');
+    game.run('stopSession()');
+    assert.equal(game.state().session.complete, false);
+    assert.equal(game.state().settings.n, SETTINGS.n);
+    const restored = await controller({ stored: game.stored, now: 10000 });
+    assert.equal(restored.run('restore()'), true);
+    assert.equal(restored.state().settings.n, SETTINGS.n);
+  }
+});
+
+
+test('completed legacy sessions keep their original questions while receiving one automatic n-level adjustment', async () => {
+  const { createSession, recordResponse, finishTrial } = await imports;
+  let legacy = createSession({ settings: { ...SETTINGS, level: 1, numTrials: 14 }, seed: 'numbervision-legacy-variety-golden', generatorVersion: 1 });
+  while (!legacy.complete) {
+    if (legacy.targets[0]) legacy = recordResponse(legacy, 0, 100);
+    legacy = finishTrial(legacy);
+  }
+  const saved = { version: 1, settings: legacy.settings, seed: legacy.seed, phase: 'summary', stopped: false,
+    history: legacy.history.map(result => ({ responses: result.responses, responseTimes: result.responseTimes, elapsedMs: result.elapsedMs })),
+    responses: legacy.responses, responseTimes: legacy.responseTimes, clock: null };
+  const stored = new Map([[STORAGE_KEY, JSON.stringify(saved)]]);
+  for (let reload = 0; reload < 2; reload += 1) {
+    const restored = await controller({ stored });
+    assert.equal(restored.run('restore()'), true);
+    const state = restored.state();
+    assert.equal(state.session.generatorVersion, 1);
+    assert.deepEqual(state.session.history.map(result => result.series.terms), legacy.history.map(result => result.series.terms));
+    assert.equal(state.session.score.accuracy, 100);
+    assert.equal(state.session.settings.n, 2);
+    assert.equal(state.settings.n, 3);
+    restored.run('save()');
+  }
 });

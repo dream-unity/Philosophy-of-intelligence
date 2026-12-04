@@ -6,6 +6,7 @@ import {
 import { renderWorkedExamples } from './examples.mjs?v=cv5';
 import { getLevelRule } from './relational.mjs?v=cv5';
 import { mazeDrawing } from './drawing.mjs?v=cv5';
+import { getSessionProgression } from './progression.mjs?v=auto-n1';
 
 const $ = id => document.getElementById(id);
 const LABELS = { N: 'Up', E: 'Right', S: 'Down', W: 'Left' };
@@ -126,6 +127,7 @@ function restore() {
     }
     settings = rebuilt.settings;
     session = rebuilt;
+    if (session.complete) applySessionProgression();
     route = session.maze ? validRoute(saved.route, session.maze) ? saved.route : [session.maze.start] : [];
     return true;
   } catch { return false; }
@@ -171,6 +173,11 @@ function beginTrial() {
   save();
 }
 
+function applySessionProgression() {
+  const progression = getSessionProgression(session);
+  if (progression.eligible) settings = sanitizeSettings({ ...settings, n: progression.nextN });
+}
+
 function closeTrial(endSession = false) {
   const trialIndex = session.trialIndex;
   session = finishTrial(session, { solved: isSolved(), expectedTrialIndex: trialIndex,
@@ -181,6 +188,7 @@ function closeTrial(endSession = false) {
     phase = 'summary';
     clock = null;
     cancelFrame();
+    applySessionProgression();
     render();
     save();
   } else beginTrial();
@@ -283,8 +291,9 @@ function metric(id, value, detail) {
 }
 
 function renderMetrics() {
-  metric('level-label', `Level ${settings.level}`, getLevelRule(settings.level).name);
-  metric('n-label', `${settings.n}-back`, settings.n === 1 ? 'previous maze' : `${settings.n} mazes earlier`);
+  const shown = phase === 'summary' ? session.settings : settings;
+  metric('level-label', `Level ${shown.level}`, getLevelRule(shown.level).name);
+  metric('n-label', `${shown.n}-back`, shown.n === 1 ? 'previous maze' : `${shown.n} mazes earlier`);
   const trial = phase === 'summary' ? session.history.length : session ? session.trialIndex + 1 : 0;
   metric('round-label', trial ? `Maze ${trial}` : 'Ready', `of ${settings.numTrials}`);
   const showScore = session?.history.length && (settings.feedback === 'show' || phase === 'summary');
@@ -397,7 +406,7 @@ function renderDock() {
   setText('play-toggle', phase === 'ready' || phase === 'summary' ? 'Play' : 'Stop');
   $('play-toggle').setAttribute('aria-label', phase === 'ready' || phase === 'summary' ? 'Play session' : 'Stop session');
   const warmup = session && session.trialIndex < settings.n;
-  setText('dock-instruction', phase === 'summary' ? 'Session recorded. Play again or change your settings.'
+  setText('dock-instruction', phase === 'summary' ? `Session recorded. Your next session uses ${settings.n}-back.`
     : phase === 'playing' && warmup ? 'Remember this maze. There is no earlier comparison yet.'
     : `Press Pattern when all parts for this level match ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
   setText('dock-status', phase === 'ready' ? 'Choose your Game settings above, then start.'
@@ -410,10 +419,16 @@ function renderDock() {
 
 function renderSummary() {
   const { score } = session;
+  const completedSettings = session.settings;
+  const progression = getSessionProgression(session);
   const solved = session.history.filter(result => result.solved).length;
   document.querySelector('#summary-panel > .eyebrow').textContent = stopped ? 'Session stopped' : 'Session complete';
   setText('summary-heading', stopped ? 'Session stopped. Responses recorded.' : 'A route becomes a memory.');
-  setText('summary-description', `Level ${settings.level}, ${settings.n}-back. ${session.history.length} of ${settings.numTrials} mazes presented. ${stopped ? 'The last presented maze is included in your score.' : 'Every response and non-response is included in your score.'}`);
+  setText('summary-description', `Pattern level ${completedSettings.level}, ${completedSettings.n}-back. ${session.history.length} of ${completedSettings.numTrials} mazes presented. ${stopped ? 'The last presented maze is included in your score.' : 'Every response and non-response is included in your score.'}`);
+  setText('summary-n-title', progression.title);
+  setText('summary-n-detail', progression.detail);
+  $('summary-n-progression').dataset.outcome = progression.reason;
+  setText('play-again', `Start ${settings.n}-back session`);
   setText('summary-trials', session.history.length);
   setText('summary-solved', solved);
   setText('summary-accuracy', `${score.accuracy}%`);
@@ -432,19 +447,20 @@ function renderSummary() {
     return row;
   }));
   setText('summary-suggestion', settings.level < 6
-    ? `Next: ${getLevelRule(settings.level + 1).name}. ${getLevelRule(settings.level + 1).short}. Your memory distance stays at ${settings.n}-back. Learn with pictures before trying it, or repeat this level with new mazes.`
-    : 'Repeat with fresh mazes, or change your n-back distance and pace in Settings.');
+    ? `Pattern difficulty stays at level ${settings.level}. You can separately try pattern level ${settings.level + 1}: ${getLevelRule(settings.level + 1).name}. Learn with pictures before trying it.`
+    : `Pattern difficulty stays at level ${settings.level}. Play again with fresh mazes, or change your settings.`);
   $('next-level').hidden = settings.level >= 6;
-  setText('next-level', `Try level ${settings.level + 1}`);
+  setText('next-level', `Try pattern level ${settings.level + 1}`);
 }
 
 function renderSettingsOverview() {
   $('settings-overview').hidden = phase === 'ready';
-  const countdown = settings.countdownMs ? `${settings.countdownMs / 1000}s countdown` : 'No countdown';
-  const feedback = settings.feedback === 'show' ? 'Feedback on' : 'Feedback at the end';
-  setText('settings-summary', `Level ${settings.level}: ${getLevelRule(settings.level).name} · ${settings.n}-back · ${settings.trialTime / 1000}s per maze · ${countdown} · ${settings.numTrials} mazes · ${feedback} · Key ${settings.keybindings[0].toUpperCase()}`);
+  const shown = phase === 'summary' ? session.settings : settings;
+  const countdown = shown.countdownMs ? `${shown.countdownMs / 1000}s countdown` : 'No countdown';
+  const feedback = shown.feedback === 'show' ? 'Feedback on' : 'Feedback at the end';
+  setText('settings-summary', `Level ${shown.level}: ${getLevelRule(shown.level).name} · ${shown.n}-back · ${shown.trialTime / 1000}s per maze · ${countdown} · ${shown.numTrials} mazes · ${feedback} · Key ${shown.keybindings[0].toUpperCase()}`);
   setText('settings-overview-note', phase === 'summary'
-    ? 'These settings were used for this session. Change them before playing again.'
+    ? `These settings were used for this session. Your next session is set to ${settings.n}-back.`
     : phase === 'paused' ? 'Your game is paused. Resume to continue, or change settings for a new session.'
     : 'Open settings at any time; the game pauses while you choose.');
 }

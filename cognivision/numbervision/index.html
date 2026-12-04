@@ -8,8 +8,8 @@
   <meta name="description" content="Infer the complete rule behind a number series and recognise the same ordered pattern n series later. A timed reasoning and working-memory game.">
   <title>NumberVision · Stage 2 · CogniVision</title>
   <link rel="icon" type="image/svg+xml" href="../../numbervision/icon.svg">
-  <link rel="stylesheet" href="../../numbervision/game.css?v=nv2">
-  <script type="module" src="../../numbervision/game.mjs?v=nv3"></script>
+  <link rel="stylesheet" href="../../numbervision/game.css?v=nv-auto2">
+  <script type="module" src="../../numbervision/game.mjs?v=nv-auto2"></script>
 </head>
 <body data-phase="ready">
   <div class="shell">
@@ -34,7 +34,7 @@
       <form id="setup-form">
         <div class="settings-grid">
         <label class="setting" for="setup-level"><strong>Pattern difficulty</strong><span>Higher levels add more operations to the rule you remember.</span><select id="setup-level" name="level"><option value="1">Level 1 · 2 operations</option><option value="2">Level 2 · 3 operations</option><option value="3">Level 3 · 4 operations</option><option value="4">Level 4 · 5 operations</option><option value="5">Level 5 · 6 operations</option><option value="6">Level 6 · 7 operations</option></select></label>
-        <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous series. 2-back means two series earlier.</span><select id="setup-n" name="n"><option value="1">1-back · previous series</option><option value="2">2-back · 2 series earlier</option><option value="3">3-back · 3 series earlier</option><option value="4">4-back · 4 series earlier</option><option value="5">5-back · 5 series earlier</option></select></label>
+        <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous series. 2-back means two series earlier. After a completed session: 75% or higher moves up one; below 35% moves down one. The range is 1–5-back.</span><select id="setup-n" name="n"><option value="1">1-back · previous series</option><option value="2">2-back · 2 series earlier</option><option value="3">3-back · 3 series earlier</option><option value="4">4-back · 4 series earlier</option><option value="5">5-back · 5 series earlier</option></select></label>
         <label class="setting" for="setup-trial-time"><strong>Time for each series</strong><span>Seconds before the next series appears automatically. Choose 1–300.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
         <label class="setting" for="setup-countdown"><strong>Countdown before play</strong><span>Seconds to get ready before the first series. 0 starts immediately.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
         <label class="setting" for="setup-trials"><strong>Series per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
@@ -116,8 +116,9 @@
       <dl class="outcome-stats"><div><dt>Hits</dt><dd id="summary-hits">0</dd></div><div><dt>Misses</dt><dd id="summary-misses">0</dd></div><div><dt>False alarms</dt><dd id="summary-false-alarms">0</dd></div><div><dt>Correct rejections</dt><dd id="summary-correct-rejections">0</dd></div></dl>
       <div class="results-table-wrap"><table class="results-table"><caption>N-back responses</caption><thead><tr><th scope="col">Channel</th><th scope="col">Hits</th><th scope="col">Misses</th><th scope="col">False alarms</th><th scope="col">Correct rejections</th><th scope="col">Accuracy</th></tr></thead><tbody id="feature-results"></tbody></table></div>
       <p class="accuracy-note">Accuracy = hits ÷ (hits + misses + false alarms). Correct rejections are recorded separately. With no hits, misses or false alarms, accuracy is 100%.</p>
+      <section class="n-progression" id="summary-n-progression" aria-labelledby="summary-n-title"><span class="eyebrow">Automatic memory distance</span><h3 id="summary-n-title"></h3><p id="summary-n-detail"></p><p class="n-progression-rule">75% or higher: up one n-level. Below 35%: down one. Otherwise: stay. Pattern difficulty is a separate setting.</p></section>
       <p id="summary-suggestion"></p>
-      <div class="summary-actions"><button type="button" id="next-level" class="primary">Try level 2</button><button type="button" id="play-again" class="secondary">Play again</button></div>
+      <div class="summary-actions"><button type="button" id="play-again" class="primary">Start next session</button><button type="button" id="next-level" class="secondary">Try pattern level 2</button></div>
       <details class="trial-review"><summary>Review the series and rules</summary><div id="trial-review"></div></details>
     </section>
     <div class="page-footer"><span>Reasoning × working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
@@ -152,7 +153,7 @@
       <div class="example-series" id="example-series"></div>
       <p class="examples-footnote">These examples use the same pattern matcher as the game. At higher levels, the cycle contains more operations and every one must match.</p>
     </section>
-    <p class="help-bottom">Level 1 starts with two operations. Each level adds one more, up to seven at Level 6. N-back independently changes how far back you remember. A match without a response is a miss; a response without a match is a false alarm. Leaving a non-match untouched is a correct rejection.</p>
+    <p class="help-bottom">Level 1 starts with two operations. Each level adds one more, up to seven at Level 6. N-back independently changes how far back you remember. After each completed session, 75% or higher moves you up one n-level, below 35% moves you down one, and 35% to under 75% keeps the same distance. This stays within 1–5-back and leaves pattern difficulty unchanged. Stopping early keeps your current n-level. A match without a response is a miss; a response without a match is a false alarm. Leaving a non-match untouched is a correct rejection.</p>
     <button class="primary" data-close="help-dialog" type="button">Got it</button>
   </dialog>
 
@@ -163,7 +164,7 @@
     <form id="settings-form">
       <div class="settings-grid">
         <label class="setting" for="level-select"><strong>Pattern difficulty</strong><span>Higher levels add more operations to the rule you remember.</span><select id="level-select" name="level"><option value="1">Level 1 · 2 operations</option><option value="2">Level 2 · 3 operations</option><option value="3">Level 3 · 4 operations</option><option value="4">Level 4 · 5 operations</option><option value="5">Level 5 · 6 operations</option><option value="6">Level 6 · 7 operations</option></select></label>
-        <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous series. 2-back means two series earlier.</span><select id="n-select" name="n"><option value="1">1-back · previous series</option><option value="2">2-back · 2 series earlier</option><option value="3">3-back · 3 series earlier</option><option value="4">4-back · 4 series earlier</option><option value="5">5-back · 5 series earlier</option></select></label>
+        <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous series. 2-back means two series earlier. After a completed session: 75% or higher moves up one; below 35% moves down one. The range is 1–5-back.</span><select id="n-select" name="n"><option value="1">1-back · previous series</option><option value="2">2-back · 2 series earlier</option><option value="3">3-back · 3 series earlier</option><option value="4">4-back · 4 series earlier</option><option value="5">5-back · 5 series earlier</option></select></label>
         <label class="setting" for="trial-time"><strong>Time for each series</strong><span>Seconds before the next series appears automatically. Choose 1–300.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
         <label class="setting" for="countdown-time"><strong>Countdown before play</strong><span>Seconds to get ready before the first series. 0 starts immediately.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
         <label class="setting" for="num-trials"><strong>Series per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>

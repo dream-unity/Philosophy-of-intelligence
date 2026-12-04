@@ -896,3 +896,12 @@ body[data-phase="ready"] .shell { padding-bottom: calc(32px + env(safe-area-inse
 .area-contents-guide summary { color: #d7e6c5; cursor: pointer; }
 .area-contents-guide ul { padding-left: 19px; margin: 12px 0 0; display: grid; gap: 8px; color: #c3d2bf; }
 .area-contents-guide .changed-area { color: #f0ca8c; }
+
+/* Automatic n-back progression is distinct from pattern difficulty. */
+.n-progression { margin: 22px 0; padding: 20px 22px; border: 1px solid #607b55; border-left: 4px solid var(--lime); border-radius: 12px; background: #20372a; }
+.n-progression .eyebrow { color: var(--lime); font-size: .875rem; }
+.n-progression h3 { margin: 7px 0 10px; color: var(--text); font-size: 1.5rem; line-height: 1.3; }
+.n-progression p { margin: 0; color: var(--text); font-size: 1rem; line-height: 1.6; }
+.n-progression .n-progression-rule { margin-top: 12px; color: var(--muted); font-size: .875rem; }
+.n-progression[data-outcome="down"] { border-color: #927743; border-left-color: var(--gold); background: #302d20; }
+.n-progression[data-outcome="incomplete"] { background: var(--panel); border-color: var(--line); }

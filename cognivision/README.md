@@ -134,6 +134,20 @@ interval. Reload restores the new-format session paused rather than granting
 fresh time. Opening settings pauses play; closing keeps the session, while
 starting with changed settings begins a new memory stream.
 
+### Automatic memory-distance progression
+
+After a full session, its displayed n-back accuracy sets the next session's
+memory distance automatically: **75% or higher raises n by one; below 35%
+lowers n by one; 35% to under 75% keeps n unchanged.** The existing range is
+1-back to 5-back. Pattern difficulty and all timing settings remain independent.
+
+The result panel states the adjustment, and the primary button starts a session
+at that new n. No acceptance step is required. A session ended before all trials
+are completed does not adjust n. Results retain the original session settings;
+the new setting is persisted separately. Reload derives the same result from
+the original n and recomputed score, so it cannot promote or demote again.
+Both MazeVision and NumberVision use `progression.mjs` for this rule.
+
 ### Generation and close nonmatches
 
 The new generator composes bounded small areas and connects them with real

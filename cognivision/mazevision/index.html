@@ -8,8 +8,8 @@
   <meta name="description" content="Start with a simple path. Build up to patterns in whole mazes and the relationship between their areas and routes. Learn with real maze comparisons.">
   <title>MazeVision · Stage 1 · CogniVision</title>
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
-  <link rel="stylesheet" href="../game.css?v=cv5">
-  <script type="module" src="../game.mjs?v=cv5"></script>
+  <link rel="stylesheet" href="../game.css?v=cv-auto1">
+  <script type="module" src="../game.mjs?v=cv-auto1"></script>
 </head>
 <body data-phase="ready">
   <div class="shell">
@@ -34,7 +34,7 @@
       <form id="setup-form">
         <div class="settings-grid">
         <label class="setting" for="setup-level"><strong>Pattern difficulty</strong><span>Start with one simple idea. Each level adds another part of the path or the whole maze.</span><select id="setup-level" name="level" aria-describedby="setup-level-summary"><option value="1">Level 1 · A small path</option><option value="2">Level 2 · Path through areas</option><option value="3">Level 3 · How areas connect</option><option value="4">Level 4 · Inside each area</option><option value="5">Level 5 · The path’s place</option><option value="6">Level 6 · Two destinations</option></select><p id="setup-level-summary" class="level-setting-summary">Level 1: remember the shape of the successful path. Turning or flipping the drawing still counts as the same shape. Straight passages can be longer or shorter.</p></label>
-        <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze. 2-back means two mazes earlier.</span><select id="setup-n" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
+        <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze; 2-back means two mazes earlier. After a completed session, 75% or more moves up one n-level; below 35% moves down one.</span><select id="setup-n" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
         <label class="setting" for="setup-trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
         <label class="setting" for="setup-countdown"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
         <label class="setting" for="setup-trials"><strong>Mazes per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
@@ -119,8 +119,9 @@
       <dl class="outcome-stats"><div><dt>Hits</dt><dd id="summary-hits">0</dd></div><div><dt>Misses</dt><dd id="summary-misses">0</dd></div><div><dt>False alarms</dt><dd id="summary-false-alarms">0</dd></div><div><dt>Correct rejections</dt><dd id="summary-correct-rejections">0</dd></div></dl>
       <div class="results-table-wrap"><table class="results-table"><caption>N-back responses</caption><thead><tr><th scope="col">Channel</th><th scope="col">Hits</th><th scope="col">Misses</th><th scope="col">False alarms</th><th scope="col">Correct rejections</th><th scope="col">Accuracy</th></tr></thead><tbody id="feature-results"></tbody></table></div>
       <p class="accuracy-note">Accuracy = hits ÷ (hits + misses + false alarms). Correct rejections are recorded separately. With no hits, misses or false alarms, accuracy is 100%.</p>
+      <section class="n-progression" id="summary-n-progression" aria-labelledby="summary-n-title"><span class="eyebrow">Automatic memory adjustment</span><h3 id="summary-n-title"></h3><p id="summary-n-detail"></p><p class="n-progression-rule">75% or higher: up one n-level. Below 35%: down one. Otherwise: stay. Pattern difficulty is a separate setting.</p></section>
       <p id="summary-suggestion"></p>
-      <div class="summary-actions"><button type="button" id="next-level" class="primary">Try level 2</button><button type="button" id="play-again" class="secondary">Play again</button></div>
+      <div class="summary-actions"><button type="button" id="play-again" class="primary">Start next session</button><button type="button" id="next-level" class="secondary">Try pattern level 2</button></div>
     </section>
     <div class="page-footer"><span>Planning × working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
   </div>
@@ -155,7 +156,7 @@
       <p class="examples-footnote">These examples use the same maze generator and matching rules as live play. The examples stay available whenever you need them; opening this guide pauses your session. <a href="./learn-level-1.svg" download>Save the Level 1 picture guide.</a></p>
     </section>
     <section class="plain-score-lesson"><h3>What gets counted?</h3><div class="plain-score-grid"><p><strong>It matches and you press.</strong><span>You spotted the match. <small>Hit</small></span></p><p><strong>It matches and you do nothing.</strong><span>You missed the match. <small>Miss</small></span></p><p><strong>It differs and you press.</strong><span>You pressed on a different pattern. <small>False alarm</small></span></p><p><strong>It differs and you do nothing.</strong><span>You correctly left it alone. <small>Correct rejection</small></span></p></div></section>
-    <p class="help-bottom">Choose a comfortable time in Game settings. Pattern difficulty changes what you compare; memory distance changes how far back you remember. You can adjust them separately.</p>
+    <p class="help-bottom">Choose a comfortable time in Game settings. Pattern difficulty changes what you compare; memory distance changes how far back you remember. You can adjust them separately. After each completed session, a score of 75% or higher moves you up one n-level; below 35% moves you down one. Scores from 35% to under 75% keep the same n-level. The current range is 1-back to 5-back. Ending early does not change it.</p>
     <button class="primary" data-close="help-dialog" type="button">Got it</button>
   </dialog>
 
@@ -166,7 +167,7 @@
     <form id="settings-form">
       <div class="settings-grid">
         <label class="setting" for="level-select"><strong>Pattern difficulty</strong><span>Start with one simple idea. Each level adds another part of the path or the whole maze.</span><select id="level-select" name="level" aria-describedby="settings-level-summary"><option value="1">Level 1 · A small path</option><option value="2">Level 2 · Path through areas</option><option value="3">Level 3 · How areas connect</option><option value="4">Level 4 · Inside each area</option><option value="5">Level 5 · The path’s place</option><option value="6">Level 6 · Two destinations</option></select><p id="settings-level-summary" class="level-setting-summary">Level 1: remember the shape of the successful path. Turning or flipping the drawing still counts as the same shape. Straight passages can be longer or shorter.</p></label>
-        <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze. 2-back means two mazes earlier.</span><select id="n-select" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
+        <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze; 2-back means two mazes earlier. After a completed session, 75% or more moves up one n-level; below 35% moves down one.</span><select id="n-select" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
         <label class="setting" for="trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
         <label class="setting" for="countdown-time"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
         <label class="setting" for="num-trials"><strong>Mazes per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>

@@ -117,6 +117,26 @@ does not score an unseen trial. Pause hides the numbers and preserves the exact
 time remaining. Reload restores a saved session paused; resuming does not grant
 a new interval. Settings changes create a fresh memory stream.
 
+## Automatic memory distance
+
+After every completed session, the displayed N-back accuracy sets the next
+session’s memory distance automatically:
+
+- 75% or higher: increase by one n-level.
+- Below 35%: decrease by one n-level.
+- 35% to under 75%: keep the same n-level.
+
+The distance stays within the existing 1–5-back range. Pattern difficulty,
+timing, trial count and response controls stay as selected. Stopping before
+all trials are completed does not change the distance. Results still describe
+the session’s original n-level, while the next-session button and settings
+show the automatically selected distance. The next session starts when the
+player presses Play; no confirmation of the n-level change is required.
+
+The shared `../cognivision/progression.mjs` rule derives the next distance from
+the completed session’s original settings and recomputed score. Reloading the
+same result therefore cannot apply another increase or decrease.
+
 ## Stream and persistence
 
 Seeded blocks schedule approximately 30% whole-pattern matches after warm-up.

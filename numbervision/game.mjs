@@ -4,6 +4,7 @@ import {
   createClock, clockStep, pauseClock, resumeClock,
 } from './nback.mjs?v=nv3';
 import { renderWorkedExamples } from './examples.mjs?v=nv3';
+import { getSessionProgression } from '../cognivision/progression.mjs?v=auto-n1';
 
 const $ = id => document.getElementById(id);
 const VERDICTS = { hit: 'Hit', miss: 'Miss', falseAlarm: 'False alarm', correctRejection: 'Correct rejection' };
@@ -105,8 +106,17 @@ function restore() {
     }
     settings = rebuilt.settings;
     session = rebuilt;
+    if (phase === 'summary') applySessionProgression();
     return true;
   } catch { return false; }
+}
+
+// Derive the next distance from the completed session, never from an already
+// adjusted preference. Reloading the same results cannot move another level.
+function applySessionProgression() {
+  const progression = getSessionProgression(session);
+  settings = { ...session.settings, n: progression.nextN };
+  return progression;
 }
 
 function cancelFrame() {
@@ -149,6 +159,7 @@ function closeTrial(endSession = false) {
   if (session.complete || endSession) {
     stopped = endSession && !session.complete;
     phase = 'summary';
+    applySessionProgression();
     clock = null;
     cancelFrame();
     render();
@@ -250,13 +261,14 @@ function metric(id, value, detail) {
 }
 
 function renderMetrics() {
-  metric('level-label', `Level ${settings.level}`, `${settings.level + 1} operations · one pattern`);
-  metric('n-label', `${settings.n}-back`, settings.n === 1 ? 'previous series' : `${settings.n} series earlier`);
+  const shownSettings = phase === 'summary' ? session.settings : settings;
+  metric('level-label', `Level ${shownSettings.level}`, `${shownSettings.level + 1} operations · one pattern`);
+  metric('n-label', `${shownSettings.n}-back`, shownSettings.n === 1 ? 'previous series' : `${shownSettings.n} series earlier`);
   const trial = phase === 'summary' ? session.history.length : session ? session.trialIndex + 1 : 0;
-  metric('round-label', trial ? `Series ${trial}` : 'Ready', `of ${settings.numTrials}`);
-  const showScore = session?.history.length && (settings.feedback === 'show' || phase === 'summary');
+  metric('round-label', trial ? `Series ${trial}` : 'Ready', `of ${shownSettings.numTrials}`);
+  const showScore = session?.history.length && (shownSettings.feedback === 'show' || phase === 'summary');
   metric('score-label', showScore ? `${session.score.accuracy}%` : '—',
-    showScore ? `${session.score.hits} hits · ${session.score.misses} misses` : settings.feedback === 'hide' ? 'shown at the end' : 'n-back accuracy');
+    showScore ? `${session.score.hits} hits · ${session.score.misses} misses` : shownSettings.feedback === 'hide' ? 'shown at the end' : 'n-back accuracy');
 }
 
 const numberText = number => String(number).replace('-', '−');
@@ -373,7 +385,7 @@ function renderDock() {
   setText('play-toggle', phase === 'ready' || phase === 'summary' ? 'Play' : 'Stop');
   $('play-toggle').setAttribute('aria-label', phase === 'ready' || phase === 'summary' ? 'Play session' : 'Stop session');
   const warmup = session && session.trialIndex < settings.n;
-  setText('dock-instruction', phase === 'summary' ? 'Session recorded. Play again or change your settings.'
+  setText('dock-instruction', phase === 'summary' ? `Session recorded. Your next session is set to ${settings.n}-back.`
     : phase === 'playing' && warmup ? 'Warm-up: remember the whole number pattern. No match yet.'
     : `Press Pattern only when the complete arithmetic rule matches ${settings.n} ${settings.n === 1 ? 'series' : 'series'} back.`);
   setText('dock-status', phase === 'ready' ? 'Choose your Game settings above, then start.'
@@ -385,10 +397,15 @@ function renderDock() {
 }
 
 function renderSummary() {
-  const { score } = session;
+  const { score, settings: completedSettings } = session;
+  const progression = getSessionProgression(session);
   document.querySelector('#summary-panel > .eyebrow').textContent = stopped ? 'Session stopped' : 'Session complete';
   setText('summary-heading', stopped ? 'Session stopped. Responses recorded.' : 'A rule becomes a memory.');
-  setText('summary-description', `Level ${settings.level}, ${settings.n}-back. ${session.history.length} of ${settings.numTrials} series presented. ${stopped ? 'The last presented series is included in your score.' : 'Every response and non-response is included in your score.'}`);
+  setText('summary-description', `Level ${completedSettings.level}, ${completedSettings.n}-back. ${session.history.length} of ${completedSettings.numTrials} series presented. ${stopped ? 'The last presented series is included in your score.' : 'Every response and non-response is included in your score.'}`);
+  setText('summary-n-title', progression.title);
+  setText('summary-n-detail', progression.detail);
+  $('summary-n-progression').dataset.outcome = progression.reason;
+  setText('play-again', `Start ${settings.n}-back session`);
   setText('summary-trials', session.history.length);
   setText('summary-targets', session.history.filter(result => result.targets[0]).length);
   setText('summary-accuracy', `${score.accuracy}%`);
@@ -407,10 +424,10 @@ function renderSummary() {
     return row;
   }));
   setText('summary-suggestion', settings.level < 6
-    ? `Level ${settings.level + 1} adds one more operation to the pattern. Every part still has to match together. Your n-back distance stays at ${settings.n}. You can also repeat this level with fresh series.`
+    ? `Level ${settings.level + 1} adds one more operation to the pattern. Every part still has to match together. Your next session uses ${settings.n}-back. You can also keep this pattern level and play fresh series.`
     : 'Repeat with fresh series, or change your n-back distance and pace in Settings.');
   $('next-level').hidden = settings.level >= 6;
-  setText('next-level', `Try level ${settings.level + 1}`);
+  setText('next-level', `Try pattern level ${settings.level + 1}`);
   const review = $('trial-review');
   review.replaceChildren();
   const details = review.closest('details');
@@ -445,12 +462,13 @@ function renderTrialReview() {
 }
 
 function renderSettingsOverview() {
+  const shownSettings = phase === 'summary' ? session.settings : settings;
   $('settings-overview').hidden = phase === 'ready';
-  const countdown = settings.countdownMs ? `${settings.countdownMs / 1000}s countdown` : 'No countdown';
-  const feedback = settings.feedback === 'show' ? 'Feedback on' : 'Feedback at the end';
-  setText('settings-summary', `Level ${settings.level} (${settings.level + 1} operations) · ${settings.n}-back · ${settings.trialTime / 1000}s per series · ${countdown} · ${settings.numTrials} series · ${feedback} · Key ${settings.keybindings[0].toUpperCase()}`);
+  const countdown = shownSettings.countdownMs ? `${shownSettings.countdownMs / 1000}s countdown` : 'No countdown';
+  const feedback = shownSettings.feedback === 'show' ? 'Feedback on' : 'Feedback at the end';
+  setText('settings-summary', `Level ${shownSettings.level} (${shownSettings.level + 1} operations) · ${shownSettings.n}-back · ${shownSettings.trialTime / 1000}s per series · ${countdown} · ${shownSettings.numTrials} series · ${feedback} · Key ${shownSettings.keybindings[0].toUpperCase()}`);
   setText('settings-overview-note', phase === 'summary'
-    ? 'These settings were used for this session. Change them before playing again.'
+    ? `These settings were used for this session. Your next session is set to ${settings.n}-back. Open settings to review or change it.`
     : phase === 'paused' ? 'Your game is paused. Resume to continue, or change settings for a new session.'
     : 'Open settings at any time; the game pauses while you choose.');
 }
