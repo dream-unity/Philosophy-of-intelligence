@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eee8d9">
+  <meta name="description" content="A guided memory-palace practice for remembering meaningful experiences, exploring their meaning and choosing a next action. With fourteen shapes and a gentle breathing metronome.">
+  <title>Self of Loci · Philosophy of Intelligence</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="self-of-loci.css">
+  <script src="../src/geometry.js" defer></script>
+  <script src="../src/exercises.js" defer></script>
+  <script src="content.js" defer></script>
+  <script src="core.js" defer></script>
+  <script src="self-of-loci.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#practice">Skip to practice</a>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="wordmark" href="../">Philosophy of Intelligence</a>
+      <span class="edition"><span aria-hidden="true">◌</span> Practice version</span>
+    </header>
+
+    <main>
+      <section class="introduction" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">Memory · Awareness · Agency</p>
+          <h1 id="page-title">Self of Loci<span class="title-period">.</span></h1>
+        </div>
+        <div class="intro-copy">
+          <p>Build a place in your mind. Give meaningful experiences an address. Return to them as you decide what comes next.</p>
+          <a href="#how-it-works" class="quiet-link">A short guide <span aria-hidden="true">↘</span></a>
+        </div>
+      </section>
+
+      <nav id="practice-modes" class="mode-nav" aria-label="Choose a practice"></nav>
+      <p id="mode-description" class="mode-description"></p>
+
+      <section id="practice" class="practice" aria-label="Guided practice">
+        <div class="practice-topline">
+          <label class="shape-select-label" for="shape-select">Your shape <select id="shape-select"></select></label>
+          <span id="shape-count" class="small muted"></span>
+        </div>
+        <div id="shape-picker" class="shape-picker" role="group" aria-label="Fourteen practice shapes"></div>
+
+        <div class="practice-workspace">
+          <section class="guide-panel" aria-labelledby="step-title">
+            <p id="step-number" class="eyebrow"></p>
+            <h2 id="step-title" tabindex="-1"></h2>
+            <p id="step-prompt" class="guide-prompt"></p>
+            <p id="step-detail" class="muted"></p>
+            <div class="breath-cue">
+              <span id="cue-label" class="eyebrow">At your pace</span>
+              <p id="step-cue"></p>
+            </div>
+            <details class="example-details">
+              <summary>A small example</summary>
+              <p id="step-example"></p>
+            </details>
+            <div id="step-dots" class="step-dots" role="group" aria-label="Practice steps"></div>
+            <div class="guide-actions">
+              <button id="previous-step" class="button quiet" type="button">Back</button>
+              <button id="next-step" class="button primary" type="button">Next step <span aria-hidden="true">→</span></button>
+            </div>
+            <p class="micro muted">Take as many breaths as you need. You choose when to move on.</p>
+          </section>
+
+          <div class="geometry-column">
+            <div id="shape-stage" class="shape-stage">
+              <div id="shape-art" class="shape-art" aria-hidden="true"></div>
+              <div id="shape-labels" class="shape-labels" role="group" aria-label="Explore the qualities on this shape"></div>
+              <button id="breath-orb" class="breath-orb" type="button" aria-label="Start breathing metronome">
+                <span class="orb-rings" aria-hidden="true"></span>
+                <span id="orb-label">Begin</span>
+                <span id="orb-detail" class="orb-detail">your practice</span>
+              </button>
+            </div>
+            <p id="shape-caption" class="shape-caption"></p>
+            <label class="check-label focus-toggle"><input id="cycle-focus" type="checkbox" checked> Move focus with each full breath</label>
+            <p id="rhythm-note" class="micro muted">The shape stays still. Your attention moves gently around it.</p>
+          </div>
+
+          <section class="dimension-panel" aria-labelledby="dimension-title">
+            <p id="dimension-pair" class="eyebrow"></p>
+            <label class="sr-only" for="dimension-select">Choose a quality to explore</label>
+            <select id="dimension-select" class="dimension-select"></select>
+            <h2 id="dimension-title"></h2>
+            <div class="dimension-tabs" role="group" aria-label="Exercise guidance">
+              <button id="loci-guidance" type="button" aria-pressed="true">Loci practice</button>
+              <button id="signal-guidance" type="button" aria-pressed="false">Signal exercise</button>
+            </div>
+            <p id="dimension-prompt" class="dimension-prompt"></p>
+            <ul id="dimension-questions" class="dimension-questions" hidden></ul>
+            <p id="dimension-pairing" class="muted"></p>
+            <p id="dimension-example" class="dimension-example"></p>
+            <p class="micro muted">These are qualities to explore. They do not determine how many memories your palace needs.</p>
+          </section>
+        </div>
+
+        <section class="metronome" aria-labelledby="metronome-title">
+          <div class="metronome-heading">
+            <h2 id="metronome-title">Breathing metronome</h2>
+            <div class="timer-reading"><span id="session-status" class="eyebrow">Ready</span><span id="session-time">08:00</span></div>
+          </div>
+          <progress id="session-progress" value="0" max="1" aria-label="Session elapsed"></progress>
+          <div class="metronome-controls">
+            <label>Length<select id="session-length"><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="8">8 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option><option value="120">120 minutes</option><option value="180">180 minutes</option></select></label>
+            <label>Breathing<select id="breathing-rhythm"><option value="5-5">5 seconds in · 5 seconds out</option><option value="4-6">4 seconds in · 6 seconds out</option><option value="4-4">4 seconds in · 4 seconds out</option><option value="custom">Custom rhythm</option><option value="natural">My own rhythm</option></select></label>
+            <label>Inhale (seconds)<input id="inhale-seconds" type="number" min="0.1" max="30" step="0.1" value="5" inputmode="decimal"></label>
+            <label>Exhale (seconds)<input id="exhale-seconds" type="number" min="0.1" max="30" step="0.1" value="5" inputmode="decimal"></label>
+            <div class="timer-actions"><button id="timer-toggle" class="button primary" type="button">Start</button><button id="timer-end" class="button quiet" type="button" disabled>End</button></div>
+          </div>
+          <div class="metronome-footnote"><p id="timer-message" class="micro muted" role="status">The rhythm is a guide. Breathe comfortably, without holds, and use your own rhythm whenever you prefer.</p><button id="quick-bell" class="text-button small" type="button" aria-pressed="false">Bell off</button></div>
+          <details class="sound-settings">
+            <summary>Sound &amp; atmosphere</summary>
+            <div class="sound-grid">
+              <label class="check-label"><input id="bell-enabled" type="checkbox"> Breath bells</label>
+              <label class="check-label"><input id="ambient-enabled" type="checkbox"> Ambient sound</label>
+              <label>Ambient pulse<select id="ambient-frequency"><option value="0">Off</option><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="3">3 Hz</option><option value="8">8 Hz</option><option value="10">10 Hz</option><option value="12">12 Hz</option></select></label>
+              <label class="volume-label">Bell volume <output id="volume-output" for="bell-volume">70%</output><input id="bell-volume" type="range" min="0" max="1.5" step="0.01" value="0.7"></label>
+              <button id="test-bell" class="button outline" type="button">Test bell</button>
+            </div>
+            <p class="micro muted">The ambient pulse controls the sound texture. Your breathing pace is set separately above. Audio begins only when you choose it.</p>
+          </details>
+        </section>
+
+        <section id="completion" class="completion" aria-labelledby="completion-title" hidden>
+          <div><p class="eyebrow">A place to return to</p><h2 id="completion-title" tabindex="-1">Carry one small thing forward.</h2><p id="completion-message"></p></div>
+          <div class="completion-actions"><button id="practice-again" class="button primary" type="button">Practise again</button><button id="recall-next" class="button outline" type="button">Try recall</button></div>
+        </section>
+      </section>
+
+      <section id="palace" class="palace-section" aria-labelledby="palace-title">
+        <div class="section-heading"><div><p class="eyebrow">Your emotional architecture</p><h2 id="palace-title">A place. A route. A reminder.</h2></div><p class="small muted">All writing is optional. You can do the whole practice in your mind.</p></div>
+        <div class="palace-toolbar">
+          <label>Your palaces<select id="palace-select"></select></label>
+          <label>Practice route<select id="place-kind"></select></label>
+          <button id="new-palace" class="button outline" type="button"><span aria-hidden="true">＋</span> New palace</button>
+        </div>
+        <p id="route-description" class="muted"></p>
+        <div id="palace-stops" class="palace-stops" role="group" aria-label="Your ordered palace stops"></div>
+        <div class="current-stop-line"><span id="current-stop-label" class="eyebrow"></span><button id="reveal-reminder" type="button" class="text-button" hidden>Reveal reminder</button></div>
+        <p id="recall-instruction" class="small muted" hidden>Follow your route and recall the event before revealing its reminder. The location name can stay visible.</p>
+        <div id="memory-reveal" class="memory-reveal" hidden></div>
+
+        <details id="notes-panel" class="notes-panel">
+          <summary>Keep a reminder <span class="muted">· optional</span></summary>
+          <div class="notes-grid">
+            <label>Memory cue<input id="note-cue" type="text" maxlength="4000" placeholder="An object, image or a few words"><span class="micro muted">The symbol may be imagined; keep the event itself distinct.</span></label>
+            <label>The event<textarea id="note-event" rows="3" maxlength="4000" placeholder="What actually happened?"></textarea></label>
+            <label>Meaning today<textarea id="note-meaning" rows="3" maxlength="4000" placeholder="What capacity, value or perspective does this bring to mind?"></textarea></label>
+            <label>Next action<textarea id="note-action" rows="3" maxlength="4000" placeholder="When ___ happens, I will ___."></textarea></label>
+          </div>
+          <p class="micro muted">Your interpretation can change. Keep the event and revise what it means as you learn more.</p>
+          <button id="clear-reminder" class="text-button small" type="button">Clear this reminder</button>
+        </details>
+
+        <details class="route-editor">
+          <summary>Name your place &amp; arrange your route</summary>
+          <div class="route-editor-heading"><label>Palace name<input id="palace-name" type="text" maxlength="120" placeholder="My first place"></label><p class="small muted">Begin with three distinct locations. Use familiar landmarks first; later, add an invented room or build a new imagined palace.</p></div>
+          <div id="stop-editors" class="stop-editors"></div>
+          <div class="route-edit-actions"><button id="add-stop" class="button outline small" type="button">Add a stop</button><button id="delete-palace" class="text-button small" type="button">Remove this palace</button></div>
+        </details>
+        <div class="storage-bar"><p id="save-status" class="micro muted" role="status">Notes stay in this browser. Download a backup to keep a separate copy.</p><div><button id="export-notes" class="text-button small" type="button">Download backup</button><button id="import-notes" class="text-button small" type="button">Restore backup</button><input id="import-file" type="file" accept="application/json,.json" hidden></div></div>
+      </section>
+
+      <section id="how-it-works" class="how-section" aria-labelledby="how-title">
+        <div class="section-heading"><div><p class="eyebrow">The method</p><h2 id="how-title">Learn the route. Keep the meaning open.</h2></div></div>
+        <div class="method-grid">
+          <article><span class="method-number">01</span><h3>Start somewhere known</h3><p>Choose a comfortable, familiar place. Walk mentally through three distinct stops in the same order. Give each stop a recognisable feature.</p></article>
+          <article><span class="method-number">02</span><h3>Place a real moment</h3><p>Recall a specific experience of curiosity, connection, persistence or another quality that matters to you. Give it a memorable symbol at one stop. Ordinary moments count.</p></article>
+          <article><span class="method-number">03</span><h3>Return, then respond</h3><p>Retrieve the event before revealing your notes. Consider its meaning now and choose a small action. Your present feelings and new experiences belong in the picture too.</p></article>
+        </div>
+        <details class="learning-details"><summary>From a familiar room to an imagined palace</summary><p>Revisit your first route until you can find its stops comfortably. Add an invented room with a clear entrance and a few distinctive landmarks. Then try creating a wholly imagined place, with a stable entrance and a route you can retrace.</p><p>Use <strong>New palace</strong> when you want to practise fresh construction. Return to an existing palace when you want to strengthen retrieval. You can leave locations empty, and a more complex shape does not require more memories.</p></details>
+        <details class="learning-details"><summary>How the shapes and metronome work together</summary><p>The fourteen shapes use the same geometry, breathing clock and bowl sounds as the site's existing practice. Each successive shape offers one more of the original Signal dimensions, from Awareness to Responsiveness. With paced breathing, the focus can move once per complete inhale and exhale. You can also select and hold a quality yourself.</p><p>Your selected shape, guided step and palace stop are separate choices. A breath never records a memory or marks a step as learned. In <strong>My own rhythm</strong>, the session timer continues and you choose the focus manually.</p><div id="shape-reference" class="shape-reference"></div><p><a id="original-practice-link" href="../#practice/square" target="_blank" rel="noopener">Open the original shape practice <span aria-hidden="true">↗</span></a></p></details>
+        <details class="learning-details"><summary>Observation, reflection and identity</summary><p><strong>Observe</strong> invites you to let the imagined scene recede and attend to sensations, feelings and thoughts as they are. It draws on mindfulness and Vipassana-inspired observation; the palace imagery is a separate exercise.</p><p><strong>Examine a thought</strong> offers a CBT-inspired sequence: the situation, your feelings, your conclusion, evidence that supports or limits it, a balanced interpretation and a useful response. A concern can be justified, and a feeling does not need to change for the exercise to be useful.</p><p>This is a practice in memory and reflection. Treat an identity statement as something to explore through experience and action. You can revise it, hold mixed feelings, and choose a different memory whenever you need.</p></details>
+      </section>
+    </main>
+    <footer class="site-footer"><span>Self of Loci · Philosophy of Intelligence</span><span>A memory is a point of reference. You are still becoming.</span></footer>
+  </div>
+  <noscript><p class="noscript">Enable JavaScript to use the guided steps, shape metronome and local palace notes. The short guide above can also be followed at your own pace.</p></noscript>
+</body>
+</html>
