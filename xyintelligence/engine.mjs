@@ -1,60 +1,51 @@
 /**
- * Xytelligence's deterministic relational-planning engine.
- *
- * A briefing describes a small activation system. On recall, exactly one rule
- * changes. The player must combine that visible change with the other rules
- * remembered from the briefing. The engine never depends on response history.
- *
- * IDs are stable presentation identities, not stable roles. Every mission
- * assigns them different dependencies. All state transitions are synchronous:
- * check the old state, switch off the rule's targets, then light this node.
+ * Xytelligence: a continuous, conserved-flow planning world.
+ * One action and one remembered relation execute per pulse. The result is the
+ * next pulse's starting world; there are no separate study or solution boards.
  */
-
-export const ENGINE_VERSION = 1;
-
+export const ENGINE_VERSION = 2;
+export const CAPACITY = 4;
+export const TOTAL_CHARGE = 6;
+export const HOLD = -1;
+export const ACTIONS = Object.freeze([0, 1, 2, 3, HOLD]);
 export const NODE_STYLES = Object.freeze([
   { id: 0, name: 'Sun', color: '#b48a45', symbol: '☼' },
   { id: 1, name: 'Moon', color: '#8585ac', symbol: '☾' },
   { id: 2, name: 'Leaf', color: '#698b73', symbol: '❧' },
   { id: 3, name: 'Wave', color: '#618b9b', symbol: '≈' },
-  { id: 4, name: 'Star', color: '#ab7c9b', symbol: '✦' },
-  { id: 5, name: 'Flame', color: '#b47f69', symbol: '♨' },
-  { id: 6, name: 'Stone', color: '#8c877a', symbol: '◇' },
 ].map(Object.freeze));
-
 export const LEVELS = Object.freeze([
-  { id: 1, name: 'Foundations', description: 'Four nodes. Remember dependencies and rebuild a short plan.' },
-  { id: 2, name: 'Interactions', description: 'Five nodes. Coordinate shared requirements and actions that switch other nodes off.' },
-  { id: 3, name: 'Constraints', description: 'Six nodes. Combine alternatives, blocked actions and changes with several consequences.' },
-  { id: 4, name: 'Systems', description: 'Seven nodes. Plan through mixed conditions, joint goals and competing dependencies.' },
+  { id: 1, name: 'Flow', description: 'One remembered flow and a changing direction.' },
+  { id: 2, name: 'Chains', description: 'Two-step relays and larger transfers.' },
+  { id: 3, name: 'Conditions', description: 'Gates and states that reverse relationships.' },
+  { id: 4, name: 'Feedback', description: 'Feedback, competing transfers, and conditional chains.' },
 ].map(Object.freeze));
+const name = node => NODE_STYLES[node]?.name ?? '?';
+const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
+const copy = value => JSON.parse(JSON.stringify(value));
 
-const nameOf = id => NODE_STYLES[id]?.name ?? `Node ${id}`;
-const bit = id => 1 << id;
-const lit = (state, id) => !!(state & bit(id));
-const unique = values => [...new Set(values)].sort((a, b) => a - b);
-const cloneRule = rule => ({ node: rule.node, requires: [...rule.requires], any: [...rule.any], blockedBy: [...rule.blockedBy], switchesOff: [...rule.switchesOff] });
-const makeRule = (node, requires = [], any = [], blockedBy = [], switchesOff = []) => ({ node, requires: unique(requires), any: unique(any), blockedBy: unique(blockedBy), switchesOff: unique(switchesOff) });
-const joinNames = (ids, conjunction = 'and') => ids.length < 2 ? ids.map(nameOf).join('') : `${ids.slice(0, -1).map(nameOf).join(', ')} ${conjunction} ${nameOf(ids.at(-1))}`;
-
-function seedNumber(seed) {
+export function seedNumber(seed) {
   if (typeof seed === 'number' && Number.isFinite(seed)) return seed >>> 0;
-  let hash = 2166136261;
-  for (const char of String(seed ?? 0)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  return hash >>> 0;
+  let value = 2166136261;
+  for (const c of String(seed ?? 0)) value = Math.imul(value ^ c.charCodeAt(0), 16777619);
+  return value >>> 0;
 }
-
-function randomSource(seed) {
+function mix(seed, index, salt = 0) {
+  let x = (seedNumber(seed) ^ Math.imul(index + 1009, 0x9e3779b9) ^ salt) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+function rng(seed) {
   let value = seedNumber(seed);
   return () => {
     value = (value + 0x6d2b79f5) >>> 0;
-    let z = Math.imul(value ^ (value >>> 15), value | 1);
-    z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
-    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+    let n = Math.imul(value ^ (value >>> 15), value | 1);
+    n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
+    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-function shuffle(values, random) {
+function shuffled(values, random) {
   const result = [...values];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -62,273 +53,259 @@ function shuffle(values, random) {
   }
   return result;
 }
-
-const pick = (values, random) => values[Math.floor(random() * values.length)];
-
-/** A complete, human-readable rule; arrays are conjunctive except `any`. */
-export function describeRule(rule) {
-  const subject = nameOf(rule.node);
-  let text = rule.requires.length ? `${subject} needs ${joinNames(rule.requires)} lit` : `${subject} has no fixed prerequisite`;
-  if (rule.any.length) text += `${rule.requires.length ? ', and' : ', but'} needs ${joinNames(rule.any, 'or')} lit`;
-  if (rule.blockedBy.length) text += `; ${joinNames(rule.blockedBy)} must be off`;
-  if (!rule.requires.length && !rule.any.length && !rule.blockedBy.length) text = `${subject} can be lit immediately`;
-  if (rule.switchesOff.length) text += `. Lighting it switches ${joinNames(rule.switchesOff)} off`;
-  return `${text}.`;
+const ALL_WORLDS = [];
+for (let a=0;a<=CAPACITY;a++) for(let b=0;b<=CAPACITY;b++) for(let c=0;c<=CAPACITY;c++) {
+  const d=TOTAL_CHARGE-a-b-c;
+  if(d>=0&&d<=CAPACITY)ALL_WORLDS.push([a,b,c,d]);
+}
+export function isValidWorld(world) {
+  return Array.isArray(world)&&world.length===4&&world.every(x=>Number.isInteger(x)&&x>=0&&x<=CAPACITY)&&world.reduce((a,b)=>a+b,0)===TOTAL_CHARGE;
+}
+export function initialWorld(seed=1) {
+  const pool=ALL_WORLDS.filter(w=>w.filter(x=>x>0).length>=3);
+  return [...pool[mix(seed,0,0x345b)%pool.length]];
+}
+export function cardFingerprint(card) {
+  return JSON.stringify([card.kind,card.from,card.to,['relay','split'].includes(card.kind)?card.via:null,card.kind==='split'?1:card.amount,['gate','switch'].includes(card.kind)?card.gate?.node:null,['gate','switch'].includes(card.kind)?card.gate?.threshold:null]);
+}
+function rawForecastCards(seed,index,level=1) {
+  level=clamp(Math.round(level)||1,1,4);
+  const random=rng(mix(seed,index,0x13579));
+  const [from,to,via,other]=shuffled([0,1,2,3],random);
+  const kinds=level===1?['transfer']:level===2?['transfer','relay','transfer']:level===3?['transfer','relay','gate','switch']:['relay','gate','switch','feedback','split'];
+  const kind=kinds[Math.floor(random()*kinds.length)];
+  const amount=kind==='split'?1:level>=2&&random()<0.30?2:1;
+  const gate={node:other,threshold:2};
+  const first={id:`${index}:a`,index,kind,from,to,via,amount,gate};
+  const second={...first,id:`${index}:b`,from:to,to:from,gate:{...gate}};
+  return [first,second];
+}
+/** Public possibility envelope. It never exposes which branch is actual. */
+export function forecastCards(seed,index,level=1) {
+  return rawForecastCards(seed,index,level).map(copy);
+}
+/** Stable actual card; successive announced relations never repeat exactly. */
+export function cardAt(seed,index,level=1) {
+  index=Math.trunc(Number(index)||0);
+  let previous=null,selected;
+  const begin=index<0?index:0;
+  for(let i=begin;i<=index;i++) {
+    const pair=rawForecastCards(seed,i,level);
+    let choice=mix(seed,i,0xab127)&1;
+    if(previous&&cardFingerprint(pair[choice])===cardFingerprint(previous))choice=1-choice;
+    selected=pair[choice];previous=selected;
+  }
+  return copy(selected);
+}
+export function modifierAt(seed,index,level=1) {
+  const value=mix(seed,index,0x539a)%10;
+  return {type:level>=2&&value<2?'double':value<5?'reverse':'normal'};
+}
+export function describeModifier(modifier={type:'normal'}) {
+  const type=typeof modifier==='string'?modifier:modifier?.type;
+  return type==='reverse'?'Reverse the remembered flow':type==='double'?'Double the remembered transfer':'Use the remembered flow';
+}
+export function describeCard(card) {
+  const unit=`${card.amount} ${card.amount===1?'unit':'units'}`;
+  const edge=`${name(card.from)} gives ${name(card.to)} ${unit}`;
+  if(card.kind==='relay')return `${name(card.from)} gives ${name(card.via)} ${unit}; then ${name(card.via)} gives ${name(card.to)} ${unit}.`;
+  if(card.kind==='gate')return `${edge}, only if ${name(card.gate.node)} has at least ${card.gate.threshold}.`;
+  if(card.kind==='switch')return `${edge}. If ${name(card.gate.node)} has at least ${card.gate.threshold}, reverse it.`;
+  if(card.kind==='feedback')return `${edge}; if ${name(card.to)} then has 3 or more, it gives 1 back.`;
+  if(card.kind==='split')return `${name(card.from)} gives ${name(card.to)} 1, then gives ${name(card.via)} 1.`;
+  return `${edge}.`;
+}
+export function shortCard(card) {
+  const edge=`${name(card.from)} → ${name(card.to)}`;
+  return card.kind==='relay'?`${name(card.from)} → ${name(card.via)} → ${name(card.to)}`:card.kind==='split'?`${name(card.from)} → ${name(card.to)} + ${name(card.via)}`:edge;
+}
+export function actionLabel(action) {
+  return action===HOLD?'Hold':`Send ${name(action)} to ${name((action+1)%4)}`;
+}
+export function legalAction(world,action) {
+  return action===HOLD || (Number.isInteger(action)&&action>=0&&action<4&&world[action]>0&&world[(action+1)%4]<CAPACITY);
+}
+/**
+ * Transfers are limited by available charge and free capacity. Every amount
+ * removed from a source is added to a destination. No charge is clamped away.
+ */
+export function stepWorld(world,action,card,modifier={type:'normal'}) {
+  if(!isValidWorld(world))throw new Error('A world must contain six units across four reservoirs, each between zero and four.');
+  const before=[...world],next=[...world],flows=[],events=[];
+  const valid=legalAction(next,action);
+  const transfer=(from,to,requested,kind)=>{
+    const amount=Math.max(0,Math.min(Math.max(0,Math.trunc(requested)),next[from],CAPACITY-next[to]));
+    if(amount){next[from]-=amount;next[to]+=amount;flows.push({from,to,amount,kind});}
+    return amount;
+  };
+  let moved=0;
+  if(action===HOLD)events.push('You held. The remembered flow still runs.');
+  else if(!valid)events.push('That send could not move a unit: its source was empty or its neighbor was full.');
+  else {moved=transfer(action,(action+1)%4,1,'action');events.push(`You sent 1 from ${name(action)} to ${name((action+1)%4)}.`);}
+  const afterIntervention=[...next];
+  if(card) {
+    const type=typeof modifier==='string'?modifier:modifier?.type;
+    const reverse=type==='reverse',factor=type==='double'?2:1;
+    const quantity=(card.amount||1)*factor;
+    let from=reverse?card.to:card.from,to=reverse?card.from:card.to;
+    let enabled=true;
+    if(card.kind==='gate')enabled=next[card.gate.node]>=card.gate.threshold;
+    if(card.kind==='switch'&&next[card.gate.node]>=card.gate.threshold)[from,to]=[to,from];
+    const oldCount=flows.length;
+    if(!enabled)events.push(`${name(card.gate.node)} was below ${card.gate.threshold}; the remembered gate stayed closed.`);
+    else if(card.kind==='relay'){
+      transfer(from,card.via,quantity,'relation');
+      transfer(card.via,to,quantity,'relay');
+    }else if(card.kind==='split'){
+      if(reverse){transfer(card.to,card.from,factor,'relation');transfer(card.via,card.from,factor,'split');}
+      else{transfer(card.from,card.to,factor,'relation');transfer(card.from,card.via,factor,'split');}
+    }else{
+      transfer(from,to,quantity,'relation');
+      if(card.kind==='feedback'&&next[to]>=3)transfer(to,from,factor,'feedback');
+    }
+    for(const flow of flows.slice(oldCount))events.push(`${name(flow.from)} moved ${flow.amount} to ${name(flow.to)}${flow.kind==='feedback'?' in feedback':''}.`);
+    if(enabled&&flows.length===oldCount)events.push('The remembered flow moved no charge: its source was empty or its destination was full.');
+  }
+  return {world:next,before,afterIntervention,events,flows,action,moved,valid};
 }
 
+export function scoreGoal(world,goal) {
+  let cost=0;
+  for(const condition of goal?.conditions||[]) {
+    const actual=world[condition.node],wanted=condition.value;
+    cost+=condition.op==='min'?Math.max(0,wanted-actual):condition.op==='max'?Math.max(0,actual-wanted):Math.abs(wanted-actual);
+  }
+  return {met:cost===0,cost};
+}
 export function describeGoal(goal) {
-  return `Light ${joinNames(goal.on)}${goal.off.length ? `; keep ${joinNames(goal.off)} off` : ''}.`;
+  return (goal?.conditions||[]).map(c=>`${name(c.node)} ${c.op==='min'?'at least':c.op==='max'?'at most':'exactly'} ${c.value}`).join(' · ');
 }
-
-export function isGoal(state, goal) {
-  return goal.on.every(id => lit(state, id)) && goal.off.every(id => !lit(state, id));
-}
-
-function transition(rules, state, node) {
-  const rule = rules.find(item => item.node === node);
-  if (!rule) return { ok: false, state, message: 'That node is not part of this system.' };
-  if (lit(state, node)) return { ok: false, state, message: `${nameOf(node)} is already lit. Choose a different action.` };
-  const missing = rule.requires.filter(id => !lit(state, id));
-  if (missing.length) return { ok: false, state, message: `${nameOf(node)} needs ${joinNames(missing)} lit first.` };
-  if (rule.any.length && !rule.any.some(id => lit(state, id))) return { ok: false, state, message: `${nameOf(node)} needs ${joinNames(rule.any, 'or')} lit first.` };
-  const blocking = rule.blockedBy.filter(id => lit(state, id));
-  if (blocking.length) return { ok: false, state, message: `${nameOf(node)} is blocked while ${joinNames(blocking)} ${blocking.length === 1 ? 'is' : 'are'} lit.` };
-  let next = state;
-  const extinguished = rule.switchesOff.filter(id => lit(state, id));
-  for (const id of rule.switchesOff) next &= ~bit(id);
-  next |= bit(node);
-  return { ok: true, state: next, message: `${nameOf(node)} lights${extinguished.length ? `; ${joinNames(extinguished)} ${extinguished.length === 1 ? 'switches' : 'switch'} off` : ''}.` };
-}
-
-/**
- * Apply a single action without mutating the system. A full mission uses its
- * changed rules by default; a plain solver system simply uses `rules`.
- */
-export function activateNode(system, state, node, { original = false } = {}) {
-  const rules = !original && system.changedRules ? system.changedRules : system.rules;
-  const result = transition(rules, state, node);
-  return { ...result, node, before: state, after: result.state };
-}
-
-/** Exact breadth-first solver. Repeated activations are permitted after a node
- * has been switched off; the visited-state set prevents cycles. */
-export function solveSystem({ nodes, rules, initial = 0, goal }, maxSteps = 14) {
-  if (isGoal(initial, goal)) return [];
-  const queue = [{ state: initial, plan: [] }];
-  const visited = new Set([initial]);
-  for (let head = 0; head < queue.length; head++) {
-    const { state, plan } = queue[head];
-    if (plan.length >= maxSteps) continue;
-    for (const node of nodes) {
-      const result = transition(rules, state, node);
-      if (!result.ok || visited.has(result.state)) continue;
-      const nextPlan = [...plan, node];
-      if (isGoal(result.state, goal)) return nextPlan;
-      visited.add(result.state);
-      queue.push({ state: result.state, plan: nextPlan });
-    }
-  }
-  return null;
-}
-
-export function simulatePlan(mission, plan, { original = false } = {}) {
-  let state = mission.initial;
-  const steps = [];
-  const optimalPlan = original ? mission.basePlan : mission.solution;
-  const budget = original ? (mission.baseBudget ?? optimalPlan?.length ?? mission.budget) : mission.budget;
-  let error = null;
-  if (!Array.isArray(plan)) return { success: false, steps, final: state, error: 'Choose an ordered plan first.', optimal: false };
-  for (let index = 0; index < plan.length; index++) {
-    if (index >= budget) {
-      error = `This mission allows ${budget} actions. The plan used too many.`;
-      steps.push({ node: plan[index], before: state, after: state, ok: false, message: error });
-      break;
-    }
-    const result = activateNode(mission, state, plan[index], { original });
-    steps.push({ node: result.node, before: state, after: result.state, ok: result.ok, message: result.message });
-    if (!result.ok) { error = result.message; break; }
-    state = result.state;
-  }
-  if (!error && !isGoal(state, mission.goal)) {
-    const missing = mission.goal.on.filter(id => !lit(state, id));
-    const unwanted = mission.goal.off.filter(id => lit(state, id));
-    error = missing.length ? `${joinNames(missing)} ${missing.length === 1 ? 'is' : 'are'} still off. The objective is not complete.` : `${joinNames(unwanted)} must be off at the end.`;
-  }
-  const success = !error;
-  return { success, steps, final: state, error, optimal: success && plan.length === optimalPlan?.length };
-}
-
-function rawPlanSucceeds(system, plan) {
-  let state = system.initial;
-  for (const node of plan) {
-    const result = transition(system.rules, state, node);
-    if (!result.ok) return false;
-    state = result.state;
-  }
-  return isGoal(state, system.goal);
-}
-
-function fingerprint(system) {
-  return JSON.stringify([system.initial, system.goal, [...system.rules].sort((a, b) => a.node - b.node)]);
-}
-
-function makeMission(seed, level, system, changedRules, changedNode, solution, basePlan, field) {
-  const before = cloneRule(system.rules.find(rule => rule.node === changedNode));
-  const after = cloneRule(changedRules.find(rule => rule.node === changedNode));
-  const memoryRelevantNodes = solution.filter(id => id !== changedNode).filter(id => {
-    const rule = system.rules.find(item => item.node === id);
-    return rule.requires.length || rule.any.length || rule.blockedBy.length || rule.switchesOff.length;
+function validateForecast(forecast) {
+  if(!Array.isArray(forecast)||!forecast.length||forecast.length>6)throw new Error('A forecast needs one to six pulses.');
+  return forecast.map((slot,index)=>{
+    if(!Array.isArray(slot.cards)||!slot.cards.length||slot.cards.length>2)throw new Error('A forecast slot needs one or two possible cards.');
+    if(index===0&&slot.cards.length!==1)throw new Error('The current remembered relation must be definite.');
+    const revealAt=slot.cards.length===1?0:Number(slot.revealAt??index);
+    if(!Number.isInteger(revealAt)||revealAt<0||revealAt>index)throw new Error('A future relation must be revealed no later than its execution.');
+    return {cards:slot.cards,modifier:slot.modifier||{type:'normal'},revealAt};
   });
-  return {
-    version: ENGINE_VERSION,
-    seed: seedNumber(seed),
-    level,
-    nodes: [...system.nodes],
-    rules: system.rules.map(cloneRule),
-    initial: system.initial,
-    goal: { on: [...system.goal.on], off: [...system.goal.off] },
-    goalText: describeGoal(system.goal),
-    basePlan: [...basePlan],
-    baseBudget: basePlan.length,
-    changedRules: changedRules.map(cloneRule),
-    change: { node: changedNode, before, after, field, title: `${nameOf(changedNode)} has changed`, text: describeRule(after) },
-    solution: [...solution],
-    budget: solution.length,
-    memoryRelevantNodes: unique(memoryRelevantNodes),
-    fingerprint: fingerprint(system),
+}
+/**
+ * Exact worst-case contingent planning. A future card branches at its stated
+ * ANNOUNCEMENT step, before that step's action, not at its later execution.
+ * Thus the policy can use every piece of information the player will know,
+ * and never the unannounced actual branch. The unknown envelope is the only
+ * input: this solver does not call cardAt or inspect a session seed.
+ * Objective is lexicographic: reach the future target first, then minimize
+ * accumulated distance on the way. The1000 multiplier dominates every
+ * possible running distance (at most48 over six pulses for generated goals).
+ */
+function planner(world,forecast,goal) {
+  const slots=validateForecast(forecast);
+  const initialChoices=slots.map(slot=>slot.cards.length===1?0:-1);
+  const memo=new Map(),transitions=new Map();
+  const transition=(state,action,index,choice)=>{
+    const key=`${state.join('')}:${action}:${index}:${choice}`;
+    if(!transitions.has(key))transitions.set(key,stepWorld(state,action,slots[index].cards[choice],slots[index].modifier).world);
+    return transitions.get(key);
   };
-}
-
-function randomSystem(level, random) {
-  const count = level + 3;
-  const nodes = shuffle(NODE_STYLES.map(node => node.id), random).slice(0, count);
-  const order = shuffle(nodes, random);
-  const rules = [];
-  for (let i = 0; i < count; i++) {
-    const node = order[i];
-    const previous = order.slice(0, i);
-    const rule = makeRule(node);
-    if (i && !(i === 1 && random() < 0.24)) {
-      rule.requires = [random() < 0.55 ? order[i - 1] : pick(previous, random)];
-      if (level >= 2 && i >= 2 && random() < 0.42) rule.requires = unique([...rule.requires, pick(previous.filter(id => !rule.requires.includes(id)), random)]);
-      if (level >= 3 && i >= 2 && random() < 0.3) {
-        rule.any = shuffle(previous, random).slice(0, 2).sort((a, b) => a - b);
-        rule.requires = rule.requires.filter(id => !rule.any.includes(id));
+  const solve=(state,index,choices)=>{
+    if(index===slots.length)return scoreGoal(state,goal).cost*1000;
+    const key=`${state.join('')}:${index}:${choices.join(',')}`;
+    if(memo.has(key))return memo.get(key);
+    const unknown=slots.findIndex((slot,j)=>choices[j]<0&&slot.revealAt<=index);
+    let result;
+    if(unknown>=0){
+      result=-Infinity;
+      for(let option=0;option<slots[unknown].cards.length;option++){
+        const branch=[...choices];branch[unknown]=option;
+        result=Math.max(result,solve(state,index,branch));
+      }
+    }else{
+      if(choices[index]<0)throw new Error('The active relation has not been announced.');
+      result=Infinity;
+      for(const action of ACTIONS){
+        if(!legalAction(state,action))continue;
+        const after=transition(state,action,index,choices[index]);
+        result=Math.min(result,scoreGoal(after,goal).cost+solve(after,index+1,choices));
       }
     }
-    if (level >= 2 && i >= 2 && random() < (level === 2 ? 0.30 : 0.42)) {
-      rule.switchesOff = [pick(previous, random)];
-      if (level === 4 && previous.length > 2 && random() < 0.2) rule.switchesOff = unique([...rule.switchesOff, pick(previous, random)]);
-    }
-    if (level >= 3 && i >= 2 && random() < 0.35) {
-      const eligible = nodes.filter(id => id !== node && !rule.requires.includes(id) && !rule.any.includes(id));
-      if (eligible.length) rule.blockedBy = [pick(eligible, random)];
-    }
-    rules.push(rule);
-  }
-  const goal = { on: [order.at(-1)], off: [] };
-  if (level === 4 && random() < 0.45) goal.on = unique([order.at(-1), pick(order.slice(1, -1), random)]);
-  if (level >= 3 && random() < 0.24) goal.off = [pick(nodes.filter(id => !goal.on.includes(id)), random)];
-  return { nodes: [...nodes].sort((a, b) => a - b), rules: rules.sort((a, b) => a.node - b.node), initial: 0, goal };
+    memo.set(key,result);return result;
+  };
+  // Normally all unknowns have revealAt>=1. revealAt0 means publicly known
+  // alternatives but a branch announcement precedes this action: reject it
+  // here because a single current-action grade could not reflect that info.
+  if(slots.some(slot=>slot.cards.length>1&&slot.revealAt===0))throw new Error('Resolve relations announced now before grading the current action.');
+  const choices=ACTIONS.map(action=>{
+    const valid=legalAction(world,action);
+    const after=valid?transition(world,action,0,0):world;
+    const cost=valid?scoreGoal(after,goal).cost+solve(after,1,initialChoices):Infinity;
+    const terminalCost=Number.isFinite(cost)?Math.floor(cost/1000):Infinity;
+    const runningCost=Number.isFinite(cost)?cost%1000:Infinity;
+    return {action,cost,terminalCost,runningCost,valid,reachable:terminalCost===0};
+  });
+  const bestCost=Math.min(...choices.map(choice=>choice.cost));
+  const terminalCost=Math.floor(bestCost/1000),runningCost=bestCost%1000;
+  return {bestCost,terminalCost,runningCost,bestActions:choices.filter(choice=>choice.valid&&choice.cost===bestCost).map(choice=>choice.action),choices,reachable:terminalCost===0,states:memo.size};
 }
-
-function mutations(system, basePlan, level, random) {
-  const candidates = [];
-  const nodes = shuffle(unique([...basePlan, ...system.nodes]), random);
-  for (const node of nodes) {
-    const old = system.rules.find(rule => rule.node === node);
-    const otherNodes = shuffle(system.nodes.filter(id => id !== node), random);
-    const add = (field, values) => {
-      const rule = cloneRule(old);
-      rule[field] = unique(values);
-      if (JSON.stringify(rule[field]) === JSON.stringify(old[field])) return;
-      if (rule.requires.some(id => rule.blockedBy.includes(id))) return;
-      if (rule.any.length === 1 || rule.switchesOff.includes(node)) return;
-      candidates.push({ node, field, rule });
-    };
-    for (const target of otherNodes) {
-      if (!old.requires.includes(target) && !old.blockedBy.includes(target)) {
-        if (old.requires.length) {
-          const drop = pick(old.requires, random);
-          add('requires', [...old.requires.filter(id => id !== drop), target]);
-        }
-        if (old.requires.length < (level === 1 ? 2 : 3)) add('requires', [...old.requires, target]);
-      }
-      if (level >= 2 && !old.switchesOff.includes(target)) add('switchesOff', [...old.switchesOff, target]);
-      if (level >= 3 && !old.blockedBy.includes(target) && !old.requires.includes(target)) add('blockedBy', [...old.blockedBy, target]);
-      if (level >= 3 && old.any.length && !old.any.includes(target)) add('any', [...old.any.slice(1), target]);
-    }
-    if (old.requires.length > 1) for (const target of old.requires) add('requires', old.requires.filter(id => id !== target));
-    if (level >= 2) for (const target of old.switchesOff) add('switchesOff', old.switchesOff.filter(id => id !== target));
-    if (level >= 3) for (const target of old.blockedBy) add('blockedBy', old.blockedBy.filter(id => id !== target));
-  }
-  return shuffle(candidates, random);
+export function evaluateChoices(world,forecast,goal) {
+  if(!isValidWorld(world))throw new Error('Invalid planning world.');
+  return planner(world,forecast,goal);
 }
-
-function fallbackSystem(seed, level, random) {
-  // A valid construction for every seed, even if bounded random generation
-  // cannot find a suitable changed system. Higher levels add prerequisite
-  // depth and an order-sensitive side effect; this is not the normal pool.
-  const count = level + 3;
-  const roles = shuffle(NODE_STYLES.map(node => node.id), random).slice(0, count);
-  const [source, first, detour, ...tail] = roles;
-  const goalNode = tail.at(-1);
-  const rules = [makeRule(source), makeRule(first, [source]), makeRule(detour, [source], [], [], level >= 2 ? [first] : [])];
-  let previous = first;
-  for (const node of tail) { rules.push(makeRule(node, [previous])); previous = node; }
-  const system = { nodes: [...roles].sort((a, b) => a - b), rules: rules.sort((a, b) => a.node - b.node), initial: 0, goal: { on: [goalNode], off: [] } };
-  const changed = rules.map(cloneRule);
-  changed.find(rule => rule.node === tail[0]).requires = unique([first, detour]);
-  const basePlan = solveSystem(system);
-  const solution = solveSystem({ ...system, rules: changed });
-  const mission = makeMission(seed, level, system, changed, tail[0], solution, basePlan, 'requires');
-  mission.generation = 'constructed';
-  return mission;
+export function counterfactualAudit(world,forecast,goal,alternativeCard) {
+  const actual=evaluateChoices(world,forecast,goal);
+  const altered=[{...forecast[0],cards:[alternativeCard]},...forecast.slice(1)];
+  const alternative=evaluateChoices(world,altered,goal);
+  const actualSet=new Set(actual.bestActions),otherSet=new Set(alternative.bestActions);
+  const relevant=actual.bestActions.some(a=>!otherSet.has(a))||alternative.bestActions.some(a=>!actualSet.has(a));
+  const strict=actual.bestActions.every(a=>!otherSet.has(a));
+  return {relevant,strict,actualBest:actual.bestActions,alternativeBest:alternative.bestActions,actualCost:actual.bestCost,alternativeCost:alternative.bestCost};
 }
 
 /**
- * Produces a solver-verified briefing and changed mission. The old optimum
- * fails the new mission or exceeds its exact move budget. No answer labels or
- * planned response influence generation. Complexity is separate from n-back.
+ * Generate a future objective from the ACTUAL carried state. Only objectives
+ * achievable under every declared future scenario are accepted. Prefer goals
+ * whose first move is constrained and changes under a wrong recalled card.
  */
-export function generateMission(seed = 0, requestedLevel = 1) {
-  const level = Math.max(1, Math.min(4, Math.trunc(Number(requestedLevel) || 1)));
-  const random = randomSource(seed);
-  const minimum = [0, 3, 3, 4, 5][level];
-  const maximum = [0, 4, 5, 6, 7][level];
-  for (let attempt = 0; attempt < 90; attempt++) {
-    const system = randomSystem(level, random);
-    const basePlan = solveSystem(system, maximum);
-    if (!basePlan || basePlan.length < 3 || basePlan.length > maximum) continue;
-    const changes = mutations(system, basePlan, level, random).slice(0, 55);
-    for (const change of changes) {
-      const changedRules = system.rules.map(rule => rule.node === change.node ? cloneRule(change.rule) : cloneRule(rule));
-      const changedSystem = { ...system, rules: changedRules };
-      const solution = solveSystem(changedSystem, maximum);
-      if (!solution || solution.length < minimum) continue;
-      // A cosmetic change, or one that leaves the old plan optimal, is rejected.
-      if (rawPlanSucceeds(changedSystem, basePlan) && basePlan.length <= solution.length) continue;
-      // The changed action must participate in the successful plan; otherwise
-      // the visible update can merely say "avoid this irrelevant node".
-      if (!solution.includes(change.node)) continue;
-      const mission = makeMission(seed, level, system, changedRules, change.node, solution, basePlan, change.field);
-      if (mission.memoryRelevantNodes.length < (level < 3 ? 1 : 2)) continue;
-      mission.generation = 'generated';
-      return mission;
-    }
+export function chooseGoal(world,forecast,seed,{level=1,previousGoal=null,counterfactualCard=null}={}) {
+  const random=rng(seedNumber(seed));
+  const alternative=counterfactualCard||{...forecast[0].cards[0],from:forecast[0].cards[0].to,to:forecast[0].cards[0].from};
+  const candidates=[];
+  for(const target of shuffled(ALL_WORLDS,random)){
+    const nodes=shuffled([0,1,2,3],random);
+    const count=level>=3?2:1;
+    const conditions=nodes.slice(0,count).map((node,i)=>({node,op:i&&random()<0.4?(target[node]>=2?'min':'max'):'eq',value:target[node]}));
+    candidates.push({conditions,horizon:forecast.length});
   }
-  return fallbackSystem(seed, level, random);
-}
-
-/** A worked order-sensitive example shared by teaching and real simulation. */
-export function tutorialMission() {
-  const system = {
-    nodes: [0, 2, 3, 4],
-    rules: [makeRule(0), makeRule(2, [0]), makeRule(3, [0], [], [], [2]), makeRule(4, [2])],
-    initial: 0,
-    goal: { on: [4], off: [] },
-  };
-  const changedRules = system.rules.map(cloneRule);
-  changedRules.find(rule => rule.node === 4).requires = [2, 3];
-  return makeMission(20261204, 2, system, changedRules, 4, [0, 3, 2, 4], [0, 2, 4], 'requires');
+  // Include broad but still concrete fallback objectives. Holding or repairing
+  // remains possible even after an earlier goal has been irretrievably missed.
+  for(const node of shuffled([0,1,2,3],random))for(const op of ['min','max'])for(const value of shuffled([1,2,3],random))candidates.push({conditions:[{node,op,value}],horizon:forecast.length});
+  const seen=new Set();let best=null,bestRank=-Infinity;
+  for(const goal of candidates){
+    const key=JSON.stringify(goal.conditions);
+    if(seen.has(key))continue;seen.add(key);
+    const analysis=evaluateChoices(world,forecast,goal);
+    if(!analysis.reachable)continue;
+    const audit=counterfactualAudit(world,forecast,goal,alternative);
+    const already=scoreGoal(world,goal).met;
+    const previous=previousGoal&&JSON.stringify(previousGoal.conditions)===key;
+    const choices=analysis.bestActions.length;
+    const rank=(audit.strict?100:audit.relevant?45:0)+(choices===1?30:choices===2?22:choices===3?8:0)+(already?0:12)+(goal.conditions.length>1?4:0)-(previous?20:0);
+    if(rank>bestRank){bestRank=rank;best={goal,analysis,memoryRelevant:audit.relevant,strictMemoryRelevant:audit.strict,audit};}
+    if(rank>=140)break;
+  }
+  if(!best&&forecast.length>1){
+    const shorter=chooseGoal(world,forecast.slice(0,-1),seedNumber(seed)^0x791a,{level,previousGoal,counterfactualCard});
+    return {...shorter,shortened:true,requestedHorizon:forecast.length};
+  }
+  if(!best){
+    // At a one-pulse horizon the true current card is known. An exact future
+    // state produced by a legal intervention is necessarily attainable.
+    const action=ACTIONS.find(a=>legalAction(world,a)&&a!==HOLD)??HOLD;
+    const reached=stepWorld(world,action,forecast[0].cards[0],forecast[0].modifier).world;
+    const goal={conditions:reached.map((value,node)=>({node,op:'eq',value})),horizon:1};
+    const analysis=evaluateChoices(world,forecast,goal);
+    best={goal,analysis,memoryRelevant:false,strictMemoryRelevant:false,audit:null,recovery:true};
+  }
+  return best;
 }

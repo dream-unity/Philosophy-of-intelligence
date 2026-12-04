@@ -1,369 +1,335 @@
-import { generateMission, simulatePlan } from './engine.mjs';
+import {
+  HOLD, initialWorld, cardAt, forecastCards, modifierAt, legalAction,
+  stepWorld, evaluateChoices, chooseGoal, scoreGoal, seedNumber,
+} from './engine.mjs?v=flow2';
 
-export const SESSION_VERSION = 1;
-export const FEEDBACK_SECONDS = 6;
+export const SESSION_VERSION = 2;
 export const DEFAULT_SETTINGS = Object.freeze({
-  n: 1,
-  level: 1,
-  trials: 12,
-  studySeconds: 12,
-  planSeconds: 45,
-  autoAdvance: true,
-  sound: true,
-  volume: 45,
-  adaptive: true,
+  n: 1, level: 1, horizon: 2, seconds: 6, trials: 35,
+  sound: true, volume: 45, motion: true, adaptive: true, practice: true,
 });
 
-const ACTIVE_PHASES = new Set(['study', 'plan', 'feedback']);
-const PHASES = new Set([...ACTIVE_PHASES, 'results']);
-const REASONS = new Set(['submit', 'timeout', 'skip']);
-const missions = new WeakMap();
+const sessionCaches = new WeakMap();
+const validAction = action => action === HOLD || (Number.isInteger(action) && action >= 0 && action < 4);
+const clone = value => JSON.parse(JSON.stringify(value));
 
-function boundedInteger(value, fallback, min, max) {
+function bounded(value, fallback, min, max, step = 1) {
   if (value === null || value === '' || typeof value === 'boolean') return fallback;
   const number = Number(value);
-  return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : fallback;
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number / step) * step)) : fallback;
 }
+const boolean = (value, fallback) => typeof value === 'boolean' ? value : fallback;
 
-function booleanSetting(value, fallback) {
-  return typeof value === 'boolean' ? value : fallback;
-}
-
+/** Memory distance, relational level, and forward horizon remain independent. */
 export function normalizeSettings(input = {}) {
-  const values = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   return {
-    n: boundedInteger(values.n, DEFAULT_SETTINGS.n, 1, 5),
-    level: boundedInteger(values.level, DEFAULT_SETTINGS.level, 1, 4),
-    trials: boundedInteger(values.trials, DEFAULT_SETTINGS.trials, 6, 60),
-    studySeconds: boundedInteger(values.studySeconds, DEFAULT_SETTINGS.studySeconds, 6, 60),
-    planSeconds: boundedInteger(values.planSeconds, DEFAULT_SETTINGS.planSeconds, 0, 180),
-    autoAdvance: booleanSetting(values.autoAdvance, DEFAULT_SETTINGS.autoAdvance),
-    sound: booleanSetting(values.sound, DEFAULT_SETTINGS.sound),
-    volume: boundedInteger(values.volume, DEFAULT_SETTINGS.volume, 0, 100),
-    adaptive: booleanSetting(values.adaptive, DEFAULT_SETTINGS.adaptive),
+    n: bounded(source.n, DEFAULT_SETTINGS.n, 1, 5),
+    level: bounded(source.level, DEFAULT_SETTINGS.level, 1, 4),
+    horizon: bounded(source.horizon, DEFAULT_SETTINGS.horizon, 2, 4),
+    seconds: bounded(source.seconds, DEFAULT_SETTINGS.seconds, 3, 15, 0.5),
+    trials: bounded(source.trials, DEFAULT_SETTINGS.trials, 6, 120),
+    sound: boolean(source.sound, DEFAULT_SETTINGS.sound),
+    volume: bounded(source.volume, DEFAULT_SETTINGS.volume, 0, 100),
+    motion: boolean(source.motion, DEFAULT_SETTINGS.motion),
+    adaptive: boolean(source.adaptive, DEFAULT_SETTINGS.adaptive),
+    practice: boolean(source.practice, DEFAULT_SETTINGS.practice),
   };
 }
 
-function seedNumber(seed) {
-  if (typeof seed === 'number' && Number.isFinite(seed)) return seed >>> 0;
-  const text = String(seed ?? Date.now());
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-  }
-  return hash >>> 0;
-}
-
-// Each briefing has a stable independent seed. Looking at, reviewing, or
-// restoring a mission cannot advance a mutable random-number stream.
-function briefingSeed(seed, index) {
-  let value = (seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0;
-  value ^= value >>> 16;
-  value = Math.imul(value, 0x85ebca6b);
-  value ^= value >>> 13;
-  value = Math.imul(value, 0xc2b2ae35);
-  value ^= value >>> 16;
-  return value >>> 0;
-}
-
-export function missionAt(session, briefingIndex) {
-  if (!session || !Number.isInteger(briefingIndex) || briefingIndex < 0
-    || briefingIndex >= session.settings.n + session.settings.trials) return null;
-  let cache = missions.get(session);
+function cacheFor(session) {
+  let cache = sessionCaches.get(session);
   if (!cache) {
-    cache = new Map();
-    missions.set(session, cache);
+    cache = { cards: new Map(), analysisKey: '', analysis: null, forecastKey: '', forecast: [] };
+    sessionCaches.set(session, cache);
   }
-  if (!cache.has(briefingIndex)) {
-    cache.set(briefingIndex, generateMission(briefingSeed(session.seed, briefingIndex), session.settings.level));
-  }
-  return cache.get(briefingIndex);
+  return cache;
 }
 
-export function currentBriefing(session) {
-  return missionAt(session, session?.index);
-}
-
-export function currentMission(session) {
-  if (!session || session.index < session.settings.n) return null;
-  return missionAt(session, session.index - session.settings.n);
-}
-
-export function phaseDurationMs(session, phase = session.phase) {
-  if (phase === 'study') return session.settings.studySeconds * 1000;
-  if (phase === 'plan') return session.settings.planSeconds === 0 ? null : session.settings.planSeconds * 1000;
-  if (phase === 'feedback') return FEEDBACK_SECONDS * 1000;
-  return 0;
-}
-
-export function createSession(settings = {}, seed) {
-  const session = {
-    version: SESSION_VERSION,
-    settings: normalizeSettings(settings),
-    seed: seedNumber(seed),
-    phase: 'study',
-    paused: false,
-    index: 0,
-    plan: [],
-    history: [],
-    remainingMs: 0,
-    assisted: false,
-    completed: false,
-    lastResult: null,
-  };
-  session.remainingMs = phaseDurationMs(session);
-  return session;
-}
-
-function startStudy(session) {
-  session.phase = 'study';
-  session.plan = [];
-  session.assisted = false;
-  session.lastResult = null;
-  session.remainingMs = phaseDurationMs(session);
-}
-
-function finish(session) {
-  session.phase = 'results';
-  session.paused = false;
-  session.remainingMs = 0;
-  session.completed = session.history.length === session.settings.trials;
-  session.lastResult = session.history.at(-1) || null;
-}
-
-/** Advance a briefing or feedback page. A planning phase requires submission. */
-export function advance(session) {
-  if (!session || session.paused) return false;
-  if (session.phase === 'study') {
-    if (session.index < session.settings.n) {
-      session.index += 1;
-      startStudy(session);
-    } else {
-      session.phase = 'plan';
-      session.plan = [];
-      session.assisted = false;
-      session.remainingMs = phaseDurationMs(session);
-    }
-    return true;
-  }
-  if (session.phase === 'feedback') {
-    if (session.history.length >= session.settings.trials) finish(session);
-    else {
-      session.index += 1;
-      startStudy(session);
-    }
-    return true;
-  }
-  return false;
-}
-
-export function queueAction(session, node) {
-  if (!session || session.phase !== 'plan' || session.paused || !Number.isInteger(node)) return false;
-  const mission = currentMission(session);
-  if (!mission || !mission.nodes.includes(node) || session.plan.length >= mission.budget) return false;
-  // Do not evaluate an action here: the player commits a complete mental plan
-  // before the game reveals whether its prerequisites were satisfied.
-  session.plan.push(node);
-  return true;
-}
-
-export function undo(session) {
-  if (!session || session.phase !== 'plan' || session.paused || session.plan.length === 0) return false;
-  session.plan.pop();
-  return true;
-}
-
-export function clearPlan(session) {
-  if (!session || session.phase !== 'plan' || session.paused || session.plan.length === 0) return false;
-  session.plan = [];
-  return true;
-}
-
-function gradeRecord(session, data) {
-  const targetIndex = data.index - session.settings.n;
-  const mission = missionAt(session, targetIndex);
-  const plan = [...data.plan];
-  const result = simulatePlan(mission, plan);
-  const success = result.success === true;
-  const optimal = success && (typeof result.optimal === 'boolean'
-    ? result.optimal : plan.length === mission.solution.length);
-  return {
-    trial: targetIndex + 1,
-    index: data.index,
-    briefingIndex: targetIndex,
-    targetIndex,
-    plan,
-    assisted: data.assisted === true,
-    reason: REASONS.has(data.reason) ? data.reason : 'submit',
-    result,
-    success,
-    optimal,
-  };
-}
-
-export function submitPlan(session, { reason = 'submit' } = {}) {
-  if (!session || session.phase !== 'plan' || session.paused) return false;
-  const record = gradeRecord(session, {
-    index: session.index,
-    plan: session.plan,
-    assisted: session.assisted,
-    reason,
-  });
-  session.history.push(record);
-  session.lastResult = record;
-  session.phase = 'feedback';
-  session.remainingMs = phaseDurationMs(session);
-  return true;
+export function relationAt(session, index) {
+  if (!session || !Number.isInteger(index) || index < 0 || index >= session.settings.trials + 4) return null;
+  const cache = cacheFor(session);
+  if (!cache.cards.has(index)) cache.cards.set(index, cardAt(session.seed, index, session.settings.level));
+  return cache.cards.get(index);
 }
 
 /**
- * Elapse the active phase's clock. Return true only on a phase/index change.
- * One call advances at most one phase; hidden tabs are paused by the UI.
+ * Every slot refers to a real future pulse, not a simulated second trial.
+ * Already announced cards are definite but may be hidden from the player.
+ * Future cards contain only their public possibility envelope. They are
+ * revealed at their ANNOUNCEMENT pulse, n pulses before they execute.
  */
-export function tick(session, deltaMs) {
-  if (!session || session.paused || !session.settings.autoAdvance || !ACTIVE_PHASES.has(session.phase)
-    || session.remainingMs === null || !Number.isFinite(deltaMs) || deltaMs < 0) return false;
-  session.remainingMs = Math.max(0, session.remainingMs - deltaMs);
-  if (session.remainingMs > 0) return false;
-  return session.phase === 'plan' ? submitPlan(session, { reason: 'timeout' }) : advance(session);
+export function getForecast(session, length) {
+  if (!session || session.phase !== 'running' || session.index < session.settings.n) return [];
+  const count = Math.max(1, Math.min(4, length ?? (session.goalEnd - session.index + 1), session.settings.trials - session.index));
+  const cache = cacheFor(session);
+  const key = `${session.index}:${count}`;
+  if (cache.forecastKey === key) return cache.forecast;
+  const forecast = [];
+  for (let offset = 0; offset < count; offset++) {
+    const pulseIndex = session.index + offset;
+    const sourceIndex = pulseIndex - session.settings.n;
+    const known = sourceIndex <= session.index;
+    forecast.push({
+      cards: known ? [relationAt(session, sourceIndex)] : forecastCards(session.seed, sourceIndex, session.settings.level),
+      modifier: modifierAt(session.seed, pulseIndex, session.settings.level),
+      revealAt: known ? 0 : sourceIndex - session.index,
+      sourceIndex, index: pulseIndex, pulse: pulseIndex + 1, known,
+      visibility: sourceIndex < session.index ? 'remembered' : sourceIndex === session.index ? 'current' : 'possible',
+    });
+  }
+  cache.forecastKey = key;
+  cache.forecast = forecast;
+  return forecast;
 }
 
+function analysisFor(session) {
+  if (!session.goal || session.index < session.settings.n || session.phase !== 'running') return null;
+  const key = `${session.index}:${session.goalStart}:${session.world.join(',')}`;
+  const cache = cacheFor(session);
+  if (cache.analysisKey !== key) {
+    cache.analysis = evaluateChoices(session.world, getForecast(session), session.goal);
+    cache.analysisKey = key;
+  }
+  return cache.analysis;
+}
+
+function prepareGoal(session) {
+  if (session.phase !== 'running' || session.index < session.settings.n || session.index >= session.settings.trials) return;
+  const horizon = Math.min(session.settings.horizon, session.settings.trials - session.index);
+  session.goalStart = session.index;
+  session.goalEnd = session.index + horizon - 1;
+  const seed = (session.seed ^ Math.imul(session.index + 1, 0x9e3779b9)) >>> 0;
+  const previousGoal = session.goals.at(-1)?.goal || null;
+  // The conspicuous new cue is the natural lure; a useful objective should
+  // reward remembering the older relation rather than acting on today's cue.
+  const counterfactual = relationAt(session, session.index);
+  const result = chooseGoal(session.world, getForecast(session, horizon), seed, {
+    level: session.settings.level, previousGoal, counterfactualCard: counterfactual,
+  });
+  session.goal = result.goal;
+  session.goalEnd = session.goalStart + result.goal.horizon - 1;
+  session.goalMemoryRelevant = result.memoryRelevant;
+  session.goalStrictMemoryRelevant = result.strictMemoryRelevant;
+  session.goalAudit = result.audit;
+  const cache = cacheFor(session);
+  cache.analysisKey = `${session.index}:${session.goalStart}:${session.world.join(',')}`;
+  cache.analysis = result.analysis;
+}
+
+export function createSession(settings = {}, seed = Date.now(), options = {}) {
+  const session = {
+    version: SESSION_VERSION,
+    settings: normalizeSettings(settings), seed: seedNumber(seed),
+    guided: options.guided === true || settings?.guided === true,
+    phase: 'running', paused: false, index: 0,
+    world: initialWorld(seedNumber(seed)), selected: null,
+    remainingMs: 0, assisted: false,
+    history: [], goals: [], goal: null, goalStart: null, goalEnd: null,
+    completed: false, lastResult: null,
+  };
+  session.remainingMs = session.settings.seconds * 1000;
+  return session;
+}
+
+export function currentTrial(session) {
+  if (!session || session.phase !== 'running') return null;
+  const warmup = session.index < session.settings.n;
+  return {
+    index: session.index, pulse: session.index + 1, warmup,
+    world: [...session.world], newCard: relationAt(session, session.index),
+    activeCard: warmup ? null : relationAt(session, session.index - session.settings.n),
+    sourceIndex: warmup ? null : session.index - session.settings.n,
+    modifier: modifierAt(session.seed, session.index, session.settings.level),
+    goal: session.goal, goalRemaining: warmup ? 0 : session.goalEnd - session.index + 1,
+    goalStart: session.goalStart, goalEnd: session.goalEnd,
+    forecast: warmup ? [] : getForecast(session),
+    analysis: warmup ? null : analysisFor(session),
+    selected: session.selected, remainingMs: session.remainingMs,
+  };
+}
+
+export function chooseAction(session, action) {
+  if (!session || session.phase !== 'running' || session.paused || !validAction(action) || !legalAction(session.world, action)) return false;
+  session.selected = action;
+  return true;
+}
+export function clearAction(session) {
+  if (!session || session.phase !== 'running' || session.paused || session.selected === null) return false;
+  session.selected = null;
+  return true;
+}
+export function revealMemory(session) {
+  if (!session || session.phase !== 'running' || session.paused || session.index < session.settings.n) return false;
+  session.assisted = true;
+  return true;
+}
+
+function finish(session, completed) {
+  session.phase = 'results';
+  session.paused = false;
+  session.remainingMs = 0;
+  session.selected = null;
+  session.completed = completed;
+}
+
+/**
+ * Commit one intervention and one remembered flow atomically, then immediately
+ * open the next response window. No intermediate feedback/study/plan phase.
+ */
+export function settleTrial(session, { reason = 'advance' } = {}) {
+  if (!session || session.phase !== 'running' || session.paused) return false;
+  const trial = currentTrial(session);
+  const action = session.selected;
+  const omission = action === null;
+  const appliedAction = omission ? HOLD : action;
+  const result = stepWorld(session.world, appliedAction, trial.activeCard, trial.modifier);
+  const analysis = trial.analysis;
+  const chosen = analysis?.choices.find(choice => choice.action === appliedAction);
+  const correct = !trial.warmup && !omission && result.valid && analysis.bestActions.includes(action);
+  const assisted = session.assisted || session.guided;
+  const record = {
+    index: session.index, pulse: session.index + 1, sourceIndex: trial.sourceIndex,
+    warmup: trial.warmup, action, appliedAction, omission, assisted,
+    correct, independent: correct && !assisted, reason,
+    before: result.before, after: [...result.world], afterIntervention: result.afterIntervention,
+    card: trial.activeCard, newCard: trial.newCard, modifier: trial.modifier,
+    flows: result.flows, events: result.events, valid: result.valid,
+    bestActions: analysis ? [...analysis.bestActions] : [],
+    bestCost: analysis?.bestCost ?? null, chosenCost: chosen?.cost ?? null,
+    terminalCost: chosen?.terminalCost ?? null, runningCost: chosen?.runningCost ?? null,
+    reachableBefore: analysis?.reachable ?? null,
+    goal: session.goal, goalStart: session.goalStart, goalEnd: session.goalEnd,
+    goalResult: null,
+  };
+  session.world = [...result.world];
+  session.history.push(record);
+  if (!trial.warmup && session.index === session.goalEnd) {
+    const score = scoreGoal(session.world, session.goal);
+    const goalRecords = session.history.slice(session.goalStart, session.goalEnd + 1);
+    const goalResult = {
+      goal: session.goal, start: session.goalStart, end: session.goalEnd,
+      world: [...session.world], met: score.met, cost: score.cost,
+      independent: score.met && goalRecords.every(r => !r.assisted),
+      memoryRelevant: session.goalMemoryRelevant,
+      strictMemoryRelevant: session.goalStrictMemoryRelevant,
+    };
+    record.goalResult = goalResult;
+    session.goals.push(goalResult);
+  }
+  session.lastResult = record;
+  session.index += 1;
+  session.selected = null;
+  session.assisted = false;
+  if (session.index >= session.settings.trials) {
+    finish(session, true);
+  } else {
+    session.remainingMs = session.settings.seconds * 1000;
+    if (session.index >= session.settings.n && (!session.goal || session.index > session.goalEnd)) prepareGoal(session);
+  }
+  return true;
+}
+export const advance = settleTrial;
+
+/** Discard excess elapsed time after one beat; hidden tabs cannot create a run of phantom misses. */
+export function tick(session, deltaMs) {
+  if (!session || session.phase !== 'running' || session.paused || !Number.isFinite(deltaMs) || deltaMs <= 0) return false;
+  session.remainingMs = Math.max(0, session.remainingMs - deltaMs);
+  return session.remainingMs <= 0 ? settleTrial(session, { reason: 'timer' }) : false;
+}
 export function pauseSession(session) {
-  if (!session || !ACTIVE_PHASES.has(session.phase) || session.paused) return false;
+  if (!session || session.phase !== 'running' || session.paused) return false;
   session.paused = true;
   return true;
 }
-
 export function resumeSession(session) {
-  if (!session || !ACTIVE_PHASES.has(session.phase) || !session.paused) return false;
+  if (!session || session.phase !== 'running' || !session.paused) return false;
   session.paused = false;
   return true;
 }
-
-/** End without grading an unfinished mission. Completed responses are retained. */
 export function endSession(session) {
-  if (!session || session.phase === 'results') return false;
-  finish(session);
+  if (!session || session.phase !== 'running') return false;
+  finish(session, false);
   return true;
 }
 
 export function summarize(session) {
-  const history = session?.history || [];
-  const settings = session?.settings || DEFAULT_SETTINGS;
-  const total = history.length;
-  const valid = history.filter(record => record.success).length;
-  const hits = history.filter(record => record.success && !record.assisted).length;
-  const assisted = history.filter(record => record.assisted).length;
-  const optimal = history.filter(record => record.optimal && !record.assisted).length;
-  const accuracy = total ? Math.round(100 * hits / total) : 0;
-  const completed = Boolean(session?.completed && total === settings.trials);
-  let nextN = settings.n;
-  let adjustment = !completed ? 'incomplete' : !settings.adaptive ? 'off' : 'same';
-  if (completed && settings.adaptive) {
-    if (accuracy >= 75) nextN = Math.min(5, settings.n + 1);
-    else if (accuracy < 35) nextN = Math.max(1, settings.n - 1);
-    if (nextN > settings.n) adjustment = 'up';
-    if (nextN < settings.n) adjustment = 'down';
+  const records = session?.history?.filter(record => !record.warmup) || [];
+  const total = records.length;
+  const hits = records.filter(record => record.independent).length;
+  const correct = records.filter(record => record.correct).length;
+  const assisted = records.filter(record => record.assisted).length;
+  const omissions = records.filter(record => record.omission).length;
+  const accuracy = total ? Math.floor(hits / total * 1000) / 10 : 0;
+  const completed = session?.completed === true;
+  const n = session?.settings?.n || 1;
+  let nextN = n;
+  if (completed && !session.guided && session.settings.adaptive && total) {
+    if (hits / total >= 0.75) nextN = Math.min(5, n + 1);
+    else if (hits / total < 0.35) nextN = Math.max(1, n - 1);
+  }
+  const families = {};
+  for (const record of records) {
+    const kind = record.card?.kind || 'transfer';
+    families[kind] ||= { total: 0, correct: 0, assisted: 0, omissions: 0, attempted: 0, attemptedCorrect: 0 };
+    families[kind].total += 1;
+    families[kind].correct += Number(record.independent);
+    families[kind].assisted += Number(record.assisted);
+    families[kind].omissions += Number(record.omission);
+    if (!record.assisted && !record.omission) {
+      families[kind].attempted += 1;
+      families[kind].attemptedCorrect += Number(record.correct);
+    }
   }
   return {
-    total,
-    expected: settings.trials,
-    hits,
-    valid,
-    assisted,
-    assistedSuccess: history.filter(record => record.assisted && record.success).length,
-    optimal,
-    misses: total - hits,
-    timeouts: history.filter(record => record.reason === 'timeout').length,
-    accuracy,
-    validRate: total ? Math.round(100 * valid / total) : 0,
-    completed,
-    n: settings.n,
-    nextN,
-    adjustment,
+    total, scored: total, hits, correct, assisted, omissions, accuracy,
+    pulses: session?.history?.length || 0, goals: session?.goals?.length || 0,
+    goalsMet: session?.goals?.filter(goal => goal.met).length || 0,
+    goalsIndependent: session?.goals?.filter(goal => goal.independent).length || 0,
+    nextN, adjustment: nextN - n, completed, guided: session?.guided === true, families,
   };
 }
 
+/** Only canonical inputs are saved: worlds, generated goals, and scores are replayed. */
 export function serializeSession(session) {
+  if (!session || session.version !== SESSION_VERSION) return null;
   return JSON.stringify({
-    version: SESSION_VERSION,
-    settings: { ...session.settings },
-    seed: session.seed,
-    phase: session.phase,
-    index: session.index,
-    paused: session.paused,
-    remainingMs: session.remainingMs,
-    assisted: session.assisted,
-    plan: [...session.plan],
-    history: session.history.map(({ index, plan, assisted, reason }) => ({
-      index, plan: [...plan], assisted, reason,
-    })),
+    version: SESSION_VERSION, seed: session.seed, settings: session.settings,
+    guided: session.guided, phase: session.phase, index: session.index,
+    remainingMs: session.remainingMs, selected: session.selected, assisted: session.assisted,
+    endedEarly: session.phase === 'results' && !session.completed,
+    history: session.history.map(record => ({ action: record.action, assisted: record.assisted, reason: record.reason })),
   });
 }
 
-function validPlan(plan, mission) {
-  return Boolean(mission && Array.isArray(plan) && plan.length <= mission.budget
-    && plan.every(node => Number.isInteger(node) && mission.nodes.includes(node)));
-}
-
-function samePlan(a, b) {
-  return a.length === b.length && a.every((node, index) => node === b[index]);
-}
-
-/** Restore canonical seed/inputs, recompute outcomes, and pause active play. */
-export function restoreSession(raw) {
+export function restoreSession(serialized) {
   try {
-    if (typeof raw === 'string' && raw.length > 100000) return null;
-    const saved = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved) || saved.version !== SESSION_VERSION
-      || !PHASES.has(saved.phase) || !saved.settings || typeof saved.settings !== 'object'
-      || !Number.isInteger(saved.seed) || saved.seed < 0 || saved.seed > 0xffffffff
-      || typeof saved.assisted !== 'boolean' || typeof saved.paused !== 'boolean'
-      || !Array.isArray(saved.history) || !Array.isArray(saved.plan)) return null;
-
-    const settings = normalizeSettings(saved.settings);
-    // A changed or malformed lag must never silently select another memory.
-    if (Object.keys(DEFAULT_SETTINGS).some(key => saved.settings[key] !== settings[key])) return null;
-    if (!Number.isInteger(saved.index) || saved.index < 0 || saved.index >= settings.n + settings.trials
-      || saved.history.length > settings.trials) return null;
-
-    const expectedPast = Math.max(0, saved.index - settings.n);
-    if (saved.phase === 'study' && saved.history.length !== expectedPast) return null;
-    if (saved.phase === 'plan' && (saved.index < settings.n || saved.history.length !== expectedPast)) return null;
-    if (saved.phase === 'feedback' && (saved.index < settings.n || saved.history.length !== expectedPast + 1)) return null;
-    if (saved.phase === 'results' && ![expectedPast, ...(saved.index >= settings.n ? [expectedPast + 1] : [])].includes(saved.history.length)) return null;
-    if (['study', 'plan'].includes(saved.phase) && saved.history.length === settings.trials) return null;
-
-    const session = createSession(settings, saved.seed);
-    session.index = saved.index;
-    session.phase = saved.phase;
-    session.assisted = saved.assisted;
-    const duration = phaseDurationMs(session);
-    if (duration === null ? saved.remainingMs !== null
-      : !Number.isFinite(saved.remainingMs) || saved.remainingMs < 0 || saved.remainingMs > duration) return null;
-    session.remainingMs = saved.remainingMs;
-
-    for (let i = 0; i < saved.history.length; i += 1) {
-      const record = saved.history[i];
-      if (!record || record.index !== i + settings.n || typeof record.assisted !== 'boolean'
-        || !REASONS.has(record.reason) || !validPlan(record.plan, missionAt(session, i))) return null;
-      session.history.push(gradeRecord(session, record));
+    const saved = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
+    if (!saved || saved.version !== SESSION_VERSION || !Number.isInteger(saved.seed) || saved.seed < 0 || saved.seed > 0xffffffff) return null;
+    if (!saved.settings || typeof saved.settings !== 'object' || Array.isArray(saved.settings)) return null;
+    const normalized = normalizeSettings(saved.settings);
+    if (Object.keys(DEFAULT_SETTINGS).some(key => normalized[key] !== saved.settings[key])) return null;
+    if (!Array.isArray(saved.history) || saved.history.length > normalized.trials || saved.index !== saved.history.length) return null;
+    if (!['running', 'results'].includes(saved.phase) || typeof saved.guided !== 'boolean' || typeof saved.endedEarly !== 'boolean') return null;
+    if (saved.selected !== null && !validAction(saved.selected)) return null;
+    if (typeof saved.assisted !== 'boolean' || !Number.isFinite(saved.remainingMs)) return null;
+    if (saved.phase === 'running' && (saved.index >= normalized.trials || saved.remainingMs <= 0 || saved.remainingMs > normalized.seconds * 1000 || saved.endedEarly)) return null;
+    if (saved.phase === 'results' && (saved.remainingMs !== 0 || saved.selected !== null || (!saved.endedEarly && saved.index !== normalized.trials))) return null;
+    const session = createSession(normalized, saved.seed, { guided: saved.guided });
+    for (const record of saved.history) {
+      if (!record || typeof record.assisted !== 'boolean' || (record.action !== null && !validAction(record.action))) return null;
+      if (record.action !== null && !chooseAction(session, record.action)) return null;
+      session.assisted = record.assisted;
+      if (!settleTrial(session, { reason: record.reason === 'timer' ? 'timer' : 'advance' })) return null;
     }
-
-    if (session.phase === 'study') {
-      if (saved.plan.length || saved.assisted) return null;
-    } else if (session.index < settings.n) {
-      if (saved.plan.length || saved.assisted) return null;
-    } else if (!validPlan(saved.plan, currentMission(session))) return null;
-
-    session.plan = [...saved.plan];
-    if (session.phase === 'feedback') {
-      const previous = session.history.at(-1);
-      if (!previous || !samePlan(previous.plan, session.plan) || previous.assisted !== session.assisted) return null;
+    if (saved.endedEarly) endSession(session);
+    if (session.phase !== saved.phase) return null;
+    if (saved.phase === 'running') {
+      if (saved.selected !== null && !chooseAction(session, saved.selected)) return null;
+      session.assisted = saved.assisted;
+      session.remainingMs = saved.remainingMs;
+      session.paused = true;
     }
-    session.lastResult = ['feedback', 'results'].includes(session.phase) ? session.history.at(-1) || null : null;
-    session.completed = session.phase === 'results' && session.history.length === settings.trials;
-    session.paused = session.phase !== 'results';
     return session;
   } catch {
     return null;
