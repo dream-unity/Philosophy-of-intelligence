@@ -28,6 +28,11 @@ app.use((req, res, next) => {
   next();
 });
 
+// Open the Self of Loci breath metronome directly at root (keep /index.html and all other apps reachable)
+app.get('/', (req, res) => {
+  res.redirect(302, '/self-of-loci/');
+});
+
 app.use(
   express.static(ROOT_DIR, {
     index: 'index.html',

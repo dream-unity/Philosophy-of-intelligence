@@ -341,3 +341,1099 @@
   #practice .orb-rings { transform: none !important; transition: none; }
   #practice #quick-bell.is-ringing svg { animation: none; }
 }
+
+/* Source: self-of-loci/upgrades.css */
+/* Self of Loci — Zen Breath-Metronome Focus Layout + Expandable Studio Drawer */
+
+body.loci-zen-body {
+  min-height: 100vh;
+}
+
+.loci-minimal-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+
+/* Primary Focal Stage: ONLY Metronome + Large Single Cue Above Circle + Reveal Button Below */
+.metronome-focus-stage {
+  min-height: calc(100vh - 84px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+#practice .metronome-hero-card {
+  width: min(860px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(250, 246, 231, .52);
+  padding: 22px 28px 24px;
+  box-shadow: 0 12px 38px rgba(72, 64, 42, .05);
+}
+
+#practice .orb-stage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+#practice .timer-reading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+#practice #session-time {
+  font-size: 24px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .03em;
+}
+
+/* Large, crystal-clear single instruction right above the top of the circle */
+#practice .live-cue-stage {
+  text-align: center;
+  margin: 4px auto 18px;
+  max-width: 680px;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+#practice .live-stage-meta {
+  margin: 0;
+  font: 500 11px / 1.3 var(--mono, "IBM Plex Mono", monospace);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+#practice .live-cue-headline {
+  margin: 0;
+  font: 500 clamp(28px, 4.1vw, 44px) / 1.15 var(--serif);
+  letter-spacing: -.015em;
+  color: var(--ink);
+  transition: opacity .22s ease;
+}
+
+/* Pure Concentric Breath Metronome Circle (exact calm geometry as pictured) */
+#practice .pure-orb-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0 22px;
+}
+
+#practice .pure-breath-orb {
+  --breath-scale: 0.78;
+  --breath-duration: 0.45s;
+  position: relative;
+  width: min(286px, 70vw);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ink);
+}
+
+#practice .pure-breath-orb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+
+#practice .pure-orb-ring,
+#practice .pure-orb-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: transform var(--breath-duration) cubic-bezier(.42, 0, .28, 1), opacity .35s ease, border-color .35s ease;
+}
+
+#practice .pure-orb-ring-outer {
+  border: 1px solid rgba(117, 106, 73, .36);
+  transform: scale(calc(0.84 + var(--breath-scale) * 0.16));
+}
+
+#practice .pure-orb-ring-mid {
+  inset: 10%;
+  border: 1px solid rgba(117, 106, 73, .55);
+  background: radial-gradient(circle, rgba(117, 106, 73, .13) 0%, rgba(117, 106, 73, .03) 72%, transparent 100%);
+  transform: scale(var(--breath-scale));
+}
+
+#practice .pure-orb-core {
+  inset: 17%;
+  background: radial-gradient(circle at 38% 34%, #fbf8ee 0%, #ede6d3 78%, #e2d9c2 100%);
+  border: 1px solid rgba(117, 106, 73, .62);
+  box-shadow: 0 8px 28px rgba(72, 64, 42, .08);
+  transform: scale(calc(0.86 + var(--breath-scale) * 0.14));
+}
+
+#practice .pure-breath-orb[data-phase="inhale"] .pure-orb-ring-mid {
+  border-color: #6b7b6a;
+  background: radial-gradient(circle, rgba(107, 123, 106, .18) 0%, rgba(107, 123, 106, .04) 72%, transparent 100%);
+}
+
+#practice .pure-breath-orb[data-phase="exhale"] .pure-orb-ring-mid {
+  border-color: #8f7e58;
+}
+
+#practice .pure-orb-text {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+  padding: 0 24px;
+}
+
+#practice .pure-orb-label,
+#practice #orb-label {
+  max-width: 100%;
+  font: 500 34px / 1.08 var(--serif);
+  letter-spacing: -.01em;
+  color: var(--ink);
+  text-align: center;
+}
+
+#practice .pure-orb-detail {
+  font: 500 14px / 1.3 var(--mono, "IBM Plex Mono", monospace);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+#practice #session-progress {
+  width: 100%;
+  height: 4px;
+  margin: 4px 0 18px;
+}
+
+#practice .orb-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#practice .orb-controls-row .button {
+  min-width: 84px;
+  min-height: 42px;
+}
+
+#practice .orb-rhythm-note,
+#practice #rhythm-note {
+  max-width: 560px;
+  margin: 12px auto 0;
+  text-align: center;
+}
+
+/* Single Reveal Button Directly Underneath the Metronome */
+.drawer-toggle-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.drawer-toggle-btn {
+  min-height: 44px;
+  padding: 10px 22px;
+  font-size: 14px;
+  border-color: var(--line);
+  background: rgba(255, 253, 246, .62);
+}
+
+.drawer-toggle-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.completion-compact {
+  width: min(860px, 100%);
+  margin: 0;
+}
+
+/* Expandable Extra Instructions, Stages & Palaces Drawer */
+.extra-studio-drawer {
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+
+.drawer-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+}
+
+.drawer-header-bar h2 {
+  margin: 4px 0 0;
+  font-size: 28px;
+}
+
+.auto-next-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Mode & Stage selectors inside drawer */
+#practice .practice-mode-row {
+  border-bottom: 1px solid var(--fine);
+}
+
+#practice .practice-mode-row .mode-nav {
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+
+#practice .stage-bar-wrap {
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--fine);
+  margin-bottom: 18px;
+}
+
+#practice .stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#practice .stage-bar button {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 3px;
+  padding: 8px 13px;
+  font: 13px / 1.25 var(--sans);
+  cursor: pointer;
+}
+
+#practice .stage-bar button:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+#practice .stage-bar button[aria-selected="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+#practice .stage-summary {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 82ch;
+}
+
+.drawer-guide-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr);
+  gap: 20px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+
+#practice .loci-guide-card {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 253, 246, .58);
+  padding: 18px 20px;
+}
+
+#practice .loci-guide-card h3 {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+
+#practice .loci-guide-card .guide-prompt {
+  margin: 0 0 8px;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+#practice .loci-guide-card .guide-detail {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+#practice .location-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  border: 1px solid var(--fine);
+  border-left: 3px solid var(--accent);
+  border-radius: 3px;
+  background: rgba(244, 242, 235, .8);
+}
+
+#practice .location-banner[data-mode="observe"] {
+  border-left-color: #6b7b6a;
+}
+
+#practice .location-banner[data-concealed="true"] {
+  border-left-color: #8b6844;
+  background: rgba(247, 240, 224, .75);
+}
+
+#practice .location-banner-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#practice .location-banner-main strong {
+  font: 500 17px / 1.3 var(--serif);
+  color: var(--ink);
+}
+
+/* 8-Breath Emotional Encoding Tracker */
+#practice .eight-breath-bar {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--fine);
+  border-radius: 3px;
+  background: rgba(250, 248, 240, .85);
+}
+
+#practice .eight-breath-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+#practice .breath-counter {
+  font: 500 12px / 1.2 var(--mono, "IBM Plex Mono", monospace);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+#practice .eight-breath-phases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+#practice .eight-breath-phases li {
+  padding: 6px 8px;
+  border: 1px solid var(--fine);
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#practice .eight-breath-phases li strong {
+  font: 500 11px / 1.2 var(--mono, "IBM Plex Mono", monospace);
+  color: var(--muted);
+}
+
+#practice .eight-breath-phases li span {
+  font: 12px / 1.3 var(--sans);
+  color: var(--muted);
+}
+
+#practice .eight-breath-phases li[data-state="active"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+#practice .eight-breath-phases li[data-state="active"] strong,
+#practice .eight-breath-phases li[data-state="active"] span {
+  color: var(--ink);
+}
+
+#practice .eight-breath-phases li[data-state="done"] {
+  opacity: .72;
+}
+
+#practice .guide-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+#practice .guide-meta-row .eyebrow,
+#practice .guide-meta-row .guide-progress {
+  margin: 0;
+}
+
+#practice .loci-guide-card .breath-cue {
+  margin: 12px 0;
+  padding: 11px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: rgba(117, 106, 73, .08);
+}
+
+#practice .loci-guide-card .breath-cue p {
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+#practice .example-note {
+  margin: 0 0 10px;
+  border-top: 1px solid var(--fine);
+  padding-top: 8px;
+}
+
+#practice .example-note summary {
+  cursor: pointer;
+  font: 13px / 1.4 var(--sans);
+  color: var(--muted);
+}
+
+#practice .example-note p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Active Palace Stop Strip */
+#practice .live-route-card {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 253, 246, .52);
+  padding: 14px 16px;
+}
+
+#practice .live-route-head strong {
+  display: block;
+  font: 500 18px / 1.25 var(--serif);
+  color: var(--ink);
+  margin: 2px 0 10px;
+}
+
+#practice .live-route-strip {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#practice .live-route-stop {
+  appearance: none;
+  border: 1px solid var(--fine);
+  border-radius: 3px;
+  background: rgba(244, 242, 235, .7);
+  color: var(--ink);
+  padding: 6px 10px;
+  font: 13px / 1.25 var(--sans);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#practice .live-route-stop:hover {
+  border-color: var(--ink);
+}
+
+#practice .live-route-stop[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 500;
+}
+
+#practice .live-route-stop[data-target="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+#practice .live-route-stop .stop-idx {
+  font: 500 11px / 1 var(--mono, "IBM Plex Mono", monospace);
+  color: var(--muted);
+}
+
+#practice .live-route-stop .stop-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Metronome Rhythm Settings inside drawer */
+#practice .metronome-controls {
+  grid-template-columns: 1.2fr 1.45fr .7fr .7fr 1fr;
+}
+
+#practice .sound-test-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Palace toolbar & due banner */
+.due-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 13px 16px;
+  margin-bottom: 18px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent-soft);
+}
+
+.due-banner p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.palace-toolbar-upgraded {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1.3fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.palace-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.palace-stats-line {
+  margin: -4px 0 14px;
+}
+
+/* Spatial Route Map SVG */
+.palace-map-panel {
+  border: 1px solid var(--fine);
+  border-radius: 4px;
+  background: rgba(255, 253, 246, .52);
+  padding: 13px 15px;
+  margin-bottom: 16px;
+}
+
+.palace-map-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.palace-map {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.palace-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 104px;
+}
+
+.route-edge {
+  stroke: #b5ac92;
+  stroke-width: 1.75;
+  fill: none;
+}
+
+.route-edge-invented {
+  stroke-dasharray: 5 4;
+}
+
+.route-node {
+  cursor: pointer;
+}
+
+.route-node-ring {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.route-node[data-selected="true"] .route-node-ring {
+  stroke: var(--accent);
+}
+
+.route-node-circle {
+  fill: #f9f6ec;
+  stroke: #8f856b;
+  stroke-width: 1.5;
+}
+
+.route-node[data-filled="true"] .route-node-circle {
+  fill: #ebe4d0;
+  stroke: #655d42;
+}
+
+.route-node[data-due="true"] .route-node-circle {
+  fill: #f3e4cc;
+  stroke: #8c5a2b;
+}
+
+.route-node-num {
+  font: 500 12px / 1 var(--mono, "IBM Plex Mono", monospace);
+  fill: #2f2b22;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.route-node-label {
+  font: 12px / 1.2 var(--sans);
+  fill: #2f2b22;
+  text-anchor: middle;
+}
+
+.route-node-status {
+  font: 10px / 1.2 var(--sans);
+  fill: #6f6753;
+  text-anchor: middle;
+}
+
+.route-check-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fine);
+}
+
+.route-check-list {
+  list-style: none;
+  margin: 10px 0 12px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.route-check-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--fine);
+  border-radius: 3px;
+  background: rgba(244, 242, 235, .65);
+}
+
+.route-check-item-label {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.route-check-item-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.button-compact {
+  min-height: 32px !important;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+}
+
+/* Ordered Palace Stop Cards */
+#palace .palace-stops {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+
+#palace .palace-stop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--fine);
+  border-radius: 4px;
+  background: rgba(255, 253, 246, .64);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#palace .palace-stop:hover {
+  border-color: var(--ink);
+}
+
+#palace .palace-stop[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+#palace .palace-stop .stop-index {
+  font: 500 11px / 1.2 var(--mono, "IBM Plex Mono", monospace);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+#palace .palace-stop .stop-name {
+  font: 500 17px / 1.25 var(--serif);
+  color: var(--ink);
+  word-break: break-word;
+}
+
+#palace .palace-stop .stop-preview {
+  font: 13px / 1.4 var(--sans);
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.stop-review-badge {
+  margin: 2px 0 0;
+}
+
+.recall-assess {
+  margin: 12px 0 16px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(250, 246, 231, .5);
+}
+
+.recall-assess-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 6px;
+}
+
+.notes-grid-meta {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 14px;
+}
+
+.note-subpanels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--fine);
+}
+
+.subpanel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.history-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.history-list li {
+  padding: 8px 10px;
+  border: 1px solid var(--fine);
+  border-radius: 3px;
+  background: rgba(255, 253, 246, .6);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.history-list li time,
+.history-list li .history-meta {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.action-log-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto auto;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.action-log-form input,
+.action-log-form select {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+
+.route-editor-heading-3 {
+  display: grid;
+  grid-template-columns: 1fr .8fr 1.3fr;
+  gap: 14px;
+}
+
+.entrance-hall-intro {
+  margin: 4px 0 12px;
+  max-width: 78ch;
+}
+
+.palace-index-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.palace-index-row {
+  appearance: none;
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--fine);
+  border-radius: 4px;
+  background: rgba(255, 253, 246, .65);
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--ink);
+}
+
+.palace-index-row:hover {
+  border-color: var(--ink);
+}
+
+.palace-index-row[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.palace-door-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.palace-door-name {
+  font: 500 18px / 1.2 var(--serif);
+}
+
+.palace-door-emblem {
+  font: 500 11px / 1.2 var(--mono, "IBM Plex Mono", monospace);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+.palace-door-purpose {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.palace-door-stats {
+  font: 11px / 1.35 var(--mono, "IBM Plex Mono", monospace);
+  color: var(--muted);
+}
+
+.storage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+/* Native dialogs */
+dialog.loci-dialog {
+  max-width: 440px;
+  width: calc(100vw - 32px);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper, #f4f2eb);
+  color: var(--ink);
+  padding: 0;
+  box-shadow: 0 18px 48px rgba(32, 28, 20, .22);
+}
+
+dialog.loci-dialog::backdrop {
+  background: rgba(28, 25, 19, .45);
+}
+
+.loci-dialog-body {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.loci-dialog-body h3 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.loci-dialog-body p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.dialog-field input {
+  min-height: 40px;
+  padding: 7px 10px;
+  font-size: 15px;
+}
+
+.dialog-error {
+  color: #8c2d1f;
+  min-height: 16px;
+}
+
+.loci-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .drawer-guide-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #practice .metronome-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .palace-toolbar-upgraded {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .palace-toolbar-actions {
+    grid-column: 1 / -1;
+  }
+
+  .notes-grid-meta,
+  .note-subpanels,
+  .route-editor-heading-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .loci-minimal-shell {
+    padding: 16px 14px 36px;
+  }
+
+  .metronome-focus-stage {
+    min-height: calc(100vh - 52px);
+    gap: 14px;
+  }
+
+  #practice .metronome-hero-card {
+    padding: 16px 14px 18px;
+  }
+
+  #practice .live-cue-stage {
+    min-height: 70px;
+    margin: 2px auto 12px;
+  }
+
+  #practice .live-cue-headline {
+    font-size: clamp(24px, 7vw, 32px);
+  }
+
+  #practice .pure-breath-orb {
+    width: min(236px, 68vw);
+  }
+
+  #practice .pure-orb-label {
+    font-size: 28px;
+  }
+
+  #practice .eight-breath-phases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #practice .stage-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  #practice .stage-bar button:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .palace-toolbar-upgraded,
+  .action-log-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #practice .pure-orb-ring,
+  #practice .pure-orb-core {
+    transition: none;
+    transform: none !important;
+  }
+}

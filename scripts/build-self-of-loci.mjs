@@ -14,10 +14,14 @@ const scripts = [
   'src/exercises.js',
   'self-of-loci/content.js',
   'self-of-loci/core.js',
+  'self-of-loci/learning.js',
+  'self-of-loci/curriculum.js',
+  'self-of-loci/voice.js',
+  'self-of-loci/crypto.js',
   'self-of-loci/sequence.js',
   'self-of-loci/self-of-loci.js'
 ];
-const styles = ['self-of-loci/self-of-loci.css', 'self-of-loci/metronome.css'];
+const styles = ['self-of-loci/self-of-loci.css', 'self-of-loci/metronome.css', 'self-of-loci/upgrades.css'];
 const read = file => readFileSync(resolve(root, file), 'utf8');
 const js = scripts.map(file => {
   const source = read(file);

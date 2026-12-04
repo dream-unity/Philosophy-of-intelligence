@@ -1,3 +1,501 @@
+/* Source: src/geometry.js */
+/* Philosophy of Intelligence — original geometric engravings. */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.FormGeometry = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const STAGE_IDS = Object.freeze(['circle', 'half-circle', 'triangle', 'square', 'pentagon', 'hexagon', 'heptagon', 'octagon', 'prism', 'cube', 'dodecahedron', 'icosahedron', 'geodesic', 'sphere']);
+  const NAMES = { circle: 'Circle', 'half-circle': 'Half-circle', triangle: 'Triangle', square: 'Square', pentagon: 'Pentagon', hexagon: 'Hexagon', prism: 'Triangular prism', heptagon: 'Heptagon', octagon: 'Octagon', cube: 'Cube', dodecahedron: 'Dodecahedron', icosahedron: 'Icosahedron', geodesic: 'Geodesic sphere', sphere: 'Sphere' };
+  const SIDES = { triangle: 3, square: 4, pentagon: 5, hexagon: 6, heptagon: 7, octagon: 8 };
+  const INK = '#363227';
+  const PROGRESS_INK = '#211e18';
+  const PARCHMENT = '#eee7d5';
+  const TAU = Math.PI * 2;
+  const meshCache = Object.create(null);
+  let nextId = 0;
+
+  function escape(value) {
+    return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  }
+
+  function text(value, fallback, maxLength) {
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return fallback;
+    return String(value).slice(0, maxLength || 320);
+  }
+
+  function bounded(value, fallback, min, max) {
+    const number = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+    return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
+  }
+
+  function safeColor(value) {
+    const color = text(value, INK, 80).trim();
+    return /^(?:#[\da-f]{3}|#[\da-f]{4}|#[\da-f]{6}|#[\da-f]{8}|[a-z]{1,24}|(?:rgb|rgba|hsl|hsla)\([\d\s.,%+\-/]+\))$/i.test(color) ? color : INK;
+  }
+
+  function stageName(id) {
+    if (id === 'triangular-prism') return 'prism';
+    if (id === 'semicircle') return 'half-circle';
+    if (id === 'geodesic-sphere') return 'geodesic';
+    return typeof id === 'string' && STAGE_IDS.includes(id) ? id : 'circle';
+  }
+
+  const add = (a, b) => a.map((value, i) => value + b[i]);
+  const subtract = (a, b) => a.map((value, i) => value - b[i]);
+  const multiply = (a, scale) => a.map(value => value * scale);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const magnitude = a => Math.hypot(...a);
+  const normalise = a => multiply(a, 1 / (magnitude(a) || 1));
+  const edgeKey = (a, b) => a < b ? a + ':' + b : b + ':' + a;
+  const number = value => Number(value.toFixed(3));
+
+  // Outward-facing vertex indices in the order used by makeMesh. The shapes
+  // have fixed topology, so the browser need only project their vertices.
+  const SOLID_FACES = {
+    prism: [[1,0,2], [3,0,1,4], [2,0,3,5], [4,1,2,5], [5,3,4]],
+    cube: [[2,0,1,3], [1,0,4,5], [4,0,2,6], [3,1,5,7], [6,2,3,7], [5,4,6,7]],
+    dodecahedron: [
+      [13,10,0,9,1], [14,8,0,10,2], [15,9,0,8,4], [3,13,1,11,17],
+      [5,11,1,9,15], [3,12,2,10,13], [6,14,2,12,18], [18,12,3,17,7],
+      [5,15,4,16,19], [6,16,4,8,14], [17,11,5,19,7], [19,16,6,18,7]
+    ],
+    icosahedron: [
+      [2,0,1], [1,0,7], [6,0,2], [8,0,6], [7,0,8], [2,1,5], [5,1,3],
+      [3,1,7], [4,2,5], [6,2,4], [5,3,9], [11,3,7], [9,3,11], [9,4,5],
+      [6,4,10], [10,4,9], [8,6,10], [11,7,8], [11,8,10], [10,9,11]
+    ]
+  };
+
+  function edgesFromFaces(faces) {
+    const edges = new Map();
+    faces.forEach(face => face.forEach((a, index) => {
+      const b = face[(index + 1) % face.length];
+      const key = edgeKey(a, b);
+      if (!edges.has(key)) edges.set(key, a < b ? [a, b] : [b, a]);
+    }));
+    return Array.from(edges.values()).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  }
+
+  function solid(vertices, faces) {
+    return { kind: 'solid', vertices, edges: edgesFromFaces(faces), faces };
+  }
+
+  function makeMesh(id) {
+    if (SIDES[id]) {
+      const sides = SIDES[id];
+      const angle = sides === 4 ? Math.PI / 4 : Math.PI / 2;
+      const vertices = Array.from({ length: sides }, (_, index) => [Math.cos(angle + index * TAU / sides), Math.sin(angle + index * TAU / sides), 0]);
+      return { kind: 'polygon', vertices, edges: vertices.map((_, i) => [i, (i + 1) % sides]), faces: [vertices.map((_, i) => i)] };
+    }
+    if (id === 'prism') {
+      const vertices = [];
+      [-0.62, 0.62].forEach(z => {
+        for (let i = 0; i < 3; i++) vertices.push([Math.cos(Math.PI / 2 + i * TAU / 3), Math.sin(Math.PI / 2 + i * TAU / 3), z]);
+      });
+      return solid(vertices, SOLID_FACES[id]);
+    }
+    if (id === 'cube') {
+      const vertices = [];
+      [-1, 1].forEach(x => [-1, 1].forEach(y => [-1, 1].forEach(z => vertices.push([x, y, z]))));
+      return solid(vertices, SOLID_FACES[id]);
+    }
+    if (id === 'dodecahedron' || id === 'icosahedron') {
+      const phi = (1 + Math.sqrt(5)) / 2;
+      const vertices = [];
+      if (id === 'dodecahedron') {
+        [-1, 1].forEach(x => [-1, 1].forEach(y => [-1, 1].forEach(z => vertices.push([x, y, z]))));
+        [-1, 1].forEach(a => [-1, 1].forEach(b => {
+          vertices.push([0, a / phi, b * phi], [a / phi, b * phi, 0], [a * phi, 0, b / phi]);
+        }));
+      } else {
+        [-1, 1].forEach(a => [-1, 1].forEach(b => {
+          vertices.push([0, a, b * phi], [a, b * phi, 0], [a * phi, 0, b]);
+        }));
+      }
+      return solid(vertices, SOLID_FACES[id]);
+    }
+    if (id === 'geodesic') {
+      const base = internalMesh('icosahedron');
+      const vertices = base.vertices.map(normalise);
+      const midpoints = new Map();
+      const midpoint = (a, b) => {
+        const key = edgeKey(a, b);
+        if (!midpoints.has(key)) {
+          midpoints.set(key, vertices.length);
+          vertices.push(normalise(add(vertices[a], vertices[b])));
+        }
+        return midpoints.get(key);
+      };
+      const faces = [];
+      base.faces.forEach(([a, b, c]) => {
+        const ab = midpoint(a, b);
+        const bc = midpoint(b, c);
+        const ca = midpoint(c, a);
+        faces.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+      });
+      return solid(vertices, faces);
+    }
+    return { kind: id === 'sphere' ? 'surface' : 'curve', vertices: [], edges: [], faces: [] };
+  }
+
+  function internalMesh(id) {
+    if (!meshCache[id]) meshCache[id] = makeMesh(id);
+    return meshCache[id];
+  }
+
+  /** A detached copy is useful for topology verification and future views. */
+  function meshFor(stageId) {
+    const mesh = internalMesh(stageName(stageId));
+    return { kind: mesh.kind, vertices: mesh.vertices.map(vertex => vertex.slice()), edges: mesh.edges.map(edge => edge.slice()), faces: mesh.faces.map(face => face.slice()) };
+  }
+
+  function rotate(vertex, angles) {
+    const [ax, ay, az] = angles;
+    let [x, y, z] = vertex;
+    [x, z] = [x * Math.cos(ay) + z * Math.sin(ay), -x * Math.sin(ay) + z * Math.cos(ay)];
+    [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
+    return [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az), z];
+  }
+
+  function projection(mesh, id) {
+    const angles = id === 'prism' ? [-0.3, 0.61, -0.08] : id === 'cube' ? [-0.43, 0.61, 0] : [0.28, 0.4, 0.13];
+    const rotated = mesh.vertices.map(vertex => mesh.kind === 'polygon' ? vertex.slice() : rotate(vertex, angles));
+    const xs = rotated.map(vertex => vertex[0]);
+    const ys = rotated.map(vertex => vertex[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const scale = 172 / Math.max(maxX - minX, maxY - minY, 0.01);
+    const centreX = (minX + maxX) / 2, centreY = (minY + maxY) / 2;
+    const vertices = rotated.map(([x, y, z]) => [120 + (x - centreX) * scale, 120 - (y - centreY) * scale, z]);
+    const frontEdges = new Set();
+    const frontFaces = [];
+    if (mesh.kind === 'solid') {
+      mesh.faces.forEach(face => {
+        const [a, b, c] = face.map(i => rotated[i]);
+        const normal = cross(subtract(b, a), subtract(c, a));
+        if (normal[2] <= 0.00001) return;
+        frontFaces.push(face);
+        face.forEach((index, i) => frontEdges.add(edgeKey(index, face[(i + 1) % face.length])));
+      });
+    } else mesh.edges.forEach(([a, b]) => frontEdges.add(edgeKey(a, b)));
+    return { vertices, frontEdges, frontFaces };
+  }
+
+  function line(a, b, attributes) {
+    return '<line x1="' + number(a[0]) + '" y1="' + number(a[1]) + '" x2="' + number(b[0]) + '" y2="' + number(b[1]) + '"' + (attributes ? ' ' + attributes : '') + '/>';
+  }
+
+  /* Ornament is deterministic and separate from the exact mathematical mesh. */
+  function drawnArc(radius, start, end, seed) {
+    const count = Math.max(12, Math.ceil((end - start) / TAU * 144));
+    return Array.from({ length: count + 1 }, (_, index) => {
+      const angle = start + (end - start) * index / count;
+      const offset = 0.22 * Math.sin(angle * 7 + seed) + 0.14 * Math.sin(angle * 13 - seed * 0.7);
+      return (index ? 'L' : 'M') + number(120 + (radius + offset) * Math.cos(angle)) + ' ' + number(120 + (radius + offset) * Math.sin(angle));
+    }).join('');
+  }
+
+  function draftingOrbit(id, color) {
+    const seed = Array.from(id).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) / 13;
+    const circles = [96.8, 99.1, 108.8, 112.4].map((radius, index) => '<circle cx="120" cy="120" r="' + radius + '" stroke-width="' + (index === 2 ? '0.65' : '0.32') + '" opacity="' + (index === 2 ? '0.58' : '0.29') + '"/>').join('');
+    const ticks = Array.from({ length: 60 }, (_, index) => {
+      const angle = index * TAU / 60;
+      const inner = index % 5 === 0 ? 109.5 : 112.4;
+      const outer = index % 5 === 0 ? 117.2 : 114.4;
+      return line([120 + Math.cos(angle) * inner, 120 + Math.sin(angle) * inner], [120 + Math.cos(angle) * outer, 120 + Math.sin(angle) * outer]);
+    }).join('');
+    const arcs = [[100.3, -2.8, -0.6], [107.2, 0.2, 2.1], [111.1, 2.8, 4.9], [98.1, 0.7, 2.6]].map(([radius, start, end], index) => '<path d="' + drawnArc(radius, start, end, seed + index) + '" opacity="' + (index % 2 ? '0.38' : '0.22') + '" stroke-width="0.38"/>').join('');
+    const crosshairs = '<path d="M3 120H30 M210 120H237 M120 3V30 M120 210V237" opacity="0.33" stroke-width="0.42"/><path d="M17 120H223 M120 17V223" opacity="0.13" stroke-width="0.3" stroke-dasharray="17 3 1 3"/>';
+    return '<g class="form-geometry-drafting" aria-hidden="true" fill="none" stroke="' + color + '" stroke-linecap="round">' + circles + arcs + '<g stroke-width="0.36" opacity="0.39">' + ticks + '</g>' + crosshairs + '</g>';
+  }
+
+  function etchedEdges(edges, vertices, frontEdges, color) {
+    const paths = edges.map(([a, b], index) => {
+      if (!frontEdges.has(edgeKey(a, b))) return '';
+      const from = vertices[a], to = vertices[b];
+      const dx = to[0] - from[0], dy = to[1] - from[1], length = Math.hypot(dx, dy) || 1;
+      const nx = -dy / length, ny = dx / length;
+      const offset = 0.45 + Math.sin(index * 2.13) * 0.2;
+      const start = [from[0] + nx * offset - dx / length * 0.7, from[1] + ny * offset - dy / length * 0.7];
+      const end = [to[0] + nx * offset + dx / length * 0.8, to[1] + ny * offset + dy / length * 0.8];
+      return '<path d="M' + number(start[0]) + ' ' + number(start[1]) + 'Q' + number((start[0] + end[0]) / 2 + nx * 0.3) + ' ' + number((start[1] + end[1]) / 2 + ny * 0.3) + ' ' + number(end[0]) + ' ' + number(end[1]) + '"/>';
+    }).join('');
+    return '<g class="form-geometry-etch" aria-hidden="true" fill="none" stroke="' + color + '" stroke-width="0.36" opacity="0.37">' + paths + '</g>';
+  }
+
+  function faceHatching(vertices, faces, color, uid) {
+    if (!faces.length) return '';
+    const face = faces.reduce((best, candidate) => {
+      const centre = candidate.reduce((sum, index) => sum + vertices[index][0], 0) / candidate.length;
+      return centre > best.centre ? { centre, face: candidate } : best;
+    }, { centre: -Infinity, face: faces[0] }).face;
+    const points = face.map(index => vertices[index]);
+    const xs = points.map(point => point[0]), ys = points.map(point => point[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const slant = (maxY - minY) * 0.58;
+    const strokes = [];
+    for (let x = minX - slant; x <= maxX; x += 5.2) strokes.push(line([x, minY], [x + slant, maxY]));
+    const clipId = uid + '-hatching';
+    return '<defs><clipPath id="' + clipId + '"><polygon points="' + points.map(point => number(point[0]) + ',' + number(point[1])).join(' ') + '"/></clipPath></defs><g class="form-geometry-hatching" aria-hidden="true" clip-path="url(#' + clipId + ')" fill="none" stroke="' + color + '" stroke-width="0.35" opacity="0.18">' + strokes.join('') + '</g>';
+  }
+
+  function progressLines(edges, vertices, progress, frontEdges, width) {
+    const sorted = edges.slice().sort((a, b) => {
+      const aFront = frontEdges.has(edgeKey(a[0], a[1])) ? 1 : 0;
+      const bFront = frontEdges.has(edgeKey(b[0], b[1])) ? 1 : 0;
+      return bFront - aFront;
+    });
+    const coverage = progress * sorted.length;
+    return sorted.map(([a, b], index) => {
+      const fraction = Math.max(0, Math.min(1, coverage - index));
+      if (!fraction) return '';
+      const end = add(vertices[a], multiply(subtract(vertices[b], vertices[a]), fraction));
+      return line(vertices[a], end, 'opacity="' + (frontEdges.has(edgeKey(a, b)) ? '0.95' : '0.4') + '"');
+    }).join('').replace(/^(.+)$/, '<g class="form-geometry-progress" fill="none" stroke="' + PROGRESS_INK + '" stroke-width="' + width + '" stroke-linecap="round">$1</g>');
+  }
+
+  function drawMesh(id, mesh, color, progress, compact, detailed, uid) {
+    const { vertices, frontEdges, frontFaces } = projection(mesh, id);
+    const width = compact ? 5.5 : id === 'geodesic' ? 0.72 : 0.98;
+    const hidden = [], visible = [];
+    mesh.edges.forEach(([a, b]) => (frontEdges.has(edgeKey(a, b)) ? visible : hidden).push(line(vertices[a], vertices[b])));
+    const fill = mesh.kind === 'polygon'
+      ? '<polygon points="' + vertices.map(vertex => number(vertex[0]) + ',' + number(vertex[1])).join(' ') + '" fill="' + color + '" opacity="0.012"/>'
+      : frontFaces.map((face, index) => '<polygon points="' + face.map(i => number(vertices[i][0]) + ',' + number(vertices[i][1])).join(' ') + '" fill="' + color + '" opacity="' + (index % 3 === 0 ? '0.03' : '0.012') + '"/>').join('');
+    const vertexDots = compact || id === 'geodesic' ? '' : vertices.map((vertex, index) => {
+      const isFront = mesh.edges.some(([a, b]) => (a === index || b === index) && frontEdges.has(edgeKey(a, b)));
+      if (!isFront) return '';
+      return (detailed ? '<path d="M' + number(vertex[0] - 3.1) + ' ' + number(vertex[1]) + 'h6.2M' + number(vertex[0]) + ' ' + number(vertex[1] - 3.1) + 'v6.2" fill="none" stroke="' + color + '" stroke-width="0.36" opacity="0.32"/>' : '')
+        + '<circle cx="' + number(vertex[0]) + '" cy="' + number(vertex[1]) + '" r="1.35" fill="' + PARCHMENT + '" stroke="' + color + '" stroke-width="0.72"/>';
+    }).join('');
+    return fill + (detailed && mesh.kind === 'solid' && id !== 'geodesic' ? faceHatching(vertices, frontFaces, color, uid) : '')
+      + (detailed ? etchedEdges(mesh.edges, vertices, frontEdges, color) : '')
+      + '<g fill="none" stroke="' + color + '" stroke-width="' + width + '" stroke-linejoin="round" stroke-linecap="round">'
+      + '<g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="' + (compact ? '9 12' : '2.5 5') + '">' + hidden.join('') + '</g>'
+      + '<g class="form-geometry-visible" opacity="0.88">' + visible.join('') + '</g></g>'
+      + progressLines(mesh.edges, vertices, progress, frontEdges, compact ? 6.7 : 1.45) + vertexDots;
+  }
+
+  function drawCurve(id, color, progress, compact, detailed) {
+    const width = compact ? 5.8 : 1.02;
+    const curve = id === 'circle' ? 'M120 34 A86 86 0 1 1 119.999 34 Z' : 'M34 155 A86 86 0 0 1 206 155 L34 155 Z';
+    const length = id === 'circle' ? TAU * 86 : Math.PI * 86 + 172;
+    const path = '<path d="' + curve + '"';
+    const etching = !detailed ? '' : id === 'circle'
+      ? '<g class="form-geometry-etch" aria-hidden="true" fill="none" stroke="' + color + '"><path d="' + drawnArc(84.7, 0, TAU, 2.7) + '" stroke-width="0.36" opacity="0.42"/><path d="' + drawnArc(87.1, 0, TAU, 5.1) + '" stroke-width="0.4" opacity="0.35"/><path d="M120 30v8M120 202v8M30 120h8M202 120h8" stroke-width="0.4" opacity="0.42"/></g>'
+      : '<g class="form-geometry-etch" aria-hidden="true" fill="none" stroke="' + color + '" stroke-width="0.36" opacity="0.36">' + path + ' transform="translate(-0.65 0.4)"/>' + path + ' transform="translate(0.7 -0.35)"/></g>';
+    return etching + path + ' fill="' + color + '" fill-opacity="0.012" stroke="' + color + '" stroke-width="' + width + '" stroke-linejoin="round"/>'
+      + (progress > 0 ? path + ' class="form-geometry-progress" fill="none" stroke="' + PROGRESS_INK + '" stroke-width="' + (compact ? 6.8 : 1.5) + '" stroke-dasharray="' + number(progress * length) + ' ' + number(length + 1) + '" stroke-linecap="round"/>' : '');
+  }
+
+  function curvePaths(points) {
+    const segments = { front: [], back: [] };
+    let currentSide = null, current = '';
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      const side = (a[2] + b[2]) / 2 >= 0 ? 'front' : 'back';
+      if (side !== currentSide) {
+        if (currentSide) segments[currentSide].push(current);
+        currentSide = side;
+        current = 'M' + number(120 + a[0] * 86) + ' ' + number(120 - a[1] * 86);
+      }
+      current += 'L' + number(120 + b[0] * 86) + ' ' + number(120 - b[1] * 86);
+    }
+    if (currentSide) segments[currentSide].push(current);
+    return segments;
+  }
+
+  function drawSphere(color, progress, compact, detailed, uid) {
+    const front = [], back = [];
+    const angles = [-0.28, 0.38, -0.13];
+    const addCurve = points => {
+      const paths = curvePaths(points.map(point => rotate(point, angles)));
+      front.push(...paths.front);
+      back.push(...paths.back);
+    };
+    const samples = 96;
+    const meridians = compact ? 3 : 6;
+    for (let m = 0; m < meridians; m++) {
+      const longitude = m * Math.PI / meridians;
+      addCurve(Array.from({ length: samples + 1 }, (_, i) => {
+        const angle = i * TAU / samples;
+        return [Math.cos(angle) * Math.cos(longitude), Math.sin(angle), Math.cos(angle) * Math.sin(longitude)];
+      }));
+    }
+    const parallels = compact ? [-Math.PI / 6, Math.PI / 6] : [-Math.PI / 3, -Math.PI / 6, 0, Math.PI / 6, Math.PI / 3];
+    parallels.forEach(latitude => addCurve(Array.from({ length: samples + 1 }, (_, i) => {
+      const angle = i * TAU / samples;
+      return [Math.cos(latitude) * Math.cos(angle), Math.sin(latitude), Math.cos(latitude) * Math.sin(angle)];
+    })));
+    const paths = array => array.map(path => '<path d="' + path + '"/>').join('');
+    const width = compact ? 4.8 : 0.64;
+    const etching = detailed ? '<g class="form-geometry-etch" aria-hidden="true" fill="none" stroke="' + color + '" stroke-width="0.34" opacity="0.22"><path d="' + drawnArc(87.1, 0, TAU, 3.2) + '"/><path d="' + drawnArc(84.8, 0, TAU, 6.8) + '"/><g transform="translate(0.55 -0.3)">' + paths(front) + '</g></g>' : '';
+    return '<defs><radialGradient id="' + uid + '-surface" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="' + PARCHMENT + '" stop-opacity="0"/><stop offset="1" stop-color="' + color + '" stop-opacity="0.075"/></radialGradient></defs>'
+      + '<circle cx="120" cy="120" r="86" fill="url(#' + uid + '-surface)"/>'
+      + etching + '<g fill="none" stroke="' + color + '" stroke-width="' + width + '" stroke-linecap="round"><g opacity="0.15" stroke-dasharray="' + (compact ? '9 12' : '2 5') + '">' + paths(back) + '</g><g opacity="0.68">' + paths(front) + '</g></g>'
+      + '<circle cx="120" cy="120" r="86" fill="none" stroke="' + color + '" stroke-width="' + (compact ? 5.7 : 1.02) + '"/>'
+      + (progress > 0 ? '<g class="form-geometry-progress" fill="none" stroke="' + PROGRESS_INK + '" stroke-width="' + (compact ? 5.5 : 1.05) + '" opacity="0.85">' + front.map((path, i) => {
+        const fraction = Math.max(0, Math.min(1, progress * front.length - i));
+        if (!fraction) return '';
+        const coordinates = path.match(/-?\d+(?:\.\d+)?/g).map(Number);
+        let length = 0;
+        for (let j = 2; j < coordinates.length; j += 2) length += Math.hypot(coordinates[j] - coordinates[j - 2], coordinates[j + 1] - coordinates[j - 1]);
+        return '<path d="' + path + '" stroke-dasharray="' + number(fraction * length) + ' ' + number(length + 1) + '"/>';
+      }).join('') + '</g>' : '');
+  }
+
+  /** Accessible, standalone SVG. No timers, network requests or event handlers. */
+  function shapeSVG(stageId, options) {
+    const config = options && typeof options === 'object' ? options : {};
+    const id = stageName(stageId);
+    const size = bounded(config.size, 240, 12, 1200);
+    const progress = bounded(config.progress, 0, 0, 1);
+    const color = escape(safeColor(config.color));
+    const uid = 'form-geometry-' + (++nextId);
+    const compact = size < 64;
+    const detailed = size >= 120;
+    const plate = size >= 320;
+    const label = escape(text(config.label, NAMES[id], 320));
+    const mesh = internalMesh(id);
+    const description = mesh.kind === 'solid'
+      ? NAMES[id] + ', with ' + mesh.vertices.length + ' vertices, ' + mesh.edges.length + ' edges and ' + mesh.faces.length + ' faces. Faint dashed lines show the rear edges.'
+      : id === 'sphere' ? 'A smooth sphere, drawn with curved meridians and parallels.' : NAMES[id] + ', a geometric representation of this stage.';
+    const body = mesh.kind === 'solid' || mesh.kind === 'polygon' ? drawMesh(id, mesh, color, progress, compact, detailed, uid) : id === 'sphere' ? drawSphere(color, progress, compact, detailed, uid) : drawCurve(id, color, progress, compact, detailed);
+    return '<svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--' + id + (config.animated ? ' is-animated' : '') + '" data-stage="' + id + '" width="' + size + '" height="' + size + '" viewBox="0 0 240 240" role="img" aria-labelledby="' + uid + '-title" aria-describedby="' + uid + '-description" focusable="false">'
+      + '<title id="' + uid + '-title">' + label + '</title><desc id="' + uid + '-description">' + escape(description) + '</desc>'
+      + (config.animated ? '<style>@media (prefers-reduced-motion: reduce){#' + uid + '-motion{animation:none!important;transition:none!important}}</style>' : '')
+      + (plate ? draftingOrbit(id, color) : '')
+      + '<g id="' + uid + '-motion" class="form-geometry-motion"' + (plate ? ' transform="translate(120 120) scale(0.79) translate(-120 -120)"' : '') + '>' + body + '</g></svg>';
+  }
+
+  function miniIcon(stageId, size) {
+    return shapeSVG(stageId, { size: size === undefined ? 24 : size });
+  }
+
+  function wrapLabel(label, limit) {
+    const words = label.trim().split(/\s+/);
+    const lines = [];
+    let current = '';
+    words.forEach(word => {
+      if (current && (current + ' ' + word).length > limit) {
+        lines.push(current);
+        current = word;
+      } else current += (current ? ' ' : '') + word;
+    });
+    if (current) lines.push(current);
+    return lines.slice(0, 3).map((line, i) => line.length > limit + 4 ? line.slice(0, limit + 1) + '…' : i === 2 && lines.length > 3 ? line.slice(0, limit) + '…' : line);
+  }
+
+  function relationshipNodes(nodes, width, height, layoutMode) {
+    const seen = new Set();
+    const safe = (Array.isArray(nodes) ? nodes : []).slice(0, 24).filter(node => {
+      if (!node || typeof node !== 'object') return false;
+      const id = text(node.id, '', 160);
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    }).map(node => ({ id: text(node.id, '', 160), label: text(node.label, text(node.id, '', 160), 180), column: node.column === 'left' || node.column === 'right' ? node.column : null }));
+    if (layoutMode === 'columns' && safe.length && safe.every(node => node.column)) {
+      const groups = [safe.filter(node => node.column === 'left'), safe.filter(node => node.column === 'right')];
+      const rowCount = Math.max(1, groups[0].length, groups[1].length);
+      const boxWidth = Math.min(170, Math.max(42, (width - 76) / 2));
+      const boxHeight = Math.min(62, Math.max(28, (height - 24) / rowCount - 12));
+      return groups.flatMap((group, column) => group.map((node, index) => ({
+        ...node,
+        x: width * (column ? 0.75 : 0.25),
+        y: 12 + (height - 24) * ((index + 0.5) / rowCount),
+        width: boxWidth,
+        height: boxHeight
+      })));
+    }
+    const columns = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(safe.length * width / height / 1.8))));
+    const rows = Math.ceil(safe.length / columns);
+    const boxWidth = Math.min(118, Math.max(42, (width - 32) / Math.min(columns, safe.length || 1) - 20));
+    const boxHeight = Math.min(54, Math.max(28, (height - 28) / Math.max(1, rows) - 14));
+    return safe.map((node, index) => {
+      let x, y;
+      if (safe.length === 1) { x = width / 2; y = height / 2; }
+      else if (safe.length === 2) { x = width * (index ? 0.75 : 0.25); y = height / 2; }
+      else if (safe.length === 3) {
+        x = [width / 2, width * 0.22, width * 0.78][index];
+        y = [height * 0.25, height * 0.72, height * 0.72][index];
+      } else {
+        const row = Math.floor(index / columns);
+        const count = Math.min(columns, safe.length - row * columns);
+        x = width * ((index % columns + 0.5) / count);
+        y = height * ((row + 0.5) / rows);
+      }
+      return { ...node, x, y, width: boxWidth, height: boxHeight };
+    });
+  }
+
+  function borderPoint(node, towards, padding) {
+    const dx = towards.x - node.x, dy = towards.y - node.y;
+    const scale = Math.min((node.width / 2 + padding) / (Math.abs(dx) || 0.0001), (node.height / 2 + padding) / (Math.abs(dy) || 0.0001));
+    return { x: node.x + dx * scale, y: node.y + dy * scale };
+  }
+
+  function relationSVG(nodes, edges, options) {
+    const config = options && typeof options === 'object' ? options : {};
+    const width = bounded(config.width, 500, 160, 1600);
+    const height = bounded(config.height, 200, 120, 1200);
+    const uid = 'form-relations-' + (++nextId);
+    const layout = relationshipNodes(nodes, width, height, config.layout);
+    const lookup = new Map(layout.map(node => [node.id, node]));
+    const safeEdges = (Array.isArray(edges) ? edges : []).slice(0, 96).filter(edge => edge && typeof edge === 'object' && lookup.has(text(edge.from, '', 160)) && lookup.has(text(edge.to, '', 160)));
+    const edgeMarkup = safeEdges.map((edge, index) => {
+      const from = lookup.get(text(edge.from, '', 160)), to = lookup.get(text(edge.to, '', 160));
+      const label = text(edge.label, '', 100);
+      let path, labelX, labelY;
+      if (from.id === to.id) {
+        const left = from.x - from.width * 0.28, right = from.x + from.width * 0.28, top = from.y - from.height / 2 - 3;
+        const lift = Math.min(34, Math.max(15, top - 8));
+        path = 'M' + number(left) + ' ' + number(top) + 'C' + number(left - 25) + ' ' + number(top - lift) + ' ' + number(right + 25) + ' ' + number(top - lift) + ' ' + number(right) + ' ' + number(top);
+        labelX = from.x; labelY = top - lift + 2;
+      } else if (config.layout === 'columns' && from.column && to.column && from.column !== to.column) {
+        const direction = from.column === 'left' ? 1 : -1;
+        const startX = from.x + direction * (from.width / 2 + 5);
+        const endX = to.x - direction * (to.width / 2 + 9);
+        const middleX = (startX + endX) / 2;
+        path = 'M' + number(startX) + ' ' + number(from.y) + 'C' + number(middleX) + ' ' + number(from.y) + ' ' + number(middleX) + ' ' + number(to.y) + ' ' + number(endX) + ' ' + number(to.y);
+        labelX = middleX; labelY = (from.y + to.y) / 2 - 8;
+      } else {
+        const start = borderPoint(from, to, 5), end = borderPoint(to, from, 9);
+        const duplicate = safeEdges.some((other, i) => i !== index && text(other.from, '', 160) === to.id && text(other.to, '', 160) === from.id);
+        const dx = end.x - start.x, dy = end.y - start.y, length = Math.hypot(dx, dy) || 1;
+        const bend = duplicate ? 23 : 0;
+        const controlX = (start.x + end.x) / 2 - dy / length * bend;
+        const controlY = (start.y + end.y) / 2 + dx / length * bend;
+        path = 'M' + number(start.x) + ' ' + number(start.y) + 'Q' + number(controlX) + ' ' + number(controlY) + ' ' + number(end.x) + ' ' + number(end.y);
+        labelX = (start.x + 2 * controlX + end.x) / 4;
+        labelY = (start.y + 2 * controlY + end.y) / 4 - 8;
+      }
+      const displayLabel = label.length > 32 ? label.slice(0, 29) + '…' : label;
+      const labelWidth = Math.min(width - 12, displayLabel.length * 5.8 + 12);
+      return '<g class="form-relation-edge"><title>' + escape(from.label + ' → ' + to.label + (label ? ': ' + label : '')) + '</title><path d="' + path + '" fill="none" stroke="' + INK + '" stroke-opacity="0.22" stroke-width="0.35" transform="translate(0.55 -0.35)" aria-hidden="true"/><path d="' + path + '" fill="none" stroke="' + INK + '" stroke-opacity="0.65" stroke-width="1.05" marker-end="url(#' + uid + '-arrow)"/>'
+        + (label ? '<rect x="' + number(labelX - labelWidth / 2) + '" y="' + number(labelY - 11) + '" width="' + number(labelWidth) + '" height="17" rx="1.5" fill="' + PARCHMENT + '"/><text x="' + number(labelX) + '" y="' + number(labelY + 1) + '" text-anchor="middle" fill="' + INK + '" font-size="10.5" font-family="Georgia,serif">' + escape(displayLabel) + '</text>' : '') + '</g>';
+    }).join('');
+    const nodeMarkup = layout.map((node, index) => {
+      const lines = wrapLabel(node.label, Math.max(6, Math.floor(node.width / 6.1)));
+      const lineHeight = Math.min(13, (node.height - 10) / Math.max(1, lines.length));
+      const firstY = node.y - (lines.length - 1) * lineHeight / 2 + 3.5;
+      const isSource = safeEdges.some(edge => text(edge.from, '', 160) === node.id);
+      return '<g class="form-relation-node" role="group" aria-label="' + escape(node.label) + '" data-relation-node="' + escape(node.id) + '"><rect x="' + number(node.x - node.width / 2) + '" y="' + number(node.y - node.height / 2) + '" width="' + number(node.width) + '" height="' + number(node.height) + '" rx="2.5" fill="' + PARCHMENT + '" stroke="' + (isSource ? PROGRESS_INK : INK) + '" stroke-opacity="0.65" stroke-width="0.85"/>'
+        + '<rect x="' + number(node.x - node.width / 2 + 1.4) + '" y="' + number(node.y - node.height / 2 + 1.1) + '" width="' + number(node.width - 2.9) + '" height="' + number(node.height - 2.3) + '" rx="1.5" fill="none" stroke="' + INK + '" stroke-width="0.3" opacity="0.23" aria-hidden="true"/>'
+        + '<text text-anchor="middle" fill="' + INK + '" font-size="11" font-family="Georgia,serif">' + lines.map((content, lineIndex) => '<tspan x="' + number(node.x) + '" y="' + number(firstY + lineIndex * lineHeight) + '">' + escape(content) + '</tspan>').join('') + '</text></g>';
+    }).join('');
+    const description = layout.length ? layout.length + ' nodes and ' + safeEdges.length + ' directed relationships. Nodes: ' + layout.map(node => node.label).join('; ') + '. '
+      + (safeEdges.length ? 'Connections: ' + safeEdges.map(edge => lookup.get(text(edge.from, '', 160)).label + ' to ' + lookup.get(text(edge.to, '', 160)).label + (text(edge.label, '', 100) ? ', ' + text(edge.label, '', 100) : '')).join('; ') + '.' : 'No connections selected.') : 'No relationships to display.';
+    return '<svg xmlns="http://www.w3.org/2000/svg" class="form-relation-map" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-labelledby="' + uid + '-title" aria-describedby="' + uid + '-description" focusable="false"><title id="' + uid + '-title">' + escape(text(config.label, 'Relationship map', 320)) + '</title><desc id="' + uid + '-description">' + escape(description) + '</desc><defs><marker id="' + uid + '-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="' + INK + '" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>' + edgeMarkup + nodeMarkup + '</svg>';
+  }
+
+  return Object.freeze({ shapeSVG, miniIcon, relationSVG, meshFor, STAGE_IDS });
+});
+;
+
 /* Source: src/exercises.js */
 (function (root, factory) {
   'use strict';
@@ -390,9 +888,7 @@
       this._onError = typeof settings.onError === 'function' ? settings.onError : function () {};
       this.frequency = 0;
       this.bellVolume = 1;
-      this.ambientVolume = Number.isFinite(Number(settings.ambientVolume))
-        ? Math.max(0, Math.min(1.5, Number(settings.ambientVolume)))
-        : 1;
+      this.ambientVolume = Number.isFinite(Number(settings.ambientVolume)) ? Math.max(0, Math.min(1.5, Number(settings.ambientVolume))) : 1;
     }
 
     _schedule(callback, delay) {
@@ -474,11 +970,10 @@
       const highpass = ac.createBiquadFilter(); highpass.type = 'highpass'; highpass.frequency.value = delta ? 45 : 110; highpass.Q.value = 0.5;
       const lowpass = ac.createBiquadFilter(); lowpass.type = 'lowpass'; lowpass.frequency.value = delta ? 480 : 1000; lowpass.Q.value = 0.4;
       const envelope = ac.createGain(); envelope.gain.setValueAtTime(0.0001, time);
-      envelope.gain.exponentialRampToValueAtTime(1.8, time + (delta ? 13 : 4.5));
-      const outputGain = ac.createGain();
-      outputGain.gain.value = Math.max(0, Math.min(1.5, this.ambientVolume));
-      mix.connect(tremolo); tremolo.connect(highpass); highpass.connect(lowpass); lowpass.connect(envelope); envelope.connect(outputGain); outputGain.connect(ac.destination);
-      const group = { osc: [], nodes: [mix, tremolo, highpass, lowpass, envelope, outputGain], envelope: envelope, outputGain: outputGain };
+      const padScale = Math.max(0.0001, 1.8 * this.ambientVolume);
+      envelope.gain.exponentialRampToValueAtTime(padScale, time + (delta ? 13 : 4.5));
+      mix.connect(tremolo); tremolo.connect(highpass); highpass.connect(lowpass); lowpass.connect(envelope); envelope.connect(ac.destination);
+      const group = { osc: [], nodes: [mix, tremolo, highpass, lowpass, envelope], envelope: envelope };
       const voice = function (frequency, volume, position) {
         const osc = ac.createOscillator(); osc.type = 'sine'; osc.frequency.value = frequency;
         const gain = ac.createGain(); gain.gain.value = volume;
@@ -602,7 +1097,9 @@
       this._stop(0);
       this.frequency = FREQUENCIES.includes(Number(settings.frequency)) ? Number(settings.frequency) : 0;
       this.bellVolume = Number.isFinite(Number(settings.bellVolume)) ? Math.max(0, Math.min(1.5, Number(settings.bellVolume))) : 1;
-      this.ambientVolume = Number.isFinite(Number(settings.ambientVolume)) ? Math.max(0, Math.min(1.5, Number(settings.ambientVolume))) : 1;
+      if (settings.ambientVolume !== undefined && Number.isFinite(Number(settings.ambientVolume))) {
+        this.ambientVolume = Math.max(0, Math.min(1.5, Number(settings.ambientVolume)));
+      }
       try {
         if (!this._context || this._context.state === 'closed') this._context = this._factory();
         if (!this._context) return false;
@@ -612,19 +1109,17 @@
     }
 
     setAmbientVolume(value) {
-      const level = Number.isFinite(Number(value)) ? Math.max(0, Math.min(1.5, Number(value))) : 1;
-      this.ambientVolume = level;
+      const clamped = Number.isFinite(Number(value)) ? Math.max(0, Math.min(1.5, Number(value))) : 1;
+      this.ambientVolume = clamped;
       if (!this._context) return;
       const time = this._context.currentTime;
+      const target = Math.max(0.0001, 1.8 * clamped);
       this._pads.forEach(group => {
-        if (!group.outputGain) return;
         try {
-          group.outputGain.gain.cancelScheduledValues(time);
-          group.outputGain.gain.setValueAtTime(Math.max(0.0001, group.outputGain.gain.value || 0.0001), time);
-          group.outputGain.gain.linearRampToValueAtTime(level, time + 0.12);
-        } catch (_) {
-          group.outputGain.gain.value = level;
-        }
+          group.envelope.gain.cancelScheduledValues(time);
+          group.envelope.gain.setValueAtTime(Math.max(group.envelope.gain.value, 0.0001), time);
+          group.envelope.gain.linearRampToValueAtTime(target, time + 0.35);
+        } catch (_) {}
       });
     }
 
@@ -638,8 +1133,8 @@
     transition() {
       if (this.bellVolume <= 0) return false;
       return this._whenReady(() => {
-        if (!this._bowl(392, 0.075, 3.6)) return false;
-        this._schedule(() => this._bowl(587.33, 0.065, 4.2), 220);
+        if (!this._bowl(392, 0.075, 2.8)) return false;
+        this._schedule(() => this._bowl(587.33, 0.055, 3.2), 220);
         return true;
       });
     }
@@ -675,6 +1170,631 @@
   }
 
   return Object.freeze({ HEART_DURATIONS, BODY_DURATIONS, STREAM_DURATIONS, FREQUENCIES, BREATH_SECONDS, BODY_STEP_SECONDS, HEART_PRACTICE, BODY_STEPS, validBreathTiming, ExerciseClock, ExerciseAudio });
+});
+;
+
+/* Source: self-of-loci/content.js */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory();
+  } else if (typeof define === "function" && define.amd) {
+    define([], factory);
+  } else {
+    root.SelfLociContent = factory();
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const content = {
+    intro: "Build a place in your mind, keep meaningful experiences accessible, and practise how you want to respond.",
+    guidance: [
+      "Begin with three distinct stops and one real memory. You can leave stops empty.",
+      "Start begins the rhythm and the guided sequence. Prompts move forward automatically through each stage.",
+      "Choose Stay here when you want more time with an instruction. It pauses the instructions, not your breathing; keep breathing comfortably.",
+      "Writing is optional. You can complete every practice by listening, imagining and reflecting.",
+      "An invented symbol can remind you of a real event. Keep the symbol, the event and your interpretation distinct.",
+      "Feelings may be pleasant, difficult, mixed or quiet. No particular feeling is required.",
+      "You can keep a memory and revise what it means. Return to a palace or build a new one when you choose.",
+      "Shapes offer different ways to attend to experience. Their sides do not determine the number of palace stops."
+    ],
+    routes: [
+      {
+        id: "familiar",
+        label: "A familiar place",
+        description: "Learn the method with somewhere you already know. Recommended for your first session.",
+        placePrompt: "Choose a familiar place that feels comfortable to use: a room, garden, library or ordinary walk.",
+        routePrompt: "Begin at its entrance. Choose three distinct stops and visit them in the same order."
+      },
+      {
+        id: "extend",
+        label: "Extend your place",
+        description: "Add an imagined room or outdoor area to a route you can already recall.",
+        placePrompt: "Bring a familiar route to mind, then imagine one doorway leading to a new room or outdoor area.",
+        routePrompt: "Keep the original route recognisable. Add a few distinct landmarks beyond the doorway and walk to them in order."
+      },
+      {
+        id: "imagined",
+        label: "An imagined palace",
+        description: "Construct an original place with a clear entrance and a route you can revisit.",
+        placePrompt: "Choose a setting for your palace. Picture its entrance, overall layout and one recognisable feature.",
+        routePrompt: "Create three distinct stops to begin with. Walk the same route twice before placing a memory."
+      }
+    ],
+    modes: [
+      {
+        id: "build",
+        label: "Build and encode",
+        description: "Create a short route, place one real memory and practise bringing it back to mind.",
+        steps: [
+          {
+            id: "arrive",
+            title: "Arrive",
+            prompt: "Notice where you are now.",
+            detail: "Feel your contact with the chair or floor, or look at something nearby. Let your breathing stay comfortable. You can keep your eyes open.",
+            inhale: "Notice the present.",
+            exhale: "Allow yourself time.",
+            own: "Notice your surroundings at your own pace."
+          },
+          {
+            id: "place",
+            title: "Choose your place",
+            prompt: "Bring your chosen place to mind.",
+            detail: "Use the place guidance for your selected route. Begin with a clear entrance and one feature you can recognise. A simple impression is enough.",
+            inhale: "Find the entrance.",
+            exhale: "Notice one feature.",
+            own: "Let the place take shape without rushing.",
+            example: "A familiar library: the entrance, a reading table and a window."
+          },
+          {
+            id: "route",
+            title: "Make a short route",
+            prompt: "Choose three distinct stops.",
+            detail: "Visit the stops in the same order. Give each one a recognisable feature. You can leave stops empty and add memories later.",
+            inhale: "Locate this stop.",
+            exhale: "Notice the route onward.",
+            own: "Visit each stop in order; take the time you need.",
+            example: "Entrance, table, window. The table has a green lamp; the window overlooks a tree."
+          },
+          {
+            id: "moment",
+            title: "Choose a real moment",
+            prompt: "Remember one specific moment that matters to you.",
+            detail: "Choose an ordinary, manageable event involving curiosity, connection, kindness, persistence, rest, repair or asking for help. Notice what happened and what you feel now.",
+            inhale: "Bring the event to mind.",
+            exhale: "Make room for what you notice.",
+            own: "Recall a specific event without requiring a particular feeling.",
+            example: "A time you returned to a task after a break, listened carefully or asked a useful question."
+          },
+          {
+            id: "encode",
+            title: "Give it a location",
+            prompt: "Place a reminder at your first stop.",
+            detail: "Choose an object or small scene that points to the event. Let it interact with the location. The reminder may be invented; keep the event as you actually remember it.",
+            inhale: "Find the reminder.",
+            exhale: "Link it with this place.",
+            own: "Connect the location, the reminder and the real event.",
+            example: "A notebook opening on the table reminds you of returning to a difficult task."
+          },
+          {
+            id: "recall",
+            title: "Step away and return",
+            prompt: "Follow your route and retrieve the memory.",
+            detail: "Begin at the entrance. What does the first stop bring to mind? Recall the event, then what it means to you today. Check a note only after trying, if you kept one.",
+            inhale: "Return to the location.",
+            exhale: "Let the memory come to mind.",
+            own: "Try the route without a prompt, then check anything you need."
+          },
+          {
+            id: "carry",
+            title: "Carry it forward",
+            prompt: "Choose one small way to practise this today.",
+            detail: "Complete this in your mind: When ___ happens, I will ___. Choose something manageable, then notice your actual surroundings again. A change in mood is optional.",
+            inhale: "Notice the opportunity.",
+            exhale: "Choose one small action.",
+            own: "Choose an action and return your attention to the room.",
+            example: "When I open my study materials, I will try one question."
+          }
+        ]
+      },
+      {
+        id: "recall",
+        label: "Recall and use",
+        description: "Return to a palace, retrieve its memories and consider what is useful today.",
+        steps: [
+          {
+            id: "arrive",
+            title: "Choose a route to revisit",
+            prompt: "Find the entrance to a palace you know.",
+            detail: "Notice your actual surroundings first, then bring the route to mind. If this is your first palace, use Build and encode to create a few stops.",
+            inhale: "Notice where you are.",
+            exhale: "Find the imagined entrance.",
+            own: "Orient yourself, then bring a familiar route to mind."
+          },
+          {
+            id: "tour",
+            title: "Walk the route",
+            prompt: "What does each stop remind you of?",
+            detail: "Visit your stops in order and try recalling before checking notes. If something is missing, move on and return later. Empty stops can stay empty.",
+            inhale: "Notice the location.",
+            exhale: "Recall its reminder.",
+            own: "Visit the stops at your own pace; check reminders after trying."
+          },
+          {
+            id: "context",
+            title: "Bring back the context",
+            prompt: "What happened, and what does it mean to you now?",
+            detail: "Choose one retrieved event. Keep its details separate from your interpretation. Notice any feeling that is present; it does not have to match how you felt then.",
+            inhale: "Recall the actual event.",
+            exhale: "Notice its meaning today.",
+            own: "Let the memory add context while your present experience stays welcome."
+          },
+          {
+            id: "use",
+            title: "Use what fits",
+            prompt: "What could this help you choose today?",
+            detail: "Choose one useful response, or revise an earlier intention. You can also decide that this memory is not relevant right now. Notice your surroundings alongside your chosen response.",
+            inhale: "Consider what is useful.",
+            exhale: "Choose your response.",
+            own: "Take what fits the situation and return to the present.",
+            example: "Remembering a time you asked for help may prompt one clear question today."
+          }
+        ]
+      },
+      {
+        id: "observe",
+        label: "Observe and allow",
+        description: "Practise noticing present experience. This is a brief mindfulness-inspired exercise, separate from constructing images.",
+        steps: [
+          {
+            id: "arrive",
+            title: "Orient to the present",
+            prompt: "Let the palace image recede for a moment.",
+            detail: "Notice the room, a nearby sound, or your contact with the chair or floor. Choose whichever feels comfortable to attend to.",
+            inhale: "Notice the present.",
+            exhale: "Let the image recede.",
+            own: "Choose one comfortable point of contact with the present."
+          },
+          {
+            id: "notice",
+            title: "Notice what is here",
+            prompt: "What sensation, feeling or thought is present?",
+            detail: "Notice one thing without searching for a special experience. You may use a simple word, or leave it unnamed. Quiet, mixed and unclear experiences are welcome.",
+            inhale: "Notice one thing.",
+            exhale: "Give it some space.",
+            own: "Notice without needing to explain or name the experience."
+          },
+          {
+            id: "allow",
+            title: "Allow its course",
+            prompt: "Does it change, remain, or become less clear?",
+            detail: "There is no required outcome. You do not need to intensify the experience or make it disappear. You can return attention to the room or finish whenever you choose.",
+            inhale: "Notice what is happening.",
+            exhale: "Allow it to be as it is.",
+            own: "Observe at a comfortable pace, with permission to pause."
+          },
+          {
+            id: "respond",
+            title: "Choose what comes next",
+            prompt: "What would be a useful response now?",
+            detail: "You might choose action, rest, more time, information or support. The feeling can remain while you choose. Include your surroundings in your attention.",
+            inhale: "Notice what you need.",
+            exhale: "Choose a response.",
+            own: "Choose what fits now and return your attention to the room."
+          }
+        ]
+      },
+      {
+        id: "reflect",
+        label: "Examine a thought",
+        description: "Use a CBT-inspired sequence to examine a manageable situation and choose a proportionate next step.",
+        steps: [
+          {
+            id: "situation",
+            title: "What happened?",
+            prompt: "Choose one specific, manageable situation.",
+            detail: "Describe the event as plainly as you can. Keep what you observed separate from what you inferred. You can think it through or keep a short note.",
+            inhale: "Recall the situation.",
+            exhale: "Keep to what happened.",
+            own: "Describe one event at your own pace.",
+            example: "I forgot one task I had intended to do."
+          },
+          {
+            id: "feelings",
+            title: "What am I feeling?",
+            prompt: "Notice your response to the situation.",
+            detail: "There may be more than one feeling, or it may be hard to name. A simple description is enough. The feeling is part of your experience; it is not a mistake to correct.",
+            inhale: "Notice your response.",
+            exhale: "Allow room for it.",
+            own: "Notice how the situation affects you without forcing a label.",
+            example: "Frustration, disappointment, or a tense feeling."
+          },
+          {
+            id: "thought",
+            title: "What am I concluding?",
+            prompt: "What thought or prediction is attached to this event?",
+            detail: "Notice the sentence your mind is offering. Treat it as a conclusion you can examine. It may be accurate, partly accurate or uncertain.",
+            inhale: "Notice the thought.",
+            exhale: "Hold it open to examination.",
+            own: "Identify the conclusion without deciding its accuracy yet.",
+            example: "I forgot this, so I cannot be relied on."
+          },
+          {
+            id: "support",
+            title: "What supports it?",
+            prompt: "What actual evidence supports that conclusion?",
+            detail: "Include relevant facts, even when they are uncomfortable. Try to be specific about what the evidence establishes, rather than treating a feeling as proof.",
+            inhale: "Consider the evidence.",
+            exhale: "Keep it specific.",
+            own: "Give supporting evidence fair attention.",
+            example: "I did forget the task, and it has happened before."
+          },
+          {
+            id: "limits",
+            title: "What limits it?",
+            prompt: "What evidence or context points to a fuller picture?",
+            detail: "Consider exceptions, other explanations and information you do not yet have. A real memory from your palace can be relevant evidence; an invented symbol is only its reminder.",
+            inhale: "Look for other relevant facts.",
+            exhale: "Allow uncertainty.",
+            own: "Consider what supports another interpretation, without inventing reassurance.",
+            example: "I remembered several other commitments and have followed through reliably on many occasions."
+          },
+          {
+            id: "balanced",
+            title: "What interpretation fits?",
+            prompt: "What account is fair to all the available evidence?",
+            detail: "Aim for a realistic or neutral view that you can believe. A concern may be justified and require a boundary or practical action. You do not have to replace it with a positive thought.",
+            inhale: "Consider the whole picture.",
+            exhale: "Choose a fair interpretation.",
+            own: "Form an interpretation that leaves room for facts and uncertainty.",
+            example: "I missed a task. That is a problem I can address, and it does not describe everything I do."
+          },
+          {
+            id: "action",
+            title: "What will I do next?",
+            prompt: "Choose one proportionate, manageable response.",
+            detail: "You might act, seek information or support, or give yourself more time. Notice how you feel now without requiring improvement. Return to your surroundings when you are ready.",
+            inhale: "Notice the available choices.",
+            exhale: "Choose one next step.",
+            own: "Choose a response you can try and notice your actual surroundings.",
+            example: "I will complete the missed task and put a reminder where I will see it."
+          }
+        ]
+      }
+    ],
+    shapes: [
+      {
+        id: "circle",
+        name: "Circle",
+        dimension: "Awareness",
+        practice: "Notice that an experience is present before deciding what it means.",
+        pairing: "A remembered event and your awareness of the present.",
+        example: "I am remembering a conversation, and I also notice the chair beneath me."
+      },
+      {
+        id: "half-circle",
+        name: "Half-circle",
+        dimension: "Attention",
+        practice: "Choose one feature of a palace stop, then deliberately return attention to the room.",
+        pairing: "Keep awareness while practising where you direct attention.",
+        example: "I attend to the imagined doorway, then to a sound around me."
+      },
+      {
+        id: "triangle",
+        name: "Triangle",
+        dimension: "Location and boundary",
+        practice: "Give a memory a distinct address and notice where its scene begins and ends.",
+        pairing: "Add a clear location to awareness and chosen attention.",
+        example: "The conversation belongs at the window in my palace; I am here in the present room."
+      },
+      {
+        id: "square",
+        name: "Square",
+        dimension: "Quality",
+        practice: "Notice one recognisable quality, such as texture, sound or colour, without requiring vivid imagery.",
+        pairing: "Let a clear quality help distinguish one location or memory from another.",
+        example: "A rough wooden table and a soft voice help me recognise this memory."
+      },
+      {
+        id: "pentagon",
+        name: "Pentagon",
+        dimension: "Intensity",
+        practice: "Notice how strong, faint or unclear an experience feels. Let its current intensity be enough.",
+        pairing: "Attend to qualities and their strength while keeping the memory manageable.",
+        example: "The memory is faint today, but I can still recognise the kindness it involved."
+      },
+      {
+        id: "hexagon",
+        name: "Hexagon",
+        dimension: "Time and rhythm",
+        practice: "Distinguish what happened then, what is present now and what you may choose next.",
+        pairing: "Add time to the earlier dimensions; let the rhythm offer space rather than a deadline.",
+        example: "I asked for help then. I feel uncertain now. I can ask one useful question next."
+      },
+      {
+        id: "heptagon",
+        name: "Heptagon",
+        dimension: "Movement",
+        practice: "Notice whether attention or feeling shifts while the palace location stays recognisable.",
+        pairing: "Observe movement within the place, qualities, intensity and time you have noticed.",
+        example: "The reminder stays at the table while my feeling changes from tense to mixed."
+      },
+      {
+        id: "octagon",
+        name: "Octagon",
+        dimension: "Direction",
+        practice: "Notice where an experience draws your attention and choose where to direct it next.",
+        pairing: "Give movement a direction while keeping your options open.",
+        example: "My attention moves toward a mistake; I choose also to recall how I repaired it."
+      },
+      {
+        id: "prism",
+        name: "Triangular prism",
+        dimension: "Felt tone",
+        practice: "Notice whether experience feels pleasant, unpleasant, mixed, neutral or unclear.",
+        pairing: "Include felt tone alongside the earlier dimensions without requiring a positive state.",
+        example: "Remembering an apology feels uncomfortable and meaningful at the same time."
+      },
+      {
+        id: "cube",
+        name: "Cube",
+        dimension: "Impulse",
+        practice: "Notice an urge to act, withdraw, explain or continue. Consider whether following it would help.",
+        pairing: "Connect felt tone with an impulse while preserving a choice of response.",
+        example: "I want to abandon the task. I can choose a pause, a smaller step or help."
+      },
+      {
+        id: "dodecahedron",
+        name: "Dodecahedron",
+        dimension: "Coherence",
+        practice: "Consider how the event, feeling, interpretation and possible action fit together. Notice gaps without forcing a tidy story.",
+        pairing: "Bring the earlier dimensions into a connected account that can still contain uncertainty.",
+        example: "I value learning, feel frustrated, and can take a break before trying a different approach."
+      },
+      {
+        id: "icosahedron",
+        name: "Icosahedron",
+        dimension: "Meaning",
+        practice: "Choose a believable meaning supported by the event, and allow that meaning to change with experience.",
+        pairing: "Let the connected account suggest a capacity or value without making it a fixed identity.",
+        example: "This event shows that I have practised persistence; I can practise it again."
+      },
+      {
+        id: "geodesic",
+        name: "Geodesic sphere",
+        dimension: "Confidence and uncertainty",
+        practice: "Distinguish what you remember, what you infer and what remains unknown.",
+        pairing: "Calibrate confidence in the meanings you draw from all the earlier dimensions.",
+        example: "I remember making the call. I am less certain how the other person interpreted it."
+      },
+      {
+        id: "sphere",
+        name: "Sphere",
+        dimension: "Responsiveness",
+        practice: "Use what you have noticed to choose a response that fits the current situation, then learn from what happens.",
+        pairing: "Bring the dimensions together in a flexible response: act, pause, ask, revise or seek support.",
+        example: "A memory reminds me that I can ask for help; I choose one clear question for this situation."
+      }
+    ]
+  };
+
+  function cue(title, prompt, inhale, exhale, own, stop) {
+    const item = { title, prompt, inhale, exhale, own };
+    if (stop === "target" || (Number.isInteger(stop) && stop >= 0)) item.stop = stop;
+    return item;
+  }
+
+  function stopNames(stops) {
+    const source = Array.isArray(stops) && stops.length ? stops.slice(0, 12) : [
+      { name: "Entrance" }, { name: "Table" }, { name: "Window" }
+    ];
+    return Array.from(source, function (stop, index) {
+      const value = typeof stop === "string" ? stop :
+        stop && typeof stop.name === "string" ? stop.name : "";
+      return value.slice(0, 120).replace(/[\u0000-\u001f\u007f]/g, " ").trim() || "Stop " + (index + 1);
+    });
+  }
+
+  function courseStep(mode, index, breaths, cues, overrides) {
+    return Object.assign({}, mode.steps[index], { breaths, cues }, overrides || {});
+  }
+
+  function placeCues(kind) {
+    if (kind === "extend") return [
+      cue("Recall your familiar route", "Bring a route you already know to mind.", "Find the familiar entrance.", "Recall the way through.", "Bring the existing route to mind."),
+      cue("Choose an extension point", "Choose where a new room or outdoor area could connect.", "Locate one existing stop.", "Imagine a way beyond it.", "Choose a clear connection to the new space."),
+      cue("Imagine the doorway", "Give the connection a recognisable entrance.", "Find the new doorway.", "Notice one distinct feature.", "Make the doorway easy to recognise."),
+      cue("Step into the new space", "Imagine the layout beyond the doorway.", "Notice the space ahead.", "Choose a simple layout.", "Let the new area have a simple, clear layout."),
+      cue("Find the way back", "Mentally return through the doorway to the familiar route.", "Locate the way back.", "Reconnect with the familiar place.", "Retrace how the new space joins the familiar route.")
+    ];
+    if (kind === "imagined") return [
+      cue("Choose a setting", "Imagine one setting for your palace.", "Bring a possible place to mind.", "Settle on one setting.", "Choose a setting without needing a perfect image."),
+      cue("Create an entrance", "Give the palace a clear way in.", "Imagine the entrance.", "Notice its position.", "Make the entrance easy to find again."),
+      cue("Set the layout", "Choose a simple arrangement of spaces beyond the entrance.", "Look into the imagined space.", "Decide how its parts connect.", "Choose a layout you could retrace."),
+      cue("Add a landmark", "Give one part of the place a distinctive feature.", "Find one landmark.", "Notice its colour, shape or texture.", "Make one feature recognisable; vividness is optional."),
+      cue("Retrace the entrance", "Return mentally to the entrance by the same route.", "Recall the way back.", "Find the entrance again.", "Check that the entrance and layout still fit together.")
+    ];
+    return [
+      cue("Choose somewhere known", "Bring a comfortable, familiar place to mind.", "Recall a place you know.", "Settle on one place.", "Choose one familiar place to use."),
+      cue("Find the entrance", "Locate the usual way into this place.", "Find the entrance.", "Notice where it sits.", "Find the place where your route begins."),
+      cue("Notice a landmark", "Notice one recognisable feature near the entrance.", "Find a familiar feature.", "Notice one detail.", "Choose a feature that makes this place recognisable."),
+      cue("Recall the layout", "Recall how the nearby parts of the place connect.", "Notice the space beyond the entrance.", "Recall the way through.", "Bring the familiar layout to mind."),
+      cue("Return to the beginning", "Mentally retrace the route to its entrance.", "Follow the way back.", "Find the entrance again.", "Check that you can return to the starting point.")
+    ];
+  }
+
+  function buildCourse(mode, kind, names) {
+    const firstStops = names.slice(0, 3);
+    const route = content.routes.find(item => item.id === kind);
+    const routeCues = [];
+    firstStops.forEach(function (name, index) {
+      routeCues.push(
+        cue("Find stop " + (index + 1), "Bring " + name + " to mind.", "Locate " + name + ".", "Notice where it sits.", "Find this location in your palace.", index),
+        cue("Give this stop a feature", "Notice one detail that makes " + name + " distinct.", "Attend to this location.", "Notice a colour, texture or object.", "Choose one recognisable feature for this stop.", index),
+        cue("Connect this stop", index === 0 ? "Begin your route here, at " + name + "." : "Notice how you reach " + name + " from " + firstStops[index - 1] + ".", "Notice where you arrived from.", "Keep this place in the route.", "Connect this location with its position in the route.", index)
+      );
+    });
+    const retrievalCues = [
+      cue("Step away briefly", "Notice the actual room around you before revisiting the palace.", "Notice your present surroundings.", "Let the palace image recede.", "Briefly return attention to your actual surroundings.")
+    ];
+    firstStops.forEach(function (name, index) {
+      retrievalCues.push(cue("Revisit stop " + (index + 1), "Follow your route to " + name + ".", "Find this location.", "Notice what it brings to mind.", "Visit this stop without checking a written reminder.", index));
+    });
+    retrievalCues.push(
+      cue("Return to your memory", "Return to the chosen stop and see what event comes to mind.", "Find your memory location.", "Let the event come to mind.", "Try retrieving the event before revealing a reminder.", "target"),
+      cue("Recall what happened", "Recall one actual detail of the event.", "Notice a remembered detail.", "Keep it distinct from the symbol.", "Recall the event itself; the imagined symbol is its reminder.", "target"),
+      cue("Notice its meaning now", "What does this event bring into view today?", "Consider what mattered.", "Leave its meaning open to revision.", "Notice a present meaning without needing a particular feeling.", "target")
+    );
+
+    return [
+      courseStep(mode, 0, 3, [
+        cue("Notice the room", "Notice one thing in your actual surroundings.", "Notice where you are.", "Allow yourself to arrive.", "Notice a nearby object or sound."),
+        cue("Feel your support", "Notice contact with the chair or floor.", "Notice a point of contact.", "Let your posture settle.", "Choose a comfortable point of contact."),
+        cue("Join the rhythm", "Let your breathing stay comfortable as the guide begins.", "Allow a comfortable breath in.", "Let the breath out finish naturally.", "Breathe naturally while the guide continues.")
+      ]),
+      courseStep(mode, 1, 5, placeCues(kind), { detail: route.placePrompt }),
+      courseStep(mode, 2, 9, routeCues, {
+        title: "Build your route",
+        prompt: "Visit " + firstStops.length + " distinct " + (firstStops.length === 1 ? "stop" : "stops") + " in order.",
+        detail: "The guide visits " + firstStops.join(", ") + ". Give each location one recognisable feature. You can leave locations empty."
+      }),
+      courseStep(mode, 3, 8, [
+        cue("Choose a real moment", "Recall one specific, manageable event that matters to you.", "Bring a real moment to mind.", "Settle on one event.", "An ordinary moment of kindness, curiosity or persistence is enough.", "target"),
+        cue("Locate the event", "Recall where and roughly when it happened.", "Notice the original setting.", "Recall its place in time.", "Recall the event's setting without inventing missing details.", "target"),
+        cue("Recall the action", "What did you or someone else actually do?", "Notice one real action.", "Recall what followed.", "Keep your attention on what happened in this event.", "target"),
+        cue("Notice what is here now", "Notice your present response to remembering it.", "Notice a feeling or sensation.", "Allow it to be mixed, quiet or unclear.", "The feeling now does not have to match the feeling then.", "target")
+      ]),
+      courseStep(mode, 4, 10, [
+        cue("Find your chosen stop", "Return to the palace location that will hold this reminder.", "Locate your chosen stop.", "Notice its distinctive feature.", "Bring your memory location clearly to mind.", "target"),
+        cue("Choose a reminder", "Choose an object or small scene that points to the event.", "Let a possible symbol come to mind.", "Choose one simple reminder.", "The symbol may be imagined; the event remains a real memory.", "target"),
+        cue("Connect symbol and place", "Let the symbol interact with this palace location.", "Find the symbol at this stop.", "Imagine one interaction.", "For example, a notebook might open on the table.", "target"),
+        cue("Link back to the event", "Let the symbol remind you of what actually happened.", "Notice the reminder.", "Recall the real event it points to.", "Keep invented imagery separate from the facts of the event.", "target"),
+        cue("Choose a meaning for today", "What capacity, value or connection does the event suggest?", "Notice what mattered to you.", "Keep the meaning believable and revisable.", "A memory may show a capacity you have practised, without defining you completely.", "target")
+      ]),
+      courseStep(mode, 5, 7, retrievalCues),
+      courseStep(mode, 6, 6, [
+        cue("Name what you can practise", "Choose one capacity or value this event brings to mind.", "Recall what mattered.", "Choose one thing to practise.", "Choose a quality that feels credible to you.", "target"),
+        cue("Find an opportunity", "Where could this be useful in your day?", "Notice a likely situation.", "Choose one opportunity.", "Connect the memory with an ordinary situation you may encounter."),
+        cue("Make the action small", "Choose a manageable response within your control.", "Consider one small action.", "Make it practical.", "A question, a brief attempt or a considered pause can be enough."),
+        cue("Choose the occasion", "Identify when or where you could try that action.", "Picture the occasion.", "Notice its cue.", "Choose a situation that will remind you to act."),
+        cue("Form your intention", "Complete: When ___ happens, I will ___.", "Recall the situation.", "Connect it with your chosen action.", "Form one specific intention; the outcome can remain uncertain."),
+        cue("Include the present", "Notice your actual surroundings alongside the intention you have chosen.", "Notice where you are now.", "Let attention include the room.", "Orient to the present while keeping your intention available.")
+      ])
+    ];
+  }
+
+  function recallCourse(mode, names) {
+    const tour = [];
+    names.forEach(function (name, index) {
+      tour.push(
+        cue("Find stop " + (index + 1), "Follow your route to " + name + ".", "Locate " + name + ".", "Notice its distinctive feature.", "Bring this location to mind before looking for a reminder.", index),
+        cue("Try recalling", "What, if anything, does this location bring to mind?", "Attend to the location.", "Let a memory come to mind.", "Try recalling before revealing notes; an empty stop is fine.", index),
+        cue("Recall one real detail", "If an event comes to mind, recall one thing that actually happened.", "Notice the remembered event.", "Recall a real detail.", "Keep the actual event distinct from an invented symbol.", index),
+        cue("Keep what you found", "Notice what you could retrieve before the route continues.", "Notice what came to mind.", "Leave room for anything unclear.", "You can revisit an unclear reminder later.", index)
+      );
+    });
+    return [
+      courseStep(mode, 0, 3, [
+        cue("Notice the present", "Notice your actual room before entering the palace.", "Notice your surroundings.", "Allow yourself to arrive.", "Choose a comfortable point of contact with the present."),
+        cue("Choose your palace", "Bring the selected palace to mind.", "Recall its overall setting.", "Locate the beginning of its route.", "Bring a palace you have used before to mind."),
+        cue("Find its entrance", "Locate the entrance and prepare to follow the familiar order.", "Find the entrance.", "Recall the first stop.", "Begin the route without revealing your reminders.", 0)
+      ]),
+      courseStep(mode, 1, 4 * names.length, tour, {
+        detail: "The guide visits all " + names.length + " " + (names.length === 1 ? "stop" : "stops") + " in order. Try recalling before choosing Reveal reminder. Empty stops can stay empty."
+      }),
+      courseStep(mode, 2, 9, [
+        cue("Choose one retrieved event", "Choose one event from your route to consider more closely.", "Recall a real event.", "Notice one concrete detail.", "Choose one memory that feels useful to consider now."),
+        cue("Separate event and interpretation", "What happened, and what are you making of it today?", "Recall what you observed.", "Notice the meaning you are adding.", "Keep the event distinct from the interpretation you give it."),
+        cue("Bring in the present", "Notice how this memory fits your situation now.", "Notice what is different today.", "Keep only the meaning that still fits.", "Let the memory add context without overriding your present experience.")
+      ]),
+      courseStep(mode, 3, 6, [
+        cue("Consider what is useful", "What capacity, value or relationship could be useful to remember?", "Notice what the event offers.", "Leave aside what does not fit.", "You can decide that a memory is not relevant to the current situation."),
+        cue("Choose a response", "Choose one manageable response for a real situation today.", "Notice an opportunity.", "Choose a small action.", "Form an intention you can try and later revise."),
+        cue("Include your surroundings", "Notice the actual room with the memory's context in mind.", "Notice where you are now.", "Let attention include the room.", "Notice the present with whatever context was useful.")
+      ])
+    ];
+  }
+
+  function observeCourse(mode) {
+    return [
+      courseStep(mode, 0, 3, [
+        cue("Let the image recede", "Let any palace scene move out of the foreground.", "Notice the present.", "Let the imagined scene recede.", "Bring attention back to your actual surroundings."),
+        cue("Choose an anchor", "Notice a nearby sound, object or point of contact.", "Notice one comfortable anchor.", "Let attention rest there.", "Choose an external or bodily point of contact that feels comfortable."),
+        cue("Stay with the present", "Notice this anchor as the rhythm continues.", "Notice it again.", "Give yourself time.", "Keep breathing comfortably while noticing the present.")
+      ]),
+      courseStep(mode, 1, 6, [
+        cue("Notice one experience", "What sensation, feeling or thought is here now?", "Notice one experience.", "Allow it some space.", "Notice without searching for a special experience."),
+        cue("Notice its qualities", "Notice one quality, such as texture, tone or clarity.", "Attend to one quality.", "Let it be as clear or faint as it is.", "A simple impression is enough."),
+        cue("Leave naming optional", "You may use a simple word or leave the experience unnamed.", "Notice what is present.", "Let naming be optional.", "Mixed, quiet and unclear experiences all belong in the practice.")
+      ]),
+      courseStep(mode, 2, 12, [
+        cue("Check for change", "Does the experience shift, remain or become less clear?", "Notice its current form.", "Allow its own course.", "Observe without needing a particular change."),
+        cue("Allow what remains", "An experience may remain much as it was.", "Notice what is still present.", "Make room for it.", "Remaining the same is an observation, not a failure."),
+        cue("Notice attention moving", "If attention has wandered, notice where it went.", "Notice the shift in attention.", "Return gently if you choose.", "You can return to the anchor without criticising the wandering."),
+        cue("Recognise a thought", "If a thought is present, notice it as something occurring now.", "Notice the thought arriving.", "Let it be a thought you can observe.", "You do not have to settle its meaning during this observation."),
+        cue("Include the surroundings", "Notice a nearby sound or object again.", "Notice the actual room.", "Let attention widen.", "Include your surroundings alongside the inner experience."),
+        cue("Choose where to attend", "Stay with what is comfortable to observe, or return to your anchor.", "Notice your options.", "Choose where attention rests.", "You can pause or finish this exercise whenever you choose.")
+      ]),
+      courseStep(mode, 3, 3, [
+        cue("Notice what would help", "Would action, rest, information, support or more time be useful?", "Notice what you need.", "Consider a fitting response.", "Consider what is useful in the actual situation."),
+        cue("Choose one response", "Choose a manageable response without requiring the feeling to disappear.", "Notice an available choice.", "Choose one response.", "The feeling can remain while you choose what to do."),
+        cue("Include your surroundings", "Notice the room alongside the response you are considering.", "Notice where you are.", "Let attention include the room.", "Orient to the room without needing to preserve or change the experience.")
+      ])
+    ];
+  }
+
+  function reflectCourse(mode) {
+    return [
+      courseStep(mode, 0, 4, [
+        cue("Choose one situation", "Bring one specific, manageable situation to mind.", "Recall the situation.", "Settle on one event.", "Choose one event rather than several concerns at once."),
+        cue("Keep to what happened", "What did you actually observe?", "Recall an observable detail.", "Set interpretations aside for a moment.", "Describe the event plainly, without filling in missing facts.")
+      ]),
+      courseStep(mode, 1, 4, [
+        cue("Notice your response", "Notice your feelings about this situation.", "Notice how it affects you.", "Allow room for the feeling.", "The feeling is part of your experience, not a mistake to correct."),
+        cue("Allow a mixed response", "There may be several feelings, or an unclear impression.", "Notice what else is present.", "Leave naming optional.", "A simple description is enough; you need not analyse every feeling.")
+      ]),
+      courseStep(mode, 2, 4, [
+        cue("Find the conclusion", "What sentence or prediction is your mind offering?", "Notice the thought.", "Identify its main claim.", "Notice the conclusion attached to the event."),
+        cue("Hold the conclusion open", "Treat this thought as something you can examine.", "Notice what it assumes.", "Allow its accuracy to remain open.", "It may be accurate, partly accurate or uncertain.")
+      ]),
+      courseStep(mode, 3, 6, [
+        cue("Find supporting evidence", "What actual facts support the conclusion?", "Recall one relevant fact.", "Keep it specific.", "Give supporting evidence fair attention."),
+        cue("Check what the fact establishes", "What does this fact show, and how far does it reach?", "Notice what is established.", "Avoid adding more than it shows.", "Separate a specific difficulty from a conclusion about your whole identity."),
+        cue("Include real concerns", "Allow evidence that points to a genuine problem.", "Notice any justified concern.", "Let the facts remain part of the picture.", "The exercise does not require dismissing a real problem.")
+      ]),
+      courseStep(mode, 4, 6, [
+        cue("Look for other facts", "What evidence limits the conclusion or gives another perspective?", "Recall an exception or relevant fact.", "Include it fairly.", "A real memory may add evidence; an imagined symbol is only a reminder."),
+        cue("Consider another explanation", "Is there another explanation supported by what you know?", "Consider an alternative.", "Keep it grounded in evidence.", "Consider other explanations without inventing reassurance."),
+        cue("Name what remains unknown", "What information do you not yet have?", "Notice an uncertainty.", "Allow it to remain unresolved.", "Distinguish what you know from what you would need to find out.")
+      ]),
+      courseStep(mode, 5, 6, [
+        cue("Bring the evidence together", "Consider the supporting facts, limiting facts and unknowns together.", "Notice the whole picture.", "Give each part its proper weight.", "Let the interpretation fit the available evidence."),
+        cue("Form a fair interpretation", "What realistic or neutral account can you believe?", "Consider a balanced sentence.", "Let it remain specific.", "A concern may be justified; a positive thought is not required."),
+        cue("Keep it revisable", "Leave room for your interpretation to change with new information.", "Notice what could change your view.", "Keep the conclusion open to learning.", "You can hold a useful interpretation without treating it as a permanent identity.")
+      ]),
+      courseStep(mode, 6, 6, [
+        cue("Choose a proportionate response", "What practical response fits what you now understand?", "Notice the available choices.", "Choose a manageable response.", "You might act, ask, set a boundary, seek support or allow more time."),
+        cue("Connect it to an occasion", "Complete: When ___ happens, I will ___.", "Identify the situation.", "Connect it with your chosen action.", "Choose something within your control that you can try."),
+        cue("Notice and orient", "Notice how you feel now and your actual surroundings.", "Notice your present response.", "Let attention include the room.", "A change in feeling is optional. Keep the present situation in view.")
+      ])
+    ];
+  }
+
+  // Counts are curriculum weights, not claims about a learning or health dose.
+  // The controller may distribute a chosen session length across these stages.
+  // Each cue is plain text. Stop addresses only direct attention; they do not
+  // create reminders, reveal answers, or indicate that learning has occurred.
+  function getCourse(modeId, routeKind, stops) {
+    const mode = content.modes.find(item => item.id === modeId) || content.modes[0];
+    const kind = content.routes.some(item => item.id === routeKind) ? routeKind : "familiar";
+    const names = stopNames(stops);
+    if (mode.id === "recall") return recallCourse(mode, names);
+    if (mode.id === "observe") return observeCourse(mode);
+    if (mode.id === "reflect") return reflectCourse(mode);
+    return buildCourse(mode, kind, names);
+  }
+
+  content.getCourse = getCourse;
+  return content;
 });
 ;
 
@@ -1562,37 +2682,37 @@
     {
       id: 'A',
       code: 'Stage A',
-      shortLabel: 'A · Known Place',
-      title: 'Start with a Known Place',
-      summary: 'Choose any place you already know, mark 5 distinct landmarks in order, bind vivid interacting symbols, and recall from space alone.',
-      routeKind: 'familiar',
-      recommendedMinutes: 3
+      shortLabel: 'A · Imagine a New Palace',
+      title: 'Imagine & Hold a Brand-New Palace',
+      summary: 'Generate a completely new environment of any kind, sculpt 5 distinct landmarks in order, walk it forward and backward, and confirm you can hold it in memory.',
+      routeKind: 'imagined',
+      recommendedMinutes: 2
     },
     {
       id: 'B',
       code: 'Stage B',
-      shortLabel: 'B · Extend into Imagination',
-      title: 'Extend a Known Place into Imagination',
-      summary: 'Begin in a familiar environment, open a threshold at its edge, step into an imagined continuation, and lock both sides together.',
-      routeKind: 'extend',
+      shortLabel: 'B · Vivid Loci Symbols',
+      title: 'Anchor & Recall Vivid Symbols',
+      summary: 'Learn the pure Method of Loci mechanic inside your palace: attach vivid, touching, moving symbols to each landmark and let space pull them back.',
+      routeKind: 'imagined',
       recommendedMinutes: 2
     },
     {
       id: 'C',
       code: 'Stage C',
-      shortLabel: 'C · Imaginary Palace',
-      title: 'Create an Imaginary Palace from Scratch',
-      summary: 'Generate a completely new environment of any kind, shape 5 distinct landmarks in clear order, and walk it forward and backward until it holds.',
+      shortLabel: 'C · 8-Breath Emotion',
+      title: 'Encode Emotional Memory & Identity (8 Breaths)',
+      summary: 'Encode one real emotional memory onto your breath: arrive, recall the moment, feel then and now without denial, bind symbol and identity truth, then test recall.',
       routeKind: 'imagined',
       recommendedMinutes: 2
     },
     {
       id: 'D',
       code: 'Stage D',
-      shortLabel: 'D · 8-Breath Emotion',
-      title: 'Encode Emotional Memory & Identity (8 Breaths)',
-      summary: 'Inside any known or imaginary palace, encode one real emotional memory across 8 breaths: locate, feel then and now without denial, bind symbol and identity truth, then test recall.',
-      routeKind: 'imagined',
+      shortLabel: 'D · Known Place → Extend',
+      title: 'Start with a Known Place & Extend It',
+      summary: 'Optional bridge for warming up with a familiar real-world space, opening a threshold at its edge, and extending straight into an imagined continuation.',
+      routeKind: 'extend',
       recommendedMinutes: 2
     },
     {
@@ -1600,7 +2720,7 @@
       code: 'Stage E',
       shortLabel: 'E · New Palace Each Time',
       title: 'Permanent Hub + Fresh Palace Each Session',
-      summary: 'Enter one permanent hub, touch an older pathway, open a new emblem-marked portal into a freshly imagined world, and anchor today’s emotional truth.',
+      summary: 'Enter one steady hub, touch an older pathway, open a fresh emblem-marked portal into today’s new imaginary palace, and encode today’s emotional truth.',
       routeKind: 'imagined',
       recommendedMinutes: 2
     }
@@ -1611,7 +2731,7 @@
       id: 'build',
       number: '01',
       label: 'Learn & Build (A–E)',
-      description: 'Master Method of Loci from known places to freshly generated imaginary palaces and breath-synced emotional memory encoding.'
+      description: 'Generate and hold an imaginary palace, master Method of Loci binding, encode emotional memories on the breath, and expand your emotional architecture.'
     },
     {
       id: 'recall',
@@ -1623,7 +2743,7 @@
       id: 'reflect',
       number: '03',
       label: 'CBT Spatial Method',
-      description: 'Map 8 universal cognitive-restructuring steps onto any 8 landmarks in your palace: facts, feelings, thoughts, evidence, wider view, and action.'
+      description: 'Map 8 universal cognitive-restructuring principles onto any 8 landmarks in your palace: facts, feelings, thoughts, evidence, wider view, and action.'
     },
     {
       id: 'observe',
@@ -1648,21 +2768,21 @@
   const STAGE_A_DRILL_OBJECTS = Object.freeze([
     { object: 'Vivid motion', shortAction: 'Place a vivid, moving symbol.', recallAsk: 'Let its symbol appear alone.', action: 'Give your chosen symbol unmistakable movement.' },
     { object: 'Physical contact', shortAction: 'Make a symbol touch the space.', recallAsk: 'Watch the image return.', action: 'Let the symbol physically interact with the landmark.' },
-    { object: 'Weight or sound', shortAction: 'Give the image weight or sound.', recallAsk: 'Notice what arises there.', action: 'Add a sensory detail like heft, resonance, or texture.' },
-    { object: 'Scale & contrast', shortAction: 'Exaggerate size, color, or motion.', recallAsk: 'Let space pull memory back.', action: 'Make the symbol boldly distinct from its surroundings.' },
-    { object: 'Clean anchor', shortAction: 'Lock the image into place.', recallAsk: 'See the whole route clearly.', action: 'Let the landmark itself hold the symbol effortlessly.' }
+    { object: 'Weight or sound', shortAction: 'Add motion, weight, or sound.', recallAsk: 'Notice what arises there.', action: 'Add a sensory detail like heft, resonance, or texture.' },
+    { object: 'Scale & contrast', shortAction: 'Make the symbol bold and clear.', recallAsk: 'Let space pull memory back.', action: 'Make the symbol boldly distinct from its surroundings.' },
+    { object: 'Clean anchor', shortAction: 'Lock the symbol into place.', recallAsk: 'See the whole route clearly.', action: 'Let the landmark itself hold the symbol effortlessly.' }
   ]);
 
-  // Optional palace templates (first is an open, place-agnostic starter; others are optional examples)
+  // Open place-agnostic starter + optional example templates in the drawer
   const PALACE_PRESETS = Object.freeze([
     {
       id: 'open-palace',
       label: 'Blank 5-Landmark Palace (Any Place)',
       name: 'My First Palace',
-      kind: 'familiar',
+      kind: 'imagined',
       stageTag: 'A',
-      doorSymbol: 'Key',
-      purpose: 'Use any known place or imagined world—rename each landmark to match what you picture.',
+      doorSymbol: 'Star',
+      purpose: 'Use any newly imagined world or known place—rename each landmark to match what you picture.',
       stops: [
         { name: 'Landmark 1' },
         { name: 'Landmark 2' },
@@ -1673,10 +2793,10 @@
     },
     {
       id: 'extended-annex',
-      label: 'Example · Known Place + Imagined Annex (Stage B)',
+      label: 'Example · Known Place + Imagined Annex',
       name: 'Known & Imagined Annex',
       kind: 'extend',
-      stageTag: 'B',
+      stageTag: 'D',
       doorSymbol: 'Arch',
       purpose: 'Start in a place you know, open a threshold at its edge, and step into an imagined continuation.',
       stops: [
@@ -1693,7 +2813,7 @@
       label: 'Example · Coastal Observatory (Imaginary)',
       name: 'Coastal Observatory',
       kind: 'imagined',
-      stageTag: 'C',
+      stageTag: 'A',
       doorSymbol: 'Compass',
       purpose: 'Optional example of a wholly imaginary cliffside palace with 5 distinct landmarks.',
       stops: [
@@ -1709,7 +2829,7 @@
       label: 'Example · Woodland Clearing (Imaginary)',
       name: 'Woodland Clearing',
       kind: 'imagined',
-      stageTag: 'C',
+      stageTag: 'A',
       doorSymbol: 'Leaf',
       purpose: 'Optional example of an open outdoor imaginary palace for emotional memories.',
       stops: [
@@ -1842,161 +2962,101 @@
     }, extra || {});
   }
 
-  // ---- Stage A: Start with a Known Place (14 breaths, 100% universal) ----
+  // ---- Stage A: Imagine, Visualize & Hold a Brand-New Palace (12 breaths, 100% universal) ----
   function buildStageA() {
     return [
       {
-        id: 'summon-known',
-        title: 'Choose and enter a known place',
-        prompt: 'Start with any real environment you know effortlessly before inventing new worlds.',
-        detail: 'Known spatial memory already exists in your brain—pick a home, street, park, or trail and sense five distinct landmarks along one natural path.',
-        example: 'Any familiar place works: a street walk, a room, a park path, or a workplace.',
+        id: 'imagine-world',
+        title: 'Imagine a brand-new environment',
+        prompt: 'Generate a completely new place of any kind and stabilize its atmosphere, light, and ground.',
+        detail: 'Your palace can be indoors, outdoors, natural, cosmic, or abstract—only clear sensory atmosphere and path direction matter. (If you prefer warming up with a familiar place first, select Stage D anytime.)',
+        example: 'Any imagined world works: a quiet forest trail, sunlit courtyard, cliffside tower, vessel in space, or calm stone sanctuary.',
         cues: [
-          cue('Choose a known place', 'Choose a place you know well.', 'Let that space appear around you.', 'Pick any familiar place and let it come into view.', { phase: 'route' }),
-          cue('Sense ground & light', 'Sense the ground and light.', 'Choose where your path begins.', 'Feel the scale, surfaces, and starting point of this space.', { phase: 'route' }),
-          cue('Pick 5 landmarks', 'Pick five clear landmarks ahead.', 'Keep them in one simple order.', 'Choose five distinct spots along one natural direction.', { phase: 'route' }),
-          cue('Walk empty path', 'Step through your five landmarks.', 'Feel the route hold together.', 'Move through all five spots cleanly from start to finish.', { phase: 'route' })
-        ]
-      },
-      {
-        id: 'bind-symbols',
-        title: 'Anchor vivid interacting symbols',
-        prompt: 'Attach one memorable symbol to each landmark using motion, contact, scale, or sound.',
-        detail: 'Space locks memory best when an image physically touches or transforms the landmark instead of floating passively nearby.',
-        example: 'Pick any striking object or symbol you like—make it move, glow, chime, or lean against the landmark.',
-        cues: STAGE_A_DRILL_OBJECTS.map((principle, i) =>
-          cue(
-            `Anchor landmark ${i + 1}`,
-            i === 0 ? 'Arrive at landmark one.' : `Move to landmark ${['one', 'two', 'three', 'four', 'five'][i]}.`,
-            principle.shortAction,
-            `At landmark ${i + 1}: ${principle.shortAction}`,
-            { stop: i, phase: 'bind' }
-          )
-        )
-      },
-      {
-        id: 'recall-space',
-        title: 'Recall from space alone',
-        prompt: 'Revisit each landmark cleanly and let the space pull its symbol back up.',
-        detail: 'Immediate retrieval trains your brain to trust spatial cues instead of verbal repetition.',
-        example: 'Simply step back to each spot and wait half a breath for the symbol to reappear.',
-        cues: STAGE_A_DRILL_OBJECTS.map((principle, i) =>
-          cue(
-            `Recall landmark ${i + 1}`,
-            i === 0 ? 'Return to landmark one.' : `Move to landmark ${['one', 'two', 'three', 'four', 'five'][i]}.`,
-            principle.recallAsk,
-            `At landmark ${i + 1}: ${principle.recallAsk}`,
-            { stop: i, phase: 'retrieve', concealStops: true }
-          )
-        )
-      }
-    ];
-  }
-
-  // ---- Stage B: Extend a Known Place into Imagination (10 breaths, 100% universal) ----
-  function buildStageB() {
-    return [
-      {
-        id: 'open-threshold',
-        title: 'Cross from known into imagined',
-        prompt: 'Use a familiar place as a launchpad, then open an edge into a newly imagined space.',
-        detail: 'Extending a known environment bridges effortlessly from recalling real places to inventing entirely new ones.',
-        example: 'Step through a boundary, archway, path, or horizon into any new space your mind invents.',
-        cues: [
-          cue('Enter known place', 'Enter a place you know.', 'Move toward its outer edge.', 'Begin in your familiar space and approach its boundary.', { stop: 0, phase: 'route' }),
-          cue('Open a threshold', 'Create an opening there.', 'Step beyond what you know.', 'Open any boundary into brand-new imagined territory.', { stop: 1, phase: 'route' }),
-          cue('Form new space', 'Let an imagined space form.', 'Sense its air, light, and ground.', 'Allow any landscape, structure, or atmosphere to emerge.', { stop: 2, phase: 'route' }),
-          cue('Set 3 new landmarks', 'Choose three distinct new landmarks.', 'Set them in one clear path.', 'Mark three unmistakable spots in your imagined continuation.', { stop: 3, phase: 'route' })
-        ]
-      },
-      {
-        id: 'solidify-extension',
-        title: 'Lock known and imagined together',
-        prompt: 'Walk the combined route forward and backward so the boundary feels solid.',
-        detail: 'Reversing direction turns a fleeting daydream into stable spatial architecture.',
-        example: 'Move smoothly from known space across the threshold, then retrace your steps back.',
-        cues: [
-          cue('Walk forward', 'Walk from known into imagined.', 'Notice each landmark clearly.', 'Move forward across the threshold through your new landmarks.', { phase: 'retrieve', concealStops: true }),
-          cue('Walk backward', 'Turn and walk back again.', 'Feel the boundary connect cleanly.', 'Retrace from the final imagined landmark back to your known start.', { phase: 'retrieve', concealStops: true }),
-          cue('Sense stability', 'Look across your extended world.', 'Notice how stable it feels.', 'Register the whole connected space as one coherent map.', { phase: 'route' })
-        ]
-      },
-      {
-        id: 'anchor-extension',
-        title: 'Test one symbol in imagined space',
-        prompt: 'Anchor one vivid symbol inside the newly imagined area and verify recall.',
-        detail: 'Confirming recall proves an invented environment holds memories just as reliably as a real one.',
-        example: 'Place one meaningful emblem at any new landmark, clear the picture, and return.',
-        cues: [
-          cue('Place symbol', 'Step into your new space.', 'Place one meaningful symbol there.', 'Bind one vivid symbol to a new imagined landmark.', { stop: 'target', phase: 'bind' }),
-          cue('Clear imagery', 'Clear your mind completely.', 'Feel your real breath here.', 'Drop the scene for one full breath.', { phase: 'retrieve' }),
-          cue('Verify recall', 'Return to that new landmark.', 'Let the symbol reappear.', 'Step back in and retrieve the symbol unaided.', { stop: 'target', phase: 'retrieve' })
-        ]
-      }
-    ];
-  }
-
-  // ---- Stage C: Create a Wholly Imaginary Palace from Scratch (11 breaths, 100% universal) ----
-  function buildStageC() {
-    return [
-      {
-        id: 'generate-world',
-        title: 'Generate a new imaginary world',
-        prompt: 'Create a completely original environment of any style, scale, or setting from scratch.',
-        detail: 'It can be indoors, outdoors, ancient, futuristic, natural, or abstract—only clear sensory contrast and path order matter.',
-        example: 'A quiet forest trail, a cliffside observatory, a sunlit courtyard, a vessel in space, or an underground sanctuary.',
-        cues: [
-          cue('Choose mood & world', 'Choose a mood for your palace.', 'Let a brand-new world appear.', 'Let an original environment take shape around a chosen feeling.', { phase: 'route' }),
-          cue('Sense light & ground', 'Sense its light, scale, and air.', 'Feel the path beneath you.', 'Ground your senses inside the invented environment.', { phase: 'route' }),
-          cue('Set starting point', 'Mark where your journey starts.', 'Make the entry unmistakable.', 'Establish a clear point of arrival for every future visit.', { phase: 'route' })
+          cue('Create the place', 'Picture a brand-new place.', 'Let it appear around you.', 'Let a completely new environment take form.', { phase: 'route' }),
+          cue('Sense atmosphere', 'Sense its light and air.', 'Feel the ground beneath you.', 'Make the light, air, and surfaces vivid.', { phase: 'route' }),
+          cue('Hold scene & start', 'Hold the whole scene steady.', 'Choose where your path starts.', 'Stabilize the scene and mark your starting point.', { phase: 'route' })
         ]
       },
       {
         id: 'sculpt-landmarks',
-        title: 'Sculpt five distinct landmarks',
-        prompt: 'Shape five unmistakable landmarks along one natural direction of movement.',
-        detail: 'Contrast height, light, texture, and shape so no two landmarks ever blur together.',
-        example: 'Make each spot clearly distinct in form and atmosphere—never five identical spaces.',
+        title: 'Shape five distinct landmarks',
+        prompt: 'Build five unmistakable landmarks in one clear order along your imagined path.',
+        detail: 'Give each landmark a distinct form, height, texture, or lighting so no two spots ever blur together.',
+        example: 'Keep every landmark boldly different from the last so moving 1 → 5 feels natural.',
         cues: [
-          cue('Landmark 1', 'Shape your first landmark.', 'Give it bold form and texture.', 'Sculpt Landmark 1 with unmistakable visual contrast.', { stop: 0, phase: 'route' }),
-          cue('Landmark 2', 'Move onward to landmark two.', 'Make it clearly different.', 'Give Landmark 2 a distinct shape, light, or height.', { stop: 1, phase: 'route' }),
-          cue('Landmark 3', 'Continue to landmark three.', 'Notice its height and light.', 'Establish Landmark 3 cleanly along your path.', { stop: 2, phase: 'route' }),
-          cue('Landmark 4', 'Turn toward landmark four.', 'Keep the path unmistakable.', 'Give Landmark 4 its own clear identity.', { stop: 3, phase: 'route' }),
-          cue('Landmark 5', 'Reach your fifth landmark.', 'Pause and take in its view.', 'Complete the path with a memorable final vantage point.', { stop: 4, phase: 'route' })
+          cue('Landmark 1', 'Shape your first landmark.', 'See its clear form.', 'Sculpt Landmark 1 with unmistakable visual form.', { stop: 0, phase: 'route' }),
+          cue('Landmark 2', 'Move to your second landmark.', 'Make it clearly different.', 'Give Landmark 2 distinct shape, height, or texture.', { stop: 1, phase: 'route' }),
+          cue('Landmark 3', 'Move to your third landmark.', 'Notice its light or height.', 'Establish Landmark 3 cleanly along your path.', { stop: 2, phase: 'route' }),
+          cue('Landmark 4', 'Move to your fourth landmark.', 'Keep the path simple.', 'Make Landmark 4 unmistakable along the route.', { stop: 3, phase: 'route' }),
+          cue('Landmark 5', 'Move to your fifth landmark.', 'See all five in order.', 'Complete the path and see all five landmarks clearly.', { stop: 4, phase: 'route' })
         ]
       },
       {
-        id: 'lock-imaginary',
-        title: 'Lock the imaginary palace',
-        prompt: 'Walk your newly created world forward, backward, and after clearing your mind.',
-        detail: 'Testing the empty palace right away stabilizes it as permanent mental architecture.',
-        example: 'Walk 1 → 5, then 5 → 1, break focus briefly, and re-enter cleanly.',
+        id: 'maintain-palace',
+        title: 'Maintain your palace in memory',
+        prompt: 'Walk your new palace forward, backward, clear your mind, and re-enter so it stays solid.',
+        detail: 'Dropping the image and summoning it back proves your brain can maintain this new palace on demand.',
+        example: 'Walk 1 → 5, reverse 5 → 1, feel one real breath, and step cleanly back inside.',
         cues: [
-          cue('Forward pass', 'Jump back to landmark one.', 'Walk one through five cleanly.', 'Walk your invented palace forward without hesitation.', { phase: 'retrieve', concealStops: true }),
-          cue('Backward pass', 'Reverse from five back to one.', 'Feel your invented world hold.', 'Walk backward to cement spatial relationships.', { phase: 'retrieve', concealStops: true }),
-          cue('Re-enter fresh', 'Look away, then step back in.', 'Your imaginary palace is real.', 'Clear the picture and confirm you can re-enter effortlessly.', { phase: 'retrieve', concealStops: true })
+          cue('Walk forward', 'Walk forward, one to five.', 'Keep your new world steady.', 'Walk all five landmarks forward smoothly.', { phase: 'retrieve', concealStops: true }),
+          cue('Walk backward', 'Walk back, five to one.', 'Feel the space hold firm.', 'Retrace backward to lock spatial order.', { phase: 'retrieve', concealStops: true }),
+          cue('Clear your mind', 'Clear your mind completely.', 'Feel only your real breath.', 'Drop the scene completely for one breath.', { phase: 'retrieve', concealStops: true }),
+          cue('Summon it back', 'Step back into your palace.', 'See it return cleanly.', 'Re-enter your imagined world and feel it hold.', { phase: 'retrieve', concealStops: true })
         ]
       }
     ];
   }
 
-  // ---- Stage D: 8-Breath Emotional Memory & Identity Encoding (10 breaths, 100% universal) ----
-  function buildStageD() {
+  // ---- Stage B: Pure Method of Loci — Bind & Recall Vivid Symbols (9 breaths, 100% universal) ----
+  function buildStageB() {
+    return [
+      {
+        id: 'bind-symbols',
+        title: 'Place vivid interacting symbols',
+        prompt: 'Attach one bold, moving, touching symbol to each landmark in your palace.',
+        detail: 'Space locks memory effortlessly when an image physically touches, moves, or sounds inside the landmark.',
+        example: 'Any vivid symbol works—exaggerate its movement, weight, texture, or light against the spot.',
+        cues: [
+          cue('Enter palace', 'Enter your palace.', 'Arrive at landmark one.', 'Step cleanly into your palace at Landmark 1.', { stop: 0, phase: 'route' }),
+          cue('Bind landmark 1', 'Place a vivid, moving symbol.', 'Make it touch landmark one.', 'Bind a moving symbol physically onto Landmark 1.', { stop: 0, phase: 'bind' }),
+          cue('Bind landmark 2', 'Move to landmark two.', 'Add motion, weight, or sound.', 'Attach a vivid sensory symbol at Landmark 2.', { stop: 1, phase: 'bind' }),
+          cue('Bind landmark 3', 'Move to landmark three.', 'Make the symbol bold and clear.', 'Bind a distinct contrasting symbol at Landmark 3.', { stop: 2, phase: 'bind' }),
+          cue('Bind landmark 4', 'Move to landmark four.', 'Link image straight to space.', 'Make the symbol interact physically with Landmark 4.', { stop: 3, phase: 'bind' }),
+          cue('Bind landmark 5', 'Move to landmark five.', 'Lock the symbol into place.', 'Anchor the final symbol cleanly onto Landmark 5.', { stop: 4, phase: 'bind' })
+        ]
+      },
+      {
+        id: 'recall-space',
+        title: 'Recall from space alone',
+        prompt: 'Walk back through your landmarks and let the space pull each symbol back unaided.',
+        detail: 'Immediate retrieval trains your brain to trust spatial memory instead of repeating words.',
+        example: 'Simply arrive at each landmark and watch its symbol return on its own.',
+        cues: [
+          cue('Recall spot 1', 'Return to landmark one.', 'Let its symbol reappear alone.', 'Retrieve Landmark 1 from space alone.', { stop: 0, phase: 'retrieve', concealStops: true }),
+          cue('Recall spots 2–3', 'Walk landmarks two and three.', 'Watch each image return.', 'Retrieve Landmarks 2 and 3 unaided.', { stop: 2, phase: 'retrieve', concealStops: true }),
+          cue('Recall spots 4–5', 'Walk landmarks four and five.', 'Feel space pull memory back.', 'Retrieve Landmarks 4 and 5 and sense the whole route.', { stop: 4, phase: 'retrieve', concealStops: true })
+        ]
+      }
+    ];
+  }
+
+  // ---- Stage C: 8-Breath Emotional Memory & Identity Encoding (10 breaths, 100% universal) ----
+  function buildStageC() {
     return [
       {
         id: 'encode-8-breaths',
         title: 'Encode an emotional memory (8 breaths)',
-        prompt: 'Inside any known or imaginary palace, encode one real emotional memory across 8 steady breaths.',
+        prompt: 'Inside any palace landmark, encode one real emotional memory across 8 steady breaths.',
         detail: '1–2 Locate & recall · 3–4 Feel then & welcome now without denial · 5–6 Bind symbol & identity truth · 7–8 Clear & test retrieval.',
         example: 'Choose a real moment of agency, self-respect, connection, repair, curiosity, or quiet resilience.',
         cues: [
-          cue('Breath 1 · Arrive', 'Enter your palace.', 'Arrive at one chosen landmark.', 'Enter any known or imagined palace and stand at one landmark.', { stop: 'target', phase: 'locate', breathOf8: 1 }),
-          cue('Breath 2 · Real moment', 'Recall one real, meaningful moment.', 'See it simply as it happened.', 'Bring one specific real memory cleanly to mind.', { stop: 'target', phase: 'locate', breathOf8: 2 }),
+          cue('Breath 1 · Arrive', 'Enter your palace.', 'Arrive at one chosen landmark.', 'Enter your palace and stand clearly at one landmark.', { stop: 'target', phase: 'locate', breathOf8: 1 }),
+          cue('Breath 2 · Real moment', 'Recall one real, meaningful moment.', 'See it plainly as it happened.', 'Bring one specific real memory cleanly to mind.', { stop: 'target', phase: 'locate', breathOf8: 2 }),
           cue('Breath 3 · Feel then', 'Feel what you felt then.', 'Let that emotion come alive.', 'Reconnect honestly with the emotion of that moment.', { stop: 'target', phase: 'feel', breathOf8: 3 }),
-          cue('Breath 4 · Feel now', 'Notice what you feel right now.', 'Allow today’s feeling honestly.', 'Welcome whatever emotion is present today without denying it.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
-          cue('Breath 5 · Bind symbol', 'Turn the moment into a symbol.', 'Make it interact with the spot.', 'Place a vivid touching symbol onto this landmark.', { stop: 'target', phase: 'bind', breathOf8: 5 }),
-          cue('Breath 6 · Identity truth', 'Name what this proves about you.', 'Breathe that identity truth in.', 'Link one grounded, revisable truth about who you are.', { stop: 'target', phase: 'bind', breathOf8: 6 }),
-          cue('Breath 7 · Clear mind', 'Look away and clear the image.', 'Feel only your real breath.', 'Drop the visualization completely for one breath.', { stop: 'target', phase: 'retrieve', breathOf8: 7 }),
+          cue('Breath 4 · Feel now', 'Notice what you feel right now.', 'Welcome today’s feeling honestly.', 'Allow whatever emotion is present today without denying it.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
+          cue('Breath 5 · Bind symbol', 'Turn the moment into a symbol.', 'Make it touch this landmark.', 'Place a vivid touching symbol onto this landmark.', { stop: 'target', phase: 'bind', breathOf8: 5 }),
+          cue('Breath 6 · Identity truth', 'Name what this shows about you.', 'Breathe that truth into place.', 'Link one grounded, revisable truth about who you are.', { stop: 'target', phase: 'bind', breathOf8: 6 }),
+          cue('Breath 7 · Clear mind', 'Clear the picture completely.', 'Feel only your real breath.', 'Drop the visualization completely for one breath.', { stop: 'target', phase: 'retrieve', breathOf8: 7 }),
           cue('Breath 8 · Test recall', 'Return to that same landmark.', 'Let symbol and feeling return.', 'Step back to the spot and retrieve memory unaided.', { stop: 'target', phase: 'retrieve', breathOf8: 8 })
         ]
       },
@@ -2014,7 +3074,39 @@
     ];
   }
 
-  // ---- Stage E: Permanent Hub + Fresh Imaginary Palace Each Session (10 breaths, 100% universal) ----
+  // ---- Stage D: Known Place Warm-Up → Extend into Imagination (8 breaths, 100% universal) ----
+  function buildStageD() {
+    return [
+      {
+        id: 'known-to-imagined',
+        title: 'Bridge a known place into imagination',
+        prompt: 'Start from any real environment you already know, then open its edge into a newly imagined space.',
+        detail: 'Great warm-up whenever you want the effortless stability of a known space before crossing into pure imagination.',
+        example: 'Begin anywhere familiar, create an opening at its boundary, and let a new space unfold beyond it.',
+        cues: [
+          cue('Recall known place', 'Recall a place you know.', 'Let it appear effortlessly.', 'Step into any familiar place you remember easily.', { stop: 0, phase: 'route' }),
+          cue('Open threshold', 'Walk toward its outer edge.', 'Create an opening there.', 'Approach a boundary and open a clear threshold.', { stop: 1, phase: 'route' }),
+          cue('Cross into new space', 'Step beyond what you know.', 'Let an imagined space form.', 'Cross into brand-new imagined territory.', { stop: 2, phase: 'route' }),
+          cue('Set 3 new landmarks', 'Sense its air, light, and ground.', 'Set three distinct new landmarks.', 'Establish three unmistakable spots beyond the boundary.', { stop: 3, phase: 'route' })
+        ]
+      },
+      {
+        id: 'lock-and-anchor',
+        title: 'Connect & test the extended space',
+        prompt: 'Walk forward and backward across the boundary, then anchor and recall one meaningful symbol.',
+        detail: 'Moving both ways locks familiar and imagined space into one stable palace.',
+        example: 'Walk known → imagined, reverse back to start, bind one symbol, clear, and retrieve.',
+        cues: [
+          cue('Walk forward', 'Walk from known into imagined.', 'Notice each landmark clearly.', 'Walk forward across your threshold cleanly.', { phase: 'retrieve', concealStops: true }),
+          cue('Walk backward', 'Walk backward to your start.', 'Feel both worlds connect.', 'Reverse back to solidify the connection.', { phase: 'retrieve', concealStops: true }),
+          cue('Anchor symbol', 'Place one meaningful symbol.', 'Let it touch a new landmark.', 'Bind a vivid symbol inside the imagined space.', { stop: 'target', phase: 'bind' }),
+          cue('Clear & recall', 'Clear your mind, then return.', 'Watch the symbol reappear.', 'Verify retrieval unaided in the imagined extension.', { stop: 'target', phase: 'retrieve' })
+        ]
+      }
+    ];
+  }
+
+  // ---- Stage E: Permanent Hub + Fresh Imaginary Palace Each Session (9 breaths, 100% universal) ----
   function buildStageE() {
     return [
       {
@@ -2037,9 +3129,8 @@
         example: 'Let three distinct landmarks form cleanly, then walk them forward and backward.',
         cues: [
           cue('Enter fresh world', 'Step into a completely new world.', 'Sense its light, air, and ground.', 'Let today’s unique imaginary environment form effortlessly.', { phase: 'route' }),
-          cue('Landmarks 1 & 2', 'Shape landmark one clearly.', 'Move onward to landmark two.', 'Establish two unmistakable landmarks in clear order.', { stop: 0, phase: 'route' }),
-          cue('Landmark 3 & walk', 'Shape landmark three clearly.', 'Walk all three in clear order.', 'Complete the fresh path and walk it smoothly.', { stop: 2, phase: 'route' }),
-          cue('Lock fresh route', 'Walk backward from three to one.', 'Feel today’s new world hold.', 'Reverse the path so today’s palace stabilizes.', { phase: 'retrieve', concealStops: true })
+          cue('Shape & walk', 'Shape three distinct landmarks.', 'Walk them in one clear order.', 'Establish three unmistakable landmarks along one path.', { stop: 0, phase: 'route' }),
+          cue('Lock fresh route', 'Walk backward, three to one.', 'Feel today’s new world hold.', 'Reverse the path so today’s palace stabilizes.', { phase: 'retrieve', concealStops: true })
         ]
       },
       {
@@ -2050,7 +3141,7 @@
         example: 'Leave today’s portal clearly marked so your emotional architecture keeps expanding.',
         cues: [
           cue('Bind today’s truth', 'Hold a real emotional truth.', 'Bind its symbol to a landmark.', 'Anchor today’s meaningful feeling and symbol in this palace.', { stop: 'target', phase: 'bind', breathOf8: 5 }),
-          cue('Context & openness', 'Notice how this shapes who you are.', 'Keep present feelings welcome too.', 'Grow identity agency without suppressing novel emotions.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
+          cue('Context & openness', 'Notice how this shapes you.', 'Keep present feelings welcome too.', 'Grow identity agency without suppressing novel emotions.', { stop: 'target', phase: 'feel', breathOf8: 4 }),
           cue('Return to hub', 'Step back into your hub.', 'Remember today’s emblem clearly.', 'Step back to your Entrance Hall and note the new portal.', { phase: 'action' })
         ]
       }
@@ -2140,7 +3231,7 @@
         id: 'release-imagery',
         title: 'Dissolve all imagined spaces',
         prompt: 'Let every memory palace fade completely so awareness returns to direct reality.',
-        detail: 'Constructing a palace and observing raw present experience are complementary skills—letting imagery go prevents spiritual or emotional bypassing.',
+        detail: 'Constructing a palace and observing raw present experience are complementary skills—letting imagery go prevents emotional bypassing.',
         example: 'Drop every picture and feel only the natural rhythm of breath.',
         cues: [
           cue('Release imagery', 'Let every imagined place fade.', 'Drop all mental pictures.', 'Switch out of visualization completely.', { phase: 'observe' }),
@@ -2237,7 +3328,7 @@
     };
   }
 
-  // Natural next stage progression for seamless auto-advance
+  // Natural next stage progression for seamless automatic stage-to-stage flow
   function nextStageInPath(mode, stage) {
     if (mode === 'build') {
       const order = ['A', 'B', 'C', 'D', 'E'];
@@ -2655,7 +3746,7 @@
   function buildPalaceFromPreset(preset) {
     const palace = C.createPalace(preset.kind, preset.name);
     palace.stops = preset.stops.map((s, idx) => {
-      const stop = C.createStop(s.name || `Stop ${idx + 1}`);
+      const stop = C.createStop(s.name || `Landmark ${idx + 1}`);
       stop.cue = s.cue || '';
       stop.event = s.event || '';
       stop.meaning = s.meaning || '';
@@ -2670,19 +3761,19 @@
     pMeta.purpose = preset.purpose || '';
     pMeta.doorSymbol = preset.doorSymbol || '';
     pMeta.stageTag = preset.stageTag || '';
-    const areaDefault = preset.stageTag === 'cbt' ? 'cbt' : preset.stageTag === 'A' ? 'drill' : '';
+    const areaDefault = preset.stageTag === 'cbt' ? 'cbt' : '';
     if (areaDefault) {
       palace.stops.forEach(stop => {
         if (L.hasStopContent(stop)) {
           const sMeta = L.ensureStopMeta(practice, stop.id);
           sMeta.identityArea = areaDefault;
-          if (preset.stageTag === 'cbt') sMeta.kind = 'procedure';
+          sMeta.kind = 'procedure';
         }
       });
     }
   }
 
-  // First-time visitor: seed open, place-agnostic 5-landmark starter palace + 5s/5s standard breath metronome
+  // First-time visitor: seed open, place-agnostic 5-landmark palace + 10m 5s/5s auto-advancing breath metronome
   if (!hadStoredCore) {
     const starter = CUR.PALACE_PRESETS.find(p => p.id === 'open-palace') || CUR.PALACE_PRESETS[0];
     if (starter) {
@@ -2715,13 +3806,13 @@
     rate: practice.preferences.voiceRate
   }) : null;
 
-  // Session runtime state (1-to-1 exact breath progression)
+  // Session runtime state (1-to-1 exact breath progression + automatic stage-to-stage continuation)
   let clock = null;
   let rafId = 0;
   let course = [];
   let breathOffset = 0;
   let held = false;
-  let exactStageMode = true; // default: timer matches exact breath count of active stage
+  let exactStageMode = false; // default: 10-min continuous flow that automatically advances A -> B -> C -> D -> E -> Recall -> CBT -> Vipassana
   let autoContinueStages = true;
   let selectedStopId = '';
   let revealed = false;
@@ -2736,7 +3827,7 @@
     if (!found) {
       found = state.palaces[0];
       if (!found) {
-        found = C.createPalace('familiar', 'My Familiar Route');
+        found = C.createPalace('imagined', 'My First Palace');
         state.palaces.push(found);
       }
       state.activePalaceId = found.id;
@@ -2802,13 +3893,9 @@
   }
 
   function rebuildCourse(resetBreath) {
-    const palace = activePalace();
-    const stop = activeStop();
     course = CUR.getCourse({
       mode: state.settings.mode,
-      stage: practice.preferences.masteryStage,
-      stops: palace.stops,
-      targetStopName: stop.name
+      stage: practice.preferences.masteryStage
     });
     if (resetBreath) {
       breathOffset = 0;
@@ -2890,18 +3977,18 @@
         resolve(result);
       };
       const onOk = () => {
-        const pass = passInput.value;
-        if (!pass || pass.length < 4) {
-          errEl.textContent = 'Enter a passphrase of at least 4 characters.';
+        const p = passInput.value;
+        if (!p || p.length < 6) {
+          errEl.textContent = 'Enter a passphrase of at least 6 characters.';
           passInput.focus();
           return;
         }
-        if (requireConfirm && pass !== confirmInput.value) {
+        if (requireConfirm && p !== confirmInput.value) {
           errEl.textContent = 'Passphrases do not match.';
           confirmInput.focus();
           return;
         }
-        cleanup(pass);
+        cleanup(p);
       };
       const onCancel = e => {
         if (e && e.preventDefault) e.preventDefault();
@@ -2915,12 +4002,17 @@
     });
   }
 
-  // ---- Primary Metronome + Large Single Cue Above Circle ----
+  // ---- Primary Metronome & Single Large Cue Above Circle ----
+
+  function isPalaceCbt(palace) {
+    const pMeta = L.ensurePalaceMeta(practice, palace.id);
+    return pMeta.stageTag === 'cbt' || /cbt/i.test(palace.name || '');
+  }
 
   function resolveCueStopIndex(frame) {
     const palace = activePalace();
     const cue = frame && frame.cue;
-    if (!cue) return -1;
+    if (!cue || cue.stop === undefined || cue.stop === null) return -1;
     if (cue.stop === 'target') {
       const idx = palace.stops.findIndex(s => s.id === activeStop().id);
       return idx >= 0 ? idx : 0;
@@ -2931,75 +4023,67 @@
     return -1;
   }
 
-  function isPalaceCbt(palace) {
-    const pMeta = L.ensurePalaceMeta(practice, palace.id);
-    return pMeta.stageTag === 'cbt' || /cbt/i.test(palace.name);
-  }
-
   function renderPrimaryCue(snap) {
     const frame = currentFrame();
     if (!frame) return;
     const cue = frame.cue;
-    const step = frame.step;
+    const stageLabel = currentStageLabel();
     const running = snap && snap.status === 'running';
-    const paused = snap && snap.status === 'paused';
     const phase = snap && snap.breathPhase;
 
-    // Tiny quiet meta line above the big instruction
-    const stageTag = currentStageLabel();
-    if (running || paused) {
-      $('live-stage-meta').textContent = `${stageTag} · ${step.title} · Breath ${frame.breathNumber} of ${frame.totalBreaths}`;
-    } else {
-      $('live-stage-meta').textContent = `${stageTag} · ${frame.totalBreaths} breaths · Press Start`;
-    }
+    const metaEl = $('live-stage-meta');
+    const headlineEl = $('live-cue-headline');
 
-    // ONE crystal-clear, 7-year-old-simple instruction right above the circle
-    let headline = cue.inhale;
     if (running && !isOwnPace()) {
-      headline = phase === 'exhale' ? cue.exhale : cue.inhale;
-    } else if (paused && !isOwnPace()) {
-      headline = phase === 'exhale' ? cue.exhale : cue.inhale;
-    } else if (isOwnPace()) {
-      headline = cue.own || cue.inhale;
+      const breathText = cue.breathOf8
+        ? `Breath ${cue.breathOf8} of 8`
+        : `Breath ${frame.breathNumber} of ${frame.totalBreaths}`;
+      metaEl.textContent = `${stageLabel} · ${frame.step.title} · ${breathText}`;
+      headlineEl.textContent = phase === 'exhale' ? cue.exhale : cue.inhale;
+    } else if (running && isOwnPace()) {
+      metaEl.textContent = `${stageLabel} · Breath ${frame.breathNumber} of ${frame.totalBreaths}`;
+      headlineEl.textContent = cue.inhale;
+    } else {
+      metaEl.textContent = `${stageLabel} · Breath ${frame.breathNumber} of ${frame.totalBreaths} · Press Start`;
+      headlineEl.textContent = cue.inhale;
     }
-    $('live-cue-headline').textContent = headline;
   }
 
   function updateOrbVisual(snap) {
     const orb = $('breath-orb');
     const label = $('orb-label');
     const detail = $('orb-detail');
-    const status = $('session-status');
     const timeEl = $('session-time');
+    const status = $('session-status');
     const progress = $('session-progress');
     const toggleBtn = $('timer-toggle');
 
-    const totalSec = sessionDurationSeconds();
     const inh = state.settings.inhale || 5;
     const exh = state.settings.exhale || 5;
+    const totalSec = sessionDurationSeconds();
 
-    if (!snap || snap.status === 'idle') {
+    if (!snap || snap.status === 'idle' || snap.status === 'ended') {
+      timeEl.textContent = C.formatTime(totalSec);
+      progress.value = 0;
       orb.dataset.phase = 'idle';
       orb.style.setProperty('--breath-scale', '0.78');
       orb.style.setProperty('--breath-duration', '0.45s');
       label.textContent = 'Begin';
       detail.textContent = isOwnPace() ? 'Natural breath' : `${inh}s in · ${exh}s out`;
-      status.textContent = isOwnPace() ? 'Ready · Own pace' : `Ready · ${inh}s / ${exh}s`;
-      timeEl.textContent = C.formatTime(totalSec);
-      progress.value = 0;
+      status.textContent = isOwnPace() ? 'Ready · Natural' : `Ready · ${inh}s / ${exh}s`;
       toggleBtn.textContent = 'Start';
       return;
     }
 
-    const remaining = Math.ceil(snap.remainingSeconds ?? totalSec);
-    timeEl.textContent = C.formatTime(remaining);
-    progress.value = Math.round((snap.progress || 0) * 100);
+    const rem = Math.max(0, Math.ceil(snap.remainingSeconds || 0));
+    timeEl.textContent = C.formatTime(rem);
+    const pct = snap.duration > 0 ? Math.min(100, Math.max(0, ((snap.duration - snap.remainingSeconds) / snap.duration) * 100)) : 0;
+    progress.value = pct;
 
     if (snap.status === 'paused') {
       orb.dataset.phase = 'paused';
-      orb.style.setProperty('--breath-duration', '0.35s');
       label.textContent = 'Paused';
-      detail.textContent = C.formatTime(remaining) + ' left';
+      detail.textContent = C.formatTime(rem);
       status.textContent = 'Paused';
       toggleBtn.textContent = 'Resume';
       return;
@@ -3079,7 +4163,6 @@
     const stopIdx = resolveCueStopIndex(frame);
     const concealed = Boolean(cue && cue.concealStops);
 
-    // Location banner inside drawer
     const banner = $('active-location-banner');
     const kicker = $('location-banner-kicker');
     const bannerName = $('location-banner-name');
@@ -3099,17 +4182,16 @@
     } else if (concealed) {
       kicker.textContent = 'Recall from memory';
       bannerName.textContent = stopIdx >= 0
-        ? `Stop ${stopIdx + 1} of ${palace.stops.length} · Name hidden`
-        : 'All stop labels hidden · Recall unaided';
+        ? `Landmark ${stopIdx + 1} of ${palace.stops.length} · Recall unaided`
+        : 'All labels hidden · Recall unaided';
     } else if (stopIdx >= 0 && palace.stops[stopIdx]) {
-      kicker.textContent = `Active stop ${stopIdx + 1} of ${palace.stops.length}`;
+      kicker.textContent = `Saved landmark ${stopIdx + 1} of ${palace.stops.length}`;
       bannerName.textContent = palace.stops[stopIdx].name;
     } else {
-      kicker.textContent = `Active palace · ${palace.stops.length} stops`;
+      kicker.textContent = `Active palace · ${palace.stops.length} landmarks`;
       bannerName.textContent = palace.name;
     }
 
-    // 8-Breath tracker inside drawer
     const eightBar = $('eight-breath-bar');
     const hasEightBreath = Boolean(cue && cue.breathOf8);
     if (eightBar) {
@@ -3155,7 +4237,6 @@
       exBox.hidden = true;
     }
 
-    // Part jump dots
     const dots = $('step-dots');
     if (dots.childElementCount !== frame.totalSteps) {
       dots.innerHTML = '';
@@ -3199,8 +4280,8 @@
   function renderLiveRouteStrip(activeIdx, concealed) {
     const palace = activePalace();
     const targetStop = activeStop();
-    const kindLabel = palace.kind === 'extend' ? 'Extended annex' : palace.kind === 'imagined' ? 'Imaginary palace' : 'Familiar place';
-    $('live-route-title').textContent = `${palace.name} · ${kindLabel} (${palace.stops.length} stops)`;
+    const kindLabel = palace.kind === 'extend' ? 'Extended into imagination' : palace.kind === 'imagined' ? 'Imaginary palace' : 'Familiar place';
+    $('live-route-title').textContent = `${palace.name} · ${kindLabel} (${palace.stops.length} landmarks)`;
 
     const strip = $('live-route-strip');
     strip.innerHTML = '';
@@ -3211,7 +4292,7 @@
       btn.className = 'live-route-stop';
       btn.dataset.active = i === activeIdx ? 'true' : 'false';
       btn.dataset.target = stop.id === targetStop.id ? 'true' : 'false';
-      const label = concealed ? `Stop ${i + 1} (hidden)` : stop.name;
+      const label = concealed ? `Landmark ${i + 1} (hidden)` : stop.name;
       const dot = L.hasStopContent(stop) ? '<span class="stop-dot" title="Encoded"></span>' : '';
       btn.innerHTML = `<span class="stop-idx">${i + 1}</span><span>${escapeHtml(label)}</span>${dot}`;
       btn.addEventListener('click', () => {
@@ -3269,7 +4350,7 @@
         if (frame && frame.done) {
           if (autoContinueStages && !exactStageMode) {
             if (!advanceToNextStageAutomatically()) {
-              breathOffset = 0; // loop gently if full path finished with time left
+              breathOffset = 0; // loop gently if full path completes with time left
             }
           }
         }
@@ -3469,9 +4550,10 @@
     const inh = state.settings.inhale || 5;
     const exh = state.settings.exhale || 5;
     const pace = practice.preferences.cuePace || 1;
+    const autoText = (!exactStageMode && autoContinueStages) ? ' · auto-advances stages' : '';
     $('rhythm-note').textContent = own
       ? 'Natural breath · advance instructions manually in the panel below'
-      : `${inh}s in · ${exh}s out · ${pace} breath${pace > 1 ? 's' : ''} per instruction`;
+      : `${inh}s in · ${exh}s out · ${pace} breath${pace > 1 ? 's' : ''} per instruction${autoText}`;
   }
 
   function applyRhythmSettings() {
@@ -3548,52 +4630,46 @@
 
     const edges = [];
     for (let i = 0; i < stops.length - 1; i++) {
-      const x1 = padX + i * spacing;
-      const x2 = padX + (i + 1) * spacing;
-      const isInventedEdge = palace.kind === 'extend' && i >= Math.floor(stops.length / 2) - 1;
-      edges.push(`<line class="route-edge${isInventedEdge ? ' route-edge-invented' : ''}" x1="${x1 + 20}" y1="${y}" x2="${x2 - 20}" y2="${y}" />`);
+      edges.push(`<line x1="${padX + i * spacing + 20}" y1="${y}" x2="${padX + (i + 1) * spacing - 20}" y2="${y}" stroke="#b9b098" stroke-width="1.5" />`);
     }
 
+    const active = activeStop();
     const nodes = stops.map((stop, i) => {
       const cx = padX + i * spacing;
+      const isSelected = stop.id === active.id;
+      const hasNote = L.hasStopContent(stop);
       const sMeta = L.ensureStopMeta(practice, stop.id);
-      const filled = L.hasStopContent(stop);
-      const dueState = filled ? L.describeDueState(sMeta.review, Date.now()) : { status: 'empty', label: '' };
-      const selected = stop.id === activeStop().id;
-      const showLabel = !concealed || (routeCheck && routeCheck.revealed[i]);
-      const shortName = showLabel
-        ? (stop.name.length > 18 ? stop.name.slice(0, 17) + '…' : stop.name)
-        : `Stop ${i + 1} (?)`;
-      const statusText = !showLabel ? 'hidden'
-        : dueState.status === 'due' ? 'due now'
-          : filled ? (sMeta.identityArea || 'encoded')
-            : 'empty';
-
+      const due = hasNote ? L.describeDueState(sMeta.review, Date.now()) : null;
+      const fill = isSelected ? '#eef1e8' : hasNote ? '#f1ebd9' : '#fbf8ef';
+      const stroke = isSelected ? '#4f5e4d' : due && due.isDue ? '#8c6b32' : '#756a49';
+      const rawName = concealed ? `Landmark ${i + 1}` : stop.name;
+      const short = rawName.length > 16 ? `${rawName.slice(0, 15)}…` : rawName;
+      const areaLabel = sMeta.identityArea ? sMeta.identityArea : '';
       return `
-        <g class="route-node" data-stop-id="${escapeHtml(stop.id)}" data-selected="${selected}" data-filled="${filled}" data-due="${dueState.status === 'due'}" tabindex="0" role="button" aria-label="Stop ${i + 1}: ${escapeHtml(showLabel ? stop.name : 'hidden')}">
-          <circle class="route-node-ring" cx="${cx}" cy="${y}" r="22"></circle>
-          <circle class="route-node-circle" cx="${cx}" cy="${y}" r="17"></circle>
-          <text class="route-node-num" x="${cx}" y="${y}">${i + 1}</text>
-          <text class="route-node-label" x="${cx}" y="${y + 34}">${escapeHtml(shortName)}</text>
-          <text class="route-node-status" x="${cx}" y="${y + 50}">${escapeHtml(statusText)}</text>
-        </g>`;
+        <g class="map-node" data-stop-id="${escapeHtml(stop.id)}" tabindex="0" role="button" aria-label="Select landmark ${i + 1}: ${escapeHtml(rawName)}">
+          ${isSelected ? `<circle cx="${cx}" cy="${y}" r="24" fill="none" stroke="#4f5e4d" stroke-width="1.5" opacity="0.55" />` : ''}
+          <circle cx="${cx}" cy="${y}" r="18" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? 2 : 1.5}" />
+          <text x="${cx}" y="${y + 5}" text-anchor="middle" font-size="13" font-weight="600" fill="#23211a">${i + 1}</text>
+          <text x="${cx}" y="${y + 38}" text-anchor="middle" font-size="12" fill="#23211a">${escapeHtml(short)}</text>
+          ${areaLabel ? `<text x="${cx}" y="${y + 54}" text-anchor="middle" font-size="10" fill="#6b6454">${escapeHtml(areaLabel)}</text>` : ''}
+        </g>
+      `;
     });
 
-    container.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Ordered spatial route for ${escapeHtml(palace.name)}">${edges.join('')}${nodes.join('')}</svg>`;
-
-    container.querySelectorAll('.route-node').forEach(node => {
-      const select = () => {
+    container.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Palace spatial route with ${stops.length} landmarks">${edges.join('')}${nodes.join('')}</svg>`;
+    container.querySelectorAll('.map-node').forEach(node => {
+      const pick = () => {
         selectedStopId = node.dataset.stopId;
         revealed = false;
         rebuildCourse(false);
         renderAllGuide(clock ? clock.snapshot() : null);
         renderPalace();
       };
-      node.addEventListener('click', select);
+      node.addEventListener('click', pick);
       node.addEventListener('keydown', e => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          select();
+          pick();
         }
       });
     });
@@ -3601,139 +4677,148 @@
 
   function renderRouteCheck(palace) {
     const panel = $('route-check-panel');
-    const toggleBtn = $('toggle-route-check');
+    const toggle = $('toggle-route-check');
     if (!routeCheck) {
       panel.hidden = true;
-      toggleBtn.setAttribute('aria-pressed', 'false');
-      toggleBtn.textContent = 'Test route from memory';
+      toggle.setAttribute('aria-pressed', 'false');
+      toggle.textContent = 'Test route from memory';
       return;
     }
 
     panel.hidden = false;
-    toggleBtn.setAttribute('aria-pressed', 'true');
-    toggleBtn.textContent = 'Exit route test';
+    toggle.setAttribute('aria-pressed', 'true');
+    toggle.textContent = 'Close route test';
 
     const list = $('route-check-list');
     list.innerHTML = '';
     palace.stops.forEach((stop, i) => {
       const li = document.createElement('li');
-      const isRevealed = routeCheck.revealed[i];
-      const mark = routeCheck.checked[i];
-
-      const label = document.createElement('span');
-      label.className = 'route-check-item-label';
-      label.textContent = isRevealed
-        ? `${i + 1}. ${stop.name}${mark ? (mark === 'recalled' ? ' ✓' : ' (peeked)') : ''}`
-        : `${i + 1}. [Recall this spot first]`;
-
-      const actions = document.createElement('div');
-      actions.className = 'route-check-item-actions';
-
-      if (!isRevealed) {
-        const revBtn = document.createElement('button');
-        revBtn.type = 'button';
-        revBtn.className = 'button button-compact';
-        revBtn.textContent = 'Reveal';
+      const isRevealed = Boolean(routeCheck.revealed[i]);
+      const outcome = routeCheck.outcomes[i] || '';
+      li.innerHTML = `
+        <span class="route-check-name"><strong>${i + 1}.</strong> ${isRevealed ? escapeHtml(stop.name) : '<em>Recall this landmark in your mind first…</em>'}</span>
+        <span class="route-check-btns">
+          ${!isRevealed ? `<button type="button" class="button button-compact" data-act="reveal">Reveal</button>` : ''}
+          <button type="button" class="button button-compact" data-act="recalled" aria-pressed="${outcome === 'recalled'}">Recalled</button>
+          <button type="button" class="button button-compact" data-act="peeked" aria-pressed="${outcome === 'peeked'}">Needed peek</button>
+        </span>
+      `;
+      const revBtn = li.querySelector('[data-act="reveal"]');
+      if (revBtn) {
         revBtn.addEventListener('click', () => {
           routeCheck = L.revealRouteStop(routeCheck, i);
-          renderPalace();
+          renderRouteCheck(palace);
         });
-        actions.appendChild(revBtn);
-      } else {
-        const okBtn = document.createElement('button');
-        okBtn.type = 'button';
-        okBtn.className = 'button button-compact' + (mark === 'recalled' ? ' primary' : '');
-        okBtn.textContent = 'Recalled';
-        okBtn.addEventListener('click', () => {
-          routeCheck = L.markRouteStop(routeCheck, i, 'recalled');
-          renderPalace();
-        });
-        const peekBtn = document.createElement('button');
-        peekBtn.type = 'button';
-        peekBtn.className = 'button button-compact';
-        peekBtn.textContent = 'Peeked';
-        peekBtn.addEventListener('click', () => {
-          routeCheck = L.markRouteStop(routeCheck, i, 'peeked');
-          renderPalace();
-        });
-        actions.appendChild(okBtn);
-        actions.appendChild(peekBtn);
       }
-
-      li.appendChild(label);
-      li.appendChild(actions);
+      li.querySelector('[data-act="recalled"]').addEventListener('click', () => {
+        routeCheck = L.revealRouteStop(routeCheck, i);
+        routeCheck = L.markRouteStop(routeCheck, i, 'recalled');
+        renderRouteCheck(palace);
+      });
+      li.querySelector('[data-act="peeked"]').addEventListener('click', () => {
+        routeCheck = L.revealRouteStop(routeCheck, i);
+        routeCheck = L.markRouteStop(routeCheck, i, 'peeked');
+        renderRouteCheck(palace);
+      });
       list.appendChild(li);
     });
 
-    $('route-check-complete').disabled = !routeCheck.completed;
-    $('route-check-status').textContent = routeCheck.completed
-      ? (L.routeCheckPassed(routeCheck)
-        ? 'All stops recalled cleanly in order! Mark verified to log this check.'
-        : 'Route walk finished. Walk any peeked stops once more on the breath.')
-      : 'Picture each stop in order before revealing it, then mark Recalled or Peeked.';
+    const passed = L.routeCheckPassed(routeCheck);
+    $('route-check-status').textContent = passed
+      ? 'All landmarks recalled unaided. Click Mark route verified to record this pass.'
+      : 'Walk your palace in order, reveal each landmark to verify, and mark whether you recalled it unaided.';
   }
 
-  function renderStopCards(palace) {
-    const wrap = $('palace-stops');
-    wrap.innerHTML = '';
-    const concealed = Boolean(routeCheck);
-    palace.stops.forEach((stop, i) => {
-      const sMeta = L.ensureStopMeta(practice, stop.id);
-      const filled = L.hasStopContent(stop);
-      const due = filled ? L.describeDueState(sMeta.review, Date.now()) : null;
+  function renderPalace() {
+    const palace = activePalace();
+    const stop = activeStop();
+    const pMeta = L.ensurePalaceMeta(practice, palace.id);
+    const sMeta = L.ensureStopMeta(practice, stop.id);
 
+    const sel = $('palace-select');
+    sel.innerHTML = '';
+    state.palaces.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      if (p.id === palace.id) opt.selected = true;
+      sel.appendChild(opt);
+    });
+
+    $('place-kind').value = palace.kind || 'imagined';
+
+    const kindDesc = palace.kind === 'extend'
+      ? 'Extended into imagination — bridge smoothly from a familiar place across a threshold into newly imagined space.'
+      : palace.kind === 'imagined'
+        ? 'Wholly imaginary palace — keep landmarks vivid, high-contrast, and in one clean order.'
+        : 'Familiar known place — warm-up route using effortless spatial memory.';
+    $('route-description').textContent = pMeta.purpose ? `${pMeta.purpose} (${kindDesc})` : kindDesc;
+
+    const stats = L.getPalaceStats(palace, practice, Date.now());
+    const doorText = pMeta.doorSymbol ? ` · Hub emblem: ${pMeta.doorSymbol}` : '';
+    $('palace-stats-line').textContent = `${stats.encoded} of ${stats.totalStops} landmarks encoded · ${stats.dueCount} due for recall · ${pMeta.routeChecksPassed || 0} route checks passed${doorText}`;
+
+    renderDueBanner();
+    renderSpatialMap(palace);
+    renderRouteCheck(palace);
+
+    const stopsEl = $('palace-stops');
+    stopsEl.innerHTML = '';
+    palace.stops.forEach((st, i) => {
+      const stMeta = L.ensureStopMeta(practice, st.id);
+      const hasNote = L.hasStopContent(st);
+      const due = hasNote ? L.describeDueState(stMeta.review, Date.now()) : null;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'palace-stop';
-      btn.setAttribute('aria-pressed', stop.id === activeStop().id ? 'true' : 'false');
-      const nameText = concealed && !routeCheck.revealed[i] ? `Stop ${i + 1} (hidden)` : stop.name;
-      const cuePreview = concealed ? 'Route check active'
-        : stop.cue ? (stop.cue.length > 48 ? stop.cue.slice(0, 47) + '…' : stop.cue)
-          : (filled ? 'Memory encoded' : 'Empty stop');
-      const statusBadge = due && due.status === 'due' ? ' · Due' : sMeta.identityArea ? ` · ${sMeta.identityArea}` : '';
-
+      btn.className = 'stop-card';
+      btn.setAttribute('aria-pressed', st.id === stop.id ? 'true' : 'false');
+      const areaBadge = stMeta.identityArea ? ` · ${stMeta.identityArea}` : '';
+      const preview = routeCheck
+        ? 'Hidden during route test'
+        : (st.cue ? st.cue.slice(0, 62) + (st.cue.length > 62 ? '…' : '') : 'Empty landmark — ready to encode');
+      const dueText = due ? due.label : '';
       btn.innerHTML = `
-        <span class="stop-index">Stop ${i + 1}${escapeHtml(statusBadge)}</span>
-        <strong class="stop-name">${escapeHtml(nameText)}</strong>
-        <span class="stop-preview">${escapeHtml(cuePreview)}</span>`;
+        <span class="stop-card-num">Landmark ${i + 1}${escapeHtml(areaBadge)}</span>
+        <strong class="stop-card-name">${routeCheck ? `Landmark ${i + 1}` : escapeHtml(st.name)}</strong>
+        <span class="stop-card-preview">${escapeHtml(preview)}</span>
+        ${dueText ? `<span class="stop-card-due" data-due="${due.isDue ? 'true' : 'false'}">${escapeHtml(dueText)}</span>` : ''}
+      `;
       btn.addEventListener('click', () => {
-        selectedStopId = stop.id;
+        selectedStopId = st.id;
         revealed = false;
         rebuildCourse(false);
         renderAllGuide(clock ? clock.snapshot() : null);
         renderPalace();
       });
-      wrap.appendChild(btn);
+      stopsEl.appendChild(btn);
     });
-  }
 
-  function renderSelectedStopDetails(palace, stop) {
     const idx = palace.stops.findIndex(s => s.id === stop.id);
-    const sMeta = L.ensureStopMeta(practice, stop.id);
-    const filled = L.hasStopContent(stop);
-    const due = filled ? L.describeDueState(sMeta.review, Date.now()) : null;
+    $('current-stop-label').textContent = `Landmark ${idx + 1} · ${stop.name}`;
+    const hasCurrentNote = L.hasStopContent(stop);
+    const currentDue = hasCurrentNote ? L.describeDueState(sMeta.review, Date.now()) : null;
+    $('stop-review-badge').textContent = currentDue
+      ? `${currentDue.label}${sMeta.review.streak ? ` · Streak ${sMeta.review.streak}` : ''}`
+      : 'No memory card stored yet on this landmark.';
 
-    $('current-stop-label').textContent = `Stop ${idx + 1} · ${stop.name}`;
-    $('stop-review-badge').textContent = due
-      ? `${due.label}${sMeta.review.attempts ? ` · ${sMeta.review.attempts} recall checks` : ''}`
-      : 'No memory encoded at this stop yet.';
-
-    const revBtn = $('reveal-reminder');
-    revBtn.setAttribute('aria-expanded', revealed ? 'true' : 'false');
-    revBtn.textContent = revealed ? 'Hide stored memory' : 'Reveal stored memory';
-    revBtn.disabled = !filled;
+    const revealBtn = $('reveal-reminder');
+    revealBtn.hidden = !hasCurrentNote;
+    revealBtn.setAttribute('aria-expanded', revealed ? 'true' : 'false');
+    revealBtn.textContent = revealed ? 'Hide stored memory' : 'Reveal stored memory';
 
     const revealBox = $('memory-reveal');
     const assessBox = $('recall-assess');
-    if (revealed && filled) {
+    if (hasCurrentNote && revealed) {
       revealBox.hidden = false;
       const rows = [];
       if (sMeta.identityArea) rows.push(['Identity area', sMeta.identityArea]);
-      if (stop.cue) rows.push(['Mnemonic symbol', stop.cue]);
-      if (stop.event) rows.push(['Real event', stop.event]);
-      if (sMeta.feelingThen) rows.push(['Feeling then', sMeta.feelingThen]);
-      if (stop.meaning) rows.push(['Grounded meaning', stop.meaning]);
-      if (stop.action) rows.push(['Next action', stop.action]);
+      if (sMeta.eventDate) rows.push(['When', sMeta.eventDate]);
+      if (sMeta.certainty) rows.push(['Certainty', sMeta.certainty]);
+      if (stop.cue) rows.push(['1. Vivid symbol', stop.cue]);
+      if (stop.event) rows.push(['2. Real event', stop.event]);
+      if (sMeta.feelingThen) rows.push(['3. Felt then', sMeta.feelingThen]);
+      if (stop.meaning) rows.push(['4. Meaning today', stop.meaning]);
+      if (stop.action) rows.push(['5. Next action', stop.action]);
       if (sMeta.uncertaintyNote) rows.push(['Uncertain / open', sMeta.uncertaintyNote]);
       revealBox.innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>`;
 
@@ -3745,6 +4830,7 @@
       assessBox.hidden = true;
     }
 
+    // 5-Element Memory Card inputs
     $('note-area').value = sMeta.identityArea || '';
     $('note-date').value = sMeta.eventDate || '';
     $('note-certainty').value = sMeta.certainty || '';
@@ -3755,183 +4841,104 @@
     $('note-action').value = stop.action || '';
     $('note-uncertainty').value = sMeta.uncertaintyNote || '';
 
-    $('meaning-history-count').textContent = String(sMeta.meaningHistory.length);
-    const mhList = $('meaning-history-list');
-    mhList.innerHTML = sMeta.meaningHistory.length
-      ? sMeta.meaningHistory.slice().reverse().map(item =>
-        `<li><time>${escapeHtml(formatShortDate(item.recordedAt) || 'Earlier')}</time>${escapeHtml(item.text)}</li>`
-      ).join('')
-      : '<li class="micro">No archived meanings yet.</li>';
+    // Meaning History
+    const mHistory = sMeta.meaningHistory || [];
+    $('meaning-history-count').textContent = String(mHistory.length);
+    const mList = $('meaning-history-list');
+    mList.innerHTML = mHistory.length
+      ? mHistory.map(entry => `<li><span class="hist-date">${escapeHtml(formatShortDate(entry.recordedAt))}</span><span>${escapeHtml(entry.text)}</span></li>`).join('')
+      : '<li class="micro">Archive your current meaning before revising it to track identity growth over time.</li>';
 
-    const alList = $('action-log-list');
-    alList.innerHTML = sMeta.actionLog.length
-      ? sMeta.actionLog.slice().reverse().map(item =>
-        `<li><span class="history-meta">${escapeHtml(item.status.toUpperCase())} · ${escapeHtml(formatShortDate(item.triedAt))}</span>${escapeHtml(item.outcome || item.action)}</li>`
-      ).join('')
-      : '<li class="micro">No real-world outcomes logged yet.</li>';
-  }
+    // Real-World Action Log
+    const aLog = sMeta.actionLog || [];
+    const aList = $('action-log-list');
+    aList.innerHTML = aLog.length
+      ? aLog.map(entry => `<li><span class="hist-date">${escapeHtml(formatShortDate(entry.triedAt))} · ${escapeHtml(entry.status)}</span><span>${escapeHtml(entry.outcome || entry.action)}</span></li>`).join('')
+      : '<li class="micro">Log what happened when you tried this action in real life.</li>';
 
-  function renderRouteEditor(palace) {
-    const pMeta = L.ensurePalaceMeta(practice, palace.id);
-    $('palace-name').value = palace.name;
+    // Route & Landmark Editor
+    $('palace-name').value = palace.name || '';
     $('palace-door-symbol').value = pMeta.doorSymbol || '';
     $('palace-purpose').value = pMeta.purpose || '';
 
-    const list = $('stop-editors');
-    list.innerHTML = '';
-    palace.stops.forEach((stop, i) => {
+    const editors = $('stop-editors');
+    editors.innerHTML = '';
+    palace.stops.forEach((st, i) => {
       const row = document.createElement('div');
-      row.className = 'stop-editor';
-
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.value = stop.name;
-      input.setAttribute('aria-label', `Stop ${i + 1} name`);
+      row.className = 'stop-editor-row';
+      row.innerHTML = `
+        <span class="stop-editor-num">${i + 1}</span>
+        <input type="text" value="${escapeHtml(st.name)}" aria-label="Landmark ${i + 1} name">
+        <button type="button" class="button button-compact" data-move="-1" ${i === 0 ? 'disabled' : ''} title="Move earlier">↑</button>
+        <button type="button" class="button button-compact" data-move="1" ${i === palace.stops.length - 1 ? 'disabled' : ''} title="Move later">↓</button>
+        <button type="button" class="text-button" data-remove="1" ${palace.stops.length <= 2 ? 'disabled' : ''}>Remove</button>
+      `;
+      const input = row.querySelector('input');
       input.addEventListener('input', () => {
-        stop.name = input.value.trim() || `Stop ${i + 1}`;
+        st.name = input.value.trim() || `Landmark ${i + 1}`;
         saveAll();
-        rebuildCourse(false);
-        renderAllGuide(clock ? clock.snapshot() : null);
         renderSpatialMap(palace);
-        renderStopCards(palace);
-        $('current-stop-label').textContent = `Stop ${palace.stops.findIndex(s => s.id === activeStop().id) + 1} · ${activeStop().name}`;
-      });
-
-      const actions = document.createElement('div');
-      actions.className = 'stop-editor-actions';
-
-      const up = document.createElement('button');
-      up.type = 'button';
-      up.className = 'text-button';
-      up.textContent = 'Up';
-      up.disabled = i === 0;
-      up.addEventListener('click', () => {
-        const tmp = palace.stops[i - 1];
-        palace.stops[i - 1] = stop;
-        palace.stops[i] = tmp;
-        saveAll();
-        rebuildCourse(false);
         renderAllGuide(clock ? clock.snapshot() : null);
-        renderPalace();
       });
-
-      const down = document.createElement('button');
-      down.type = 'button';
-      down.className = 'text-button';
-      down.textContent = 'Down';
-      down.disabled = i === palace.stops.length - 1;
-      down.addEventListener('click', () => {
-        const tmp = palace.stops[i + 1];
-        palace.stops[i + 1] = stop;
-        palace.stops[i] = tmp;
-        saveAll();
-        rebuildCourse(false);
-        renderAllGuide(clock ? clock.snapshot() : null);
-        renderPalace();
+      row.querySelectorAll('[data-move]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const dir = Number(btn.dataset.move);
+          const target = i + dir;
+          if (target < 0 || target >= palace.stops.length) return;
+          const [moved] = palace.stops.splice(i, 1);
+          palace.stops.splice(target, 0, moved);
+          saveAll();
+          renderPalace();
+          renderAllGuide(clock ? clock.snapshot() : null);
+        });
       });
-
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'text-button';
-      remove.textContent = 'Remove';
-      remove.disabled = palace.stops.length <= 2;
-      remove.addEventListener('click', () => {
+      row.querySelector('[data-remove]').addEventListener('click', () => {
+        if (palace.stops.length <= 2) return;
         palace.stops.splice(i, 1);
-        delete practice.stops[stop.id];
-        if (selectedStopId === stop.id) selectedStopId = palace.stops[0].id;
+        if (selectedStopId === st.id) selectedStopId = palace.stops[0].id;
         saveAll();
-        rebuildCourse(false);
-        renderAllGuide(clock ? clock.snapshot() : null);
         renderPalace();
+        renderAllGuide(clock ? clock.snapshot() : null);
       });
-
-      actions.append(up, down, remove);
-      row.append(input, actions);
-      list.appendChild(row);
+      editors.appendChild(row);
     });
 
     $('delete-palace').disabled = state.palaces.length <= 1;
-  }
 
-  function renderEntranceHall() {
+    // Persistent Hub (All Palaces Index)
     $('palace-count').textContent = String(state.palaces.length);
-    const container = $('palace-index-list');
-    container.innerHTML = '';
-    const now = Date.now();
-
+    const idxList = $('palace-index-list');
+    idxList.innerHTML = '';
     state.palaces.forEach(p => {
-      const pMeta = L.ensurePalaceMeta(practice, p.id);
-      const stats = L.getPalaceStats(p, practice, now);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'palace-index-row';
-      btn.dataset.active = p.id === state.activePalaceId ? 'true' : 'false';
-
-      const emblem = pMeta.doorSymbol ? `Door · ${pMeta.doorSymbol}` : (pMeta.stageTag ? `Stage ${pMeta.stageTag.toUpperCase()}` : p.kind);
-      const kindText = p.kind === 'extend' ? 'Extended annex' : p.kind === 'imagined' ? 'Imaginary palace' : 'Familiar place';
-
-      btn.innerHTML = `
-        <div class="palace-door-top">
-          <span class="palace-door-name">${escapeHtml(p.name)}</span>
-          <span class="palace-door-emblem">${escapeHtml(emblem)}</span>
-        </div>
-        <span class="palace-door-purpose">${escapeHtml(pMeta.purpose || kindText)}</span>
-        <span class="palace-door-stats">${stats.encoded}/${stats.totalStops} encoded · ${stats.dueCount} due · ${stats.routeChecks} route checks</span>`;
-
-      btn.addEventListener('click', () => {
+      const meta = L.ensurePalaceMeta(practice, p.id);
+      const pStats = L.getPalaceStats(p, practice, Date.now());
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'palace-door-card';
+      item.dataset.active = p.id === palace.id ? 'true' : 'false';
+      const emblem = meta.doorSymbol || (p.kind === 'imagined' ? 'Star' : p.kind === 'extend' ? 'Arch' : 'Key');
+      item.innerHTML = `
+        <span class="door-emblem">${escapeHtml(emblem)}</span>
+        <strong>${escapeHtml(p.name)}</strong>
+        <span class="micro">${pStats.encoded}/${pStats.totalStops} encoded${pStats.dueCount ? ` · ${pStats.dueCount} due` : ''}</span>
+      `;
+      item.addEventListener('click', () => {
         state.activePalaceId = p.id;
         selectedStopId = p.stops[0] ? p.stops[0].id : '';
         revealed = false;
         routeCheck = null;
         saveAll();
-        rebuildCourse(true);
-        updateOrbVisual(clock ? clock.snapshot() : null);
-        renderAllGuide(clock ? clock.snapshot() : null);
+        rebuildCourse(false);
         renderPalace();
+        renderAllGuide(clock ? clock.snapshot() : null);
       });
-      container.appendChild(btn);
+      idxList.appendChild(item);
     });
   }
 
-  function renderPalace() {
-    const palace = activePalace();
-    const stop = activeStop();
-    const pMeta = L.ensurePalaceMeta(practice, palace.id);
-    const stats = L.getPalaceStats(palace, practice, Date.now());
+  // ---- Event Wiring ----
 
-    renderPresetOptions();
-    renderDueBanner();
-
-    const sel = $('palace-select');
-    sel.innerHTML = '';
-    state.palaces.forEach(p => {
-      const opt = document.createElement('option');
-      opt.value = p.id;
-      opt.textContent = p.name;
-      sel.appendChild(opt);
-    });
-    sel.value = palace.id;
-    $('place-kind').value = palace.kind;
-
-    const kindDesc = palace.kind === 'familiar'
-      ? 'Familiar place — minimal effort so attention stays on vivid images and memories.'
-      : palace.kind === 'extend'
-        ? 'Extended annex — starts in a familiar room and opens into invented stops.'
-        : 'Wholly imaginary palace — anchored by its named door in your Entrance Hall.';
-    $('route-description').textContent = pMeta.purpose ? `${pMeta.purpose} (${kindDesc})` : kindDesc;
-    $('palace-stats-line').textContent = `${stats.encoded} of ${stats.totalStops} stops encoded · ${stats.dueCount} due for delayed recall · ${stats.routeChecks} route checks passed${pMeta.doorSymbol ? ` · Entrance Hall door: ${pMeta.doorSymbol}` : ''}`;
-
-    renderSpatialMap(palace);
-    renderRouteCheck(palace);
-    renderStopCards(palace);
-    renderSelectedStopDetails(palace, stop);
-    renderRouteEditor(palace);
-    renderEntranceHall();
-  }
-
-  // ---- Reveal Extra Panel Button ----
-
-  function setDrawerOpen(open, scrollIntoView) {
+  function setDrawerOpen(open) {
     const drawer = $('extra-studio-drawer');
     const btn = $('toggle-extra-panel');
     if (!drawer || !btn) return;
@@ -3940,137 +4947,141 @@
     btn.textContent = open
       ? 'Hide instructions, stages & palaces'
       : 'Show instructions, stages & palaces';
-    if (open && scrollIntoView) {
-      drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   }
 
   $('toggle-extra-panel').addEventListener('click', () => {
-    const isOpen = !$('extra-studio-drawer').hidden;
-    setDrawerOpen(!isOpen, !isOpen);
-  });
-
-  // ---- Event Wiring ----
-
-  $('auto-advance-stages').addEventListener('change', () => {
-    autoContinueStages = $('auto-advance-stages').checked;
-  });
-
-  document.querySelectorAll('#practice-modes button[data-mode]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.settings.mode = btn.dataset.mode;
-      saveAll();
-      renderModeAndStageBar();
-      rebuildCourse(true);
-      updateOrbVisual(clock ? clock.snapshot() : null);
-      renderAllGuide(clock ? clock.snapshot() : null);
-    });
-  });
-
-  document.querySelectorAll('#stage-bar button[data-stage]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      practice.preferences.masteryStage = btn.dataset.stage;
-      saveAll();
-      renderModeAndStageBar();
-      rebuildCourse(true);
-      updateOrbVisual(clock ? clock.snapshot() : null);
-      renderAllGuide(clock ? clock.snapshot() : null);
-    });
-  });
-
-  $('open-cbt-palace').addEventListener('click', () => {
-    let existing = state.palaces.find(p => isPalaceCbt(p));
-    if (!existing) {
-      const preset = CUR.PALACE_PRESETS.find(p => p.id === 'cbt-palace');
-      if (preset) {
-        existing = buildPalaceFromPreset(preset);
-        state.palaces.push(existing);
-        applyPresetMeta(existing, preset);
-      }
-    }
-    if (existing) {
-      state.activePalaceId = existing.id;
-      selectedStopId = existing.stops[0].id;
-      revealed = false;
-      routeCheck = null;
-      saveAll();
-      rebuildCourse(true);
-      updateOrbVisual(clock ? clock.snapshot() : null);
-      renderAllGuide(clock ? clock.snapshot() : null);
-      renderPalace();
+    const drawer = $('extra-studio-drawer');
+    const willOpen = drawer.hidden;
+    setDrawerOpen(willOpen);
+    if (willOpen) {
+      drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
 
-  // Manual breath step override inside drawer
-  $('step-prev').addEventListener('click', () => {
-    const pace = practice.preferences.cuePace || 1;
-    breathOffset = Math.max(0, breathOffset - pace);
-    renderAllGuide(clock ? clock.snapshot() : null);
-  });
-
-  $('step-next').addEventListener('click', () => {
-    const frame = currentFrame();
-    const pace = practice.preferences.cuePace || 1;
-    if (frame && breathOffset + pace < frame.totalBreaths) {
-      breathOffset += pace;
-    }
-    renderAllGuide(clock ? clock.snapshot() : null);
-  });
-
-  $('guide-hold').addEventListener('click', () => {
-    held = !held;
-    renderAllGuide(clock ? clock.snapshot() : null);
-  });
-
-  // Metronome & Completion controls
+  // Primary metronome controls
   $('breath-orb').addEventListener('click', toggleSession);
   $('timer-toggle').addEventListener('click', toggleSession);
   $('timer-end').addEventListener('click', endSession);
-  $('completion-restart').addEventListener('click', startSession);
 
+  $('quick-bell').addEventListener('click', () => {
+    state.settings.bell = !state.settings.bell;
+    saveAll();
+    syncSettingsUI();
+    if (clock && clock.snapshot().status === 'running') {
+      audio.bellVolume = state.settings.bell ? (state.settings.volume ?? 0.85) : 0;
+    }
+  });
+
+  // Completion card actions
   $('completion-next-stage').addEventListener('click', () => {
     if (advanceToNextStageAutomatically()) {
       startSession();
     }
   });
-
+  $('completion-restart').addEventListener('click', () => startSession());
   $('completion-notes').addEventListener('click', () => {
-    setDrawerOpen(true, false);
-    const palaceSec = $('palace');
-    if (palaceSec) palaceSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setDrawerOpen(true);
+    const panel = $('notes-panel');
+    if (panel) panel.open = true;
+    const palaceEl = $('palace');
+    if (palaceEl) palaceEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  $('quick-bell').addEventListener('click', () => {
-    state.settings.bell = !state.settings.bell;
-    $('bell-enabled').checked = state.settings.bell;
-    audio.bellVolume = state.settings.bell ? (state.settings.volume ?? 0.85) : 0;
+  // Mode & Stage tabs inside drawer
+  $('practice-modes').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-mode]');
+    if (!btn) return;
+    state.settings.mode = btn.dataset.mode;
     saveAll();
+    renderModeAndStageBar();
+    rebuildCourse(true);
+    if (!clock || clock.snapshot().status !== 'running') {
+      updateOrbVisual(null);
+    }
+    renderAllGuide(clock ? clock.snapshot() : null);
+  });
+
+  $('stage-bar').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-stage]');
+    if (!btn) return;
+    state.settings.mode = 'build';
+    practice.preferences.masteryStage = btn.dataset.stage;
+    saveAll();
+    renderModeAndStageBar();
+    rebuildCourse(true);
+    if (!clock || clock.snapshot().status !== 'running') {
+      updateOrbVisual(null);
+    }
+    renderAllGuide(clock ? clock.snapshot() : null);
+  });
+
+  $('auto-advance-stages').addEventListener('change', e => {
+    autoContinueStages = Boolean(e.target.checked);
     syncSettingsUI();
-    if (state.settings.bell) {
-      audio.preview();
-      pulseBellIcon();
+  });
+
+  $('open-cbt-palace').addEventListener('click', () => {
+    let cbt = state.palaces.find(p => isPalaceCbt(p));
+    if (!cbt) {
+      const preset = CUR.PALACE_PRESETS.find(p => p.id === 'cbt-palace');
+      if (preset) {
+        cbt = buildPalaceFromPreset(preset);
+        state.palaces.push(cbt);
+        applyPresetMeta(cbt, preset);
+      }
+    }
+    if (cbt) {
+      state.activePalaceId = cbt.id;
+      selectedStopId = cbt.stops[0] ? cbt.stops[0].id : '';
+      saveAll();
+      rebuildCourse(false);
+      renderPalace();
+      renderAllGuide(clock ? clock.snapshot() : null);
     }
   });
 
+  // Guide breath steppers inside drawer
+  $('step-prev').addEventListener('click', () => {
+    const pace = practice.preferences.cuePace || 1;
+    breathOffset = Math.max(0, breathOffset - pace);
+    renderAllGuide(clock ? clock.snapshot() : null);
+  });
+  $('step-next').addEventListener('click', () => {
+    const frame = currentFrame();
+    const pace = practice.preferences.cuePace || 1;
+    if (frame && breathOffset + pace < frame.totalBreaths) {
+      breathOffset += pace;
+      renderAllGuide(clock ? clock.snapshot() : null);
+    }
+  });
+  $('guide-hold').addEventListener('click', () => {
+    held = !held;
+    renderAllGuide(clock ? clock.snapshot() : null);
+  });
+
+  // Rhythm & Sound controls
   $('breathing-rhythm').addEventListener('change', () => {
-    const val = $('breathing-rhythm').value;
-    if (val === '4-4') { $('inhale-seconds').value = '4'; $('exhale-seconds').value = '4'; }
-    else if (val === '4-6') { $('inhale-seconds').value = '4'; $('exhale-seconds').value = '6'; }
-    else if (val === '5-5') { $('inhale-seconds').value = '5'; $('exhale-seconds').value = '5'; }
-    else if (val === '6-6') { $('inhale-seconds').value = '6'; $('exhale-seconds').value = '6'; }
-    const own = val === 'own';
+    const v = $('breathing-rhythm').value;
+    if (v === '4-4') { $('inhale-seconds').value = '4'; $('exhale-seconds').value = '4'; }
+    else if (v === '4-6') { $('inhale-seconds').value = '4'; $('exhale-seconds').value = '6'; }
+    else if (v === '5-5') { $('inhale-seconds').value = '5'; $('exhale-seconds').value = '5'; }
+    else if (v === '6-6') { $('inhale-seconds').value = '6'; $('exhale-seconds').value = '6'; }
+    const own = v === 'own';
     $('inhale-seconds').disabled = own;
     $('exhale-seconds').disabled = own;
   });
 
   $('apply-rhythm').addEventListener('click', applyRhythmSettings);
+  $('session-length').addEventListener('change', applyRhythmSettings);
+  $('cue-pace').addEventListener('change', applyRhythmSettings);
 
-  // Audio & voice controls
   $('bell-enabled').addEventListener('change', () => {
     state.settings.bell = $('bell-enabled').checked;
-    audio.bellVolume = state.settings.bell ? (state.settings.volume ?? 0.85) : 0;
     saveAll();
     syncSettingsUI();
+    if (clock && clock.snapshot().status === 'running') {
+      audio.bellVolume = state.settings.bell ? (state.settings.volume ?? 0.85) : 0;
+    }
   });
 
   $('stage-chime-enabled').addEventListener('change', () => {
@@ -4103,15 +5114,16 @@
   });
 
   $('bell-volume').addEventListener('input', () => {
-    state.settings.volume = (Number($('bell-volume').value) || 0) / 100;
+    state.settings.volume = Math.max(0, Math.min(1.5, Number($('bell-volume').value) / 100));
     audio.bellVolume = state.settings.bell ? state.settings.volume : 0;
     saveAll();
   });
 
   $('ambient-volume').addEventListener('input', () => {
-    const val = (Number($('ambient-volume').value) || 0) / 100;
-    practice.preferences.ambientVolume = val;
-    audio.setAmbientVolume(val);
+    practice.preferences.ambientVolume = Math.max(0, Math.min(1.5, Number($('ambient-volume').value) / 100));
+    if (typeof audio.setAmbientVolume === 'function') {
+      audio.setAmbientVolume(practice.preferences.ambientVolume);
+    }
     saveAll();
   });
 
@@ -4122,41 +5134,34 @@
   });
 
   $('voice-rate').addEventListener('input', () => {
-    practice.preferences.voiceRate = (Number($('voice-rate').value) || 90) / 100;
+    practice.preferences.voiceRate = Math.max(0.75, Math.min(1.15, Number($('voice-rate').value) / 100));
     if (voice) voice.configure({ mode: practice.preferences.voice, rate: practice.preferences.voiceRate });
     saveAll();
   });
 
   $('test-bell').addEventListener('click', () => {
-    audio.bellVolume = state.settings.volume ?? 0.85;
+    audio.start({ frequency: 0, bellVolume: state.settings.volume ?? 0.85, ambientVolume: 0 });
     audio.preview();
-    pulseBellIcon();
   });
-
   $('test-chime').addEventListener('click', () => {
-    audio.bellVolume = state.settings.volume ?? 0.85;
+    audio.start({ frequency: 0, bellVolume: state.settings.volume ?? 0.85, ambientVolume: 0 });
     audio.transition();
   });
-
   $('test-voice').addEventListener('click', () => {
-    if (voice) {
-      voice.configure({ mode: 'all', rate: practice.preferences.voiceRate });
-      voice.test();
-      voice.configure({ mode: practice.preferences.voice, rate: practice.preferences.voiceRate });
-    }
+    if (voice) voice.test();
   });
 
-  // Palace controls & templates
+  // Palace & Memory Card actions
   $('palace-select').addEventListener('change', () => {
     state.activePalaceId = $('palace-select').value;
-    selectedStopId = activePalace().stops[0].id;
+    const p = activePalace();
+    selectedStopId = p.stops[0] ? p.stops[0].id : '';
     revealed = false;
     routeCheck = null;
     saveAll();
-    rebuildCourse(true);
-    updateOrbVisual(clock ? clock.snapshot() : null);
-    renderAllGuide(clock ? clock.snapshot() : null);
+    rebuildCourse(false);
     renderPalace();
+    renderAllGuide(clock ? clock.snapshot() : null);
   });
 
   $('place-kind').addEventListener('change', () => {
@@ -4167,37 +5172,27 @@
   });
 
   $('create-from-preset').addEventListener('click', () => {
-    const presetId = $('preset-select').value;
-    const preset = CUR.PALACE_PRESETS.find(p => p.id === presetId);
+    const id = $('preset-select').value;
+    const preset = CUR.PALACE_PRESETS.find(p => p.id === id);
     if (!preset) return;
     const palace = buildPalaceFromPreset(preset);
     state.palaces.push(palace);
     state.activePalaceId = palace.id;
-    selectedStopId = palace.stops[0].id;
+    selectedStopId = palace.stops[0] ? palace.stops[0].id : '';
     revealed = false;
     routeCheck = null;
     applyPresetMeta(palace, preset);
-
-    if (preset.stageTag === 'cbt') {
-      state.settings.mode = 'reflect';
-    } else if (['A', 'B', 'C', 'D', 'E'].includes(preset.stageTag)) {
-      state.settings.mode = 'build';
-      practice.preferences.masteryStage = preset.stageTag;
-    }
-
     saveAll();
-    renderModeAndStageBar();
-    rebuildCourse(true);
-    updateOrbVisual(clock ? clock.snapshot() : null);
-    renderAllGuide(clock ? clock.snapshot() : null);
+    rebuildCourse(false);
     renderPalace();
+    renderAllGuide(clock ? clock.snapshot() : null);
   });
 
   $('new-palace').addEventListener('click', () => {
-    const num = state.palaces.length + 1;
-    const palace = C.createPalace('imagined', `Imaginary Palace ${num}`);
+    const kind = $('place-kind').value || 'imagined';
+    const palace = C.createPalace(kind, `Palace ${state.palaces.length + 1}`);
     palace.stops = [
-      C.createStop('Entrance'),
+      C.createStop('Landmark 1'),
       C.createStop('Landmark 2'),
       C.createStop('Landmark 3'),
       C.createStop('Landmark 4'),
@@ -4208,14 +5203,27 @@
     selectedStopId = palace.stops[0].id;
     revealed = false;
     routeCheck = null;
-    const pMeta = L.ensurePalaceMeta(practice, palace.id);
-    pMeta.stageTag = 'E';
-    pMeta.doorSymbol = `Door ${num}`;
-    pMeta.purpose = 'Fresh imaginary palace anchored in the Entrance Hall.';
     saveAll();
-    rebuildCourse(true);
-    updateOrbVisual(clock ? clock.snapshot() : null);
+    rebuildCourse(false);
+    renderPalace();
     renderAllGuide(clock ? clock.snapshot() : null);
+  });
+
+  $('toggle-route-check').addEventListener('click', () => {
+    const palace = activePalace();
+    routeCheck = routeCheck ? null : L.createRouteCheck(palace.stops);
+    renderPalace();
+  });
+
+  $('route-check-complete').addEventListener('click', () => {
+    const palace = activePalace();
+    if (!routeCheck) return;
+    const pMeta = L.ensurePalaceMeta(practice, palace.id);
+    if (L.routeCheckPassed(routeCheck)) {
+      pMeta.routeChecksPassed = (pMeta.routeChecksPassed || 0) + 1;
+    }
+    routeCheck = null;
+    saveAll();
     renderPalace();
   });
 
@@ -4229,42 +5237,25 @@
     saveAll();
     renderModeAndStageBar();
     rebuildCourse(true);
-    updateOrbVisual(clock ? clock.snapshot() : null);
+    renderPalace();
     renderAllGuide(clock ? clock.snapshot() : null);
-    renderPalace();
-  });
-
-  $('toggle-route-check').addEventListener('click', () => {
-    routeCheck = routeCheck ? null : L.createRouteCheck(activePalace());
-    renderPalace();
-  });
-
-  $('route-check-complete').addEventListener('click', () => {
-    if (!routeCheck || !routeCheck.completed) return;
-    const palace = activePalace();
-    const pMeta = L.ensurePalaceMeta(practice, palace.id);
-    if (L.routeCheckPassed(routeCheck)) {
-      pMeta.routeChecks += 1;
-      pMeta.lastRouteCheckAt = new Date().toISOString();
-    }
-    routeCheck = null;
-    saveAll();
-    renderPalace();
   });
 
   $('reveal-reminder').addEventListener('click', () => {
     revealed = !revealed;
+    $('recall-assess-status').textContent = '';
     renderPalace();
   });
 
-  document.querySelectorAll('#recall-assess button[data-outcome]').forEach(btn => {
+  document.querySelectorAll('#recall-assess [data-outcome]').forEach(btn => {
     btn.addEventListener('click', () => {
       const stop = activeStop();
       const sMeta = L.ensureStopMeta(practice, stop.id);
-      sMeta.review = L.recordRecallOutcome(sMeta.review, btn.dataset.outcome, Date.now());
+      const updated = L.recordRecallOutcome(sMeta, btn.dataset.outcome, new Date().toISOString());
+      practice.stops[stop.id] = updated;
       saveAll();
-      const desc = L.describeDueState(sMeta.review, Date.now());
-      $('recall-assess-status').textContent = `Logged “${btn.textContent}”. ${desc.label}.`;
+      const due = L.describeDueState(updated.review, Date.now());
+      $('recall-assess-status').textContent = `Logged. ${due.label}.`;
       renderPalace();
     });
   });
@@ -4277,45 +5268,42 @@
     selectedStopId = due[0].stopId;
     revealed = false;
     saveAll();
-    rebuildCourse(true);
-    renderAllGuide(clock ? clock.snapshot() : null);
+    rebuildCourse(false);
     renderPalace();
+    renderAllGuide(clock ? clock.snapshot() : null);
   });
 
-  // 5-Element Emotional Memory Card listeners
-  function bindStopField(id, setter) {
+  function bindCardInput(id, setter) {
     const el = $(id);
     if (!el) return;
-    const eventName = el.tagName === 'SELECT' ? 'change' : 'input';
-    el.addEventListener(eventName, () => {
-      setter(activeStop(), L.ensureStopMeta(practice, activeStop().id), el.value);
+    const handler = () => {
+      setter(el.value);
       saveAll();
       renderSpatialMap(activePalace());
-      renderStopCards(activePalace());
-      renderLiveRouteStrip(resolveCueStopIndex(currentFrame()), Boolean(currentFrame()?.cue?.concealStops));
-      renderEntranceHall();
       renderDueBanner();
-    });
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
   }
 
-  bindStopField('note-area', (_, meta, val) => { meta.identityArea = val; });
-  bindStopField('note-date', (_, meta, val) => { meta.eventDate = val; });
-  bindStopField('note-certainty', (_, meta, val) => { meta.certainty = val; });
-  bindStopField('note-cue', (stop, _, val) => { stop.cue = val; });
-  bindStopField('note-event', (stop, _, val) => { stop.event = val; });
-  bindStopField('note-feeling-then', (_, meta, val) => { meta.feelingThen = val; });
-  bindStopField('note-meaning', (stop, _, val) => { stop.meaning = val; });
-  bindStopField('note-action', (stop, _, val) => { stop.action = val; });
-  bindStopField('note-uncertainty', (_, meta, val) => { meta.uncertaintyNote = val; });
+  bindCardInput('note-area', v => { L.ensureStopMeta(practice, activeStop().id).identityArea = v; });
+  bindCardInput('note-date', v => { L.ensureStopMeta(practice, activeStop().id).eventDate = v.trim(); });
+  bindCardInput('note-certainty', v => { L.ensureStopMeta(practice, activeStop().id).certainty = v; });
+  bindCardInput('note-cue', v => { activeStop().cue = v; });
+  bindCardInput('note-event', v => { activeStop().event = v; });
+  bindCardInput('note-feeling-then', v => { L.ensureStopMeta(practice, activeStop().id).feelingThen = v; });
+  bindCardInput('note-meaning', v => { activeStop().meaning = v; });
+  bindCardInput('note-action', v => { activeStop().action = v; });
+  bindCardInput('note-uncertainty', v => { L.ensureStopMeta(practice, activeStop().id).uncertaintyNote = v; });
 
   $('save-meaning-revision').addEventListener('click', () => {
     const stop = activeStop();
     const text = (stop.meaning || '').trim();
     if (!text) return;
     const sMeta = L.ensureStopMeta(practice, stop.id);
-    L.addMeaningRevision(sMeta, text, Date.now());
+    practice.stops[stop.id] = L.addMeaningRevision(sMeta, text, new Date().toISOString());
     saveAll();
-    renderSelectedStopDetails(activePalace(), stop);
+    renderPalace();
   });
 
   $('log-action-outcome').addEventListener('click', () => {
@@ -4323,34 +5311,38 @@
     const noteEl = $('action-outcome-note');
     const statusEl = $('action-outcome-status');
     const outcome = noteEl.value.trim();
-    if (!outcome) return;
+    if (!outcome && !stop.action) return;
     const sMeta = L.ensureStopMeta(practice, stop.id);
-    L.addActionOutcome(sMeta, {
-      action: stop.action || '',
-      outcome,
-      status: statusEl.value
-    }, Date.now());
+    practice.stops[stop.id] = L.addActionOutcome(sMeta, {
+      action: stop.action || outcome,
+      status: statusEl.value,
+      outcome
+    }, new Date().toISOString());
     noteEl.value = '';
     saveAll();
-    renderSelectedStopDetails(activePalace(), stop);
+    renderPalace();
   });
 
   $('clear-reminder').addEventListener('click', async () => {
-    const stop = activeStop();
-    const ok = await confirmDialog('Clear this stop’s card?', `This removes the symbol, event, feeling, meaning, and action saved at “${stop.name}”.`, 'Clear stop');
+    const ok = await confirmDialog('Clear this landmark’s card?', 'This removes the stored symbol, event, feelings, meaning, and action for this landmark.', 'Clear card');
     if (!ok) return;
+    const stop = activeStop();
     stop.cue = '';
     stop.event = '';
     stop.meaning = '';
     stop.action = '';
-    practice.stops[stop.id] = L.createStopMeta();
+    const sMeta = L.ensureStopMeta(practice, stop.id);
+    sMeta.feelingThen = '';
+    sMeta.uncertaintyNote = '';
+    sMeta.eventDate = '';
+    sMeta.certainty = '';
     revealed = false;
     saveAll();
     renderPalace();
   });
 
   $('palace-name').addEventListener('input', () => {
-    activePalace().name = $('palace-name').value.trim() || 'Untitled Palace';
+    activePalace().name = $('palace-name').value.trim() || 'Untitled palace';
     saveAll();
     renderPalace();
     renderAllGuide(clock ? clock.snapshot() : null);
@@ -4359,49 +5351,44 @@
   $('palace-door-symbol').addEventListener('input', () => {
     L.ensurePalaceMeta(practice, activePalace().id).doorSymbol = $('palace-door-symbol').value.trim();
     saveAll();
-    renderEntranceHall();
+    renderPalace();
   });
 
   $('palace-purpose').addEventListener('input', () => {
     L.ensurePalaceMeta(practice, activePalace().id).purpose = $('palace-purpose').value.trim();
     saveAll();
-    renderEntranceHall();
+    renderPalace();
   });
 
   $('add-stop').addEventListener('click', () => {
     const palace = activePalace();
-    const stop = C.createStop(`Stop ${palace.stops.length + 1}`);
-    palace.stops.push(stop);
-    selectedStopId = stop.id;
+    const created = C.createStop(`Landmark ${palace.stops.length + 1}`);
+    palace.stops.push(created);
+    selectedStopId = created.id;
     saveAll();
-    rebuildCourse(false);
-    updateOrbVisual(clock ? clock.snapshot() : null);
-    renderAllGuide(clock ? clock.snapshot() : null);
     renderPalace();
+    renderAllGuide(clock ? clock.snapshot() : null);
   });
 
   $('delete-palace').addEventListener('click', async () => {
     if (state.palaces.length <= 1) return;
     const palace = activePalace();
-    const ok = await confirmDialog('Delete this palace?', `Remove “${palace.name}” and all of its saved stops from this device?`, 'Delete palace');
+    const ok = await confirmDialog(`Delete “${palace.name}”?`, 'All landmarks and memory cards inside this palace will be removed from this browser.', 'Delete palace');
     if (!ok) return;
-    palace.stops.forEach(s => { delete practice.stops[s.id]; });
-    delete practice.palaces[palace.id];
     state.palaces = state.palaces.filter(p => p.id !== palace.id);
     state.activePalaceId = state.palaces[0].id;
-    selectedStopId = state.palaces[0].stops[0].id;
+    selectedStopId = state.palaces[0].stops[0] ? state.palaces[0].stops[0].id : '';
     revealed = false;
     routeCheck = null;
     saveAll();
-    rebuildCourse(true);
-    updateOrbVisual(clock ? clock.snapshot() : null);
-    renderAllGuide(clock ? clock.snapshot() : null);
+    rebuildCourse(false);
     renderPalace();
+    renderAllGuide(clock ? clock.snapshot() : null);
   });
 
   // Plain & Encrypted Backups
-  function downloadJson(filename, text) {
-    const blob = new Blob([text], { type: 'application/json' });
+  function downloadJson(content, filename) {
+    const blob = new Blob([content], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -4412,35 +5399,28 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function buildBackupPayload() {
-    return JSON.stringify({
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      palaces: state.palaces,
-      activePalaceId: state.activePalaceId,
-      settings: state.settings,
-      practice
-    }, null, 2);
-  }
-
   $('export-palaces').addEventListener('click', () => {
-    downloadJson(`self-of-loci-backup-${new Date().toISOString().slice(0, 10)}.json`, buildBackupPayload());
-    $('backup-status').textContent = 'Downloaded unencrypted JSON backup.';
+    const payload = C.normalizeState(state);
+    payload.practice = practice;
+    downloadJson(JSON.stringify(payload, null, 2), `self-of-loci-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    $('backup-status').textContent = 'Downloaded JSON backup.';
   });
 
   $('export-encrypted').addEventListener('click', async () => {
     if (!CRYPTO || !CRYPTO.isSupported()) {
-      $('backup-status').textContent = 'Web Crypto encryption is unavailable in this browser context.';
+      $('backup-status').textContent = 'Encrypted backup requires Web Crypto in this browser.';
       return;
     }
-    const pass = await passphraseDialog('Create encrypted backup', 'Choose a passphrase to encrypt your memory palaces locally (PBKDF2-SHA256 + AES-256-GCM).', true);
+    const pass = await passphraseDialog('Encrypt backup', 'Choose a passphrase (at least 6 characters). You will need it to restore this file.', true);
     if (!pass) return;
     try {
-      const envelope = await CRYPTO.encryptBackup(buildBackupPayload(), pass);
-      downloadJson(`self-of-loci-encrypted-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(envelope, null, 2));
+      const payload = C.normalizeState(state);
+      payload.practice = practice;
+      const encrypted = await CRYPTO.encryptBackup(JSON.stringify(payload), pass);
+      downloadJson(encrypted, `self-of-loci-encrypted-${new Date().toISOString().slice(0, 10)}.json`);
       $('backup-status').textContent = 'Downloaded AES-256-GCM encrypted backup.';
-    } catch (_) {
-      $('backup-status').textContent = 'Could not encrypt backup.';
+    } catch (err) {
+      $('backup-status').textContent = err && err.message ? err.message : 'Could not encrypt backup.';
     }
   });
 
@@ -4454,43 +5434,49 @@
     if (!file) return;
     try {
       let text = await file.text();
-      let parsed = null;
-      try { parsed = JSON.parse(text); } catch (_) { parsed = null; }
-      if (CRYPTO && parsed && CRYPTO.isEncryptedEnvelope(parsed)) {
-        const pass = await passphraseDialog('Decrypt backup', 'Enter the passphrase used when this encrypted backup was created.', false);
+      if (CRYPTO && CRYPTO.isEncryptedEnvelope(text)) {
+        const pass = await passphraseDialog('Decrypt backup', 'Enter the passphrase used when this backup was created.', false);
         if (!pass) return;
-        text = await CRYPTO.decryptBackup(parsed, pass);
+        text = await CRYPTO.decryptBackup(text, pass);
       }
-      const nextCore = C.parseBackup(text);
-      if (!nextCore) {
-        $('backup-status').textContent = 'That file is not a valid Self of Loci backup.';
-        return;
-      }
-      state = nextCore;
-      practice = L.parsePracticeBackup(text, state);
-      selectedStopId = activePalace().stops[0].id;
+      const parsedCore = C.parseBackup(text);
+      const parsedPractice = L.parsePracticeBackup(text, parsedCore);
+      state = parsedCore;
+      practice = parsedPractice;
+      selectedStopId = activePalace().stops[0] ? activePalace().stops[0].id : '';
       revealed = false;
       routeCheck = null;
       saveAll();
-      syncSettingsUI();
       renderModeAndStageBar();
+      syncSettingsUI();
       rebuildCourse(true);
       updateOrbVisual(null);
-      renderAllGuide(null);
       renderPalace();
-      $('backup-status').textContent = `Restored ${state.palaces.length} palace${state.palaces.length === 1 ? '' : 's'} from backup.`;
-    } catch (_) {
-      $('backup-status').textContent = 'Could not decrypt or parse that backup file. Check the passphrase and try again.';
+      renderAllGuide(null);
+      $('backup-status').textContent = `Restored ${state.palaces.length} palace${state.palaces.length === 1 ? '' : 's'} cleanly.`;
+    } catch (err) {
+      $('backup-status').textContent = err && err.message ? err.message : 'Could not restore backup file.';
     }
   });
 
-  // Initial mount: serene metronome-only view with drawer collapsed
-  setDrawerOpen(false, false);
-  syncSettingsUI();
+  // Keyboard shortcut: Space starts/pauses metronome when not typing in a form field
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
+      e.preventDefault();
+      toggleSession();
+    }
+  });
+
+  // ---- Initial Render ----
+  setDrawerOpen(false);
+  renderPresetOptions();
   renderModeAndStageBar();
+  syncSettingsUI();
   rebuildCourse(true);
   updateOrbVisual(null);
-  renderAllGuide(null);
   renderPalace();
+  renderAllGuide(null);
 })();
 ;
