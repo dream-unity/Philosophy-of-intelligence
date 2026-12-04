@@ -1,15 +1,17 @@
-import { DIRECTIONS, neighbor } from './engine.mjs?v=cv3';
+import { DIRECTIONS, neighbor } from './engine.mjs?v=cv5';
 import {
   sanitizeSettings, createSession, recordResponse, finishTrial,
   createClock, clockStep, pauseClock, resumeClock,
-} from './nback.mjs?v=cv3';
-import { renderWorkedExamples } from './examples.mjs?v=cv3';
+} from './nback.mjs?v=cv5';
+import { renderWorkedExamples } from './examples.mjs?v=cv5';
+import { getLevelRule } from './relational.mjs?v=cv5';
+import { mazeDrawing } from './drawing.mjs?v=cv5';
 
 const $ = id => document.getElementById(id);
 const LABELS = { N: 'Up', E: 'Right', S: 'Down', W: 'Left' };
 const VERDICTS = { hit: 'Hit', miss: 'Miss', falseAlarm: 'False alarm', correctRejection: 'Correct rejection' };
-const STORAGE_KEY = 'poi.cognivision.session.v3';
-const SETTINGS_KEY = 'poi.cognivision.settings.v3';
+const STORAGE_KEY = 'poi.cognivision.session.v4';
+const SETTINGS_KEY = 'poi.cognivision.settings.v4';
 const CELL = 44;
 const PAD = 14;
 let settings = loadSettings();
@@ -36,12 +38,14 @@ function loadSettings() {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     if (saved) return sanitizeSettings(JSON.parse(saved));
-    // Timing/preferences can carry forward. Directional response histories
-    // cannot be replayed as judgments about complete structural patterns.
+    // The level rules have changed. Keep the player's pace and controls, start
+    // the new progression at its introductory level, and keep old saves intact.
+    const previous = localStorage.getItem('poi.cognivision.settings.v3');
+    if (previous) return sanitizeSettings({ ...JSON.parse(previous), level: 1 });
     const timed = localStorage.getItem('poi.cognivision.settings.v2');
-    if (timed) return sanitizeSettings(JSON.parse(timed));
+    if (timed) return sanitizeSettings({ ...JSON.parse(timed), level: 1 });
     const old = JSON.parse(localStorage.getItem('poi.cognivision.session.v1') || 'null');
-    return sanitizeSettings(old ? { level: old.level, n: old.n } : {});
+    return sanitizeSettings(old ? { level: 1, n: old.n } : {});
   } catch { return sanitizeSettings(); }
 }
 
@@ -52,7 +56,7 @@ function save() {
     else {
       const snapshotClock = clock && active() ? clockStep(clock, performance.now()) : clock;
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 3, settings: session.settings, seed: session.seed, phase, pausedPhase, stopped,
+        version: 4, settings: session.settings, seed: session.seed, phase, pausedPhase, stopped,
         history: session.history.map(result => ({
           responses: result.responses, responseTimes: result.responseTimes,
           solved: result.solved, elapsedMs: result.elapsedMs,
@@ -95,7 +99,7 @@ function restore() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw || raw.length > 1500000) return false;
     const saved = JSON.parse(raw);
-    if (saved.version !== 3 || typeof saved.seed !== 'string' || saved.seed.length > 160
+    if (saved.version !== 4 || typeof saved.seed !== 'string' || saved.seed.length > 160
         || !Array.isArray(saved.history) || !['countdown', 'playing', 'paused', 'summary'].includes(saved.phase)) return false;
     let rebuilt = createSession({ settings: saved.settings, seed: saved.seed });
     if (saved.history.length > rebuilt.settings.numTrials) return false;
@@ -279,7 +283,7 @@ function metric(id, value, detail) {
 }
 
 function renderMetrics() {
-  metric('level-label', `Level ${settings.level}`, `${settings.level + 1} decisions · one pattern`);
+  metric('level-label', `Level ${settings.level}`, getLevelRule(settings.level).name);
   metric('n-label', `${settings.n}-back`, settings.n === 1 ? 'previous maze' : `${settings.n} mazes earlier`);
   const trial = phase === 'summary' ? session.history.length : session ? session.trialIndex + 1 : 0;
   metric('round-label', trial ? `Maze ${trial}` : 'Ready', `of ${settings.numTrials}`);
@@ -288,56 +292,21 @@ function renderMetrics() {
     showScore ? `${session.score.hits} hits · ${session.score.misses} misses` : settings.feedback === 'hide' ? 'shown at the end' : 'n-back accuracy');
 }
 
-function cellCenter(cell, size) {
-  return [PAD + (cell % size + 0.5) * CELL, PAD + (Math.floor(cell / size) + 0.5) * CELL];
-}
-
 function renderMaze() {
   const maze = session?.maze;
   if (!maze) {
     $('maze').innerHTML = '<title id="maze-title">Your maze</title><desc id="maze-description">The maze appears when the session starts.</desc>';
     return;
   }
-  const extent = maze.size * CELL + PAD * 2;
+  const drawing = mazeDrawing(maze, { route, idPrefix: 'maze', showSolution: false, showRegions: true, explain: false });
   const svg = $('maze');
-  svg.setAttribute('viewBox', `0 0 ${extent} ${extent}`);
-  const layers = [];
-  for (let i = 1; i < maze.size; i += 1) {
-    const k = PAD + i * CELL;
-    layers.push(`<path class="maze-grid" d="M${k} ${PAD}V${extent - PAD}M${PAD} ${k}H${extent - PAD}"/>`);
-  }
-  if (route.length > 1) layers.push(`<polyline class="maze-route" points="${route.map(cell => cellCenter(cell, maze.size).join(',')).join(' ')}"/>`);
-  for (let cell = 0; cell < maze.cells.length; cell += 1) {
-    const x = PAD + cell % maze.size * CELL;
-    const y = PAD + Math.floor(cell / maze.size) * CELL;
-    const walls = maze.cells[cell].walls;
-    let d = '';
-    if (walls[0]) d += `M${x} ${y}h${CELL}`;
-    if (walls[3]) d += `M${x} ${y}v${CELL}`;
-    if (cell % maze.size === maze.size - 1 && walls[1]) d += `M${x + CELL} ${y}v${CELL}`;
-    if (Math.floor(cell / maze.size) === maze.size - 1 && walls[2]) d += `M${x} ${y + CELL}h${CELL}`;
-    if (d) layers.push(`<path class="maze-wall" d="${d}"/>`);
-  }
-  for (const cell of maze.junctions) {
-    const [cx, cy] = cellCenter(cell, maze.size);
-    const choice = isSolved() ? maze.decisionCells.indexOf(cell) : -1;
-    layers.push(`<circle class="${choice < 0 ? 'maze-fork' : 'maze-decision'}" cx="${cx}" cy="${cy}" r="${choice < 0 ? 4.5 : 11}"/>`);
-    if (choice >= 0) layers.push(`<text class="maze-decision-label" x="${cx}" y="${cy}">${choice + 1}</text>`);
-  }
-  const [sx, sy] = cellCenter(maze.start, maze.size);
-  const [ex, ey] = cellCenter(maze.end, maze.size);
-  layers.push(`<circle class="maze-start" cx="${sx}" cy="${sy}" r="14"/><text class="maze-start-label" x="${sx}" y="${sy}">IN</text>`);
-  layers.push(`<rect class="maze-exit" x="${ex - 14}" y="${ey - 14}" width="28" height="28" rx="5"/><text class="maze-exit-label" x="${ex}" y="${ey}">OUT</text>`);
+  svg.setAttribute('viewBox', drawing.viewBox);
+  const description = drawing.description.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  svg.innerHTML = `<title id="maze-title">Maze ${session.trialIndex + 1}</title><desc id="maze-description">${description}</desc>${drawing.content}`;
   const current = route.at(-1);
-  if (current !== maze.start && current !== maze.end) {
-    const [cx, cy] = cellCenter(current, maze.size);
-    layers.push(`<circle class="maze-player" cx="${cx}" cy="${cy}" r="8"/>`);
-  }
-  const description = `${maze.size} by ${maze.size} maze. Start: row ${Math.floor(maze.start / maze.size) + 1}, column ${maze.start % maze.size + 1}. Exit: row ${Math.floor(maze.end / maze.size) + 1}, column ${maze.end % maze.size + 1}. Hollow circles mark forks. ${isSolved() ? 'The traced route has numbered choices.' : 'Trace through open corridors, or solve the route in your mind.'}`;
-  svg.innerHTML = `<title id="maze-title">Maze ${session.trialIndex + 1}</title><desc id="maze-description">${description}</desc>${layers.join('')}`;
   const available = DIRECTIONS.filter(direction => neighbor(maze, current, direction) !== null);
   setText('position-status', phase === 'playing'
-    ? `Row ${Math.floor(current / maze.size) + 1}, column ${current % maze.size + 1}. ${isSolved() ? 'Exit reached. Compare the complete branching pattern and respond before time expires.' : `Open directions: ${available.map(direction => LABELS[direction]).join(', ')}.`}`
+    ? `Row ${Math.floor(current / maze.size) + 1}, column ${current % maze.size + 1}. ${isSolved() ? 'You reached OUT. Compare the parts of the pattern listed for this level before time runs out.' : `You can move ${available.map(direction => LABELS[direction].toLowerCase()).join(', ')}.`}`
     : 'Maze controls become available when play resumes.');
   for (const button of document.querySelectorAll('[data-move]')) button.disabled = phase !== 'playing' || !available.includes(button.dataset.move);
   $('undo-route').disabled = phase !== 'playing' || route.length <= 1;
@@ -363,27 +332,27 @@ function renderBoardState() {
   $('cover-resume').hidden = phase !== 'paused';
   setText('phase-tag', phase === 'paused' ? 'Paused' : phase === 'countdown' ? 'Get ready' : phase === 'ready' ? 'Ready'
     : session.trialIndex < settings.n ? `Warm-up ${session.trialIndex + 1} / ${settings.n}` : `${settings.n}-back`);
-  setText('maze-kicker', session ? `Maze ${session.trialIndex + 1} · ${settings.level + 1} decisions · one pattern` : 'Planning × working memory');
-  setText('maze-heading', phase === 'ready' ? 'Find the route. Remember its structure.' : phase === 'paused' ? 'Your place is kept.' : isSolved() ? 'Route found. Compare the whole pattern.' : 'Find the exit.');
+  setText('maze-kicker', session ? `Maze ${session.trialIndex + 1} · ${getLevelRule(settings.level).name}` : 'Find the way. Remember the pattern.');
+  setText('maze-heading', phase === 'ready' ? 'Find the way from IN to OUT.' : phase === 'paused' ? 'Your place is kept.' : isSolved() ? 'You found OUT. Does the pattern match?' : 'Find the exit.');
   if (phase === 'ready') {
     setText('cover-title', 'A route becomes a memory.');
     setText('cover-detail', 'Choose your Game settings above, then press Start MazeVision. Each maze advances automatically when its timer ends.');
   } else if (phase === 'countdown') {
     setText('cover-title', 'Get ready.');
-    setText('cover-detail', `${settings.trialTime / 1000} seconds per maze. Press ${settings.keybindings[0].toUpperCase()} only when the whole decision pattern matches ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
+    setText('cover-detail', `${settings.trialTime / 1000} seconds per maze. Press ${settings.keybindings[0].toUpperCase()} only when all the parts for this level match ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
   } else if (phase === 'paused') {
     setText('cover-title', 'Session paused.');
     setText('cover-detail', pauseReason);
   }
   if (session) {
     const warmup = session.trialIndex < settings.n;
-    setText('match-heading', warmup ? 'Remember the whole pattern.' : 'Same structure, all the way through?');
+    setText('match-heading', warmup ? 'Remember this first.' : 'Does the pattern match?');
     setText('match-instruction', warmup
-      ? `Follow the correct route’s ${settings.level + 1} decision points in order. Remember how the alternative branches at each point end or divide again. The first ${settings.n === 1 ? 'maze has' : `${settings.n} mazes have`} no earlier match yet.`
-      : `Compare the entire ordered branching pattern with maze ${session.targetTrialIndex + 1}, exactly ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back. Every decision point and the complete branching structure of its alternatives must agree.`);
+      ? `Find the way from IN to OUT and remember the parts listed for this level. ${settings.n === 1 ? 'This first maze has' : `The first ${settings.n} mazes have`} no earlier maze to compare with.`
+      : `Compare with maze ${session.targetTrialIndex + 1}, exactly ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} earlier. All the parts listed for this level must agree.`);
     setText('match-detail', warmup
-      ? 'Leave the response buttons untouched during warm-up. A press counts as a false alarm. The timer still advances automatically.'
-      : `One altered branch or changed decision order makes a non-match. Screen directions, corridor lengths and bends do not count. Press Pattern (${settings.keybindings[0].toUpperCase()}) once only for a whole-pattern match.`);
+      ? 'Look and remember for now. Leave Pattern untouched until there is an earlier maze to compare. The next maze arrives automatically.'
+      : `Match: tap Pattern or press ${settings.keybindings[0].toUpperCase()} once. Different: leave it untouched. You can trace the route or work it out in your head.`);
     const result = session.lastResult;
     setText('last-trial-feedback', result && settings.feedback === 'show'
       ? `Maze ${result.trialIndex + 1}: ${VERDICTS[result.verdicts[0]]}.` : '');
@@ -429,8 +398,8 @@ function renderDock() {
   $('play-toggle').setAttribute('aria-label', phase === 'ready' || phase === 'summary' ? 'Play session' : 'Stop session');
   const warmup = session && session.trialIndex < settings.n;
   setText('dock-instruction', phase === 'summary' ? 'Session recorded. Play again or change your settings.'
-    : phase === 'playing' && warmup ? 'Warm-up: remember the whole branching pattern. No match yet.'
-    : `Press Pattern only when the complete structure matches ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
+    : phase === 'playing' && warmup ? 'Remember this maze. There is no earlier comparison yet.'
+    : `Press Pattern when all parts for this level match ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
   setText('dock-status', phase === 'ready' ? 'Choose your Game settings above, then start.'
     : phase === 'paused' ? 'Paused · Resume above · Space stops the session'
     : phase === 'countdown' ? 'Get ready · Your first maze appears after the countdown'
@@ -463,7 +432,7 @@ function renderSummary() {
     return row;
   }));
   setText('summary-suggestion', settings.level < 6
-    ? `Level ${settings.level + 1} adds one more decision point to the pattern. Every part still has to match together. Your n-back distance stays at ${settings.n}. You can also repeat this level with fresh mazes.`
+    ? `Next: ${getLevelRule(settings.level + 1).name}. ${getLevelRule(settings.level + 1).short}. Your memory distance stays at ${settings.n}-back. Learn with pictures before trying it, or repeat this level with new mazes.`
     : 'Repeat with fresh mazes, or change your n-back distance and pace in Settings.');
   $('next-level').hidden = settings.level >= 6;
   setText('next-level', `Try level ${settings.level + 1}`);
@@ -473,11 +442,25 @@ function renderSettingsOverview() {
   $('settings-overview').hidden = phase === 'ready';
   const countdown = settings.countdownMs ? `${settings.countdownMs / 1000}s countdown` : 'No countdown';
   const feedback = settings.feedback === 'show' ? 'Feedback on' : 'Feedback at the end';
-  setText('settings-summary', `Level ${settings.level} (${settings.level + 1} forks) · ${settings.n}-back · ${settings.trialTime / 1000}s per maze · ${countdown} · ${settings.numTrials} mazes · ${feedback} · Key ${settings.keybindings[0].toUpperCase()}`);
+  setText('settings-summary', `Level ${settings.level}: ${getLevelRule(settings.level).name} · ${settings.n}-back · ${settings.trialTime / 1000}s per maze · ${countdown} · ${settings.numTrials} mazes · ${feedback} · Key ${settings.keybindings[0].toUpperCase()}`);
   setText('settings-overview-note', phase === 'summary'
     ? 'These settings were used for this session. Change them before playing again.'
     : phase === 'paused' ? 'Your game is paused. Resume to continue, or change settings for a new session.'
     : 'Open settings at any time; the game pauses while you choose.');
+}
+
+function renderLearningGuide() {
+  const rule = getLevelRule(settings.level);
+  $('area-legend').hidden = settings.level < 2;
+  $('alternate-legend').hidden = settings.level < 6;
+  setText('level-guide-title', `What to remember: ${rule.name}`);
+  setText('level-guide-copy', rule.description);
+  setText('setup-level-summary', rule.short);
+  $('level-rule-list').replaceChildren(...rule.parts.map(part => {
+    const item = document.createElement('li');
+    item.textContent = part;
+    return item;
+  }));
 }
 
 function render() {
@@ -490,6 +473,7 @@ function render() {
   $('pause-toggle').disabled = phase === 'ready' || phase === 'summary';
   setText('pause-toggle', phase === 'paused' ? 'Resume' : 'Pause');
   renderSettingsOverview();
+  renderLearningGuide();
   renderMetrics();
   if (phase === 'summary') renderSummary();
   else { renderMaze(); renderBoardState(); }
@@ -530,7 +514,9 @@ function pointCell(event) {
   const extent = maze.size * CELL + PAD * 2;
   const col = Math.floor(((event.clientX - box.left) / box.width * extent - PAD) / CELL);
   const row = Math.floor(((event.clientY - box.top) / box.height * extent - PAD) / CELL);
-  return col >= 0 && row >= 0 && col < maze.size && row < maze.size ? row * maze.size + col : null;
+  if (col < 0 || row < 0 || col >= maze.size || row >= maze.size) return null;
+  const cell = row * maze.size + col;
+  return !maze.activeCells || maze.activeCells.includes(cell) ? cell : null;
 }
 
 function traceTo(cell, continuous = false) {
@@ -576,6 +562,7 @@ function fillSettings(draft = settings) {
   $('countdown-time').value = draft.countdownMs / 1000;
   $('num-trials').value = draft.numTrials;
   $('feedback-select').value = draft.feedback;
+  setText('settings-level-summary', getLevelRule(draft.level).short);
   $('keybindings').replaceChildren(...draft.keybindings.map((key, index) => {
     const label = document.createElement('label');
     label.textContent = 'Whole pattern';
@@ -694,9 +681,9 @@ $('setup-beginner').addEventListener('click', () => {
   render(); save();
 });
 function openHelp(showExamples = false) {
-  pause('Instructions are closed. Resume when you are ready.');
-  renderWorkedExamples($('example-mazes'));
-  $('help-dialog').showModal();
+  pause('Resume when you are ready. Your remaining time and response are kept.');
+  renderWorkedExamples($('example-mazes'), { level: settings.level });
+  if (!$('help-dialog').open) $('help-dialog').showModal();
   if (showExamples) $('worked-examples').scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 $('help-open').addEventListener('click', () => openHelp());
@@ -714,6 +701,7 @@ function openSettings() {
 }
 for (const button of document.querySelectorAll('[data-open-settings]')) button.addEventListener('click', openSettings);
 $('settings-beginner').addEventListener('click', () => fillSettings(sanitizeSettings()));
+$('level-select').addEventListener('change', () => setText('settings-level-summary', getLevelRule(Number($('level-select').value)).short));
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => $(button.dataset.close).close());
 $('keybindings').addEventListener('input', event => {
   const input = event.target.closest('[data-keybinding]');
@@ -757,3 +745,6 @@ fillSetup();
 render();
 if (phase === 'paused') revealBoard();
 save();
+
+if (window.location.hash === '#examples') openHelp(true);
+window.addEventListener('hashchange', () => { if (window.location.hash === '#examples') openHelp(true); });

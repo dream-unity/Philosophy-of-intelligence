@@ -3,52 +3,77 @@ const assert = require('node:assert/strict');
 
 const modules = Promise.all([
   import('../cognivision/examples.mjs'),
-  import('../cognivision/patterns.mjs'),
+  import('../cognivision/relational.mjs'),
+  import('../cognivision/drawing.mjs'),
   import('../cognivision/engine.mjs'),
 ]);
 
-test('the four worked mazes teach actual whole-pattern matches and the ordered near miss', async () => {
-  const [{ createWorkedExamples }, { extractPattern, patternsMatch }, { DIRECTIONS, neighbor }] = await modules;
-  const examples = createWorkedExamples();
-  assert.equal(examples.length, 4);
-  assert.deepEqual(examples.map(example => example.isMatch), [null, true, false, true]);
-  assert.deepEqual(examples.map(example => example.compareWith), [null, 1, 2, 3]);
-  const expectedBranches = [['D', '(DD)'], ['D', '(DD)'], ['(DD)', 'D'], ['(DD)', 'D']];
-  for (const [index, example] of examples.entries()) {
-    const { maze } = example;
-    assert.equal(maze.solution[0], maze.start);
-    assert.equal(maze.solution.at(-1), maze.end);
-    assert.equal(maze.decisionCells.length, 2);
-    assert.equal(new Set(maze.solution).size, maze.solution.length);
-    for (let step = 1; step < maze.solution.length; step += 1) {
-      assert.ok(DIRECTIONS.some(direction => neighbor(maze, maze.solution[step - 1], direction) === maze.solution[step]));
-    }
-    const actual = extractPattern(maze);
-    assert.deepEqual(example.pattern, actual, 'The illustrated pattern is computed from the real maze');
-    assert.deepEqual(actual.features, expectedBranches[index].map(branch => ({ options: 2, branches: [branch] })));
-    if (index) assert.equal(patternsMatch(actual, extractPattern(examples[index - 1].maze)), example.isMatch);
+function checkRoute(maze, { DIRECTIONS, neighbor }) {
+  assert.equal(maze.solution[0], maze.start);
+  assert.equal(maze.solution.at(-1), maze.end);
+  assert.equal(new Set(maze.solution).size, maze.solution.length);
+  for (let index = 1; index < maze.solution.length; index += 1) {
+    assert.ok(DIRECTIONS.some(direction => neighbor(maze, maze.solution[index - 1], direction) === maze.solution[index]));
   }
-  assert.notDeepEqual(examples[0].maze.cells, examples[1].maze.cells, 'A match is illustrated with a genuinely different maze');
-  assert.notDeepEqual(examples[2].maze.cells, examples[3].maze.cells, 'The second match also uses a different maze');
-  assert.notDeepEqual(examples[0].maze.pattern.features, examples[1].maze.pattern.features, 'Different compass decisions still form a match');
-  assert.deepEqual(examples[0].pattern.features, [...examples[2].pattern.features].reverse(), 'Reversing the same two structures creates the demonstrated near miss');
-  assert.equal(patternsMatch(examples[0].pattern, examples[2].pattern), false);
+  const active = new Set(maze.activeCells);
+  assert.ok(maze.solution.every(cell => active.has(cell)));
+}
+
+test('eighteen real paired examples cover every level, with actual matches and actual differences', async () => {
+  const [{ createWorkedExamples }, { extractPattern, patternsMatch }, , engine] = await modules;
+  const examples = createWorkedExamples();
+  assert.equal(examples.length, 18);
+  assert.equal(new Set(examples.map(example => example.id)).size, 18);
+  for (let level = 1; level <= 6; level += 1) {
+    const selected = examples.filter(example => example.level === level);
+    assert.equal(selected.length, 3);
+    assert.deepEqual(selected.map(example => example.isMatch), [true, false, false]);
+    for (const example of selected) {
+      checkRoute(example.earlier, engine);
+      checkRoute(example.current, engine);
+      assert.deepEqual(example.earlierPattern, extractPattern(example.earlier));
+      assert.deepEqual(example.currentPattern, extractPattern(example.current));
+      assert.equal(patternsMatch(extractPattern(example.earlier), extractPattern(example.current)), example.isMatch);
+      assert.equal(example.parts.length, example.earlierPattern.features.length);
+      assert.equal(example.differences.length === 0, example.isMatch);
+      assert.ok(example.parts.every(part => typeof part.earlier === 'string' && part.earlier && typeof part.current === 'string' && part.current));
+      assert.doesNotMatch(JSON.stringify([example.rule, example.title, example.verdict, example.explanation, example.parts.map(part => [part.label, part.earlier, part.current])]), /\bforks?\b/i);
+    }
+  }
 });
 
-test('worked examples are reproducible without changing live-session data', async () => {
-  const [{ createWorkedExamples, exampleMazeSvg }] = await modules;
-  const first = createWorkedExamples();
-  const second = createWorkedExamples();
-  assert.deepEqual(second, first);
-  first[0].maze.solution.pop();
-  first[0].pattern.features[0].branches.push('D');
-  assert.deepEqual(createWorkedExamples(), second, 'Callers cannot mutate the next tutorial rendering');
-  for (const example of second) {
-    const svg = exampleMazeSvg(example.maze, example.number);
-    assert.match(svg, new RegExp(`example-maze-${example.number}-title`));
-    assert.match(svg, /class="maze-route"/);
-    assert.match(svg, /class="example-branch example-branch-1"/);
-    assert.match(svg, /class="example-branch example-branch-2"/);
-    assert.match(svg, /class="maze-wall"/);
+test('worked comparisons replay deterministically and are independent of tutorial callers', async () => {
+  const [{ createWorkedExamples }] = await modules;
+  const first = createWorkedExamples({ level: 2 });
+  const original = structuredClone(first);
+  assert.deepEqual(createWorkedExamples(2), original);
+  first[0].earlier.solution.pop();
+  first[0].earlier.cells[0].walls[0] = !first[0].earlier.cells[0].walls[0];
+  first[0].earlierPattern.features[0].value = 'changed';
+  assert.deepEqual(createWorkedExamples({ level: 2 }), original);
+  assert.throws(() => createWorkedExamples({ level: 0 }), RangeError);
+  assert.throws(() => createWorkedExamples({ level: 7 }), RangeError);
+});
+
+test('live drawings hide answers, teaching drawings show exact routes and the second destination', async () => {
+  const [{ createWorkedExamples, exampleMazeSvg }, , { mazeDrawing }] = await modules;
+  for (const level of [1, 3, 6]) {
+    const example = createWorkedExamples({ level })[0];
+    const { earlier: maze } = example;
+    const live = mazeDrawing(maze, { route: [maze.start], showSolution: false });
+    assert.doesNotMatch(live.content, /class="maze-route/);
+    assert.doesNotMatch(live.content, /class="maze-alternate-route"/);
+    assert.doesNotMatch(live.content, /<title|<desc/);
+    assert.equal((live.content.match(/class="maze-floor"/g) || []).length, maze.activeCells.length);
+    assert.match(live.content, /class="maze-wall"/);
+    const solved = exampleMazeSvg(maze, `test-${level}`);
+    assert.match(solved, new RegExp(`example-maze-test-${level}-title`));
+    assert.match(solved, /class="maze-route maze-example-solution"/);
+    assert.doesNotMatch(solved, /\bforks?\b/i);
+    if (level > 1) assert.match(solved, /class="maze-region-outline"/);
+    if (level === 6) {
+      assert.match(live.content, />OUT2<\/text>/);
+      assert.match(solved, /class="maze-alternate-route"/);
+    } else assert.doesNotMatch(solved, /class="maze-alternate-exit"/);
   }
 });

@@ -1,8 +1,8 @@
-import { makeRng } from './engine.mjs?v=cv3';
-import { createPatternMaze, extractPattern, patternsMatch } from './patterns.mjs?v=cv3';
+import { makeRng } from './engine.mjs?v=cv5';
+import { createPatternMaze, extractPattern, patternsMatch } from './relational.mjs?v=cv5';
 
-// The complete ordered branching structure is one stimulus and one response.
-// Levels add structural decisions inside that pattern, never extra match keys.
+// A level's complete pattern is one stimulus and one response. Higher levels
+// add relationships between the route and the surrounding maze, not match keys.
 export const DEFAULT_KEYS = Object.freeze(['a']);
 export const DEFAULT_SETTINGS = Object.freeze({
   level: 1,
@@ -82,7 +82,7 @@ function patternCopy(pattern) {
 
 // Seeded, shuffled blocks give a useful mix even in short sessions. The first n
 // trials remain warm-up; roughly 30% of the remaining trials repeat a complete
-// earlier structure. Their rendered boards are created separately by patterns.
+// earlier pattern. The displayed boards are constructed separately and checked.
 function scheduledMatch(settings, seed, trialIndex) {
   if (trialIndex < settings.n) return false;
   const start = settings.n + Math.floor((trialIndex - settings.n) / 10) * 10;
@@ -95,6 +95,20 @@ function scheduledMatch(settings, seed, trialIndex) {
   return ranked.slice(0, count).some(entry => entry.index === trialIndex);
 }
 
+// Give every learned layer a turn as the misleading difference. Shuffling
+// each cycle avoids a fixed, learnable route/map/relationship rotation, while
+// deriving the ordinal from stimuli keeps the stream independent of responses.
+function scheduledDifference(seed, history, earlierPattern) {
+  const length = earlierPattern.features.length;
+  const ordinal = history.filter(result => !result.warmup && !result.targets[0]).length;
+  const cycle = Math.floor(ordinal / length);
+  const order = Array.from({ length }, (_, index) => ({
+    index,
+    rank: makeRng(`${seed}|difference:${cycle}:${index}`)(),
+  })).sort((first, second) => first.rank - second.rank || first.index - second.index);
+  return order[ordinal % length].index;
+}
+
 function makeTrial(settings, seed, trialIndex, history) {
   const earlier = trialIndex >= settings.n ? history[trialIndex - settings.n] : null;
   const shouldMatch = Boolean(earlier && scheduledMatch(settings, seed, trialIndex));
@@ -104,15 +118,16 @@ function makeTrial(settings, seed, trialIndex, history) {
     if (shouldMatch) options.matchPattern = earlier.pattern;
     else {
       options.avoidPattern = earlier.pattern;
-      options.nearMiss = makeRng(`${seed}|near-miss:${trialIndex}`)() < 0.6;
+      options.nearMiss = true;
+      options.differenceIndex = scheduledDifference(seed, history, earlier.pattern);
     }
   }
   const generated = createPatternMaze(options);
-  // Re-extract from the actual passages and solution. A requested target or
-  // shared seed is never itself evidence that two patterns match.
+  // Re-extract from the actual displayed maze. A requested target or shared
+  // seed is never itself evidence that the route and maze relationships agree.
   const maze = { ...generated, pattern: extractPattern(generated) };
   const isTarget = Boolean(earlier && patternsMatch(maze.pattern, earlier.pattern));
-  if (earlier && isTarget !== shouldMatch) throw new Error('Maze structure does not satisfy its n-back comparison.');
+  if (earlier && isTarget !== shouldMatch) throw new Error('Maze pattern does not satisfy its n-back comparison.');
   return {
     maze,
     targetTrialIndex: earlier ? earlier.trialIndex : null,
@@ -126,7 +141,7 @@ export function createSession({ settings: raw = {}, seed = `${Date.now().toStrin
   const settings = sanitizeSettings(raw);
   const sessionSeed = String(seed);
   return {
-    version: 3,
+    version: 4,
     settings,
     seed: sessionSeed,
     trialIndex: 0,

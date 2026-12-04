@@ -11,7 +11,7 @@ assert.ok(bindingsStart > 0, 'Find the controller before its DOM event bindings'
 const controllerSource = gameSource.slice(0, bindingsStart)
   .replace(/^import\s+\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];\s*/gm, '');
 const imports = Promise.all([import('../cognivision/nback.mjs'), import('../cognivision/engine.mjs')]);
-const STORAGE_KEY = 'poi.cognivision.session.v3';
+const STORAGE_KEY = 'poi.cognivision.session.v4';
 const SETTINGS = { level: 2, n: 2, trialTime: 1000, countdownMs: 0, numTrials: 10 };
 
 /**
@@ -127,7 +127,7 @@ test('a response latches immediately once and a late response cannot reach the r
 });
 
 test('active and paused saves reload paused with exact remaining time, responses, and replayed scores', async () => {
-  for (const savePaused of [true]) {
+  for (const savePaused of [true, false]) {
     const game = await controller();
     game.start();
     game.at(100);

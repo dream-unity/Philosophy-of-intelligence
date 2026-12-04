@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101919">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Solve a maze, remember its complete branching structure, and recognise the same pattern n mazes later. A timed planning and working-memory game.">
+  <meta name="description" content="Start with a simple path. Build up to patterns in whole mazes and the relationship between their areas and routes. Learn with real maze comparisons.">
   <title>MazeVision · Stage 1 · CogniVision</title>
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
-  <link rel="stylesheet" href="../game.css?v=cv4">
-  <script type="module" src="../game.mjs?v=cv4"></script>
+  <link rel="stylesheet" href="../game.css?v=cv5">
+  <script type="module" src="../game.mjs?v=cv5"></script>
 </head>
 <body data-phase="ready">
   <div class="shell">
@@ -28,12 +28,12 @@
 
     <section class="setup-panel settings-first" id="setup-panel" aria-labelledby="setup-heading">
       <div class="setup-intro">
-        <div><span class="eyebrow">Start here</span><h2 id="setup-heading">Game settings</h2><p class="panel-copy">Choose your settings, then start. New here? Keep the starting settings, or use the beginner button below.</p></div>
-        <button type="button" class="examples-link" data-open-examples>See four worked mazes</button>
+        <div><span class="eyebrow">Start here</span><h2 id="setup-heading">Game settings</h2><p class="panel-copy">Start with Level 1 and 1-back. Find the way from IN to OUT, then compare its pattern with the previous maze. Tap Pattern once for a match; otherwise, leave it alone.</p></div>
+        <button type="button" class="examples-link" data-open-examples>Learn with pictures</button>
       </div>
       <form id="setup-form">
         <div class="settings-grid">
-        <label class="setting" for="setup-level"><strong>Pattern difficulty</strong><span>Higher levels add more forks to the pattern you remember.</span><select id="setup-level" name="level"><option value="1">Level 1 · 2 forks</option><option value="2">Level 2 · 3 forks</option><option value="3">Level 3 · 4 forks</option><option value="4">Level 4 · 5 forks</option><option value="5">Level 5 · 6 forks</option><option value="6">Level 6 · 7 forks</option></select></label>
+        <label class="setting" for="setup-level"><strong>Pattern difficulty</strong><span>Start with one simple idea. Each level adds another part of the path or the whole maze.</span><select id="setup-level" name="level" aria-describedby="setup-level-summary"><option value="1">Level 1 · A small path</option><option value="2">Level 2 · Path through areas</option><option value="3">Level 3 · How areas connect</option><option value="4">Level 4 · Inside each area</option><option value="5">Level 5 · The path’s place</option><option value="6">Level 6 · Two destinations</option></select><p id="setup-level-summary" class="level-setting-summary">Level 1: remember the shape of the successful path. Turning or flipping the drawing still counts as the same shape. Straight passages can be longer or shorter.</p></label>
         <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze. 2-back means two mazes earlier.</span><select id="setup-n" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
         <label class="setting" for="setup-trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
         <label class="setting" for="setup-countdown"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
@@ -54,7 +54,7 @@
     </section>
 
     <div class="session-bar" aria-label="Session progress">
-      <div class="metric"><span class="eyebrow">Pattern</span><strong id="level-label">Level 1 <small>2 fork structures</small></strong></div>
+      <div class="metric"><span class="eyebrow">Pattern</span><strong id="level-label">Level 1 <small>one simple path pattern</small></strong></div>
       <div class="metric"><span class="eyebrow">Memory</span><strong id="n-label">1-back <small>previous maze</small></strong></div>
       <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>35 trials</small></strong></div>
       <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>no responses yet</small></strong></div>
@@ -80,7 +80,7 @@
             <button id="cover-resume" class="primary" type="button" hidden>Resume</button>
           </div>
         </div>
-        <div class="maze-legend"><span><i class="start-key"></i>Start</span><span><i class="exit-key"></i>Exit</span><span><i class="fork-key"></i>Fork</span><span class="legend-hint">Read the structure from start to exit.</span></div>
+        <div class="maze-legend"><span><i class="start-key"></i>Start</span><span><i class="exit-key"></i>Exit</span><span id="area-legend"><i class="area-key"></i>Outlined areas</span><span id="alternate-legend" hidden><i class="alternate-key"></i>OUT2: second destination</span><span class="legend-hint">Solid lines are walls. Follow open passages.</span></div>
         <div class="route-controls">
           <div class="route-actions"><button id="undo-route" class="secondary" type="button" disabled>Undo</button><button id="reset-route" class="quiet" type="button" disabled>Clear route</button></div>
           <div class="move-pad" aria-label="Move through the maze"><button type="button" data-move="N" aria-label="Move up" disabled>↑</button><button type="button" data-move="W" aria-label="Move left" disabled>←</button><button type="button" data-move="S" aria-label="Move down" disabled>↓</button><button type="button" data-move="E" aria-label="Move right" disabled>→</button></div>
@@ -89,13 +89,14 @@
         <p class="sr-only" id="position-status" aria-live="polite"></p>
       </section>
 
-      <aside class="console" aria-label="Session setup and match guidance">
+      <aside class="console" aria-label="What to remember and how to respond">
+        <section class="level-guide" id="level-guide" aria-labelledby="level-guide-title"><span class="eyebrow">What to remember</span><h2 id="level-guide-title">Level 1 · A small path</h2><p id="level-guide-copy">Picture the shape of the way from IN to OUT.</p><ol id="level-rule-list"><li>Remember whether it is straight, has one bend, makes a U, or makes a zigzag.</li></ol><button type="button" class="examples-link" data-open-examples>Learn this level with pictures</button></section>
         <section class="match-panel" id="match-panel" hidden aria-labelledby="match-heading">
           <span class="eyebrow">The n-back task</span>
           <h2 id="match-heading">Does the whole pattern match?</h2>
-          <p class="match-instruction" id="match-instruction">Compare the complete sequence of fork structures with the maze one trial earlier.</p>
-          <p class="match-detail" id="match-detail">Every required branching relationship must match in the same order. Tap Pattern or press its letter once for a match; otherwise leave it untouched.</p>
-          <button type="button" class="examples-link" data-open-examples>See four worked mazes</button>
+          <p class="match-instruction" id="match-instruction">Compare the parts listed above with the maze one trial earlier.</p>
+          <p class="match-detail" id="match-detail">All the parts for your level must match. Tap Pattern or press its letter once for a match; otherwise leave it untouched.</p>
+          <button type="button" class="examples-link" data-open-examples>Learn with pictures</button>
           <div class="response-rule"><span class="rule-key" aria-hidden="true">A</span><p><strong>One press compares the whole pattern.</strong><br>Nothing to submit. Keep planning until time runs out.</p></div>
           <dl class="score-guide">
             <div><dt><i class="score-dot hit"></i>Hit</dt><dd>Press on a match</dd></div>
@@ -125,7 +126,7 @@
   </div>
 
   <footer class="dock-shell" id="dock-shell" aria-label="Match response controls">
-    <p class="dock-instruction" id="dock-instruction">Press Pattern only when the complete branching pattern matches n mazes back.</p>
+    <p class="dock-instruction" id="dock-instruction">Press Pattern only when all the parts for your level match the earlier maze.</p>
     <div class="response-dock" id="response-dock" role="toolbar" aria-label="N-back match responses">
       <div class="dock-group" id="dock-left"></div>
       <button id="play-toggle" class="play-button" type="button">Play</button>
@@ -136,24 +137,25 @@
 
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-header"><span class="eyebrow">MazeVision</span><button class="quiet" data-close="help-dialog" type="button" aria-label="Close instructions">Close</button></div>
-    <h2 id="help-title">Plan. Compare. Keep moving.</h2>
-    <p class="help-intro">The pattern is the complete branching structure encountered along the correct route. Every part of that structure must match in the same order.</p>
+    <h2 id="help-title">Learn by comparing real mazes.</h2>
+    <p class="help-intro">Start with one easy idea: the shape of the way from IN to OUT. Higher levels ask you to connect that path with the organisation of the whole maze. The examples below show exactly what counts.</p>
     <ol class="help-steps">
-      <li><strong>Find the route from start to exit.</strong><p>Read its forks in order, starting at IN. At each fork, one onward path eventually reaches OUT. The other paths are the ones you reject.</p></li>
-      <li><strong>Remember how those rejected paths branch.</strong><p>One may end without another fork. Another may split into two dead ends, or divide repeatedly. Keep every division and how it connects to the next. Also keep how many onward choices each route fork offers.</p></li>
-      <li><strong>Compare the complete pattern n mazes back.</strong><p>The fork structures must all match in the same order from IN to OUT, including every nested division inside rejected paths. At 1-back compare with the previous maze; at 2-back compare with the maze two trials earlier.</p></li>
-      <li><strong>Press Pattern once for a match.</strong><p>Tap the Pattern button or press its letter. If any required relationship differs, leave it untouched. There is one response for the entire pattern, with nothing to type or confirm.</p></li>
-      <li><strong>Let the timer take you forward.</strong><p>Choose the time per maze and start countdown before playing. The next maze appears when time expires, even without a response or finished trace. The first n mazes build memory and have no earlier comparison; pressing during them counts as a false alarm.</p></li>
+      <li><strong>Find the way from IN to OUT.</strong><p>Solid lines are walls. Follow the open passages. You can work out the route in your mind, draw it with a finger or mouse, or move with the arrow keys.</p></li>
+      <li><strong>Remember the parts listed for your level.</strong><p>Level 1 only asks about the path’s simple shape. Later levels add the order of areas, their connections, what is inside them, and how the route fits into the whole maze.</p></li>
+      <li><strong>Compare with the correct earlier maze.</strong><p>At 1-back, compare with the previous maze. At 2-back, compare with the maze two turns earlier. Every part required by your level must agree.</p></li>
+      <li><strong>Match? Tap Pattern once. Different? Do nothing.</strong><p>Your click or keypress is recorded immediately. There is nothing to type or confirm. The timer moves to the next maze whether or not you respond or finish drawing the route.</p></li>
     </ol>
-    <div class="pattern-rule-note"><strong>Same connections, different drawing.</strong><p>Imagine stretching every corridor into a single line while keeping its branches connected. Corridor length, bends, compass direction, rotation and reflection can change. The order of the route’s fork structures, the number of choices, and all nested branching relationships must stay the same.</p></div>
+    <div class="pattern-rule-note"><strong>A turned or flipped drawing can still match.</strong><p>Turning or flipping the whole maze does not change the pattern. Making a straight passage longer or shorter does not change it either. Compare all the parts listed for your level.</p></div>
+    <div class="memory-distance-lesson"><h3>Which earlier maze do I compare?</h3><p>Suppose <strong>Maze 3</strong> is on screen now:</p><div class="memory-distance-rows"><p><strong>1-back</strong><span>Compare Maze 3 with <b>Maze 2</b>.</span></p><p><strong>2-back</strong><span>Compare Maze 3 with <b>Maze 1</b>.</span></p></div><p>The first n mazes build your memory: one maze at 1-back, two at 2-back, and so on. Leave Pattern untouched until an earlier comparison is available.</p></div>
     <section id="worked-examples" class="worked-examples" aria-labelledby="worked-examples-title" tabindex="-1">
-      <span class="eyebrow">Level 1 · 1-back</span>
-      <h3 id="worked-examples-title">Four mazes. Two patterns.</h3>
-      <p class="examples-intro">The green line shows the solution. Gold marks the rejected path at fork 1; violet marks the rejected path at fork 2. Compare each maze with the one immediately before it.</p>
+      <span class="eyebrow">Real mazes · Every level</span>
+      <h3 id="worked-examples-title">See a match. See what changes.</h3>
+      <p class="examples-intro">Choose a level. Each example places the earlier maze beside the current maze, so you can compare them directly. The green line shows the way to OUT; you can hide it to try solving first.</p>
       <div class="example-mazes" id="example-mazes"></div>
-      <p class="examples-footnote">Every example uses the same matching rule as the game. At higher levels, remember more fork structures and all the branches within them.</p>
+      <p class="examples-footnote">These examples use the same maze generator and matching rules as live play. The examples stay available whenever you need them; opening this guide pauses your session. <a href="./learn-level-1.svg" download>Save the Level 1 picture guide.</a></p>
     </section>
-    <p class="help-bottom">Level 1 starts with two fork structures. Each level adds one more to the whole pattern. N-back changes how far back you remember. A match without a response is a miss; a response without a match is a false alarm. Correctly leaving a non-match untouched is a correct rejection.</p>
+    <section class="plain-score-lesson"><h3>What gets counted?</h3><div class="plain-score-grid"><p><strong>It matches and you press.</strong><span>You spotted the match. <small>Hit</small></span></p><p><strong>It matches and you do nothing.</strong><span>You missed the match. <small>Miss</small></span></p><p><strong>It differs and you press.</strong><span>You pressed on a different pattern. <small>False alarm</small></span></p><p><strong>It differs and you do nothing.</strong><span>You correctly left it alone. <small>Correct rejection</small></span></p></div></section>
+    <p class="help-bottom">Choose a comfortable time in Game settings. Pattern difficulty changes what you compare; memory distance changes how far back you remember. You can adjust them separately.</p>
     <button class="primary" data-close="help-dialog" type="button">Got it</button>
   </dialog>
 
@@ -163,7 +165,7 @@
     <p class="settings-dialog-intro">Choose the challenge and pace that suit you. Every setting is explained below.</p>
     <form id="settings-form">
       <div class="settings-grid">
-        <label class="setting" for="level-select"><strong>Pattern difficulty</strong><span>Higher levels add more forks to the pattern you remember.</span><select id="level-select" name="level"><option value="1">Level 1 · 2 forks</option><option value="2">Level 2 · 3 forks</option><option value="3">Level 3 · 4 forks</option><option value="4">Level 4 · 5 forks</option><option value="5">Level 5 · 6 forks</option><option value="6">Level 6 · 7 forks</option></select></label>
+        <label class="setting" for="level-select"><strong>Pattern difficulty</strong><span>Start with one simple idea. Each level adds another part of the path or the whole maze.</span><select id="level-select" name="level" aria-describedby="settings-level-summary"><option value="1">Level 1 · A small path</option><option value="2">Level 2 · Path through areas</option><option value="3">Level 3 · How areas connect</option><option value="4">Level 4 · Inside each area</option><option value="5">Level 5 · The path’s place</option><option value="6">Level 6 · Two destinations</option></select><p id="settings-level-summary" class="level-setting-summary">Level 1: remember the shape of the successful path. Turning or flipping the drawing still counts as the same shape. Straight passages can be longer or shorter.</p></label>
         <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze. 2-back means two mazes earlier.</span><select id="n-select" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
         <label class="setting" for="trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
         <label class="setting" for="countdown-time"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>

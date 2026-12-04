@@ -2,16 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const nback = import('../cognivision/nback.mjs');
 const ntropy = import('../N-tropy/engine.mjs');
-const patterns = import('../cognivision/patterns.mjs');
+const patterns = import('../cognivision/relational.mjs');
 
 const verdictKey = { hit: 'hits', miss: 'misses', falseAlarm: 'falseAlarms', correctRejection: 'correctRejections' };
 
-function compassChoices(maze) {
-  return maze.decisionCells.map(cell => {
-    const index = maze.solution.indexOf(cell);
+function routeDirections(maze) {
+  return maze.solution.slice(0, -1).map((cell, index) => {
     const difference = maze.solution[index + 1] - cell;
     return difference === -maze.size ? 'N' : difference === maze.size ? 'S' : difference === 1 ? 'E' : 'W';
   }).join('');
+}
+
+function assertDetachedCopy(copy, original) {
+  assert.deepEqual(copy, original);
+  if (!original || typeof original !== 'object') return;
+  assert.notEqual(copy, original, 'Saved pattern objects must not share mutable references');
+  for (const key of Object.keys(original)) assertDetachedCopy(copy[key], original[key]);
 }
 
 test('four response and omission outcomes and accuracy match N-tropy exactly', async () => {
@@ -53,7 +59,7 @@ test('timed settings retain one whole-pattern key, valid timing, and bounded lev
   assert.equal(settings.countdownMs, 0);
   assert.equal(settings.numTrials, 10);
   assert.equal(settings.feedback, 'hide');
-  assert.deepEqual(settings.keybindings, ['f'], 'Old fork bindings must not create hidden response channels');
+  assert.deepEqual(settings.keybindings, ['f'], 'Old per-choice bindings must not create hidden response channels');
   assert.deepEqual(sanitizeSettings({ keybindings: ['Shift'] }).keybindings, ['a']);
   assert.deepEqual(sanitizeSettings({ keybindings: ['3'] }).keybindings, ['3']);
   assert.deepEqual(DEFAULT_KEYS, ['a']);
@@ -64,9 +70,9 @@ test('timed settings retain one whole-pattern key, valid timing, and bounded lev
   assert.equal(sanitizeSettings(null).n, 1);
 });
 
-test('one whole-pattern response latches immediately; extra fork channels and late responses are rejected', async () => {
+test('one whole-pattern response latches immediately; extra channels and late responses are rejected', async () => {
   const { createSession, recordResponse } = await nback;
-  const session = createSession({ settings: { level: 3, trialTime: 1000 }, seed: 'responses-v3' });
+  const session = createSession({ settings: { level: 3, trialTime: 1000 }, seed: 'responses-v4' });
   const before = JSON.stringify(session);
   const changed = recordResponse(session, 0, 235);
   assert.notEqual(changed, session);
@@ -88,7 +94,7 @@ test('one whole-pattern response latches immediately; extra fork channels and la
 
 test('warm-up has no matching pattern; presses are false alarms and silence is a correct rejection', async () => {
   const { createSession, recordResponse, finishTrial } = await nback;
-  let session = createSession({ settings: { level: 2, n: 3 }, seed: 'warmup-v3' });
+  let session = createSession({ settings: { level: 2, n: 3 }, seed: 'warmup-v4' });
   for (let trialIndex = 0; trialIndex < 3; trialIndex += 1) {
     assert.deepEqual(session.targets, [false]);
     assert.equal(session.targetTrialIndex, null);
@@ -102,28 +108,28 @@ test('warm-up has no matching pattern; presses are false alarms and silence is a
   assert.equal(session.targetTrialIndex, 0);
 });
 
-test('all levels and lags compare the complete branching pattern of the exact earlier presented maze', async () => {
+test('all levels and lags compare the complete level pattern of the exact earlier presented maze', async () => {
   const { createSession, finishTrial, recordResponse } = await nback;
-  const { extractPattern, patternsMatch } = await patterns;
+  const { extractPattern, patternsMatch, getLevelRule } = await patterns;
   let directionChangedOnMatch = false;
   let partialPatternRejected = false;
   for (let level = 1; level <= 6; level += 1) {
     for (let n = 1; n <= 5; n += 1) {
       let session = createSession({ settings: { level, n, numTrials: 10 }, seed: `structure-lag-${level}-${n}` });
-      assert.equal(session.version, 3);
+      assert.equal(session.version, 4);
       const counts = { hits: 0, misses: 0, falseAlarms: 0, correctRejections: 0 };
       let matches = 0;
       for (let trialIndex = 0; trialIndex < 10; trialIndex += 1) {
         const earlier = trialIndex >= n ? session.history[trialIndex - n] : null;
         const observed = extractPattern(session.maze);
         assert.deepEqual(session.maze.pattern, observed, 'Pattern is extracted from the displayed passages');
-        assert.equal(observed.features.length, level + 1, 'Level 1 starts with a composite of two ordered decisions');
+        assert.equal(observed.features.length, getLevelRule(level).parts.length, 'Every taught part belongs to the complete comparison');
         const expected = Boolean(earlier && patternsMatch(observed, earlier.pattern));
         assert.deepEqual(session.targets, [expected]);
         assert.equal(session.targetTrialIndex, trialIndex >= n ? trialIndex - n : null);
         if (expected) {
           matches += 1;
-          if (compassChoices(session.maze) !== compassChoices(earlier.maze)) directionChangedOnMatch = true;
+          if (routeDirections(session.maze) !== routeDirections(earlier.maze)) directionChangedOnMatch = true;
           assert.notDeepEqual(session.maze.cells, earlier.maze.cells, 'A matching structure is redrawn as a different maze');
         } else if (earlier && observed.features.some((feature, index) => JSON.stringify(feature) === JSON.stringify(earlier.pattern.features[index]))) {
           partialPatternRejected = true;
@@ -143,7 +149,7 @@ test('all levels and lags compare the complete branching pattern of the exact ea
         counts[verdictKey[next.lastResult.verdicts[0]]] += 1;
         session = next;
       }
-      assert.ok(matches >= 1 && matches <= 4, `A short session contains a useful mixture at level ${level}, n=${n}`);
+      assert.equal(matches, Math.max(1, Math.round((10 - n) * 0.3)), `The planned mixture is present at level ${level}, n=${n}`);
       assert.equal(session.complete, true);
       assert.equal(session.maze, null);
       assert.equal(session.history.length, 10, 'Configured total includes warm-up');
@@ -155,8 +161,42 @@ test('all levels and lags compare the complete branching pattern of the exact ea
       assert.equal(recordResponse(session, 0, 10), session);
     }
   }
-  assert.ok(directionChangedOnMatch, 'Changing compass choices must not prevent a whole-structure match');
-  assert.ok(partialPatternRejected, 'Sharing some fork situations must not be mistaken for a complete match');
+  assert.ok(directionChangedOnMatch, 'Different drawings can preserve the same whole pattern');
+  assert.ok(partialPatternRejected, 'Sharing some features must not be mistaken for a complete match');
+});
+
+test('advanced streams vary the actual decisive layer and retain close nonmatches across a full session', async () => {
+  const { createSession, finishTrial } = await nback;
+  const { extractPattern } = await patterns;
+  const decisiveLayers = new Set();
+  let expectedLayers;
+  let nonmatches = 0;
+  let closeNonmatches = 0;
+  // The final seed also exercises a region replacement after multiple changes
+  // of destination and map connections, beyond a short ten-trial smoke check.
+  for (const seed of ['layer-variety', 'layer-variety-2', 'layer-variety-3']) {
+    let session = createSession({ settings: { level: 6, n: 2, numTrials: 35 }, seed });
+    expectedLayers = session.maze.pattern.features.map(feature => feature.id);
+    let targets = 0;
+    while (!session.complete) {
+      const earlier = session.targetTrialIndex === null ? null : session.history[session.targetTrialIndex];
+      if (session.targets[0]) targets += 1;
+      else if (earlier) {
+        nonmatches += 1;
+        const observed = extractPattern(session.maze);
+        const differences = observed.features.filter((feature, index) =>
+          JSON.stringify(feature.value) !== JSON.stringify(earlier.pattern.features[index].value));
+        assert.ok(differences.length > 0, 'A nonmatch must differ in the displayed maze, not merely in its intended label');
+        assert.deepEqual(session.maze.generation.actualDifferences, differences.map(feature => feature.id));
+        decisiveLayers.add(differences[0].id);
+        if (differences.length < observed.features.length) closeNonmatches += 1;
+      }
+      session = finishTrial(session);
+    }
+    assert.equal(targets, 10, 'Thirty-three comparisons after warm-up keep the planned target mixture');
+  }
+  assert.deepEqual([...decisiveLayers].sort(), expectedLayers.sort(), 'Each learned layer can be the first reason a whole pattern does not match');
+  assert.ok(closeNonmatches / nonmatches >= 0.8, 'Most nonmatches preserve part of the earlier pattern instead of changing everything');
 });
 
 test('target scheduling and maze generation are deterministic and independent of player responses', async () => {
@@ -173,15 +213,13 @@ test('target scheduling and maze generation are deterministic and independent of
   assert.notDeepEqual(responding.score, silent.score);
 });
 
-test('structural patterns are deep-copied, and saved state continues through the same deterministic maze stream', async () => {
+test('level patterns are deep-copied, and saved state continues through the same deterministic maze stream', async () => {
   const { createSession, recordResponse, finishTrial } = await nback;
-  let session = createSession({ settings: { level: 4, n: 2 }, seed: 'restored-v3' });
+  let session = createSession({ settings: { level: 4, n: 2 }, seed: 'restored-v4' });
   session = recordResponse(session, 0, 1200);
   session = finishTrial(session, { solved: true, expectedTrialIndex: 0 });
   assert.equal(finishTrial(session, { expectedTrialIndex: 0 }), session);
-  assert.notEqual(session.history[0].pattern, session.history[0].maze.pattern);
-  assert.notEqual(session.history[0].pattern.features, session.history[0].maze.pattern.features);
-  assert.notEqual(session.history[0].pattern.features[0], session.history[0].maze.pattern.features[0]);
+  assertDetachedCopy(session.history[0].pattern, session.history[0].maze.pattern);
   session = recordResponse(session, 0, 1700);
   const restored = JSON.parse(JSON.stringify(session));
   assert.deepEqual(finishTrial(restored, { solved: false }), finishTrial(session, { solved: false }));
