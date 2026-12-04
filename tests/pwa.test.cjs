@@ -174,6 +174,9 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
       'https://www.philosophyofintelligence.life/cognivision',
       'https://www.philosophyofintelligence.life/cognivision/',
       'https://www.philosophyofintelligence.life/cognivision/engine.mjs?v=cv1',
+      'https://www.philosophyofintelligence.life/numbervision',
+      'https://www.philosophyofintelligence.life/numbervision/',
+      'https://www.philosophyofintelligence.life/numbervision/game.mjs?v=nv1',
       'https://suno.com/embed/9d62272c-0a81-4f29-b6b0-52f03324b7b8'
     ]) {
       let responded = false;
