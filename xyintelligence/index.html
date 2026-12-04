@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f4f0e6">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="Xytelligence — remember a system, rethink its relationships, and plan what happens next. An experimental relational n-back game.">
+  <title>Xytelligence · Philosophy of Intelligence</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css?v=xy1">
+  <script type="module" src="./app.mjs?v=xy1"></script>
+</head>
+<body data-phase="idle">
+  <div class="ambient-light" aria-hidden="true"></div>
+  <header class="topbar">
+    <div class="identity">
+      <button id="settings-btn" class="settings-trigger" type="button" aria-label="Game settings" aria-haspopup="dialog" aria-controls="settings-dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+        <span>Settings</span>
+      </button>
+      <a class="back-link" href="/games/">Games</a>
+      <span class="brand-divider" aria-hidden="true">/</span>
+      <span class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m16 2 12 7v14l-12 7-12-7V9Z" stroke="currentColor" stroke-width="1"/><path d="m4 9 24 14M28 9 4 23M16 2v28" stroke="currentColor" stroke-width=".8" opacity=".6"/><circle cx="16" cy="16" r="4" stroke="currentColor"/><circle cx="16" cy="16" r="1.4" fill="currentColor"/></svg><span>Xytelligence</span></span>
+    </div>
+    <div class="header-status" aria-label="Current game settings">
+      <span class="status-line" aria-hidden="true"></span>
+      <span id="header-n" class="header-n">N = 1</span>
+      <span id="header-level" class="header-level">Foundations</span>
+      <span class="status-line" aria-hidden="true"></span>
+    </div>
+    <nav class="header-tools" aria-label="Game tools">
+      <button id="theme-btn" class="icon-button" type="button" aria-label="Switch light or dark theme" title="Light / dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.3 13.2A8.6 8.6 0 1 1 10.8 3.7a6.8 6.8 0 0 0 9.5 9.5Z"/></svg></button>
+      <button id="help-btn" class="icon-button" type="button" aria-label="How to play" title="How to play" aria-haspopup="dialog" aria-controls="help-dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.7c0 1.8-2.4 2-2.4 3.8"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></svg></button>
+      <button id="stats-btn" class="icon-button" type="button" aria-label="Session history" title="Session history" aria-haspopup="dialog" aria-controls="stats-dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg></button>
+    </nav>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-panel" aria-labelledby="phase-title">
+      <div class="stage-heading">
+        <div class="phase-heading">
+          <span id="phase-label" class="eyebrow">Memory · relationships · planning</span>
+          <h1 id="phase-title">A thought becomes a strategy.</h1>
+          <p id="phase-description">Remember the rules. Adapt to a change. Build a working plan.</p>
+        </div>
+        <div class="clock" aria-label="Phase time remaining">
+          <span id="timer-text">Ready</span>
+          <progress id="timer-progress" max="1" value="1" aria-label="Time remaining"></progress>
+        </div>
+      </div>
+
+      <div class="stage-field">
+        <div id="board-area" class="board-area" role="group" aria-label="Relational planning board" aria-describedby="phase-description">
+          <svg id="board-svg" viewBox="0 0 760 480" preserveAspectRatio="none" fill="none" aria-hidden="true"></svg>
+          <div id="board-nodes" class="board-nodes"></div>
+        </div>
+
+        <section id="welcome-overlay" class="welcome-overlay" aria-labelledby="welcome-title">
+          <div class="welcome-copy">
+            <span class="eyebrow welcome-eyebrow">An experiment in thinking ahead</span>
+            <h2 id="welcome-title">Think ahead.<br><em>Adapt again.</em></h2>
+            <p class="welcome-description">A familiar system. A different relationship.<br>Remember what matters. Find a new way through.</p>
+            <div class="quick-settings" aria-label="Choose your starting settings">
+              <label><span>Memory</span><select id="quick-n" aria-label="Memory distance"><option value="1">1-back</option><option value="2">2-back</option><option value="3">3-back</option><option value="4">4-back</option><option value="5">5-back</option></select></label>
+              <label><span>Reasoning</span><select id="quick-level" aria-label="Reasoning difficulty"><option value="1">Foundations</option><option value="2">Interactions</option><option value="3">Constraints</option><option value="4">Systems</option></select></label>
+              <label><span>Session</span><select id="quick-trials" aria-label="Scored trials per session"><option value="6">6 trials</option><option value="12" selected>12 trials</option><option value="20">20 trials</option><option value="35">35 trials</option></select></label>
+            </div>
+            <div class="welcome-actions"><button id="start-btn" class="primary-button" type="button">Start session</button><button id="tutorial-btn" class="text-button" type="button">Try the guided example</button></div>
+            <p class="welcome-note">New here? The example walks you through your first plan.</p>
+          </div>
+        </section>
+
+        <section id="pause-overlay" class="stage-cover" hidden aria-labelledby="pause-title">
+          <span class="cover-mark" aria-hidden="true">Ⅱ</span><span class="eyebrow">Take your time</span>
+          <h2 id="pause-title">Session paused.</h2>
+          <p>Your remaining time and plan are kept.<br>The board returns when you resume.</p>
+          <button id="resume-btn" class="primary-button" type="button">Resume session</button>
+          <button id="end-session-btn" class="text-button" type="button">End session</button>
+        </section>
+
+        <section id="result-overlay" class="result-overlay" hidden aria-labelledby="result-title">
+          <div class="result-content">
+            <span class="eyebrow">Session complete</span><h2 id="result-title">A little more foresight.</h2>
+            <div class="result-score-wrap"><strong id="result-score">0%</strong><span>independent success</span></div>
+            <div id="result-details" class="result-details"></div>
+            <div class="result-actions"><button id="again-btn" class="primary-button" type="button">Play another session</button><button id="result-settings-btn" class="secondary-button" type="button">Change settings</button></div>
+            <div id="result-review" class="result-review"></div>
+          </div>
+        </section>
+      </div>
+
+      <section id="plan-panel" class="plan-panel" aria-labelledby="plan-heading">
+        <div class="plan-heading"><h2 id="plan-heading">Your plan</h2><span id="plan-budget" class="plan-budget">Choose the order before you act.</span></div>
+        <ol id="plan-list" class="plan-list" aria-label="Planned activation order"><li class="empty-plan">Tap the symbols to arrange your next moves.</li></ol>
+        <p id="plan-hint" class="plan-hint">Nothing changes until you run your plan.</p>
+      </section>
+    </section>
+
+    <aside id="mission-panel" class="mission-panel" aria-label="Your objective and relationships">
+      <section class="goal-card" aria-labelledby="goal-heading"><span class="eyebrow" id="goal-heading">Your objective</span><p id="goal-text">Light the target by activating the symbols in the right order.</p></section>
+      <section id="change-card" class="change-card" hidden aria-labelledby="change-heading"><span class="eyebrow" id="change-heading"><span class="change-mark" aria-hidden="true">✧</span> Changed now</span><p id="change-text"></p><span class="card-note">All other remembered rules still apply.</span></section>
+      <section id="rules-panel" class="rules-panel" aria-labelledby="rules-title"><div class="panel-heading"><h2 id="rules-title">How it works</h2><span class="panel-seal" aria-hidden="true">◇</span></div><ul id="rules-list" class="rules-list"><li>Study a small system of relationships.</li><li>Retrieve the one from <strong>n trials ago.</strong></li><li>Adapt to a changed rule and plan your moves.</li></ul><button id="reveal-btn" class="text-button reveal-button" type="button" hidden>Show earlier rules · assisted</button><button id="exit-example-btn" class="text-button" type="button" hidden>Leave guided example</button></section>
+      <section id="feedback-panel" class="feedback-panel" hidden aria-labelledby="feedback-title"><span class="eyebrow">What happened</span><h2 id="feedback-title"></h2><p id="feedback-text"></p><ol id="feedback-steps" class="feedback-steps"></ol></section>
+      <div class="memory-box"><span class="eyebrow">The memory stream</span><div id="memory-strip" class="memory-strip" aria-label="N-back memory queue"><span class="memory-placeholder">Your first briefing starts the stream.</span></div></div>
+      <p class="experiment-note">Experimental practice in memory and planning. Scores describe this game.</p>
+    </aside>
+  </main>
+
+  <footer class="console" aria-label="Session controls">
+    <div class="console-note"><span class="eyebrow">Relational n-back</span><p id="dock-hint" role="status">Choose your settings, then begin.</p></div>
+    <div class="response-dock" role="group" aria-label="Planning controls">
+      <button id="undo-btn" class="dock-button" type="button" disabled title="Undo last move · Backspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12" transform="translate(0 -2)"/></svg><span>Undo</span></button>
+      <button id="clear-btn" class="dock-button" type="button" disabled title="Clear your plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg><span>Clear</span></button>
+      <button id="primary-btn" class="dock-primary" type="button">Play</button>
+      <button id="pause-btn" class="dock-button" type="button" disabled title="Pause or resume · P"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>Pause</span></button>
+      <button id="sound-btn" class="dock-button" type="button" aria-pressed="true" title="Toggle sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></svg><span>Sound</span></button>
+    </div>
+    <div class="session-metrics"><div><strong id="trial-count">0 / 12</strong><span>Trials</span></div><div><strong id="score-text">—</strong><span>Success</span></div></div>
+  </footer>
+
+  <dialog id="settings-dialog" class="modal settings-modal" aria-labelledby="settings-title">
+    <div class="modal-header"><div><span class="eyebrow">Make room for thought</span><h2 id="settings-title">Game settings</h2></div><button id="settings-cancel" class="icon-button close-button" type="button" aria-label="Close settings">×</button></div>
+    <div class="modal-body">
+      <p class="modal-intro">Memory distance and reasoning difficulty are separate. Start with 1-back to learn the rhythm. Starting applies these settings and replaces any session in progress.</p>
+      <div class="setting-field"><div class="field-title"><label for="set-n">Memory distance</label><output id="set-n-value" for="set-n">1-back</output></div><input id="set-n" type="range" min="1" max="5" step="1" value="1"><p>Use the system shown this many briefings ago.</p></div>
+      <div class="setting-field"><label for="set-level">Reasoning difficulty</label><select id="set-level"><option value="1">1 · Foundations</option><option value="2">2 · Interactions</option><option value="3">3 · Constraints</option><option value="4">4 · Systems</option></select><p>Higher levels combine more dependencies, conflicts, and side effects.</p></div>
+      <div class="settings-grid">
+        <div class="setting-field"><label for="set-trials">Scored trials</label><select id="set-trials"><option value="6">6 trials · short</option><option value="12" selected>12 trials · standard</option><option value="20">20 trials · extended</option><option value="35">35 trials · long</option></select><p>Preparation briefings are additional and are not scored.</p></div>
+        <div class="setting-field"><label for="set-study">Study time</label><div class="number-field"><input id="set-study" type="number" min="6" max="60" step="1" value="12"><span>seconds</span></div><p>Time to remember each new set of relationships.</p></div>
+      </div>
+      <div class="setting-field"><label for="set-plan">Planning time</label><select id="set-plan"><option value="0">Untimed · take as long as you need</option><option value="30">30 seconds</option><option value="45" selected>45 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option></select><p>The clock stops while paused or reading a guide.</p></div>
+      <label class="toggle-field"><input id="set-auto" type="checkbox" checked><span><strong>Advance automatically</strong><small>Turn off for self-paced play; no countdowns.</small></span></label>
+      <label class="toggle-field"><input id="set-adaptive" type="checkbox" checked><span><strong>Adapt memory distance after a session</strong><small>75% or higher: up one n-level. Below 35%: down one. Reasoning difficulty stays as chosen.</small></span></label>
+      <div class="sound-settings"><label class="toggle-field"><input id="set-sound" type="checkbox" checked><span><strong>Gentle sound cues</strong><small>A soft bell marks phase changes.</small></span></label><div class="setting-field volume-field"><div class="field-title"><label for="set-volume">Volume</label><output id="set-volume-value" for="set-volume">45%</output></div><input id="set-volume" type="range" min="0" max="100" step="1" value="45"></div></div>
+    </div>
+    <div class="modal-actions"><button id="settings-default" class="text-button" type="button">Beginner settings</button><button id="settings-save" class="primary-button" type="button">Start new session</button></div>
+  </dialog>
+
+  <dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title"><div class="modal-header"><div><span class="eyebrow">A little orientation</span><h2 id="help-title">How to play</h2></div><button id="help-close" class="icon-button close-button" type="button" aria-label="Close how to play">×</button></div><div id="help-content" class="modal-body help-content"><p>Remember the relationships in each briefing. When a system returns after n trials, one rule changes. Use the earlier rules and the new change to arrange a successful sequence of moves.</p><h3>Plan first, then run</h3><p>Tap the board’s symbols in the order you want to activate them. You can undo or clear your plan before running it.</p><h3>Every relationship matters</h3><p>Some symbols need others to be lit. Some turn another symbol off. The order of your moves can determine whether your target is reachable.</p></div></dialog>
+  <dialog id="stats-dialog" class="modal stats-modal" aria-labelledby="stats-title"><div class="modal-header"><div><span class="eyebrow">Your practice</span><h2 id="stats-title">Session history</h2></div><button id="stats-close" class="icon-button close-button" type="button" aria-label="Close session history">×</button></div><div id="stats-content" class="modal-body"><p>Your completed sessions will appear here.</p></div></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <p id="storage-note" class="storage-note" role="status" hidden></p>
+</body>
+</html>
