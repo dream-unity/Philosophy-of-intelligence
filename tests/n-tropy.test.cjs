@@ -418,3 +418,147 @@ test('cell-conforming animation slice stays strictly inside its 3x3x3 cell acros
   assert.match(stageSrc, /projectCellSlicePoint/);
 });
 
+test('non-ducking Web Audio engine avoids HTMLAudioElement/speechSynthesis, sets ambient audioSession, and supports gapless continuous stream', async () => {
+  const { sanitizeSettings, createDefaultSettings } = await enginePromise;
+  const { NtropyAudioEngine, getClipUrls, resolveAudioMixConfig } = await import('../N-tropy/audio.mjs');
+
+  // 1. Settings defaults & sanitization
+  const def = createDefaultSettings();
+  assert.equal(def.audioMixMode, 'ambient');
+  assert.equal(def.voiceVolume, 100);
+  assert.equal(sanitizeSettings({ audioMixMode: 'gapless', voiceVolume: 135 }).audioMixMode, 'gapless');
+  assert.equal(sanitizeSettings({ audioMixMode: 'invalid', voiceVolume: 500 }).audioMixMode, 'ambient');
+  assert.equal(sanitizeSettings({ voiceVolume: 500 }).voiceVolume, 150);
+  assert.equal(sanitizeSettings({ voiceVolume: 5 }).voiceVolume, 20);
+
+  // 2. Source guard: zero HTMLAudioElement or speechSynthesis calls that trigger Android/iOS ducking
+  const audioSrc = fs.readFileSync(path.join(root, 'N-tropy/audio.mjs'), 'utf8');
+  assert.doesNotMatch(audioSrc, /new Audio\(/);
+  assert.doesNotMatch(audioSrc, /speechSynthesis\.speak/);
+
+  // 3. Clip URLs prefer MP3 first for universal AudioContext.decodeAudioData support
+  const urls = getClipUrls('LettersM1', 'k');
+  assert.equal(urls[0], './audio/LettersM1/k.mp3');
+  assert.equal(urls[1], './audio/LettersM1/k.opus');
+
+  // 4. Mock Web AudioContext + navigator.audioSession + fetch
+  const playedSources = [];
+  const createdOscs = [];
+  let voiceGainNode = null;
+  let resumedCount = 0;
+
+  const mockCtx = {
+    state: 'suspended',
+    currentTime: 1.0,
+    destination: { id: 'dest' },
+    resume() {
+      resumedCount += 1;
+      this.state = 'running';
+      return Promise.resolve();
+    },
+    createGain() {
+      const node = {
+        gain: {
+          value: 1,
+          setValueAtTime(v) { this.value = v; },
+          linearRampToValueAtTime(v) { this.value = v; },
+          exponentialRampToValueAtTime(v) { this.value = v; },
+          setTargetAtTime(v) { this.value = v; },
+        },
+        connectedTo: null,
+        disconnected: false,
+        connect(dest) { this.connectedTo = dest; },
+        disconnect() { this.disconnected = true; },
+      };
+      if (!voiceGainNode) voiceGainNode = node;
+      return node;
+    },
+    createBufferSource() {
+      const src = {
+        buffer: null,
+        started: false,
+        stopped: false,
+        connectedTo: null,
+        onended: null,
+        connect(dest) { this.connectedTo = dest; },
+        disconnect() {},
+        start() { this.started = true; playedSources.push(src); },
+        stop() { this.stopped = true; },
+      };
+      return src;
+    },
+    createOscillator() {
+      const osc = {
+        type: 'sine',
+        frequency: { value: 440, setValueAtTime(v) { this.value = v; }, exponentialRampToValueAtTime(v) { this.value = v; } },
+        started: false,
+        stopped: false,
+        connectedTo: null,
+        connect(dest) { this.connectedTo = dest; },
+        disconnect() {},
+        start() { this.started = true; },
+        stop() { this.stopped = true; },
+      };
+      createdOscs.push(osc);
+      return osc;
+    },
+    async decodeAudioData(buf) {
+      return { byteLength: buf.byteLength, duration: 0.45 };
+    },
+  };
+
+  const mockNav = { audioSession: { type: 'playback' } };
+  const fetchedUrls = [];
+  const mockFetch = async (url) => {
+    fetchedUrls.push(url);
+    return {
+      ok: true,
+      async arrayBuffer() {
+        return new Uint8Array([1, 2, 3, 4]).buffer;
+      },
+    };
+  };
+
+  const engine = new NtropyAudioEngine({
+    createAudioContext: () => mockCtx,
+    fetchImpl: mockFetch,
+    navigatorObj: mockNav,
+  });
+
+  // Ambient session must be set immediately so external music mixes at full volume
+  assert.equal(mockNav.audioSession.type, 'ambient');
+  assert.deepEqual(resolveAudioMixConfig({ audioMixMode: 'ambient', voiceVolume: 120 }), {
+    mixMode: 'ambient',
+    voiceVolume: 120,
+    voiceGain: 1.2,
+    keepAliveContinuous: false,
+  });
+
+  engine.configure({ audioMixMode: 'ambient', voiceVolume: 125 });
+  engine.startSessionAudio();
+  assert.equal(resumedCount, 1);
+  assert.equal(voiceGainNode.gain.value, 1.25);
+  assert.equal(engine.getDiagnostics().keepAliveActive, false);
+
+  // Speak a token -> must fetch MP3, decode, and play through BufferSource -> voiceGain
+  engine.speakToken('LettersM1', 'k');
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchedUrls[0], './audio/LettersM1/k.mp3');
+  assert.equal(playedSources.length, 1);
+  assert.equal(playedSources[0].connectedTo, voiceGainNode);
+  assert.equal(engine.getDiagnostics().cachedBuffers, 1);
+
+  // Switch to gapless continuous stream -> starts ultra-quiet keep-alive oscillator
+  engine.configure({ audioMixMode: 'gapless', voiceVolume: 100 });
+  assert.equal(engine.getDiagnostics().keepAliveActive, true);
+  assert.equal(createdOscs.length, 1);
+  assert.equal(createdOscs[0].started, true);
+  assert.equal(createdOscs[0].stopped, false);
+
+  // Stopping session tears down keep-alive cleanly
+  engine.stop();
+  assert.equal(engine.getDiagnostics().keepAliveActive, false);
+  assert.equal(createdOscs[0].stopped, true);
+});
+
+

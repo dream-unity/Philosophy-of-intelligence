@@ -247,6 +247,22 @@
         </div>
 
         <div class="nt-field nt-select-row">
+          <label for="set-audio-mix">Background music</label>
+          <select id="set-audio-mix">
+            <option value="ambient" selected>Mix at full volume</option>
+            <option value="gapless">Continuous stream (no gaps)</option>
+          </select>
+        </div>
+
+        <div class="nt-field">
+          <div class="nt-label-val">
+            <label for="set-voice-volume">Voice volume</label>
+            <output id="val-voice-volume">100%</output>
+          </div>
+          <input id="set-voice-volume" type="range" min="20" max="150" step="5" value="100" aria-label="Voice volume">
+        </div>
+
+        <div class="nt-field nt-select-row">
           <label for="set-color">Color spectrum</label>
           <select id="set-color">
             <option value="basic" selected>Basic</option>

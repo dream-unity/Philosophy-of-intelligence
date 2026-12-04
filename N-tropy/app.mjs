@@ -191,6 +191,13 @@ function initApp() {
     $('set-cube-visuals').value = settings.cubeVisuals;
 
     $('set-audio').value = settings.audioSet;
+    $('set-audio-mix').value = settings.audioMixMode;
+    $('set-voice-volume').value = String(settings.voiceVolume);
+    $('val-voice-volume').textContent = `${settings.voiceVolume}%`;
+    audio.configure({
+      audioMixMode: settings.audioMixMode,
+      voiceVolume: settings.voiceVolume
+    });
     $('set-color').value = settings.colorStyle;
     $('set-shape').value = settings.shapeStyle;
     $('set-image').value = settings.imageMode;
@@ -390,6 +397,11 @@ function initApp() {
     setSidebarOpen(false);
     clearTimers();
     audio.stop();
+    audio.configure({
+      audioMixMode: settings.audioMixMode,
+      voiceVolume: settings.voiceVolume
+    });
+    audio.startSessionAudio();
     audio.preloadPack(settings.audioSet);
     clearButtonStates();
 
@@ -636,6 +648,18 @@ function initApp() {
   $('set-audio').addEventListener('change', (e) => {
     settings.audioSet = e.target.value;
     audio.preloadPack(settings.audioSet);
+    persistSettings();
+    syncUI();
+  });
+
+  $('set-audio-mix').addEventListener('change', (e) => {
+    settings.audioMixMode = e.target.value;
+    persistSettings();
+    syncUI();
+  });
+
+  $('set-voice-volume').addEventListener('input', (e) => {
+    settings.voiceVolume = Number(e.target.value);
     persistSettings();
     syncUI();
   });
@@ -889,6 +913,7 @@ function initApp() {
 
   window.__ntropyDebug = {
     getSettings: () => ({ ...settings }),
+    getAudioDiagnostics: () => audio.getDiagnostics(),
     setTheme: (theme) => {
       settings.theme = theme === 'light' ? 'light' : 'dark';
       persistSettings();
