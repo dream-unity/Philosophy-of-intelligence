@@ -2,321 +2,351 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f8f5ee">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="Xytelligence — a continuous relational n-back. Observe evolving relationships, recall earlier transformations, and intervene to shape future states.">
-  <title>Xytelligence · Philosophy of Intelligence</title>
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=field5">
-  <script type="module" src="./app.mjs?v=field5"></script>
+  <meta name="description" content="Xytelligence: 3D morphing relational reasoning, temporal working memory, and contingent strategic planning across ten progressive tiers.">
+  <title>Xytelligence</title>
+  <link rel="stylesheet" href="./style.css?v=manifold1">
 </head>
-<body data-phase="idle">
-  <div class="ambient-light" aria-hidden="true"></div>
-  <header class="topbar">
-    <div class="identity">
-      <button id="settings-btn" class="settings-trigger" type="button" aria-label="Game settings" aria-haspopup="dialog" aria-controls="settings-dialog">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
-        <span>Settings</span>
+<body data-state="ready">
+  <div class="xy-clerestory" aria-hidden="true"></div>
+  <div class="xy-announcement sr-only" id="announcement" role="status" aria-live="polite"></div>
+
+  <!-- Weightless Floating Sanctuary Header (N-tropy Cathedral Aesthetic) -->
+  <header class="xy-topbar">
+    <div class="xy-topbar-left">
+      <button type="button" class="xy-icon-btn" id="drawer-toggle" aria-expanded="false" aria-controls="settings-drawer" title="Configuration">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <a class="back-link" href="/games/">Games</a>
-      <span class="brand-divider" aria-hidden="true">/</span>
-      <span class="brand">
-        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m16 2 12 14-12 14L4 16Z" stroke="currentColor" stroke-width="1.4"/><circle cx="16" cy="16" r="7" stroke="currentColor" stroke-width="1.2" opacity=".45"/><circle cx="16" cy="16" r="2" fill="currentColor"/></svg>
-        Xytelligence
+      <a class="xy-back-link" href="/games/">Games</a>
+      <span class="xy-crumb-sep" aria-hidden="true">/</span>
+      <span class="xy-brand">
+        <svg class="xy-brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <polygon points="12,2.5 21.5,12 12,21.5 2.5,12"/>
+          <polygon points="12,6.5 17.5,12 12,17.5 6.5,12"/>
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+        </svg>
+        <span class="xy-brand-word">Xytelligence</span>
       </span>
     </div>
-    <div class="header-status" aria-live="off">
-      <span id="header-n">N = 1</span>
-      <span class="header-sep" aria-hidden="true">·</span>
-      <span id="header-level">Conditions · 2 ahead</span>
+
+    <div class="xy-status" aria-live="polite">
+      <span class="xy-status-rule" aria-hidden="true"></span>
+      <span class="xy-status-n" id="status-n">N = 1</span>
+      <span class="xy-status-dot" aria-hidden="true">&middot;</span>
+      <span class="xy-status-mode" id="status-tier">Tier III · Thresholds</span>
+      <span class="xy-status-dot" aria-hidden="true">&middot;</span>
+      <span class="xy-status-horizon" id="status-horizon">2 ahead</span>
+      <span class="xy-status-rule" aria-hidden="true"></span>
     </div>
-    <nav class="header-tools" aria-label="Game tools">
-      <button id="theme-btn" class="icon-button" type="button" aria-label="Use dark theme" title="Light or dark theme">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20.3 13.2A8.6 8.6 0 1 1 10.8 3.7a6.8 6.8 0 0 0 9.5 9.5Z"/></svg>
+
+    <div class="xy-topbar-right">
+      <button type="button" class="xy-icon-btn" id="theme-toggle" aria-label="Switch theme" title="Switch Cathedral White / Night Nave">
+        <svg class="xy-ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="xy-ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
       </button>
-      <button id="help-btn" class="icon-button" type="button" aria-label="How to play" aria-haspopup="dialog" aria-controls="help-dialog" title="How to play (?)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.7c0 1.8-2.4 2-2.4 3.8"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></svg>
+      <button type="button" class="xy-icon-btn" id="guide-open" aria-label="How Xytelligence works" title="Guide">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.6"/><circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none"/></svg>
       </button>
-      <button id="stats-btn" class="icon-button" type="button" aria-label="Session history" aria-haspopup="dialog" aria-controls="stats-dialog" title="Session history">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg>
+      <button type="button" class="xy-icon-btn" id="stats-open" aria-label="Session history and diagnostics" title="History & Diagnostics">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 19V11M12 19V5M19 19v-7"/></svg>
       </button>
-    </nav>
+    </div>
   </header>
 
-  <main class="workspace" aria-label="Continuous relational n-back">
-    <section class="world-stage" aria-label="The live relational object">
-      <div id="scene-mount" class="scene-mount"></div>
-      <span id="world-caption" class="sr-only">Watch the relationships continuously transform within every trial.</span>
-    </section>
+  <!-- Full-Bleed Unobstructed 3D Morphing Relational Sanctuary -->
+  <main class="xy-stage-shell" aria-label="3D morphing relational manifold stage">
+    <!-- Sacred Geometry Astrolabe Oculus Backdrop -->
+    <svg class="xy-oculus" viewBox="0 0 900 900" fill="none" aria-hidden="true">
+      <circle cx="450" cy="450" r="415" stroke="currentColor" stroke-width="0.7" opacity="0.22"/>
+      <circle cx="450" cy="450" r="360" stroke="currentColor" stroke-width="0.6" stroke-dasharray="3 9" opacity="0.26"/>
+      <circle cx="450" cy="450" r="295" stroke="currentColor" stroke-width="0.7" opacity="0.18"/>
+      <circle cx="450" cy="450" r="215" stroke="currentColor" stroke-width="0.55" stroke-dasharray="2 7" opacity="0.2"/>
+      <line x1="450" y1="20" x2="450" y2="880" stroke="currentColor" stroke-width="0.55" opacity="0.16"/>
+      <line x1="20" y1="450" x2="880" y2="450" stroke="currentColor" stroke-width="0.55" opacity="0.16"/>
+      <line x1="156" y1="156" x2="744" y2="744" stroke="currentColor" stroke-width="0.5" opacity="0.12"/>
+      <line x1="744" y1="156" x2="156" y2="744" stroke="currentColor" stroke-width="0.5" opacity="0.12"/>
+    </svg>
 
-    <aside class="observation-hud" aria-label="Observation and memory">
-      <div class="hud-block memory-cue">
-        <div class="hud-row">
-          <span id="cue-title" class="eyebrow">Trial 1</span>
-          <span id="cue-detail" class="cue-detail">Returns at trial 2</span>
-        </div>
-        <div id="memory-stream" class="memory-stream" aria-label="Memory buffer position"></div>
-        <p id="cue-link" class="sr-only">Study how the connections strengthen, weaken, and reverse.</p>
+    <!-- 3D WebGL Morphing Crystal Manifold Mount -->
+    <div class="xy-scene-mount" id="scene-mount"></div>
+
+    <!-- Sleek Upper-Left Editorial Telemetry Rail (Never Overlaps 3D Manifold) -->
+    <aside class="xy-hud-left" aria-label="Temporal stream telemetry">
+      <div class="xy-rail-head">
+        <span class="xy-kicker" id="trial-badge">READY</span>
+        <span class="xy-rail-meta" id="return-hint">Drag crystal to orbit</span>
       </div>
-      <div class="hud-block current-cue">
-        <span id="memory-label" class="eyebrow">Echo</span>
-        <span id="modifier-text" class="modifier-text">Original motion</span>
-        <span id="modifier-detail" class="sr-only"></span>
+      <div class="xy-stream-strip" id="stream-strip" aria-label="Memory trail"></div>
+      <div class="xy-rail-divider"></div>
+      <div class="xy-echo-row">
+        <span class="xy-kicker" id="echo-kicker">3D MANIFOLD</span>
+        <strong class="xy-echo-value" id="echo-modifier">10 simultaneous live worlds</strong>
       </div>
-      <div class="hud-block pulse-clock" aria-label="Trial evolution timeline">
-        <div class="clock-header">
-          <span id="phase-label" class="eyebrow">Opening</span>
-          <span id="timer-text" class="timer-readout">12.0s</span>
+      <div class="xy-phase-wrap">
+        <div class="xy-phase-head">
+          <span class="xy-kicker" id="phase-label">OBSERVE</span>
+          <span class="xy-phase-time" id="countdown-text">13.0s</span>
         </div>
-        <div class="timer-track-wrap">
-          <progress id="timer-progress" max="1" value="1" aria-label="Time remaining in this trial"></progress>
-          <span class="phase-tick tick-early" aria-hidden="true" title="Early peak (26%)"></span>
-          <span class="phase-tick tick-late" aria-hidden="true" title="Late peak (74%)"></span>
+        <div class="xy-phase-track">
+          <div class="xy-phase-fill" id="phase-fill"></div>
+          <span class="xy-phase-tick" style="left:26%"></span>
+          <span class="xy-phase-tick" style="left:74%"></span>
         </div>
+      </div>
+      <div class="xy-feedback-note" id="feedback-note" hidden></div>
+      <div class="xy-storage-note" id="storage-note" hidden></div>
+    </aside>
+
+    <!-- Sleek Upper-Right Editorial Commitment Rail -->
+    <aside class="xy-hud-right" aria-label="Strategic commitment and planning tools">
+      <div class="xy-rail-head">
+        <span class="xy-kicker">COMMITMENT</span>
+        <span class="xy-rail-meta" id="goal-deadline">Press Play to begin</span>
+      </div>
+      <h2 class="xy-goal-title" id="goal-title">Remember the evolving manifold.</h2>
+      <p class="xy-goal-progress" id="goal-progress">Four harmonic loci and six coupled conduits morph continuously in 3D space.</p>
+      <div class="xy-reserve-bar" id="reserve-bar" hidden></div>
+      <div class="xy-next-goal" id="next-goal" hidden></div>
+      <div class="xy-contrast-box" id="contrast-box" hidden></div>
+      <div class="xy-rail-actions">
+        <button type="button" class="xy-subtle-btn" id="forecast-open">Look ahead <kbd>R</kbd></button>
+        <button type="button" class="xy-subtle-btn" id="memory-open" hidden>Memory <kbd>M</kbd></button>
       </div>
     </aside>
 
-    <aside class="goal-hud" aria-label="Your future target">
-      <div class="goal-header">
-        <span class="eyebrow">Target</span>
-        <span class="goal-meta-right">
-          <span id="wind-down-badge" class="wind-down-badge" hidden>Final pulses</span>
-          <span id="goal-deadline" class="goal-deadline">2 left</span>
-        </span>
+    <!-- Bottom-Left Editorial Form Caption (Signature N-tropy Placement) -->
+    <div class="xy-form-caption" id="form-caption" aria-live="off">
+      <div class="xy-form-line">
+        <span class="xy-caption-kicker">Form</span>
+        <span class="xy-caption-sep" aria-hidden="true">&middot;</span>
+        <span class="xy-caption-value" id="form-name">Glass Sphere</span>
       </div>
-      <h1 id="goal-text" class="goal-title">Remember how it changes.</h1>
-      <div id="goal-progress" class="goal-progress"></div>
-      <p id="goal-constraint" class="goal-constraint" hidden></p>
-      <p id="next-goal-line" class="next-goal-line" hidden></p>
-      <div class="goal-tools">
-        <button id="forecast-toggle" class="quiet-button" type="button" aria-expanded="false" aria-controls="forecast-panel">Look ahead <kbd>R</kbd></button>
-        <button id="reveal-btn" class="quiet-button" type="button">Memory help</button>
-      </div>
-      <section id="forecast-panel" class="forecast-popover" hidden aria-label="Planning forecast">
-        <div class="forecast-head">
-          <span class="eyebrow">Disclosed possibilities</span>
-          <button id="forecast-close" class="icon-mini" type="button" aria-label="Close forecast">×</button>
-        </div>
-        <div id="echo-assist" class="echo-assist" hidden></div>
-        <div id="forecast-list" class="forecast-list"></div>
-        <p id="forecast-note" class="forecast-note">Keep the changing connections in memory.</p>
-      </section>
-    </aside>
-
-    <div class="object-legend" aria-label="Connection legend">
-      <span><i class="legend-strength" aria-hidden="true"></i>Width = strength</span>
-      <span><i class="legend-flow" aria-hidden="true"></i>Arrows = flow</span>
-      <span><i class="legend-gate" aria-hidden="true"></i>Open / Inhibit</span>
-      <span><i class="legend-switch" aria-hidden="true"></i>Switch / Meta</span>
-      <span><i class="legend-choice" aria-hidden="true"></i>Your send</span>
-    </div>
-    <div id="status-message" class="live-feedback" role="status" aria-live="polite"></div>
-
-    <div id="inspect-banner" class="inspect-banner" hidden aria-live="polite">
-      <div class="inspect-top">
-        <span id="inspect-label">Inspecting trial</span>
-        <div class="inspect-steps" role="group" aria-label="Trial stage">
-          <button id="inspect-start" class="quiet-button" type="button">Start 0%</button>
-          <button id="inspect-early" class="quiet-button" type="button">Early 26%</button>
-          <button id="inspect-late" class="quiet-button" type="button">Late 74%</button>
-          <button id="inspect-move" class="quiet-button" type="button">After move</button>
-          <button id="inspect-after" class="quiet-button" type="button">After echo</button>
-        </div>
-        <button id="inspect-exit" class="quiet-button" type="button">Back to summary</button>
-      </div>
-      <span id="inspect-compare" class="inspect-compare"></span>
+      <div class="xy-form-sub" id="form-sub">320 kinetic worlds · Curved coupling</div>
     </div>
 
-    <section id="pause-overlay" class="screen-layer pause-overlay" hidden aria-labelledby="pause-title">
-      <div class="overlay-card">
-        <span class="eyebrow">The stream is held</span>
-        <h2 id="pause-title">Take a breath.</h2>
-        <p>Your world state, selection, and remaining time are preserved.</p>
-        <div class="overlay-actions">
-          <button id="resume-btn" class="primary-button" type="button">Resume</button>
-          <button id="end-btn" class="text-button" type="button">End session</button>
+    <!-- Bottom-Right Editorial Trial Counter (Signature N-tropy Placement) -->
+    <div class="xy-counter-wrap">
+      <span class="xy-counter" id="trial-counter">32</span>
+      <span class="xy-counter-sub" id="trial-counter-sub">TRIALS</span>
+    </div>
+
+    <!-- Bottom-Center Sculpted Alabaster-Crystal Altar Console -->
+    <div class="xy-altar-stack">
+      <!-- Companion micro-strip: Hold / Anchor / Replay stages -->
+      <div class="xy-altar-substrip" id="altar-substrip">
+        <span class="xy-prompt-hint" id="prompt-hint">Select a locus, Hold, or Anchor before the echo</span>
+        <div class="xy-aux-controls" id="aux-controls">
+          <button type="button" class="xy-aux-btn" id="action-hold" data-action="-1">Hold <kbd>Space</kbd></button>
+          <button type="button" class="xy-aux-btn" id="action-stabilize" data-action="4" hidden>Anchor <kbd>E</kbd></button>
+        </div>
+        <div class="xy-inspect-bar" id="inspect-bar" hidden>
+          <span class="xy-kicker">Inspect</span>
+          <button type="button" class="xy-stage-btn" data-stage="start">0%</button>
+          <button type="button" class="xy-stage-btn" data-stage="early">26%</button>
+          <button type="button" class="xy-stage-btn" data-stage="late">74%</button>
+          <button type="button" class="xy-stage-btn" data-stage="afterMove">Move</button>
+          <button type="button" class="xy-stage-btn" data-stage="afterEcho">Echo</button>
+          <button type="button" class="xy-stage-btn xy-stage-exit" id="inspect-exit">Live</button>
         </div>
       </div>
-    </section>
 
-    <section id="result-overlay" class="screen-layer result-overlay" hidden aria-labelledby="result-title">
-      <div class="result-content">
-        <div class="result-hero">
-          <span class="eyebrow">Session summary</span>
-          <h2 id="result-title">The choices that changed things.</h2>
-          <div class="result-metric">
-            <strong id="result-score" class="result-score">0%</strong>
-            <span class="score-caption">strong independent decisions</span>
+      <!-- Primary Sculpted Altar Console -->
+      <div class="xy-console" role="group" aria-label="Relational locus interventions">
+        <button type="button" class="xy-key-btn" id="action-0" data-action="0" style="--btn-accent:#b48234">
+          <span class="xy-key-dot" aria-hidden="true"></span>
+          <span class="xy-key-label">I · Aurum</span>
+          <span class="xy-key-cap">A</span>
+        </button>
+        <button type="button" class="xy-key-btn" id="action-1" data-action="1" style="--btn-accent:#5b63b8">
+          <span class="xy-key-dot" aria-hidden="true"></span>
+          <span class="xy-key-label">II · Indigo</span>
+          <span class="xy-key-cap">F</span>
+        </button>
+
+        <button type="button" class="xy-play-btn" id="play-btn">Play</button>
+
+        <button type="button" class="xy-key-btn" id="action-2" data-action="2" style="--btn-accent:#2e856e">
+          <span class="xy-key-dot" aria-hidden="true"></span>
+          <span class="xy-key-label">III · Viridian</span>
+          <span class="xy-key-cap">J</span>
+        </button>
+        <button type="button" class="xy-key-btn" id="action-3" data-action="3" style="--btn-accent:#2c7ea8">
+          <span class="xy-key-dot" aria-hidden="true"></span>
+          <span class="xy-key-label">IV · Cerulean</span>
+          <span class="xy-key-cap">L</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Floating N-tropy-Style Configuration Drawer -->
+    <aside class="xy-sidebar" id="settings-drawer" hidden aria-label="Session configuration">
+      <div class="xy-sidebar-scroll">
+        <div class="xy-sidebar-head">
+          <h2>Configuration</h2>
+          <span class="xy-sidebar-mark" id="drawer-tier-mark">Tier III</span>
+        </div>
+
+        <!-- 10-Tier Progressive Ladder -->
+        <section class="xy-drawer-section">
+          <span class="xy-sub-label">Progression Tier (I – X)</span>
+          <div class="xy-tier-picker">
+            <button type="button" class="xy-arrow-btn" id="tier-prev" aria-label="Previous tier">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+            <div class="xy-tier-readout" id="tier-readout">Tier III · Thresholds</div>
+            <button type="button" class="xy-arrow-btn" id="tier-next" aria-label="Next tier">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
           </div>
+          <div class="xy-tier-dots" id="tier-dots" role="tablist" aria-label="Select progression tier"></div>
+          <p class="xy-tier-desc" id="tier-desc"></p>
+        </section>
+
+        <!-- 3D Morphing Manifold Controls -->
+        <section class="xy-drawer-section">
+          <span class="xy-sub-label">3D Morphing Manifold</span>
+          <label class="xy-slider-row">
+            <span>Morph tempo <strong id="val-morph-speed">40%</strong></span>
+            <input type="range" id="set-morph-speed" min="0" max="100" step="2" value="40">
+          </label>
+          <label class="xy-slider-row">
+            <span>Rotation drift <strong id="val-rot-speed">38%</strong></span>
+            <input type="range" id="set-rot-speed" min="0" max="120" step="2" value="38">
+          </label>
+          <label class="xy-slider-row">
+            <span>Direction chaos <strong id="val-rot-chaos">55%</strong></span>
+            <input type="range" id="set-rot-chaos" min="0" max="100" step="5" value="55">
+          </label>
+          <label class="xy-select-row">
+            <span>Optical finish</span>
+            <select id="set-morph-fx">
+              <option value="full">Full Quartz Glass</option>
+              <option value="subtle">Subtle Frosted</option>
+              <option value="wireframe">Pure Lattice</option>
+            </select>
+          </label>
+        </section>
+
+        <!-- 6 Independent Cognitive Dimensions -->
+        <section class="xy-drawer-section">
+          <span class="xy-sub-label">Cognitive Architecture (6 Axes)</span>
+          <div class="xy-dim-grid">
+            <label class="xy-dim-cell">
+              <span>Memory N <strong id="val-n">1</strong></span>
+              <input type="range" id="set-n" min="1" max="5" step="1" value="1">
+            </label>
+            <label class="xy-dim-cell">
+              <span>Horizon <strong id="val-horizon">2</strong></span>
+              <input type="range" id="set-horizon" min="2" max="4" step="1" value="2">
+            </label>
+            <label class="xy-dim-cell">
+              <span>Breadth <strong id="val-breadth">2</strong></span>
+              <input type="range" id="set-breadth" min="1" max="4" step="1" value="2">
+            </label>
+            <label class="xy-dim-cell">
+              <span>Depth <strong id="val-depth">3</strong></span>
+              <input type="range" id="set-depth" min="1" max="4" step="1" value="3">
+            </label>
+            <label class="xy-dim-cell">
+              <span>Flexibility <strong id="val-flexibility">2</strong></span>
+              <input type="range" id="set-flexibility" min="1" max="3" step="1" value="2">
+            </label>
+            <label class="xy-dim-cell">
+              <span>Uncertainty <strong id="val-uncertainty">2</strong></span>
+              <input type="range" id="set-uncertainty" min="1" max="3" step="1" value="2">
+            </label>
+          </div>
+        </section>
+
+        <!-- Cadence & Options -->
+        <section class="xy-drawer-section">
+          <span class="xy-sub-label">Session Cadence</span>
+          <label class="xy-slider-row">
+            <span>Seconds / pulse <strong id="val-seconds">13.0s</strong></span>
+            <input type="range" id="set-seconds" min="6" max="24" step="0.5" value="13">
+          </label>
+          <label class="xy-slider-row">
+            <span>Total trials <strong id="val-trials">32</strong></span>
+            <input type="range" id="set-trials" min="12" max="80" step="2" value="32">
+          </label>
+          <div class="xy-check-list">
+            <label class="xy-check-item"><input type="checkbox" id="set-guided"> Guided strategic contrast</label>
+            <label class="xy-check-item"><input type="checkbox" id="set-adaptive" checked> Adaptive tier progression</label>
+            <label class="xy-check-item"><input type="checkbox" id="set-sound" checked> Harmonic audio cues</label>
+            <label class="xy-check-item"><input type="checkbox" id="set-motion" checked> Continuous 3D motion</label>
+          </div>
+        </section>
+
+        <div class="xy-drawer-actions">
+          <button type="button" class="xy-primary-btn" id="apply-start">Start Fresh Stream</button>
+          <button type="button" class="xy-secondary-btn" id="end-session-btn" hidden>End Session</button>
         </div>
-        <div id="result-details" class="result-details"></div>
-        <div id="result-diagnostics" class="result-diagnostics"></div>
-        <div class="result-actions">
-          <button id="again-btn" class="primary-button" type="button">Play again</button>
-          <button id="result-settings-btn" class="secondary-button" type="button">Settings</button>
-        </div>
-        <div id="result-review" class="result-review"></div>
       </div>
-    </section>
+    </aside>
   </main>
 
-  <footer class="console" aria-label="Continuous play controls">
-    <div class="choice-line">
-      <span id="selection-text">Choose before the echo · Space to hold</span>
-      <div class="choice-actions">
-        <button id="hold-btn" class="hold-button" type="button" aria-pressed="false">Hold <kbd>Space</kbd></button>
-        <button id="stabilize-btn" class="hold-button stabilize-button" type="button" aria-pressed="false" hidden>Anchor <kbd>E</kbd></button>
-      </div>
-    </div>
-    <div class="console-row">
-      <div class="console-note">
-        <span class="eyebrow">Independent</span>
-        <span id="score-text">—</span>
-      </div>
-      <div class="response-dock" role="group" aria-label="Choose one intervention for this pulse">
-        <button id="action-0" class="response-button" data-action="0" type="button" aria-pressed="false"><span class="btn-dot" style="--dot:#b48a45" aria-hidden="true"></span><span>Sun</span><kbd>A</kbd></button>
-        <button id="action-1" class="response-button" data-action="1" type="button" aria-pressed="false"><span class="btn-dot" style="--dot:#8585ac" aria-hidden="true"></span><span>Moon</span><kbd>F</kbd></button>
-        <button id="primary-btn" class="dock-primary" type="button">Play</button>
-        <button id="action-2" class="response-button" data-action="2" type="button" aria-pressed="false"><span class="btn-dot" style="--dot:#698b73" aria-hidden="true"></span><span>Leaf</span><kbd>J</kbd></button>
-        <button id="action-3" class="response-button" data-action="3" type="button" aria-pressed="false"><span class="btn-dot" style="--dot:#618b9b" aria-hidden="true"></span><span>Wave</span><kbd>L</kbd></button>
-      </div>
-      <div class="trial-counter">
-        <strong id="trial-count">0 / 35</strong>
-        <span>Trials</span>
-      </div>
-    </div>
-  </footer>
+  <!-- Modal Backdrop & Dialogs -->
+  <div class="xy-modal-backdrop" id="modal-backdrop" hidden></div>
 
-  <dialog id="settings-dialog" class="modal" aria-labelledby="settings-title">
-    <div class="modal-header">
-      <div>
-        <span class="eyebrow">Six independent dimensions</span>
-        <h2 id="settings-title">Game settings</h2>
-      </div>
-      <button id="settings-cancel" class="icon-button" type="button" aria-label="Close settings">×</button>
+  <!-- Look Ahead Forecast Modal -->
+  <section class="xy-modal" id="forecast-modal" role="dialog" aria-modal="true" aria-labelledby="forecast-title" hidden>
+    <div class="xy-modal-head">
+      <h2 id="forecast-title">Contingent Look Ahead</h2>
+      <button type="button" class="xy-modal-close" data-close-modal aria-label="Close">&times;</button>
     </div>
-    <div class="modal-body">
-      <p class="modal-intro">Memory, relational depth, relational breadth, planning horizon, strategic flexibility, and uncertainty adjust independently. Saving starts a fresh stream.</p>
-      <div class="settings-grid">
-        <div class="setting-field">
-          <label for="set-n">Temporal memory</label>
-          <select id="set-n">
-            <option value="1">1-back</option>
-            <option value="2">2-back</option>
-            <option value="3">3-back</option>
-            <option value="4">4-back</option>
-            <option value="5">5-back</option>
-          </select>
-          <p>How far back the returning transformation occurred.</p>
-        </div>
-        <div class="setting-field">
-          <label for="set-level">Relational depth</label>
-          <select id="set-level">
-            <option value="1">1 · Flow (direct)</option>
-            <option value="2">2 · Chains &amp; reversals</option>
-            <option value="3">3 · Gates, inhibitors &amp; switches</option>
-            <option value="4">4 · Feedback &amp; hierarchy</option>
-          </select>
-          <p>Layers of rules governing other relationships.</p>
-        </div>
-        <div class="setting-field">
-          <label for="set-horizon">Planning horizon</label>
-          <select id="set-horizon">
-            <option value="2">2 pulses ahead</option>
-            <option value="3">3 pulses ahead</option>
-            <option value="4">4 pulses ahead</option>
-          </select>
-          <p>How many trials ahead each target extends.</p>
-        </div>
-        <div class="setting-field">
-          <label for="set-breadth">Relational breadth</label>
-          <select id="set-breadth">
-            <option value="1">1 · Focused (3 active)</option>
-            <option value="2">2 · Coupled (4 active)</option>
-            <option value="3">3 · Dense (5 active)</option>
-            <option value="4">4 · Full field (6 active)</option>
-          </select>
-          <p>How many channels strongly interact simultaneously.</p>
-        </div>
-        <div class="setting-field">
-          <label for="set-flexibility">Strategic flexibility</label>
-          <select id="set-flexibility">
-            <option value="1">1 · Steady shifts</option>
-            <option value="2">2 · Regular reversals</option>
-            <option value="3">3 · High reevaluation</option>
-          </select>
-          <p>Strength of mid-trial swings and echo modifiers.</p>
-        </div>
-        <div class="setting-field">
-          <label for="set-uncertainty">Uncertainty management</label>
-          <select id="set-uncertainty">
-            <option value="1">1 · Next pulse disclosed</option>
-            <option value="2">2 · Paired alternatives</option>
-            <option value="3">3 · Full ambiguity</option>
-          </select>
-          <p>How many future continuations remain open.</p>
-        </div>
-        <div class="setting-field">
-          <label for="set-seconds">Seconds per trial</label>
-          <input id="set-seconds" type="number" min="6" max="24" step=".5" value="12">
-          <p>All six relationships evolve smoothly within each window.</p>
-        </div>
-        <div class="setting-field">
-          <label for="set-trials">Session length</label>
-          <select id="set-trials">
-            <option value="20">20 trials</option>
-            <option value="35" selected>35 trials</option>
-            <option value="60">60 trials</option>
-          </select>
-        </div>
-        <div class="setting-field">
-          <label for="set-volume">Sound volume</label>
-          <div class="range-field">
-            <input id="set-volume" type="range" min="0" max="100" step="5" value="45">
-            <output id="set-volume-value">45%</output>
-          </div>
-        </div>
-      </div>
-      <div class="toggles-list">
-        <label class="toggle-field"><input id="set-sound" type="checkbox" checked><span><strong>Gentle pulse sounds</strong><small>Soft harmonic cues for selections, boundaries, and targets.</small></span></label>
-        <label class="toggle-field"><input id="set-motion" type="checkbox" checked><span><strong>Smooth visual motion</strong><small>Logical changes always run; disables optional drift smoothing.</small></span></label>
-        <label class="toggle-field"><input id="set-adaptive" type="checkbox" checked><span><strong>Adjust N after a completed session</strong><small>75% or higher independent: up one. Below 35%: down one.</small></span></label>
-        <label class="toggle-field"><input id="set-practice" type="checkbox" checked><span><strong>Evidence-guided practice focus</strong><small>Weights future streams toward weaker relationship families.</small></span></label>
-      </div>
-    </div>
-    <div class="modal-actions">
-      <button id="settings-guide" class="text-button" type="button">Guided stream</button>
-      <div class="modal-actions-right">
-        <button id="settings-default" class="text-button" type="button">Reset</button>
-        <button id="settings-save" class="primary-button" type="button">Start session</button>
-      </div>
-    </div>
-  </dialog>
+    <div class="xy-modal-body" id="forecast-body"></div>
+  </section>
 
-  <dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title">
-    <div class="modal-header">
-      <div>
-        <span class="eyebrow">Past · present · possible futures</span>
-        <h2 id="help-title">How to play</h2>
-      </div>
-      <button id="help-close" class="icon-button" type="button" aria-label="Close how to play">×</button>
+  <!-- Memory Help Modal -->
+  <section class="xy-modal" id="memory-modal" role="dialog" aria-modal="true" aria-labelledby="memory-title" hidden>
+    <div class="xy-modal-head">
+      <h2 id="memory-title">Remembered Echo Reference</h2>
+      <button type="button" class="xy-modal-close" data-close-modal aria-label="Close">&times;</button>
     </div>
-    <div id="help-content" class="modal-body help-content"></div>
-  </dialog>
+    <div class="xy-modal-body" id="memory-body"></div>
+  </section>
 
-  <dialog id="stats-dialog" class="modal" aria-labelledby="stats-title">
-    <div class="modal-header">
-      <div>
-        <span class="eyebrow">Observed evidence</span>
-        <h2 id="stats-title">Session history</h2>
-      </div>
-      <button id="stats-close" class="icon-button" type="button" aria-label="Close session history">×</button>
+  <!-- Guide Modal -->
+  <section class="xy-modal" id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
+    <div class="xy-modal-head">
+      <h2 id="guide-title">How Xytelligence Works</h2>
+      <button type="button" class="xy-modal-close" data-close-modal aria-label="Close">&times;</button>
     </div>
-    <div id="stats-content" class="modal-body"><p>Completed sessions will appear here.</p></div>
-  </dialog>
+    <div class="xy-modal-body">
+      <p><strong>Xytelligence</strong> combines continuous relational reasoning, exact N-back temporal memory, and multi-step contingent planning inside a continuously morphing 3D crystal manifold.</p>
+      <ul class="xy-guide-list">
+        <li><strong>Four Tetrahedral Loci, Six Coupled Conduits:</strong> Six units of conserved charge circulate continuously across four harmonic loci (<em>I · Aurum, II · Indigo, III · Viridian, IV · Cerulean</em>), each capped at 4.0 and animated by live procedural kinetic worlds.</li>
+        <li><strong>Continuous Within-Trial Evolution:</strong> Early (26%) and late (74%) configurations blend smoothly—order matters, and end-frame shortcuts fail. Higher tiers introduce conditional gates, inhibitors, switches, authority migrations, polarity morphs, feedback loops, and meta-rules.</li>
+        <li><strong>One Strategic Intervention Before the N-Back Echo:</strong> Before the field from <em>N</em> pulses earlier returns (possibly reversed or doubled), choose a locus send (<kbd>A</kbd>, <kbd>F</kbd>, <kbd>J</kbd>, <kbd>L</kbd>) to shift up to 1.0 unit clockwise, <kbd>Space</kbd> to Hold, or <kbd>E</kbd> to Anchor and dampen the returning echo.</li>
+        <li><strong>Overlapping Commitments &amp; Reserves:</strong> Satisfy the active target at its deadline while protecting any ongoing reserve constraint and preparing for the approaching commitment already disclosed ahead.</li>
+        <li><strong>Inspect &amp; Orbit:</strong> Drag the 3D crystal to inspect conduits from any angle; <kbd>Shift</kbd>+click any locus to pin a personal plan bookmark; use the Inspect stage bar when paused to replay exact 0%, 26%, 74%, Move, and Echo states.</li>
+      </ul>
+    </div>
+  </section>
 
-  <div id="announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-  <p id="storage-note" class="storage-note" role="status" hidden></p>
+  <!-- History & Diagnostics Modal -->
+  <section class="xy-modal" id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-title" hidden>
+    <div class="xy-modal-head">
+      <h2 id="stats-title">Session Diagnostics &amp; History</h2>
+      <button type="button" class="xy-modal-close" data-close-modal aria-label="Close">&times;</button>
+    </div>
+    <div class="xy-modal-body" id="stats-body"></div>
+  </section>
+
+  <!-- Session Results Modal -->
+  <section class="xy-modal" id="results-modal" role="dialog" aria-modal="true" aria-labelledby="results-title" hidden>
+    <div class="xy-modal-head">
+      <h2 id="results-title">Stream Complete</h2>
+      <button type="button" class="xy-modal-close" data-close-modal aria-label="Close">&times;</button>
+    </div>
+    <div class="xy-modal-body" id="results-body"></div>
+    <div class="xy-modal-foot">
+      <button type="button" class="xy-secondary-btn" id="results-replay-btn">Inspect Last Pulse</button>
+      <button type="button" class="xy-primary-btn" id="results-next-btn">Next Stream</button>
+    </div>
+  </section>
+
+  <script type="module" src="./app.mjs?v=manifold1"></script>
 </body>
 </html>

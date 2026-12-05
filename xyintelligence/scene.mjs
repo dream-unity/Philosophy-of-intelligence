@@ -1,889 +1,1499 @@
 /**
- * The six persistent channels form one unified living body. Every visible
- * deformation comes from the engine's continuous coupling, gate, inhibitor,
- * switch, feedback, control migration, polarity morph, higher-order meta-rule,
- * or carried charge.
+ * N-tropy-Grade Three.js WebGL 3D Morphing Relational Sanctuary for Xytelligence.
+ *
+ * Features:
+ * - Full-bleed translucent optical-quartz outer morphing hull (Hyper-Cube, Glass
+ *   Sphere, Crystal Pyramid, Origami Fold, Octa-Crystal, Helix Prism, Hyperbolic
+ *   Saddle, Toroidal Lens, Glass Hourglass, and infinite procedural manifolds).
+ * - Luminous 3x3x3 parametric lattice wireframe with traveling morph-wave shader,
+ *   64 glowing crystal intersection nodes, and 128 sanctuary dust motes.
+ * - 4 Tetrahedral relational loci embedded inside their exact morphed 3x3x3
+ *   lattice compartments, each hosting a live frameless 256x256 procedural
+ *   animated world from our 320-world catalog.
+ * - 6 Deformed 3D relational geodesic conduits with streaming directional flux
+ *   particles + 6 mid-conduit live-animated satellite kinetic glyphs (10 live
+ *   simultaneous animations morphing coherently inside the 3D crystal!).
+ * - Migrating controller tethers, meta-rule apertures, and crisp 3D->2D projected
+ *   editorial locus anchors with click-to-select and Shift+Click plan pinning.
+ * - Strictly Software-WebGL safe (isSoftwareGl probe, fenceSync afterDraw pacing,
+ *   pixelRatio=1 on SwiftShader/llvmpipe, RoomEnvironment PMREM, zero per-frame GC).
  */
-import {
-  CAPACITY, GOAL_TOLERANCE, STABILIZE, NODE_STYLES, legalAction, inferElementRoles,
-} from './engine.mjs?v=field5';
 
-const NS = 'http://www.w3.org/2000/svg';
-const NODES = NODE_STYLES.map((n, i) => ({
-  name: n.name,
-  motif: n.motif || ['◈', '⬡', '△', '◎'][i],
-  key: n.key,
-  color: n.color,
-}));
-const PAIRS = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
-const clamp = (x, a, b) => Math.max(a, Math.min(b, Number(x) || 0));
-const lerp = (a, b, t) => a + (b - a) * t;
-const nodeOK = x => Number.isInteger(x) && x >= 0 && x < 4;
-const svg = (tag, attrs = {}) => {
-  const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  return el;
-};
-const set = (el, attrs) => {
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-};
-const poly = points => points.map((p, i) => (i ? 'L ' : 'M ') + p.x.toFixed(2) + ' ' + p.y.toFixed(2)).join(' ');
-const cubic = (path, t) => {
-  const u = 1 - t;
-  return {
-    x: u * u * u * path.a.x + 3 * u * u * t * path.c1.x + 3 * u * t * t * path.c2.x + t * t * t * path.b.x,
-    y: u * u * u * path.a.y + 3 * u * u * t * path.c1.y + 3 * u * t * t * path.c2.y + t * t * t * path.b.y,
-  };
-};
-const tangent = (path, t) => {
-  const p = cubic(path, Math.max(0, t - .002)), q = cubic(path, Math.min(1, t + .002));
-  const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-  return { x: (q.x - p.x) / length, y: (q.y - p.y) / length };
-};
-const pointAtOffset = (path, t, offset) => {
-  const p = cubic(path, t), d = tangent(path, t);
-  return { x: p.x - d.y * offset, y: p.y + d.x * offset };
-};
+import * as THREE from '../N-tropy/vendor/three.module.js';
+import { RoomEnvironment } from '../N-tropy/vendor/RoomEnvironment.js';
+import {
+  GRID_TICKS,
+  CELL_SLICE_INSET,
+  TETRAHEDRAL_CELLS,
+  RELATIONAL_PAIRS,
+  cellIndexToBounds,
+  cellBoundsCenter,
+  evaluateMorphPoint,
+  evaluateConduitPoint,
+  sampleManifoldMetrics,
+  createChaoticRotationController,
+  projectCellSlicePoint,
+} from './manifold.mjs';
+import { LOCUS_IDENTITIES } from './curriculum.mjs';
+import {
+  resolveAnimationDescriptor,
+  drawRelationalAnimationFrame,
+} from './animations.mjs';
+
+const LINE_SEGMENTS = 14;
+const SHELL_SEGMENTS = 12;
+const CELL_EDGE_SEGMENTS = 8;
+const CONDUIT_SEGMENTS = 22;
+const PARTICLES_PER_CONDUIT = 8;
+const HALO_COUNT = 120;
+const ANIM_DISK_RINGS = 6;
+const ANIM_DISK_SECTORS = 24;
+
+// Zero-GC scratch buffers
+const _ptA = [0, 0, 0];
+const _ptB = [0, 0, 0];
+const _ptC = [0, 0, 0];
+const _canonPt = [0, 0, 0];
+const _rightArr = [1, 0, 0];
+const _upArr = [0, 1, 0];
+const _vec3A = new THREE.Vector3();
+const _vec3B = new THREE.Vector3();
+const _invQuat = new THREE.Quaternion();
+const _deltaQuat = new THREE.Quaternion();
+const _dragQuat = new THREE.Quaternion();
+const _dragEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+const _rotAxis = new THREE.Vector3();
+const _localRight = new THREE.Vector3();
+const _localUp = new THREE.Vector3();
+const _colorTmp = new THREE.Color();
+
+function detectSoftwareGl(gl) {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) {
+      const str = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+      if (/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(str)) return true;
+    }
+  } catch {}
+  return false;
+}
+
+function buildSubdividedBoxGeometry(segs) {
+  const vertsPerFace = (segs + 1) * (segs + 1);
+  const totalVerts = 6 * vertsPerFace;
+  const canonical = new Float32Array(totalVerts * 3);
+  const positions = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const indices = [];
+
+  const faces = [
+    (a, b) => [a, b, 1],
+    (a, b) => [-a, b, -1],
+    (a, b) => [1, b, -a],
+    (a, b) => [-1, b, a],
+    (a, b) => [a, 1, -b],
+    (a, b) => [a, -1, b],
+  ];
+
+  let ptr = 0;
+  for (let f = 0; f < 6; f += 1) {
+    const base = ptr;
+    const fn = faces[f];
+    for (let j = 0; j <= segs; j += 1) {
+      const tv = j / segs;
+      const b = tv * 2 - 1;
+      for (let i = 0; i <= segs; i += 1) {
+        const tu = i / segs;
+        const a = tu * 2 - 1;
+        const [cu, cv, cw] = fn(a, b);
+        canonical[ptr * 3] = cu;
+        canonical[ptr * 3 + 1] = cv;
+        canonical[ptr * 3 + 2] = cw;
+        positions[ptr * 3] = cu;
+        positions[ptr * 3 + 1] = cv;
+        positions[ptr * 3 + 2] = cw;
+        uvs[ptr * 2] = tu;
+        uvs[ptr * 2 + 1] = tv;
+        ptr += 1;
+      }
+    }
+    const row = segs + 1;
+    for (let j = 0; j < segs; j += 1) {
+      for (let i = 0; i < segs; i += 1) {
+        const a = base + j * row + i;
+        const b = a + 1;
+        const c = a + row;
+        const d = c + 1;
+        indices.push(a, b, d, a, d, c);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return { geometry, canonical, vertCount: totalVerts };
+}
+
+function buildLatticeLineData() {
+  const lines = [];
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      const a = GRID_TICKS[i];
+      const b = GRID_TICKS[j];
+      const isOuter = (i === 0 || i === 3 || j === 0 || j === 3) ? 1.0 : 0.0;
+      const isEdge = ((i === 0 || i === 3) && (j === 0 || j === 3)) ? 1.0 : 0.0;
+      lines.push({ axis: 0, c1: a, c2: b, isOuter, isEdge });
+      lines.push({ axis: 1, c1: a, c2: b, isOuter, isEdge });
+      lines.push({ axis: 2, c1: a, c2: b, isOuter, isEdge });
+    }
+  }
+  const totalVerts = lines.length * LINE_SEGMENTS * 2;
+  const canonical = new Float32Array(totalVerts * 3);
+  const positions = new Float32Array(totalVerts * 3);
+  const outerAttr = new Float32Array(totalVerts);
+  const paramAttr = new Float32Array(totalVerts);
+  let ptr = 0;
+  for (const line of lines) {
+    for (let s = 0; s < LINE_SEGMENTS; s += 1) {
+      const t0 = -1 + (2 * s) / LINE_SEGMENTS;
+      const t1 = -1 + (2 * (s + 1)) / LINE_SEGMENTS;
+      const p0 = s / LINE_SEGMENTS;
+      const p1 = (s + 1) / LINE_SEGMENTS;
+      for (const [tv, pv] of [[t0, p0], [t1, p1]]) {
+        const u = line.axis === 0 ? tv : line.c1;
+        const v = line.axis === 1 ? tv : (line.axis === 0 ? line.c1 : line.c2);
+        const w = line.axis === 2 ? tv : line.c2;
+        canonical[ptr * 3] = u;
+        canonical[ptr * 3 + 1] = v;
+        canonical[ptr * 3 + 2] = w;
+        positions[ptr * 3] = u;
+        positions[ptr * 3 + 1] = v;
+        positions[ptr * 3 + 2] = w;
+        outerAttr[ptr] = line.isEdge ? 1.0 : (line.isOuter ? 0.62 : 0.25);
+        paramAttr[ptr] = pv;
+        ptr += 1;
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aOuter', new THREE.BufferAttribute(outerAttr, 1));
+  geometry.setAttribute('aParam', new THREE.BufferAttribute(paramAttr, 1));
+  return { geometry, canonical, totalVerts };
+}
+
+function buildCellEdgeData(segs = CELL_EDGE_SEGMENTS) {
+  const edges = [
+    [[-1, -1, -1], [1, -1, -1]], [[-1, 1, -1], [1, 1, -1]],
+    [[-1, -1, 1], [1, -1, 1]], [[-1, 1, 1], [1, 1, 1]],
+    [[-1, -1, -1], [-1, 1, -1]], [[1, -1, -1], [1, 1, -1]],
+    [[-1, -1, 1], [-1, 1, 1]], [[1, -1, 1], [1, 1, 1]],
+    [[-1, -1, -1], [-1, -1, 1]], [[1, -1, -1], [1, -1, 1]],
+    [[-1, 1, -1], [-1, 1, 1]], [[1, 1, -1], [1, 1, 1]],
+  ];
+  const totalVerts = edges.length * segs * 2;
+  const canonical = new Float32Array(totalVerts * 3);
+  const positions = new Float32Array(totalVerts * 3);
+  let ptr = 0;
+  for (const [a, b] of edges) {
+    for (let s = 0; s < segs; s += 1) {
+      const t0 = s / segs;
+      const t1 = (s + 1) / segs;
+      for (const t of [t0, t1]) {
+        canonical[ptr * 3] = a[0] + (b[0] - a[0]) * t;
+        canonical[ptr * 3 + 1] = a[1] + (b[1] - a[1]) * t;
+        canonical[ptr * 3 + 2] = a[2] + (b[2] - a[2]) * t;
+        ptr += 1;
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  return { geometry, canonical, totalVerts };
+}
+
+function buildAnimDiskGeometry(rings = ANIM_DISK_RINGS, sectors = ANIM_DISK_SECTORS) {
+  const vertCount = 1 + rings * sectors;
+  const localXY = new Float32Array(vertCount * 2);
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const indices = [];
+
+  localXY[0] = 0;
+  localXY[1] = 0;
+  uvs[0] = 0.5;
+  uvs[1] = 0.5;
+
+  let ptr = 1;
+  for (let r = 1; r <= rings; r += 1) {
+    const rad = r / rings;
+    for (let s = 0; s < sectors; s += 1) {
+      const a = (s / sectors) * Math.PI * 2;
+      const lx = Math.cos(a) * rad;
+      const ly = Math.sin(a) * rad;
+      localXY[ptr * 2] = lx;
+      localXY[ptr * 2 + 1] = ly;
+      uvs[ptr * 2] = 0.5 + lx * 0.48;
+      uvs[ptr * 2 + 1] = 0.5 + ly * 0.48;
+      ptr += 1;
+    }
+  }
+
+  for (let s = 0; s < sectors; s += 1) {
+    const next = (s + 1) % sectors;
+    indices.push(0, 1 + s, 1 + next);
+  }
+  for (let r = 1; r < rings; r += 1) {
+    const rowA = 1 + (r - 1) * sectors;
+    const rowB = 1 + r * sectors;
+    for (let s = 0; s < sectors; s += 1) {
+      const next = (s + 1) % sectors;
+      indices.push(rowA + s, rowB + s, rowB + next);
+      indices.push(rowA + s, rowB + next, rowA + next);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return { geometry, localXY, vertCount };
+}
+
+function conduitKindColor(kind, isDark) {
+  if (kind === 'inhibitor') return isDark ? 0xfb7185 : 0xc0264c;
+  if (kind === 'gate') return isDark ? 0x34d399 : 0x16855f;
+  if (kind === 'switch') return isDark ? 0xf59e0b : 0xb47314;
+  if (kind === 'reversal') return isDark ? 0xf97316 : 0xc45210;
+  if (kind === 'feedback') return isDark ? 0x38bdf8 : 0x1c75a6;
+  return isDark ? 0xd5b272 : 0x8f6b2e;
+}
+
+function kindShortTag(link) {
+  if (!link) return '';
+  if (link.metaController !== undefined) return link.metaMode === 'invert' ? 'META ⇄' : 'META ▽';
+  if (link.handoffTo !== undefined) return 'MIGRATE';
+  if (link.morphToKind) return `${link.kind === 'gate' ? 'OPEN→INH' : 'INH→OPEN'}`;
+  if (link.kind === 'gate') return 'GATE';
+  if (link.kind === 'inhibitor') return 'INHIB';
+  if (link.kind === 'switch') return 'SWITCH';
+  if (link.kind === 'feedback') return 'FEEDBACK';
+  if (link.kind === 'reversal') return 'REVERSE';
+  return '';
+}
 
 export class FlowScene {
-  constructor(mount, onAction = () => {}, onPin = () => {}) {
-    if (!mount) throw new Error('FlowScene requires a mount.');
+  constructor(mount, onSelect, onPin = null, onManifoldUpdate = null) {
     this.mount = mount;
-    this.onAction = onAction;
+    this.onSelect = onSelect;
     this.onPin = onPin;
-    this.model = {
-      state: [2, 1, 2, 1], field: null, selected: null,
-      goal: null, nextGoal: null, goalNodes: [],
-      active: false, paused: false, motion: true,
-    };
-    this.hovered = null;
+    this.onManifoldUpdate = onManifoldUpdate;
+
+    this.theme = 'light';
+    this.morphSpeed = 42;
+    this.rotationSpeed = 38;
+    this.rotationChaos = 58;
+    this.morphFx = 'full';
+    this.motionEnabled = true;
+
     this.pinnedNode = null;
-    this.activeRipple = null;
-    this.width = 1;
-    this.height = 1;
-    this.nodeSize = 104;
-    this.points = [];
-    this.paths = [];
-    this.lastNow = null;
-    this.lastDraw = -1;
-    this.lastA11y = -1;
-    this.lastFieldProgress = null;
-    this.phaseOffsets = PAIRS.map(() => 0);
-    this.deltaTimers = [null, null, null, null];
-    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+    this.snapshot = null;
+    this.disposed = false;
+    this.rafId = 0;
+    this.pendingTimeout = 0;
 
-    this.frameElement = document.createElement('div');
-    this.frameElement.className = 'flow-frame field-frame';
-    this.frameElement.setAttribute('role', 'group');
-    this.frameElement.setAttribute('aria-label', 'Continuously changing relational object');
+    // Continuous 3D morph & chaotic rotation state
+    this.morphTime = 4.6;
+    this.fxTime = 0;
+    this.lastFrameMs = performance.now();
+    this.lastLabel = '';
+    this.lastMetrics = sampleManifoldMetrics(this.morphTime);
 
-    this.svg = svg('svg', { class: 'flow-svg field-svg', role: 'img', 'aria-labelledby': 'field-title field-description' });
-    this.title = svg('title', { id: 'field-title' });
-    this.title.textContent = 'Six continuously changing relationships';
-    this.description = svg('desc', { id: 'field-description' });
-    this.defs = svg('defs');
-    this.svg.append(this.title, this.description, this.defs);
+    this.orientation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.38, 0.62, 0.14, 'YXZ'));
+    this.rotController = createChaoticRotationController(0x72819a31);
+    this.dragOffsetX = 0;
+    this.dragOffsetY = 0;
+    this.isDragging = false;
+    this.dragMoved = false;
+    this.dragLastX = 0;
+    this.dragLastY = 0;
 
-    this.nexusLayer = svg('g', { 'aria-hidden': 'true' });
-    this.nexusCore = svg('ellipse', { class: 'field-nexus' });
-    this.nexusLayer.append(this.nexusCore);
+    // Tetrahedral bounds & canonical centers for the 4 loci
+    this.locusBounds = TETRAHEDRAL_CELLS.map(cellIndexToBounds);
+    this.locusCenters = this.locusBounds.map(b => cellBoundsCenter(b));
 
-    this.meshLayer = svg('g', { 'data-relational-body': '', 'aria-hidden': 'true' });
-    this.controlLayer = svg('g', { 'aria-hidden': 'true' });
-    this.metaLayer = svg('g', { 'aria-hidden': 'true' });
-    this.actionLayer = svg('g', { 'aria-hidden': 'true' });
-    this.rippleLayer = svg('g', { class: 'field-ripple-layer', 'aria-hidden': 'true' });
-    this.svg.append(this.nexusLayer, this.meshLayer, this.controlLayer, this.metaLayer, this.actionLayer, this.rippleLayer);
+    this.webglReady = false;
+    this._buildDOM();
+    this._initRenderer();
+    this._startLoop();
+  }
 
-    this.views = PAIRS.map(([a, b], i) => this.createChannel(a, b, i));
+  _buildDOM() {
+    this.mount.innerHTML = '';
+    this.stageWrap = document.createElement('div');
+    this.stageWrap.className = 'xy-3d-stage';
+    this.mount.appendChild(this.stageWrap);
 
-    this.previewPath = svg('path', { class: 'field-choice-path is-preview' });
-    this.previewHead = svg('path', { class: 'field-choice-head is-preview', d: 'M 0 0 L -10 -5.5 L -7.5 0 L -10 5.5 Z' });
-    this.selectionPath = svg('path', { class: 'field-choice-path' });
-    this.selectionHead = svg('path', { class: 'field-choice-head', d: 'M 0 0 L -12 -6.5 L -8.5 0 L -12 6.5 Z' });
-    this.selectionLabel = svg('text', { class: 'field-choice-label' });
-    this.stabilizeRing = svg('circle', { class: 'field-stabilize-ring', r: '36' });
-    this.stabilizeRing.style.display = 'none';
-    this.actionLayer.append(
-      this.previewPath, this.previewHead,
-      this.selectionPath, this.selectionHead,
-      this.stabilizeRing, this.selectionLabel,
-    );
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'xy-3d-canvas';
+    this.canvas.setAttribute('aria-label', 'Interactive 3D morphing relational manifold');
+    this.stageWrap.appendChild(this.canvas);
 
-    // Pre-allocated ripple elements for zero-GC non-blocking boundary causal traces
-    this.rippleActionArc = svg('path', { class: 'ripple-action-arc' });
-    this.rippleAnchorRing = svg('circle', { class: 'ripple-anchor-ring', r: '24' });
-    this.rippleFlowPaths = Array.from({ length: 3 }, () => svg('path', { class: 'ripple-flow-path' }));
-    this.rippleFlowDots = Array.from({ length: 3 }, () => svg('circle', { class: 'ripple-flow-dot', r: '5' }));
-    this.rippleLayer.append(this.rippleActionArc, this.rippleAnchorRing, ...this.rippleFlowPaths, ...this.rippleFlowDots);
-    this.hideRipple();
+    // Crisp projected 2D editorial anchors over the 4 tetrahedral 3D loci
+    this.overlayLayer = document.createElement('div');
+    this.overlayLayer.className = 'xy-locus-layer';
+    this.stageWrap.appendChild(this.overlayLayer);
 
-    this.frameElement.append(this.svg);
-
-    this.buttons = NODES.map((node, i) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'reservoir field-node';
-      button.dataset.node = String(i);
-      button.style.setProperty('--node-color', node.color);
-      button.disabled = true;
-
-      const shell = document.createElement('span');
-      shell.className = 'reservoir-shell';
-      shell.setAttribute('aria-hidden', 'true');
-      const fill = document.createElement('span');
-      fill.className = 'reservoir-fill';
-      const ticks = document.createElement('span');
-      ticks.className = 'reservoir-ticks';
-      ticks.innerHTML = '<i></i><i></i><i></i>';
-      const band = document.createElement('span');
-      band.className = 'reservoir-target-band';
-      band.hidden = true;
-      const nextBand = document.createElement('span');
-      nextBand.className = 'reservoir-next-band';
-      nextBand.hidden = true;
-      const constraintLine = document.createElement('span');
-      constraintLine.className = 'reservoir-constraint-line';
-      constraintLine.hidden = true;
-      shell.append(fill, ticks, nextBand, band, constraintLine);
-
-      const content = document.createElement('span');
-      content.className = 'reservoir-content';
-      content.setAttribute('aria-hidden', 'true');
-      const label = document.createElement('span');
-      label.className = 'reservoir-name';
-      label.innerHTML = `<span class="reservoir-motif">${node.motif}</span> ${node.name}`;
-      const level = document.createElement('span');
-      level.className = 'reservoir-level';
-      const count = document.createElement('span');
-      count.className = 'reservoir-count';
-      count.textContent = '0.0';
-      const capacity = document.createElement('small');
-      capacity.textContent = '/4';
-      const trend = document.createElement('span');
-      trend.className = 'reservoir-trend';
-      trend.textContent = '—';
-      const roleTag = document.createElement('span');
-      roleTag.className = 'reservoir-role';
-      roleTag.textContent = '';
-      level.append(count, capacity);
-      content.append(label, level, trend);
-
-      const key = document.createElement('span');
-      key.className = 'reservoir-key';
-      key.textContent = node.key;
-      key.setAttribute('aria-hidden', 'true');
-
-      const pinBadge = document.createElement('span');
-      pinBadge.className = 'reservoir-pin-badge';
-      pinBadge.textContent = '◎';
-      pinBadge.hidden = true;
-      pinBadge.setAttribute('aria-hidden', 'true');
-
-      const delta = document.createElement('span');
-      delta.className = 'reservoir-delta';
-      delta.setAttribute('aria-hidden', 'true');
-
-      button.append(shell, content, roleTag, key, pinBadge, delta);
-      button.addEventListener('click', event => {
-        if (event.shiftKey) {
-          event.preventDefault();
-          this.togglePin(i);
+    this.locusCards = LOCUS_IDENTITIES.map((loc) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'xy-locus-anchor';
+      btn.dataset.node = String(loc.id);
+      btn.style.setProperty('--locus-color', loc.color);
+      btn.style.setProperty('--locus-accent', loc.accent);
+      btn.style.setProperty('--locus-glow', loc.glow);
+      btn.innerHTML = `
+        <span class="xy-locus-top">
+          <span class="xy-locus-title">${loc.shortName}</span>
+          <span class="xy-locus-key">${loc.key}</span>
+        </span>
+        <span class="xy-locus-value-row">
+          <span class="xy-locus-val">1.5</span>
+          <span class="xy-locus-cap">/4</span>
+          <span class="xy-locus-delta"></span>
+        </span>
+        <span class="xy-locus-bar"><span class="xy-locus-bar-fill"></span></span>
+        <span class="xy-locus-tags"></span>
+      `;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.shiftKey) {
+          this.pinnedNode = this.pinnedNode === loc.id ? null : loc.id;
+          this.onPin?.(this.pinnedNode);
+          this._syncAnchorStates();
           return;
         }
-        this.onAction(i);
+        this.onSelect?.(loc.id);
       });
-      button.addEventListener('contextmenu', event => {
-        if (!this.model.active) return;
-        event.preventDefault();
-        this.togglePin(i);
-      });
-      button.addEventListener('pointerenter', () => {
-        if (!button.disabled) { this.hovered = i; this.drawSelection(); }
-      });
-      button.addEventListener('pointerleave', () => {
-        if (this.hovered === i) { this.hovered = null; this.drawSelection(); }
-      });
-      this.frameElement.append(button);
-      return { button, fill, band, nextBand, constraintLine, count, trend, roleTag, pinBadge, delta };
-    });
-
-    mount.replaceChildren(this.frameElement);
-    this.observer = new ResizeObserver(() => this.resize());
-    this.observer.observe(mount);
-    this.resize();
-    this.setWorld(this.model);
-  }
-
-  togglePin(nodeIndex) {
-    this.pinnedNode = this.pinnedNode === nodeIndex ? null : nodeIndex;
-    this.updatePinIndicators();
-    this.onPin(this.pinnedNode);
-  }
-
-  setPinnedNode(nodeIndex) {
-    this.pinnedNode = nodeOK(nodeIndex) ? nodeIndex : null;
-    this.updatePinIndicators();
-  }
-
-  updatePinIndicators() {
-    const links = this.model.field?.links || [];
-    const pinThreatened = nodeOK(this.pinnedNode) && links.some(l => {
-      const touches = l.a === this.pinnedNode || l.b === this.pinnedNode || l.controller === this.pinnedNode || l.handoffTo === this.pinnedNode;
-      if (!touches) return false;
-      return (l.kind === 'reversal' && Math.abs(l.signedStrength) < 0.75)
-        || (l.handoffWeight ?? 0) > 0.25
-        || (l.morphWeight ?? 0) > 0.25;
-    });
-    this.buttons.forEach(({ button, pinBadge }, i) => {
-      const pinned = this.pinnedNode === i;
-      button.classList.toggle('is-pinned', pinned);
-      button.classList.toggle('is-pin-alert', pinned && pinThreatened);
-      pinBadge.hidden = !pinned;
-    });
-  }
-
-  hideRipple() {
-    this.rippleActionArc.style.display = 'none';
-    this.rippleAnchorRing.style.display = 'none';
-    this.rippleFlowPaths.forEach(p => { p.style.display = 'none'; });
-    this.rippleFlowDots.forEach(d => { d.style.display = 'none'; });
-  }
-
-  createChannel(a, b, index) {
-    const id = 'field-gradient-' + index;
-    const gradient = svg('linearGradient', { id, gradientUnits: 'userSpaceOnUse' });
-    const first = svg('stop', { offset: '0%', 'stop-color': NODES[a].color, 'stop-opacity': '.32' });
-    const middle = svg('stop', { offset: '50%', 'stop-color': NODES[a].color, 'stop-opacity': '.16' });
-    const last = svg('stop', { offset: '100%', 'stop-color': NODES[b].color, 'stop-opacity': '.32' });
-    gradient.append(first, middle, last);
-    this.defs.append(gradient);
-
-    const group = svg('g', { 'data-live-edge': index, 'data-pair': a + '-' + b, class: 'field-channel' });
-    const title = svg('title');
-    const surface = svg('path', { class: 'field-ribbon', fill: 'url(#' + id + ')' });
-    const edgeA = svg('path', { class: 'field-rim' }), edgeB = svg('path', { class: 'field-rim' });
-    const strands = Array.from({ length: 7 }, () => svg('path', { class: 'field-strand' }));
-    const ribs = Array.from({ length: 11 }, () => svg('path', { class: 'field-rib' }));
-    const spine = svg('path', { class: 'field-spine' });
-    const inflection = svg('circle', { class: 'field-inflection', r: '10' });
-    const packets = Array.from({ length: 5 }, (_, j) => svg('g', { class: 'field-flow-packet' }));
-    packets.forEach((p, j) => p.append(
-      svg('circle', { r: j % 2 ? 2.5 : 3.9 }),
-      svg('path', { d: 'M -6.5 -3.2 L 0 0 L -6.5 3.2', fill: 'none', 'stroke-width': '1.9' }),
-    ));
-    group.append(title, surface, ...strands, ...ribs, edgeA, edgeB, spine, inflection, ...packets);
-    this.meshLayer.append(group);
-
-    const control = svg('g', { class: 'field-controller' });
-    const tether = svg('path', { class: 'field-control-tether' });
-    const handoffTether = svg('path', { class: 'field-control-tether is-handoff' });
-    const aperture = svg('path', { class: 'field-aperture' });
-    const marker = svg('path', { class: 'field-control-marker', d: 'M 0 -8.5 L 8.5 0 L 0 8.5 L -8.5 0 Z' });
-    const caption = svg('text', { class: 'field-control-caption' });
-    const controlTitle = svg('title');
-    control.append(controlTitle, tether, handoffTether, aperture, marker, caption);
-    this.controlLayer.append(control);
-
-    const meta = svg('g', { class: 'field-meta-controller' });
-    const metaTether = svg('path', { class: 'field-meta-tether' });
-    const metaRing = svg('circle', { class: 'field-meta-ring', r: '13' });
-    const metaCaption = svg('text', { class: 'field-meta-caption' });
-    meta.append(metaTether, metaRing, metaCaption);
-    this.metaLayer.append(meta);
-
-    return {
-      a, b, index, group, title, gradient, first, middle, last,
-      surface, edgeA, edgeB, strands, ribs, spine, inflection, packets,
-      control, tether, handoffTether, aperture, marker, caption, controlTitle,
-      meta, metaTether, metaRing, metaCaption,
-    };
-  }
-
-  resize() {
-    const rect = this.mount.getBoundingClientRect();
-    this.width = Math.max(1, rect.width);
-    this.height = Math.max(1, rect.height);
-    const portrait = this.width < this.height * 1.04;
-    this.bodyHeight = Math.max(120, this.height - 10);
-    this.bodyWidth = portrait ? Math.max(120, this.width - 10) : Math.min(this.width - 36, this.bodyHeight * 1.24);
-    this.nodeSize = portrait ? clamp(this.bodyWidth * .24, 70, 112) : clamp(this.bodyHeight * .185, 68, 118);
-    this.frameElement.style.setProperty('--node-size', this.nodeSize + 'px');
-    set(this.svg, { viewBox: '0 0 ' + this.width + ' ' + this.height });
-    this.lastDraw = -1;
-    this.draw(performance.now(), true);
-  }
-
-  setWorld(next = {}) {
-    this.model = { ...this.model, ...next };
-    const selected = this.model.selected;
-    const targets = new Set(this.model.goalNodes || []);
-    const nextTargets = new Set((this.model.nextGoal?.conditions || []).map(c => c.node));
-    const reserveNode = this.model.goal?.constraint?.node;
-    this.buttons.forEach(({ button }, i) => {
-      button.disabled = !this.model.active || !!this.model.paused;
-      button.classList.toggle('is-selected', selected === i);
-      button.classList.toggle('is-goal', targets.has(i));
-      button.classList.toggle('is-next-goal', nextTargets.has(i));
-      button.classList.toggle('is-reserve', reserveNode === i);
-      button.setAttribute('aria-pressed', String(selected === i));
-    });
-    if (!this.model.active || this.model.paused) this.hovered = null;
-    this.frameElement.classList.toggle('no-motion', this.model.motion === false || this.reducedMotion || !!this.model.paused);
-    this.updateBands();
-    this.updateFrame(next, true);
-  }
-
-  updateBands() {
-    const conditions = this.model.goal?.conditions || [];
-    const nextConditions = this.model.nextGoal?.conditions || [];
-    const constraint = this.model.goal?.constraint || null;
-    this.buttons.forEach(({ band, nextBand, constraintLine, button }, i) => {
-      const condition = conditions.find(c => c.node === i);
-      if (!condition) {
-        band.hidden = true;
-        button.removeAttribute('data-target-low');
-        button.removeAttribute('data-target-high');
-        button.classList.remove('is-goal-met');
-      } else {
-        const low = clamp(condition.low ?? (condition.op === 'min' ? condition.value : condition.op === 'max' ? 0 : Number(condition.value) - .25), 0, 4);
-        const high = clamp(condition.high ?? (condition.op === 'max' ? condition.value : condition.op === 'min' ? 4 : Number(condition.value) + .25), 0, 4);
-        band.hidden = false;
-        band.style.bottom = (low * 25) + '%';
-        band.style.height = (Math.max(.08, high - low) * 25) + '%';
-        button.dataset.targetLow = String(low);
-        button.dataset.targetHigh = String(high);
-      }
-
-      const nextCond = nextConditions.find(c => c.node === i);
-      if (!nextCond) {
-        nextBand.hidden = true;
-      } else {
-        const low = clamp(nextCond.low ?? (nextCond.op === 'min' ? nextCond.value : nextCond.op === 'max' ? 0 : Number(nextCond.value) - .25), 0, 4);
-        const high = clamp(nextCond.high ?? (nextCond.op === 'max' ? nextCond.value : nextCond.op === 'min' ? 4 : Number(nextCond.value) + .25), 0, 4);
-        nextBand.hidden = false;
-        nextBand.style.bottom = (low * 25) + '%';
-        nextBand.style.height = (Math.max(.08, high - low) * 25) + '%';
-      }
-
-      if (constraint && constraint.node === i) {
-        constraintLine.hidden = false;
-        constraintLine.style.bottom = (clamp(constraint.value, 0, 4) * 25) + '%';
-        constraintLine.dataset.op = constraint.op || 'min';
-      } else {
-        constraintLine.hidden = true;
-        button.classList.remove('is-constraint-warn');
-      }
-    });
-  }
-
-  updateFrame(next = {}, force = false) {
-    if (next.state) this.model.state = next.state;
-    if (next.field) this.model.field = next.field;
-    if (next.progress !== undefined) this.model.progress = next.progress;
-    const state = this.model.state;
-    const conditions = this.model.goal?.conditions || [];
-    const constraint = this.model.goal?.constraint || null;
-    const roles = this.model.field ? inferElementRoles(this.model.field, { goal: this.model.goal, nextGoal: this.model.nextGoal }) : null;
-
-    this.buttons.forEach(({ button, fill, count, trend, roleTag }, i) => {
-      const value = clamp(state?.[i], 0, 4), velocity = Number(this.model.field?.velocity?.[i]) || 0;
-      const text = value.toFixed(1);
-      if (count.textContent !== text) count.textContent = text;
-      fill.style.height = (value * 25) + '%';
-      button.dataset.charge = value.toFixed(4);
-      const trendText = Math.abs(velocity) < .06 ? '—' : velocity > 0 ? '▲' : '▼';
-      if (trend.textContent !== trendText) trend.textContent = trendText;
-      trend.dataset.direction = velocity > .06 ? 'up' : velocity < -.06 ? 'down' : 'neutral';
-
-      const roleText = roles ? roles[i] : '';
-      if (roleTag.textContent !== roleText) roleTag.textContent = roleText;
-      roleTag.dataset.role = roleText.toLowerCase();
-
-      const cond = conditions.find(c => c.node === i);
-      if (cond) {
-        const low = cond.low ?? (cond.op === 'min' ? cond.value : cond.op === 'max' ? 0 : cond.value);
-        const high = cond.high ?? (cond.op === 'max' ? cond.value : cond.op === 'min' ? CAPACITY : cond.value);
-        button.classList.toggle('is-goal-met', value >= low - GOAL_TOLERANCE && value <= high + GOAL_TOLERANCE);
-      } else {
-        button.classList.remove('is-goal-met');
-      }
-      if (constraint && constraint.node === i) {
-        const violated = constraint.op === 'min'
-          ? value < constraint.value - GOAL_TOLERANCE
-          : constraint.op === 'max'
-            ? value > constraint.value + GOAL_TOLERANCE
-            : false;
-        button.classList.toggle('is-constraint-warn', violated);
-      } else {
-        button.classList.remove('is-constraint-warn');
-      }
-      let available = true;
-      try { available = legalAction(state, i); } catch {}
-      button.classList.toggle('is-blocked-now', !available);
-    });
-    this.updatePinIndicators();
-    this.draw(performance.now(), force);
-  }
-
-  getLinks() {
-    const links = this.model.field?.links || [];
-    return PAIRS.map(([a, b]) => links.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a)) || {
-      id: 'pair-' + a + '-' + b, a, b, signedStrength: 0, flux: 0, gate: 1, kind: 'flow',
-    });
-  }
-
-  computePoints(links) {
-    const cx = this.width / 2, cy = this.height / 2;
-    const pad = this.nodeSize * .52 + 4;
-    const rx = Math.max(24, this.bodyWidth * .5 - pad), ry = Math.max(24, this.bodyHeight * .5 - pad);
-    const base = [
-      { x: cx - rx * .05, y: cy - ry },
-      { x: cx + rx, y: cy - ry * .02 },
-      { x: cx + rx * .05, y: cy + ry },
-      { x: cx - rx, y: cy + ry * .03 },
-    ];
-    const tension = [0, 0, 0, 0], drift = [0, 0, 0, 0];
-    for (const link of links) {
-      const s = clamp(link.signedStrength, -4.5, 4.5);
-      tension[link.a] += Math.abs(s); tension[link.b] += Math.abs(s);
-      drift[link.a] -= s; drift[link.b] += s;
-    }
-    const amplitude = Math.min(24, this.bodyHeight * .038, this.bodyWidth * .048);
-    return base.map((p, i) => {
-      const charge = clamp(this.model.state?.[i], 0, 4);
-      const sideways = clamp(drift[i] / 6, -1, 1) * amplitude;
-      const radial = clamp((tension[i] - 4) / 7, -.5, .5) * amplitude * .55;
-      const inward = 1 - radial / Math.max(80, this.bodyHeight);
+      this.overlayLayer.appendChild(btn);
       return {
-        x: cx + (p.x - cx) * inward + ((i === 0 || i === 2) ? sideways : 0),
-        y: cy + (p.y - cy) * inward + ((i === 1 || i === 3) ? sideways : 0) + (charge - 1.5) * amplitude * .14,
+        id: loc.id,
+        el: btn,
+        valEl: btn.querySelector('.xy-locus-val'),
+        deltaEl: btn.querySelector('.xy-locus-delta'),
+        barEl: btn.querySelector('.xy-locus-bar-fill'),
+        tagsEl: btn.querySelector('.xy-locus-tags'),
+        lastX: -999,
+        lastY: -999,
       };
     });
+
+    // Subtle projected conduit tags for active conditional/meta rules (max 3 shown to prevent clutter)
+    this.conduitBadges = RELATIONAL_PAIRS.map((_, idx) => {
+      const el = document.createElement('div');
+      el.className = 'xy-conduit-tag';
+      el.hidden = true;
+      el.dataset.conduit = String(idx);
+      this.overlayLayer.appendChild(el);
+      return el;
+    });
   }
 
-  connection(a, b, strength = 0, index = 0) {
-    const p = this.points[a], q = this.points[b], cx = this.width / 2, cy = this.height / 2;
-    const dx = q.x - p.x, dy = q.y - p.y, distance = Math.hypot(dx, dy) || 1;
-    const ux = dx / distance, uy = dy / distance;
-    const port = this.nodeSize * .44;
-    const start = { x: p.x + ux * port, y: p.y + uy * port }, end = { x: q.x - ux * port, y: q.y - uy * port };
-    const diagonal = (a === 0 && b === 2) || (a === 1 && b === 3);
-    const weight = clamp(strength / 4, -1, 1);
-    const bend = Math.min(this.bodyWidth, this.bodyHeight);
-    if (diagonal) {
-      const side = index % 2 ? -1 : 1;
-      return {
-        a: start, b: end,
-        c1: { x: lerp(start.x, end.x, .33) - uy * bend * (.17 * side + .11 * weight), y: lerp(start.y, end.y, .33) + ux * bend * (.17 * side + .11 * weight) },
-        c2: { x: lerp(start.x, end.x, .68) + uy * bend * (.15 * side - .1 * weight), y: lerp(start.y, end.y, .68) - ux * bend * (.15 * side - .1 * weight) },
-      };
+  _initRenderer() {
+    try {
+      const probe = document.createElement('canvas');
+      const probeGl = probe.getContext('webgl2') || probe.getContext('webgl');
+      if (!probeGl) throw new Error('WebGL unavailable');
+      this.isSoftwareGl = detectSoftwareGl(probeGl);
+
+      this.renderer = new THREE.WebGLRenderer({
+        canvas: this.canvas,
+        antialias: !this.isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+      this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.1;
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      this.scene = new THREE.Scene();
+
+      // Studio RoomEnvironment PMREM lighting
+      this.pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.pmrem.compileEquirectangularShader();
+      const env = new RoomEnvironment();
+      this.envTarget = this.pmrem.fromScene(env, 0.04);
+      this.scene.environment = this.envTarget.texture;
+      env.dispose();
+
+      this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
+      this.camera.position.set(0, -0.14, 5.75);
+
+      this._buildLights();
+      this._buildManifoldObjects();
+      this._bindInteractions();
+
+      this.canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this._cancelLoop();
+      });
+      this.canvas.addEventListener('webglcontextrestored', () => {
+        if (!this.disposed) this._startLoop();
+      });
+
+      this._resizeObserver = new ResizeObserver(() => this._resize());
+      this._resizeObserver.observe(this.stageWrap);
+      this._resize();
+      this._applyThemeAndFx();
+      this.webglReady = true;
+    } catch {
+      // Graceful 2D Canvas fallback only if WebGL fails
+      this.webglReady = false;
+      this.ctx2d = this.canvas.getContext('2d');
+      this._resizeObserver = new ResizeObserver(() => this._resize());
+      this._resizeObserver.observe(this.stageWrap);
+      this._resize();
     }
-    const attraction = .34 + .16 * Math.abs(weight);
-    return {
-      a: start, b: end,
-      c1: {
-        x: lerp(start.x, end.x, .24) + (cx - lerp(start.x, end.x, .24)) * attraction - uy * bend * .068 * weight,
-        y: lerp(start.y, end.y, .24) + (cy - lerp(start.y, end.y, .24)) * attraction + ux * bend * .068 * weight,
+  }
+
+  _buildLights() {
+    this.hemiLight = new THREE.HemisphereLight(0xfffdf7, 0xd8cfc0, 1.25);
+    this.scene.add(this.hemiLight);
+    this.keyLight = new THREE.DirectionalLight(0xfffaf0, 1.45);
+    this.keyLight.position.set(4.6, 6.2, 5.8);
+    this.scene.add(this.keyLight);
+    this.rimLightA = new THREE.PointLight(0xd9a84e, 1.7, 16, 1.4);
+    this.rimLightA.position.set(-4.0, 2.8, 2.8);
+    this.scene.add(this.rimLightA);
+    this.rimLightB = new THREE.PointLight(0x5b8ec4, 1.5, 16, 1.4);
+    this.rimLightB.position.set(4.0, -2.2, 2.4);
+    this.scene.add(this.rimLightB);
+  }
+
+  _buildManifoldObjects() {
+    this.rootGroup = new THREE.Group();
+    this.scene.add(this.rootGroup);
+    this.latticeGroup = new THREE.Group();
+    this.rootGroup.add(this.latticeGroup);
+
+    // 1. Deformable 3x3x3 Parametric Crystal Lattice Lines
+    const lattice = buildLatticeLineData();
+    this.gridGeo = lattice.geometry;
+    this.gridCanonical = lattice.canonical;
+    this.gridVertCount = lattice.totalVerts;
+    this.gridMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uMorphVel: { value: 0 },
+        uFxMix: { value: 1.0 },
+        uBaseColor: { value: new THREE.Color(0x8e8474) },
+        uOuterColor: { value: new THREE.Color(0x2d2923) },
+        uColorA: { value: new THREE.Color(0xba8f42) },
+        uColorB: { value: new THREE.Color(0x5686b8) },
+        uOpacity: { value: 0.78 },
       },
-      c2: {
-        x: lerp(start.x, end.x, .76) + (cx - lerp(start.x, end.x, .76)) * attraction + uy * bend * .055 * weight,
-        y: lerp(start.y, end.y, .76) + (cy - lerp(start.y, end.y, .76)) * attraction - ux * bend * .055 * weight,
+      vertexShader: `
+        attribute float aOuter;
+        attribute float aParam;
+        varying float vOuter;
+        varying float vParam;
+        varying vec3 vPos;
+        void main() {
+          vOuter = aOuter;
+          vParam = aParam;
+          vPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uMorphVel;
+        uniform float uFxMix;
+        uniform vec3 uBaseColor;
+        uniform vec3 uOuterColor;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        uniform float uOpacity;
+        varying float vOuter;
+        varying float vParam;
+        varying vec3 vPos;
+        void main() {
+          vec3 col = mix(uBaseColor, uOuterColor, smoothstep(0.25, 1.0, vOuter));
+          float wave = 0.5 + 0.5 * sin(vParam * 6.28318 * 1.5 - uTime * 2.1 + (vPos.x + vPos.y) * 1.3);
+          float accent = uFxMix * (0.24 + 0.42 * uMorphVel) * pow(wave, 3.0);
+          vec3 spectral = mix(uColorA, uColorB, 0.5 + 0.5 * sin(vPos.y * 1.4 + uTime * 0.55));
+          col = mix(col, spectral, clamp(accent + 0.14 * uFxMix * vOuter, 0.0, 0.8));
+          float alpha = uOpacity * mix(0.26, 0.76, vOuter) + accent * 0.2;
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+    });
+    this.gridLines = new THREE.LineSegments(this.gridGeo, this.gridMat);
+    this.gridLines.renderOrder = 1;
+    this.latticeGroup.add(this.gridLines);
+
+    // 2. Translucent Optical-Quartz Outer Morphing Hull Shell
+    const shell = buildSubdividedBoxGeometry(SHELL_SEGMENTS);
+    this.shellGeo = shell.geometry;
+    this.shellCanonical = shell.canonical;
+    this.shellVertCount = shell.vertCount;
+    this.shellMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uIsDark: { value: 0.0 },
+        uIntensity: { value: 1.0 },
       },
-    };
-  }
-
-  halfWidth(link, t) {
-    const magnitude = clamp(Math.abs(link.signedStrength) / 3.4, 0, 1);
-    const scale = Math.min(this.bodyWidth / 610, this.bodyHeight / 540);
-    const waist = (13 + 60 * magnitude) * Math.max(.46, scale);
-    const taper = .3 + .7 * Math.pow(Math.sin(Math.PI * t), .6);
-    const gate = clamp(link.gate ?? 1, 0, 1);
-    const pinch = nodeOK(link.controller) ? 1 - (1 - gate) * .88 * Math.exp(-Math.pow((t - .52) / .115, 2)) : 1;
-    return waist * taper * pinch;
-  }
-
-  draw(now, force = false) {
-    if (!force && now - this.lastDraw < 24) return;
-    this.lastDraw = now;
-    const links = this.getLinks();
-    this.points = this.computePoints(links);
-    this.buttons.forEach(({ button }, i) => {
-      button.style.left = this.points[i].x + 'px';
-      button.style.top = this.points[i].y + 'px';
+      vertexShader: `
+        varying vec3 vNormalW;
+        varying vec3 vViewPos;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalW = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uIsDark;
+        uniform float uIntensity;
+        varying vec3 vNormalW;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 N = normalize(gl_FrontFacing ? vNormalW : -vNormalW);
+          vec3 V = normalize(vViewPos);
+          float fresnel = pow(1.0 - abs(dot(N, V)), 2.35);
+          vec3 lightTint = mix(vec3(0.99, 0.97, 0.93), vec3(0.84, 0.72, 0.48), fresnel * 0.75);
+          vec3 darkTint = mix(vec3(0.16, 0.22, 0.34), vec3(0.76, 0.64, 0.40), fresnel * 0.85);
+          vec3 col = mix(lightTint, darkTint, uIsDark);
+          float alpha = uIntensity * (0.045 + fresnel * mix(0.24, 0.32, uIsDark));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
     });
+    this.shellMesh = new THREE.Mesh(this.shellGeo, this.shellMat);
+    this.shellMesh.renderOrder = 2;
+    this.latticeGroup.add(this.shellMesh);
 
-    const totalEnergy = links.reduce((sum, l) => sum + Math.abs(Number(l.signedStrength) || 0), 0);
-    const energyFactor = clamp(totalEnergy / 12, 0.25, 1.15);
-    set(this.nexusCore, {
-      cx: this.width / 2,
-      cy: this.height / 2,
-      rx: Math.max(24, this.bodyWidth * 0.19 * energyFactor),
-      ry: Math.max(24, this.bodyHeight * 0.19 * energyFactor),
-      opacity: (0.22 + energyFactor * 0.35).toFixed(3),
-    });
-
-    const progress = clamp(this.model.field?.progress ?? this.model.progress, 0, 1);
-    this.frameElement.dataset.fieldProgress = progress.toFixed(5);
-    this.frameElement.dataset.liveChannels = String(links.length);
-    this.frameElement.dataset.activeChannels = String(links.filter(l => Math.abs(l.signedStrength) > .2).length);
-    this.frameElement.dataset.objectWidth = this.bodyWidth.toFixed(1);
-    this.frameElement.dataset.objectHeight = this.bodyHeight.toFixed(1);
-    const rawDelta = this.lastFieldProgress === null ? 0 : progress - this.lastFieldProgress;
-    const flowAdvance = rawDelta < 0 ? 0.01 : Math.min(.1, rawDelta);
-    this.lastFieldProgress = progress;
-    this.views.forEach((view, i) => this.drawChannel(view, links[i], flowAdvance));
-    this.drawSelection();
-    this.drawRipple(now);
-
-    if (force || now - this.lastA11y > 800) {
-      this.lastA11y = now;
-      const summary = links.filter(l => Math.abs(l.signedStrength) > .18).map(l => {
-        const from = l.signedStrength >= 0 ? l.a : l.b, to = l.signedStrength >= 0 ? l.b : l.a;
-        const ctrl = nodeOK(l.controller)
-          ? ', ' + l.kind + ' by ' + NODES[l.controller].name + (nodeOK(l.handoffTo) ? ' migrating to ' + NODES[l.handoffTo].name : '')
-          : '';
-        const meta = nodeOK(l.metaController) ? ' (meta-rule by ' + NODES[l.metaController].name + ')' : '';
-        return NODES[from].name + ' influences ' + NODES[to].name + ctrl + meta;
-      }).join('. ');
-      this.description.textContent = summary + '. Wider channels exert stronger influence; moving arrows show actual flow. Relationships continuously evolve.';
-      this.buttons.forEach(({ button }, i) => {
-        const v = clamp(this.model.state?.[i], 0, 4);
-        button.setAttribute('aria-label', NODES[i].name + ', ' + v.toFixed(1) + ' of 4 units. Send up to one unit to ' + NODES[(i + 1) % 4].name + '. Key ' + NODES[i].key + '.');
-      });
-    }
-  }
-
-  drawChannel(view, link, flowAdvance) {
-    const s = Number(link.signedStrength) || 0, flux = Number(link.flux) || 0;
-    const magnitude = clamp(Math.abs(s) / 3.4, 0, 1), gate = clamp(link.gate ?? 1, 0, 1);
-    const path = this.connection(view.a, view.b, s, view.index);
-    this.paths[view.index] = path;
-    const color = s >= 0 ? NODES[view.a].color : NODES[view.b].color;
-    view.group.style.setProperty('--channel-color', color);
-    set(view.gradient, { x1: path.a.x, y1: path.a.y, x2: path.b.x, y2: path.b.y });
-    set(view.middle, { 'stop-color': color, 'stop-opacity': (.1 + magnitude * .18).toFixed(3) });
-    set(view.first, { 'stop-opacity': (.12 + magnitude * .32).toFixed(3) });
-    set(view.last, { 'stop-opacity': (.12 + magnitude * .32).toFixed(3) });
-    set(view.group, {
-      'data-from': s >= 0 ? view.a : view.b, 'data-to': s >= 0 ? view.b : view.a,
-      'data-strength': s.toFixed(5), 'data-flux': flux.toFixed(5), 'data-gate': gate.toFixed(4),
-      'data-kind': link.kind || 'flow',
-      'data-controller': nodeOK(link.controller) ? link.controller : '',
-      'data-handoff-to': nodeOK(link.handoffTo) ? link.handoffTo : '',
-      'data-morph-to': link.morphToKind || '',
-      'data-meta-controller': nodeOK(link.metaController) ? link.metaController : '',
-    });
-    view.title.textContent = NODES[view.a].name + ' / ' + NODES[view.b].name + ': strength ' + s.toFixed(2) + ', actual flow ' + flux.toFixed(2) + (nodeOK(link.controller) ? ', ' + link.kind + ' by ' + NODES[link.controller].name : '');
-
-    const left = [], right = [], middle = [], strandPoints = view.strands.map(() => []);
-    for (let j = 0; j <= 28; j++) {
-      const t = j / 28, width = this.halfWidth(link, t);
-      left.push(pointAtOffset(path, t, -width));
-      right.push(pointAtOffset(path, t, width));
-      middle.push(cubic(path, t));
-      for (let k = 0; k < strandPoints.length; k++) strandPoints[k].push(pointAtOffset(path, t, width * ((k + 1) / 4 - 1)));
-    }
-    set(view.surface, { d: poly(left) + ' ' + poly([...right].reverse()).replace(/^M /, 'L ') + ' Z' });
-    set(view.edgeA, { d: poly(left), opacity: .26 + magnitude * .48 });
-    set(view.edgeB, { d: poly(right), opacity: .26 + magnitude * .48 });
-    view.strands.forEach((strand, k) => set(strand, { d: poly(strandPoints[k]), opacity: .14 + magnitude * .34 }));
-    view.ribs.forEach((rib, k) => {
-      const t = (k + 1) / 12, width = this.halfWidth(link, t);
-      const p = pointAtOffset(path, t, -width), q = pointAtOffset(path, t, width);
-      set(rib, { d: poly([p, q]), opacity: .1 + magnitude * .18 });
-    });
-    set(view.spine, { d: poly(middle), opacity: .18 + magnitude * .62, 'stroke-width': 1.3 + magnitude * 1.6 });
-
-    // Inflection ring illuminates when a reversal channel crosses near zero
-    const showInflection = link.kind === 'reversal' && Math.abs(s) < 0.65;
-    view.inflection.style.display = showInflection ? '' : 'none';
-    if (showInflection) {
-      const mid = cubic(path, 0.5);
-      const closeness = 1 - clamp(Math.abs(s) / 0.65, 0, 1);
-      set(view.inflection, { cx: mid.x, cy: mid.y, r: 8 + closeness * 7, opacity: (0.25 + closeness * 0.65).toFixed(2) });
-    }
-
-    if (!this.model.paused) this.phaseOffsets[view.index] += flowAdvance * flux * 1.45;
-    const travelling = this.model.motion !== false && !this.reducedMotion;
-    view.packets.forEach((packet, k) => {
-      const offset = travelling ? this.phaseOffsets[view.index] : 0;
-      const t = ((k / 5 + .11 + offset) % 1 + 1) % 1;
-      const p = cubic(path, t), d = tangent(path, t);
-      const angle = Math.atan2(d.y, d.x) * 180 / Math.PI + (flux < 0 ? 180 : 0);
-      const opacity = clamp(Math.abs(flux) * 1.15, 0, .96) * Math.min(1, t * 12, (1 - t) * 12);
-      set(packet, { transform: 'translate(' + p.x + ' ' + p.y + ') rotate(' + angle + ')', opacity });
-    });
-    this.drawController(view, link, path);
-  }
-
-  drawController(view, link, path) {
-    const influence = clamp(link.controlAmount ?? 1, 0, 1);
-    const show = nodeOK(link.controller) && influence > .001;
-    view.control.style.display = show ? '' : 'none';
-    view.meta.style.display = 'none';
-    view.handoffTether.style.display = 'none';
-    if (!show) return;
-
-    const mw = clamp(link.morphWeight ?? 0, 0, 1);
-    const effectiveKind = link.morphToKind && mw >= 0.5 ? link.morphToKind : (link.kind || 'gate');
-    const inhibitFactor = link.kind === 'inhibitor'
-      ? (link.morphToKind === 'gate' ? 1 - mw : 1)
-      : (link.morphToKind === 'inhibitor' ? mw : 0);
-    set(view.control, { opacity: influence, 'data-control-kind': effectiveKind });
-
-    const p = cubic(path, .52), controller = this.points[link.controller];
-    const gate = clamp(link.gate ?? 1, 0, 1), width = this.halfWidth(link, .52);
-    const dx = p.x - controller.x, dy = p.y - controller.y, dist = Math.hypot(dx, dy) || 1;
-    const start = { x: controller.x + dx / dist * this.nodeSize * .54, y: controller.y + dy / dist * this.nodeSize * .54 };
-    const control = Number(link.controlStrength) || 0;
-    const curveSign = link.kind === 'feedback' ? 28 : 17;
-    const mid = { x: (start.x + p.x) / 2 - dy / dist * (control || 0.6) * curveSign, y: (start.y + p.y) / 2 + dx / dist * (control || 0.6) * curveSign };
-
-    const hw = nodeOK(link.handoffTo) ? clamp(link.handoffWeight ?? 0, 0, 1) : 0;
-    const primaryFade = 1 - hw * 0.82;
-    set(view.tether, {
-      d: 'M ' + start.x + ' ' + start.y + ' Q ' + mid.x + ' ' + mid.y + ' ' + p.x + ' ' + p.y,
-      opacity: (.3 + .52 * Math.min(1, Math.abs(control) || 1 - gate)) * primaryFade,
-      'stroke-width': (1.25 + Math.abs(control) * 1.5) * (0.6 + 0.4 * primaryFade),
-    });
-
-    // Control migration tether growing smoothly from handoffTo element
-    if (nodeOK(link.handoffTo)) {
-      view.handoffTether.style.display = '';
-      const hNode = this.points[link.handoffTo];
-      const hdx = p.x - hNode.x, hdy = p.y - hNode.y, hdist = Math.hypot(hdx, hdy) || 1;
-      const hStart = { x: hNode.x + hdx / hdist * this.nodeSize * .54, y: hNode.y + hdy / hdist * this.nodeSize * .54 };
-      const hMid = { x: (hStart.x + p.x) / 2 + hdy / hdist * 18, y: (hStart.y + p.y) / 2 - hdx / hdist * 18 };
-      set(view.handoffTether, {
-        d: 'M ' + hStart.x + ' ' + hStart.y + ' Q ' + hMid.x + ' ' + hMid.y + ' ' + p.x + ' ' + p.y,
-        opacity: (0.14 + 0.78 * hw).toFixed(3),
-        'stroke-width': (1.1 + hw * 1.8).toFixed(2),
-      });
-    }
-
-    // Aperture smoothly morphs between single gate bar and double crimson clamping jaws
-    const d = tangent(path, .52);
-    if (inhibitFactor > 0.12) {
-      const gap = 0.6 + inhibitFactor * 3.8;
-      const bar1A = { x: p.x - d.x * gap - d.y * (width + 6), y: p.y - d.y * gap + d.x * (width + 6) };
-      const bar1B = { x: p.x - d.x * gap + d.y * (width + 6), y: p.y - d.y * gap - d.x * (width + 6) };
-      const bar2A = { x: p.x + d.x * gap - d.y * (width + 6), y: p.y + d.y * gap + d.x * (width + 6) };
-      const bar2B = { x: p.x + d.x * gap + d.y * (width + 6), y: p.y + d.y * gap - d.x * (width + 6) };
-      set(view.aperture, { d: poly([bar1A, bar1B]) + ' ' + poly([bar2A, bar2B]), opacity: .3 + (1 - gate) * .65 });
-    } else {
-      const across = [{ x: p.x - d.y * (width + 6), y: p.y + d.x * (width + 6) }, { x: p.x + d.y * (width + 6), y: p.y - d.x * (width + 6) }];
-      set(view.aperture, { d: poly(across), opacity: .25 + (1 - gate) * .55 });
-    }
-
-    const rot = link.kind === 'switch' ? clamp((1 - control) * 45, 0, 90) : link.morphToKind ? mw * 45 : 0;
-    set(view.marker, { transform: 'translate(' + p.x + ' ' + p.y + ') rotate(' + rot.toFixed(1) + ')', opacity: .82 });
-
-    const threshold = Number(link.threshold);
-    const captionX = lerp(start.x, mid.x, .58), captionY = lerp(start.y, mid.y, .58) - 9;
-    set(view.caption, { x: captionX, y: captionY });
-    const labelMap = {
-      gate: Math.round(gate * 100) + '% open · ' + threshold,
-      inhibitor: '⊘ ' + Math.round((1 - gate) * 100) + '% · ' + threshold,
-      feedback: '↻ ' + threshold,
-      switch: '⇄ ' + threshold,
-    };
-    let captionText = Number.isFinite(threshold) ? (labelMap[effectiveKind] || '⇄ ' + threshold) : 'control';
-    if (nodeOK(link.handoffTo)) {
-      captionText = NODES[link.controller].name + '→' + NODES[link.handoffTo].name + ' · ' + threshold;
-    } else if (link.morphToKind) {
-      captionText = (link.kind === 'gate' ? 'open→⊘ ' : '⊘→open ') + threshold;
-    }
-    view.caption.textContent = captionText;
-    view.controlTitle.textContent = NODES[link.controller].name + ' (' + effectiveKind + ') around ' + threshold + ' units.';
-
-    // Higher-order meta-rule tether: connects metaController directly to the governed controller point!
-    if (nodeOK(link.metaController)) {
-      view.meta.style.display = '';
-      const metaNode = this.points[link.metaController];
-      const mdx = p.x - metaNode.x, mdy = p.y - metaNode.y, mdist = Math.hypot(mdx, mdy) || 1;
-      const mStart = { x: metaNode.x + mdx / mdist * this.nodeSize * .54, y: metaNode.y + mdy / mdist * this.nodeSize * .54 };
-      const mMid = { x: (mStart.x + p.x) / 2 + mdy / mdist * 24, y: (mStart.y + p.y) / 2 - mdx / mdist * 24 };
-      const metaStrength = clamp(link.metaStrength ?? 0, 0, 1);
-      set(view.meta, { opacity: (0.45 + metaStrength * 0.55) * influence });
-      set(view.metaTether, { d: 'M ' + mStart.x + ' ' + mStart.y + ' Q ' + mMid.x + ' ' + mMid.y + ' ' + p.x + ' ' + p.y });
-      set(view.metaRing, { cx: p.x, cy: p.y, r: 12 + metaStrength * 3.5 });
-      set(view.metaCaption, { x: lerp(mStart.x, mMid.x, .6), y: lerp(mStart.y, mMid.y, .6) - 8 });
-      view.metaCaption.textContent = (link.metaMode === 'invert' ? 'inv ' : 'ovr ') + Number(link.metaThreshold);
-    }
-  }
-
-  arcGeometry(fromIndex) {
-    const target = (fromIndex + 1) % 4;
-    const p = this.points[fromIndex], q = this.points[target], cx = this.width / 2, cy = this.height / 2;
-    const outward = { x: (p.x + q.x) / 2 - cx, y: (p.y + q.y) / 2 - cy };
-    const d = Math.hypot(outward.x, outward.y) || 1;
-    const control = { x: (p.x + q.x) / 2 + outward.x / d * 64, y: (p.y + q.y) / 2 + outward.y / d * 64 };
-    const t = .72, u = 1 - t;
-    const head = {
-      x: u * u * p.x + 2 * u * t * control.x + t * t * q.x,
-      y: u * u * p.y + 2 * u * t * control.y + t * t * q.y,
-      angle: Math.atan2(2 * u * (control.y - p.y) + 2 * t * (q.y - control.y), 2 * u * (control.x - p.x) + 2 * t * (q.x - control.x)) * 180 / Math.PI,
-    };
-    const mid = { x: .25 * p.x + .5 * control.x + .25 * q.x, y: .25 * p.y + .5 * control.y + .25 * q.y };
-    return { path: 'M ' + p.x + ' ' + p.y + ' Q ' + control.x + ' ' + control.y + ' ' + q.x + ' ' + q.y, head, mid };
-  }
-
-  drawSelection() {
-    const selected = this.model.selected;
-    const canShow = this.model.active && !this.model.paused;
-    const showSel = nodeOK(selected) && canShow;
-    const showStab = selected === STABILIZE && canShow;
-    const showPrev = nodeOK(this.hovered) && this.hovered !== selected && canShow;
-
-    this.selectionPath.style.display = showSel ? '' : 'none';
-    this.selectionHead.style.display = showSel ? '' : 'none';
-    this.stabilizeRing.style.display = showStab ? '' : 'none';
-    this.selectionLabel.style.display = (showSel || showPrev || showStab) ? '' : 'none';
-    this.previewPath.style.display = showPrev ? '' : 'none';
-    this.previewHead.style.display = showPrev ? '' : 'none';
-
-    if (showSel) {
-      const g = this.arcGeometry(selected);
-      set(this.selectionPath, { d: g.path });
-      set(this.selectionHead, { transform: 'translate(' + g.head.x + ' ' + g.head.y + ') rotate(' + g.head.angle + ')' });
-    }
-    if (showPrev) {
-      const g = this.arcGeometry(this.hovered);
-      set(this.previewPath, { d: g.path });
-      set(this.previewHead, { transform: 'translate(' + g.head.x + ' ' + g.head.y + ') rotate(' + g.head.angle + ')' });
-    }
-    if (showStab && !showPrev) {
-      const cx = this.width / 2, cy = this.height / 2;
-      const r = Math.max(30, Math.min(this.bodyWidth, this.bodyHeight) * 0.16);
-      set(this.stabilizeRing, { cx, cy, r });
-      set(this.selectionLabel, { x: cx, y: cy - r - 10 });
-      this.selectionLabel.textContent = 'Anchor · dampen echo';
-      return;
-    }
-    const activeNode = showPrev ? this.hovered : showSel ? selected : null;
-    if (activeNode !== null) {
-      const g = this.arcGeometry(activeNode);
-      const src = clamp(this.model.state?.[activeNode], 0, CAPACITY);
-      const dst = clamp(this.model.state?.[(activeNode + 1) % 4], 0, CAPACITY);
-      const movable = Math.min(1, src, CAPACITY - dst);
-      set(this.selectionLabel, { x: g.mid.x, y: g.mid.y - 6 });
-      this.selectionLabel.textContent = movable > 0.02 ? '→ +' + movable.toFixed(1) : 'blocked now';
-    }
-  }
-
-  /** Non-blocking causal ripple at trial boundary: shows committed intervention -> echo flows -> net deltas. */
-  drawRipple(now) {
-    if (!this.activeRipple) return;
-    const elapsed = now - this.activeRipple.start;
-    const t = elapsed / this.activeRipple.duration;
-    if (t >= 1 || this.model.motion === false || this.reducedMotion) {
-      this.activeRipple = null;
-      this.hideRipple();
-      return;
-    }
-    const { record } = this.activeRipple;
-    // Phase 1: committed move (0 -> 0.45)
-    const moveAlpha = t < 0.48 ? Math.sin((t / 0.48) * Math.PI) : 0;
-    if (record.stabilized && moveAlpha > 0.02) {
-      this.rippleAnchorRing.style.display = '';
-      this.rippleActionArc.style.display = 'none';
-      const r = 24 + t * Math.min(this.bodyWidth, this.bodyHeight) * 0.34;
-      set(this.rippleAnchorRing, { cx: this.width / 2, cy: this.height / 2, r: r.toFixed(1), opacity: (moveAlpha * 0.85).toFixed(3) });
-    } else if (nodeOK(record.appliedAction) && moveAlpha > 0.02) {
-      this.rippleAnchorRing.style.display = 'none';
-      this.rippleActionArc.style.display = '';
-      const g = this.arcGeometry(record.appliedAction);
-      set(this.rippleActionArc, { d: g.path, opacity: (moveAlpha * 0.92).toFixed(3) });
-    } else {
-      this.rippleAnchorRing.style.display = 'none';
-      this.rippleActionArc.style.display = 'none';
-    }
-
-    // Phase 2: returning echo flow pulses (0.18 -> 0.95)
-    const echoFlows = (record.transfers || []).filter(f => f.kind !== 'action' && f.amount > 0.04)
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 3);
-    const echoT = clamp((t - 0.18) / 0.77, 0, 1);
-    const echoAlpha = echoT > 0 && echoT < 1 ? Math.sin(echoT * Math.PI) : 0;
-    for (let i = 0; i < 3; i++) {
-      const flow = echoFlows[i];
-      const pathEl = this.rippleFlowPaths[i];
-      const dotEl = this.rippleFlowDots[i];
-      if (!flow || echoAlpha <= 0.02 || !nodeOK(flow.from) || !nodeOK(flow.to)) {
-        pathEl.style.display = 'none';
-        dotEl.style.display = 'none';
-        continue;
-      }
-      const pairIdx = PAIRS.findIndex(([a, b]) => (a === flow.from && b === flow.to) || (a === flow.to && b === flow.from));
-      const p = pairIdx >= 0 ? this.paths[pairIdx] : null;
-      if (!p) { pathEl.style.display = 'none'; dotEl.style.display = 'none'; continue; }
-      const forward = PAIRS[pairIdx][0] === flow.from;
-      const posT = forward ? echoT : 1 - echoT;
-      const pt = cubic(p, posT);
-      const width = clamp(1.8 + flow.amount * 3.4, 2, 6.5);
-      pathEl.style.display = '';
-      dotEl.style.display = '';
-      set(pathEl, {
-        d: `M ${p.a.x.toFixed(1)} ${p.a.y.toFixed(1)} C ${p.c1.x.toFixed(1)} ${p.c1.y.toFixed(1)} ${p.c2.x.toFixed(1)} ${p.c2.y.toFixed(1)} ${p.b.x.toFixed(1)} ${p.b.y.toFixed(1)}`,
-        'stroke-width': width.toFixed(2),
-        opacity: (echoAlpha * 0.55).toFixed(3),
-        stroke: NODES[flow.from].color,
-      });
-      set(dotEl, {
-        cx: pt.x.toFixed(1),
-        cy: pt.y.toFixed(1),
-        r: clamp(3.5 + flow.amount * 2.5, 3.5, 7.5).toFixed(1),
-        opacity: (echoAlpha * 0.95).toFixed(3),
-        fill: NODES[flow.from].color,
-      });
-    }
-  }
-
-  settle(result = {}) {
-    if (this.model.motion !== false && !this.reducedMotion) {
-      this.activeRipple = { start: performance.now(), duration: 1150, record: result };
-    }
-    const before = result.before, after = result.after;
-    if (Array.isArray(before) && Array.isArray(after) && before.length === 4 && after.length === 4) {
-      for (let i = 0; i < 4; i++) {
-        const diff = after[i] - before[i];
-        const { delta, button } = this.buttons[i];
-        if (Math.abs(diff) < 0.05) continue;
-        delta.textContent = (diff > 0 ? '+' : '') + diff.toFixed(1);
-        delta.classList.toggle('is-pos', diff > 0);
-        delta.classList.toggle('is-neg', diff < 0);
-        delta.classList.add('is-visible');
-        if (this.deltaTimers[i]) window.clearTimeout(this.deltaTimers[i]);
-        this.deltaTimers[i] = window.setTimeout(() => delta.classList.remove('is-visible'), 1350);
-        if (diff > 0 && this.model.motion !== false && !this.reducedMotion) {
-          button.classList.remove('is-arrival');
-          button.classList.add('is-arrival');
-          window.setTimeout(() => button.classList.remove('is-arrival'), 650);
+    // 3. 64 Glowing Crystal Lattice Intersection Sparks
+    const nodeCanonical = new Float32Array(64 * 3);
+    const nodePositions = new Float32Array(64 * 3);
+    let nPtr = 0;
+    for (let x = 0; x < 4; x += 1) {
+      for (let y = 0; y < 4; y += 1) {
+        for (let z = 0; z < 4; z += 1) {
+          nodeCanonical[nPtr * 3] = GRID_TICKS[x];
+          nodeCanonical[nPtr * 3 + 1] = GRID_TICKS[y];
+          nodeCanonical[nPtr * 3 + 2] = GRID_TICKS[z];
+          nPtr += 1;
         }
       }
-      return;
     }
-    for (const transfer of result.transfers || []) {
-      if (!nodeOK(transfer.from) || !nodeOK(transfer.to) || !(transfer.amount > 0)) continue;
-      const button = this.buttons[transfer.to].button;
-      button.classList.remove('is-arrival');
-      if (this.model.motion !== false && !this.reducedMotion) {
-        button.classList.add('is-arrival');
-        window.setTimeout(() => button.classList.remove('is-arrival'), 650);
+    this.nodeCanonical = nodeCanonical;
+    this.nodeGeo = new THREE.BufferGeometry();
+    this.nodeGeo.setAttribute('position', new THREE.BufferAttribute(nodePositions, 3));
+    this.nodeMat = new THREE.PointsMaterial({
+      size: 0.065,
+      color: 0xb68d40,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    this.nodePoints = new THREE.Points(this.nodeGeo, this.nodeMat);
+    this.nodePoints.renderOrder = 3;
+    this.latticeGroup.add(this.nodePoints);
+
+    // 4. 120 Ambient Champagne Sanctuary Motes
+    const haloPos = new Float32Array(HALO_COUNT * 3);
+    for (let i = 0; i < HALO_COUNT; i += 1) {
+      const theta = (i * 2.399963) % (Math.PI * 2);
+      const phi = Math.acos(1 - 2 * ((i + 0.5) / HALO_COUNT));
+      const rad = 2.0 + ((i * 37) % 100) / 100 * 1.45;
+      haloPos[i * 3] = Math.sin(phi) * Math.cos(theta) * rad;
+      haloPos[i * 3 + 1] = Math.cos(phi) * rad;
+      haloPos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
+    }
+    this.haloGeo = new THREE.BufferGeometry();
+    this.haloGeo.setAttribute('position', new THREE.BufferAttribute(haloPos, 3));
+    this.haloMat = new THREE.PointsMaterial({
+      size: 0.036,
+      color: 0xc29e59,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    this.haloPoints = new THREE.Points(this.haloGeo, this.haloMat);
+    this.rootGroup.add(this.haloPoints);
+
+    // 5. 4 Tetrahedral Relational Loci (Morphed Cell Edges + Live Frameless Animated Cinema Worlds!)
+    this.locusSlots = LOCUS_IDENTITIES.map((loc, idx) => {
+      const group = new THREE.Group();
+      this.latticeGroup.add(group);
+
+      const cellEdges = buildCellEdgeData();
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(loc.color),
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      const edgeLines = new THREE.LineSegments(cellEdges.geometry, edgeMat);
+      edgeLines.renderOrder = 5;
+      group.add(edgeLines);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+
+      const disk = buildAnimDiskGeometry();
+      const diskMat = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const diskMesh = new THREE.Mesh(disk.geometry, diskMat);
+      diskMesh.renderOrder = 8;
+      group.add(diskMesh);
+
+      const desc = resolveAnimationDescriptor({
+        seed: 72819,
+        trialIndex: 0,
+        slot: idx,
+        role: 'locus',
+        paletteIndex: idx,
+      });
+
+      return {
+        id: idx,
+        loc,
+        group,
+        bounds: this.locusBounds[idx],
+        edgeGeo: cellEdges.geometry,
+        edgeCanonical: cellEdges.canonical,
+        edgeVertCount: cellEdges.totalVerts,
+        edgeMat,
+        diskGeo: disk.geometry,
+        diskLocalXY: disk.localXY,
+        diskVertCount: disk.vertCount,
+        diskMat,
+        canvas,
+        ctx,
+        texture,
+        desc,
+        worldPos: new THREE.Vector3(),
+      };
+    });
+
+    // 6. 6 Deformed 3D Relational Geodesic Conduits + Streaming Particles + Satellite Animated Glyphs
+    this.conduits = RELATIONAL_PAIRS.map(([a, b], idx) => {
+      const linePos = new Float32Array((CONDUIT_SEGMENTS + 1) * 3);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0x9a7538,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      });
+      const line = new THREE.Line(lineGeo, lineMat);
+      line.renderOrder = 4;
+      this.latticeGroup.add(line);
+
+      // Parallel braided twin-ribbon strand for richer visual thickness when strength is high
+      const ribbonPos = new Float32Array((CONDUIT_SEGMENTS + 1) * 3);
+      const ribbonGeo = new THREE.BufferGeometry();
+      ribbonGeo.setAttribute('position', new THREE.BufferAttribute(ribbonPos, 3));
+      const ribbonMat = new THREE.LineBasicMaterial({
+        color: 0x9a7538,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      });
+      const ribbon = new THREE.Line(ribbonGeo, ribbonMat);
+      ribbon.renderOrder = 4;
+      this.latticeGroup.add(ribbon);
+
+      // Streaming directional flux particles along the conduit
+      const partPos = new Float32Array(PARTICLES_PER_CONDUIT * 3);
+      const partGeo = new THREE.BufferGeometry();
+      partGeo.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
+      const partMat = new THREE.PointsMaterial({
+        size: 0.095,
+        color: 0xd9a44a,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        sizeAttenuation: true,
+      });
+      const particles = new THREE.Points(partGeo, partMat);
+      particles.renderOrder = 6;
+      this.latticeGroup.add(particles);
+
+      // Mid-conduit satellite live-animated kinetic glyph (so 10 live animations run together!)
+      const satCanvas = document.createElement('canvas');
+      satCanvas.width = 128;
+      satCanvas.height = 128;
+      const satCtx = satCanvas.getContext('2d');
+      const satTex = new THREE.CanvasTexture(satCanvas);
+      satTex.colorSpace = THREE.SRGBColorSpace;
+      const satMat = new THREE.SpriteMaterial({
+        map: satTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.85,
+      });
+      const satSprite = new THREE.Sprite(satMat);
+      satSprite.scale.set(0.36, 0.36, 1);
+      satSprite.renderOrder = 7;
+      this.latticeGroup.add(satSprite);
+
+      const desc = resolveAnimationDescriptor({
+        seed: 72819,
+        trialIndex: 0,
+        slot: idx + 4,
+        role: 'conduit',
+        paletteIndex: idx % 6,
+      });
+
+      return {
+        index: idx,
+        a,
+        b,
+        line,
+        lineGeo,
+        lineMat,
+        ribbon,
+        ribbonGeo,
+        ribbonMat,
+        particles,
+        partGeo,
+        partMat,
+        satSprite,
+        satMat,
+        satCanvas,
+        satCtx,
+        satTex,
+        desc,
+        midWorldPos: new THREE.Vector3(),
+        phase: idx * 0.37,
+      };
+    });
+
+    // 7. Migrating Controller / Intervention Tether Arc
+    const tetherPos = new Float32Array(25 * 3);
+    this.tetherGeo = new THREE.BufferGeometry();
+    this.tetherGeo.setAttribute('position', new THREE.BufferAttribute(tetherPos, 3));
+    this.tetherMat = new THREE.LineBasicMaterial({
+      color: 0xc084fc,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.tetherLine = new THREE.Line(this.tetherGeo, this.tetherMat);
+    this.tetherLine.visible = false;
+    this.tetherLine.renderOrder = 7;
+    this.latticeGroup.add(this.tetherLine);
+  }
+
+  _bindInteractions() {
+    this._onPointerDown = (e) => {
+      if (e.button !== 0) return;
+      this.isDragging = true;
+      this.dragMoved = false;
+      this.dragLastX = e.clientX;
+      this.dragLastY = e.clientY;
+    };
+    this._onPointerMove = (e) => {
+      if (!this.isDragging) return;
+      const dx = e.clientX - this.dragLastX;
+      const dy = e.clientY - this.dragLastY;
+      if (Math.abs(dx) + Math.abs(dy) > 2) this.dragMoved = true;
+      this.dragLastX = e.clientX;
+      this.dragLastY = e.clientY;
+      this.dragOffsetY += dx * 0.0075;
+      this.dragOffsetX += dy * 0.0075;
+    };
+    this._onPointerUp = () => {
+      this.isDragging = false;
+    };
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    window.addEventListener('pointermove', this._onPointerMove);
+    window.addEventListener('pointerup', this._onPointerUp);
+  }
+
+  _resize() {
+    if (this.disposed) return;
+    const rect = this.stageWrap.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    this.viewWidth = w;
+    this.viewHeight = h;
+
+    if (this.webglReady && this.renderer && this.camera) {
+      const aspect = w / h;
+      this.camera.aspect = aspect;
+      const hTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * aspect;
+      const minZ = 1.92 / Math.max(0.24, hTan);
+      this.camera.position.z = Math.max(5.65, minZ);
+      this.camera.position.y = -0.12;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h, false);
+    } else if (this.ctx2d) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+      this.ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  _applyThemeAndFx() {
+    if (!this.webglReady) return;
+    const isDark = this.theme === 'dark';
+    const fx = this.morphFx;
+
+    if (isDark) {
+      this.gridMat.uniforms.uBaseColor.value.setHex(0x8a95a8);
+      this.gridMat.uniforms.uOuterColor.value.setHex(0xf1f5f9);
+      this.gridMat.uniforms.uColorA.value.setHex(0xe4b86a);
+      this.gridMat.uniforms.uColorB.value.setHex(0x6ec7f2);
+      this.gridMat.uniforms.uOpacity.value = 0.74;
+      this.hemiLight.color.setHex(0xe8f0ff);
+      this.hemiLight.groundColor.setHex(0x1e2438);
+      this.hemiLight.intensity = 0.95;
+      this.nodeMat.color.setHex(0xe4b86a);
+      this.haloMat.color.setHex(0xd5b272);
+    } else {
+      this.gridMat.uniforms.uBaseColor.value.setHex(0x9a9080);
+      this.gridMat.uniforms.uOuterColor.value.setHex(0x3a342c);
+      this.gridMat.uniforms.uColorA.value.setHex(0xb48234);
+      this.gridMat.uniforms.uColorB.value.setHex(0x2c7ea8);
+      this.gridMat.uniforms.uOpacity.value = 0.72;
+      this.hemiLight.color.setHex(0xfffdf8);
+      this.hemiLight.groundColor.setHex(0xd6ccbc);
+      this.hemiLight.intensity = 1.3;
+      this.nodeMat.color.setHex(0xa87c32);
+      this.haloMat.color.setHex(0xb39154);
+    }
+
+    this.shellMat.uniforms.uIsDark.value = isDark ? 1.0 : 0.0;
+    if (fx === 'wireframe') {
+      this.shellMesh.visible = false;
+      this.nodePoints.visible = false;
+      this.haloPoints.visible = false;
+      this.gridMat.uniforms.uFxMix.value = 0.18;
+    } else if (fx === 'subtle') {
+      this.shellMesh.visible = true;
+      this.shellMat.uniforms.uIntensity.value = 0.58;
+      this.nodePoints.visible = true;
+      this.haloPoints.visible = false;
+      this.gridMat.uniforms.uFxMix.value = 0.58;
+    } else {
+      this.shellMesh.visible = true;
+      this.shellMat.uniforms.uIntensity.value = 1.0;
+      this.nodePoints.visible = true;
+      this.haloPoints.visible = true;
+      this.gridMat.uniforms.uFxMix.value = 1.0;
+    }
+  }
+
+  setTheme(theme) {
+    this.theme = theme === 'dark' ? 'dark' : 'light';
+    this._applyThemeAndFx();
+  }
+
+  configureManifold({ morphSpeed, rotationSpeed, rotationChaos, morphFx, motionEnabled } = {}) {
+    if (morphSpeed !== undefined) this.morphSpeed = Math.max(0, Math.min(100, Number(morphSpeed) || 0));
+    if (rotationSpeed !== undefined) this.rotationSpeed = Math.max(0, Math.min(140, Number(rotationSpeed) || 0));
+    if (rotationChaos !== undefined) this.rotationChaos = Math.max(0, Math.min(100, Number(rotationChaos) || 0));
+    if (morphFx && ['full', 'subtle', 'wireframe'].includes(morphFx)) this.morphFx = morphFx;
+    if (motionEnabled !== undefined) this.motionEnabled = Boolean(motionEnabled);
+    this._applyThemeAndFx();
+  }
+
+  setPinnedNode(node) {
+    this.pinnedNode = node;
+    this._syncAnchorStates();
+  }
+
+  render(snapshot) {
+    const prevKey = this.snapshot ? `${this.snapshot.seed}:${this.snapshot.trialIndex}` : '';
+    this.snapshot = snapshot;
+    const nextKey = snapshot ? `${snapshot.seed}:${snapshot.trialIndex}` : '';
+
+    // Refresh procedural 320-world animation identities deterministically per trial!
+    if (snapshot && prevKey !== nextKey && this.webglReady) {
+      const links = snapshot.sample?.links || [];
+      for (let i = 0; i < this.locusSlots.length; i += 1) {
+        const dominantLink = links.find(l => l.controller === i || l.metaController === i || l.a === i || l.b === i);
+        this.locusSlots[i].desc = resolveAnimationDescriptor({
+          seed: snapshot.seed ?? 72819,
+          trialIndex: snapshot.trialIndex ?? 0,
+          slot: i,
+          role: 'locus',
+          familyHint: dominantLink?.kind || null,
+          paletteIndex: i,
+        });
+      }
+      for (let i = 0; i < this.conduits.length; i += 1) {
+        const link = links[i];
+        const palIdx = link?.metaController !== undefined ? 5 : link?.kind === 'inhibitor' ? 4 : i % 4;
+        this.conduits[i].desc = resolveAnimationDescriptor({
+          seed: snapshot.seed ?? 72819,
+          trialIndex: snapshot.trialIndex ?? 0,
+          slot: i + 4,
+          role: 'conduit',
+          familyHint: link?.kind || 'flow',
+          paletteIndex: palIdx,
+        });
       }
     }
+
+    this._syncAnchorStates();
   }
 
-  frame(now = performance.now()) {
-    if (this.model.paused) return;
-    this.draw(now);
+  _syncAnchorStates() {
+    const snap = this.snapshot;
+    if (!snap) return;
+    const world = snap.world || [1.5, 1.5, 1.5, 1.5];
+    const links = snap.sample?.links || [];
+    const velocity = snap.sample?.velocity || [0, 0, 0, 0];
+    const targetNodes = new Set((snap.goal?.conditions || []).map(c => c.node));
+    const upcomingNodes = new Set((snap.nextGoal?.conditions || []).map(c => c.node));
+    const reserveNode = snap.goal?.constraint?.node ?? -1;
+    const controllerNodes = new Set();
+    const metaNodes = new Set();
+    for (const l of links) {
+      if (l.controller !== undefined && Math.abs(l.signedStrength) > 0.14) controllerNodes.add(l.controller);
+      if (l.metaController !== undefined) metaNodes.add(l.metaController);
+    }
+
+    for (let i = 0; i < this.locusCards.length; i += 1) {
+      const card = this.locusCards[i];
+      const val = Number(world[i] ?? 1.5);
+      const vel = Number(velocity[i] ?? 0);
+      const isSelected = snap.selected === i;
+      const isTarget = targetNodes.has(i);
+      const isReserve = reserveNode === i;
+      const isUpcoming = upcomingNodes.has(i) && !isTarget;
+      const isPinned = this.pinnedNode === i;
+      const isCtrl = controllerNodes.has(i);
+      const isMeta = metaNodes.has(i);
+
+      card.valEl.textContent = val.toFixed(1);
+      card.barEl.style.width = `${Math.max(4, Math.min(100, (val / 4) * 100)).toFixed(1)}%`;
+
+      if (Math.abs(vel) > 0.12) {
+        card.deltaEl.textContent = vel > 0 ? '▲' : '▼';
+        card.deltaEl.className = `xy-locus-delta ${vel > 0 ? 'is-up' : 'is-down'}`;
+      } else {
+        card.deltaEl.textContent = '';
+        card.deltaEl.className = 'xy-locus-delta';
+      }
+
+      card.el.classList.toggle('is-selected', isSelected);
+      card.el.classList.toggle('is-target', isTarget);
+      card.el.classList.toggle('is-reserve', isReserve);
+      card.el.classList.toggle('is-pinned', isPinned);
+      card.el.disabled = !snap.interactive;
+
+      const tags = [];
+      if (isTarget) tags.push('<span class="xy-tag xy-tag-target">Target</span>');
+      if (isReserve) tags.push('<span class="xy-tag xy-tag-reserve">Reserve</span>');
+      if (isMeta) tags.push('<span class="xy-tag xy-tag-meta">Meta</span>');
+      else if (isCtrl) tags.push('<span class="xy-tag xy-tag-ctrl">Ctrl</span>');
+      if (isUpcoming) tags.push('<span class="xy-tag xy-tag-next">Next</span>');
+      if (isPinned) tags.push('<span class="xy-tag xy-tag-pin">Pin</span>');
+      const nextHtml = tags.slice(0, 2).join('');
+      if (card.tagsEl.innerHTML !== nextHtml) card.tagsEl.innerHTML = nextHtml;
+    }
   }
 
-  destroy() {
-    this.deltaTimers.forEach(t => t && window.clearTimeout(t));
-    this.observer?.disconnect();
-    this.mount.replaceChildren();
+  _updateMorphGeometry(morphTime, dt) {
+    const metrics = sampleManifoldMetrics(morphTime, Math.max(12, this.morphSpeed));
+    const evalState = metrics.evalState;
+    this.lastMetrics = metrics;
+    if (metrics.formLabel !== this.lastLabel) {
+      this.lastLabel = metrics.formLabel;
+      this.onManifoldUpdate?.(metrics);
+    }
+
+    // 1. Deform 3x3x3 parametric lattice lines
+    const gridPos = this.gridGeo.attributes.position.array;
+    for (let i = 0; i < this.gridVertCount; i += 1) {
+      const i3 = i * 3;
+      evaluateMorphPoint(
+        this.gridCanonical[i3],
+        this.gridCanonical[i3 + 1],
+        this.gridCanonical[i3 + 2],
+        evalState,
+        _ptA
+      );
+      gridPos[i3] = _ptA[0];
+      gridPos[i3 + 1] = _ptA[1];
+      gridPos[i3 + 2] = _ptA[2];
+    }
+    this.gridGeo.attributes.position.needsUpdate = true;
+    this.gridMat.uniforms.uTime.value = this.fxTime;
+    this.gridMat.uniforms.uMorphVel.value = metrics.morphVelocity;
+
+    // 2. Deform outer translucent quartz hull shell
+    if (this.shellMesh.visible) {
+      const shellPos = this.shellGeo.attributes.position.array;
+      for (let i = 0; i < this.shellVertCount; i += 1) {
+        const i3 = i * 3;
+        evaluateMorphPoint(
+          this.shellCanonical[i3],
+          this.shellCanonical[i3 + 1],
+          this.shellCanonical[i3 + 2],
+          evalState,
+          _ptA
+        );
+        shellPos[i3] = _ptA[0] * 1.015;
+        shellPos[i3 + 1] = _ptA[1] * 1.015;
+        shellPos[i3 + 2] = _ptA[2] * 1.015;
+      }
+      this.shellGeo.attributes.position.needsUpdate = true;
+      this.shellGeo.computeVertexNormals();
+      this.shellMat.uniforms.uTime.value = this.fxTime;
+    }
+
+    // 3. Deform 64 lattice intersection nodes
+    if (this.nodePoints.visible) {
+      const nPos = this.nodeGeo.attributes.position.array;
+      for (let i = 0; i < 64; i += 1) {
+        const i3 = i * 3;
+        evaluateMorphPoint(
+          this.nodeCanonical[i3],
+          this.nodeCanonical[i3 + 1],
+          this.nodeCanonical[i3 + 2],
+          evalState,
+          _ptA
+        );
+        nPos[i3] = _ptA[0];
+        nPos[i3 + 1] = _ptA[1];
+        nPos[i3 + 2] = _ptA[2];
+      }
+      this.nodeGeo.attributes.position.needsUpdate = true;
+    }
+
+    // Compute camera-facing tangent vectors in lattice local space for frameless cinema disks
+    _invQuat.copy(this.latticeGroup.quaternion).invert();
+    _localRight.set(1, 0, 0).applyQuaternion(_invQuat).normalize();
+    _localUp.set(0, 1, 0).applyQuaternion(_invQuat).normalize();
+    _rightArr[0] = _localRight.x; _rightArr[1] = _localRight.y; _rightArr[2] = _localRight.z;
+    _upArr[0] = _localUp.x; _upArr[1] = _localUp.y; _upArr[2] = _localUp.z;
+
+    const snap = this.snapshot;
+    const world = snap?.world || [1.5, 1.5, 1.5, 1.5];
+    const links = snap?.sample?.links || [];
+    const velocity = snap?.sample?.velocity || [0, 0, 0, 0];
+    const targetNodes = new Set((snap?.goal?.conditions || []).map(c => c.node));
+    const reserveNode = snap?.goal?.constraint?.node ?? -1;
+    const isDark = this.theme === 'dark';
+
+    // 4. Deform 4 Tetrahedral Locus Compartments + redraw their live procedural animations
+    for (let idx = 0; idx < this.locusSlots.length; idx += 1) {
+      const slot = this.locusSlots[idx];
+      const [u0, u1, v0, v1, w0, w1] = slot.bounds;
+      const ePos = slot.edgeGeo.attributes.position.array;
+      for (let k = 0; k < slot.edgeVertCount; k += 1) {
+        const k3 = k * 3;
+        const u = u0 + (slot.edgeCanonical[k3] + 1) * 0.5 * (u1 - u0);
+        const v = v0 + (slot.edgeCanonical[k3 + 1] + 1) * 0.5 * (v1 - v0);
+        const w = w0 + (slot.edgeCanonical[k3 + 2] + 1) * 0.5 * (w1 - w0);
+        evaluateMorphPoint(u, v, w, evalState, _ptA);
+        ePos[k3] = _ptA[0];
+        ePos[k3 + 1] = _ptA[1];
+        ePos[k3 + 2] = _ptA[2];
+      }
+      slot.edgeGeo.attributes.position.needsUpdate = true;
+
+      const isSelected = snap?.selected === idx;
+      const isTarget = targetNodes.has(idx);
+      slot.edgeMat.opacity = isSelected ? 1.0 : isTarget ? 0.92 : 0.65;
+
+      // Deform camera-facing frameless cinema disk cleanly inside the morphed cell compartment
+      const dPos = slot.diskGeo.attributes.position.array;
+      for (let k = 0; k < slot.diskVertCount; k += 1) {
+        const lx = slot.diskLocalXY[k * 2];
+        const ly = slot.diskLocalXY[k * 2 + 1];
+        projectCellSlicePoint(lx, ly, slot.bounds, _rightArr, _upArr, CELL_SLICE_INSET, _canonPt);
+        evaluateMorphPoint(_canonPt[0], _canonPt[1], _canonPt[2], evalState, _ptA);
+        dPos[k * 3] = _ptA[0];
+        dPos[k * 3 + 1] = _ptA[1];
+        dPos[k * 3 + 2] = _ptA[2];
+      }
+      slot.diskGeo.attributes.position.needsUpdate = true;
+
+      // Store morphed cell center in world space for 3D->2D HUD projection
+      const c = this.locusCenters[idx];
+      evaluateMorphPoint(c[0], c[1], c[2], evalState, _ptA);
+      slot.worldPos.set(_ptA[0], _ptA[1], _ptA[2]).applyMatrix4(this.latticeGroup.matrixWorld);
+
+      // Update live procedural animation canvas texture (throttled cleanly on software GL)
+      const shouldDrawAnim = !this.isSoftwareGl || ((Math.floor(this.fxTime * 20) + idx) % 2 === 0);
+      if (shouldDrawAnim) {
+        const isMeta = links.some(l => l.metaController === idx);
+        drawRelationalAnimationFrame(slot.ctx, 256, slot.desc, this.fxTime, {
+          theme: this.theme,
+          charge: world[idx],
+          velocity: velocity[idx],
+          flux: Math.abs(velocity[idx]) + 0.45,
+          curvature: metrics.curvature,
+          selected: isSelected,
+          isTarget,
+          isReserve: reserveNode === idx,
+          isMeta,
+        });
+        slot.texture.needsUpdate = true;
+      }
+    }
+
+    // 5. Deform 6 Relational Geodesic Conduits + Streaming Particles + Satellite Kinetic Glyphs
+    let activeTetherLink = null;
+    for (let i = 0; i < this.conduits.length; i += 1) {
+      const cond = this.conduits[i];
+      const link = links[i];
+      const strength = Math.abs(link?.signedStrength ?? 0.25);
+      const flux = link?.flux ?? (link?.signedStrength ?? 0.2) * 0.4;
+      const visible = strength > 0.08 || Math.abs(flux) > 0.04;
+      cond.line.visible = visible;
+      cond.ribbon.visible = visible && strength > 0.45;
+      cond.particles.visible = visible;
+
+      if (!visible) {
+        cond.satSprite.visible = false;
+        continue;
+      }
+
+      if (link?.handoffTo !== undefined && !activeTetherLink) {
+        activeTetherLink = { link, cond };
+      }
+
+      const cA = this.locusCenters[cond.a];
+      const cB = this.locusCenters[cond.b];
+      const arch = 0.26 + 0.14 * metrics.curvature;
+      const lPos = cond.lineGeo.attributes.position.array;
+      const rPos = cond.ribbonGeo.attributes.position.array;
+
+      for (let s = 0; s <= CONDUIT_SEGMENTS; s += 1) {
+        const u = s / CONDUIT_SEGMENTS;
+        evaluateConduitPoint(cA, cB, u, arch, evalState, _ptA);
+        const s3 = s * 3;
+        lPos[s3] = _ptA[0];
+        lPos[s3 + 1] = _ptA[1];
+        lPos[s3 + 2] = _ptA[2];
+
+        evaluateConduitPoint(cA, cB, u, arch + 0.09 + strength * 0.03, evalState, _ptB);
+        rPos[s3] = _ptB[0];
+        rPos[s3 + 1] = _ptB[1];
+        rPos[s3 + 2] = _ptB[2];
+      }
+      cond.lineGeo.attributes.position.needsUpdate = true;
+      cond.ribbonGeo.attributes.position.needsUpdate = true;
+
+      const hex = link?.metaController !== undefined
+        ? (isDark ? 0xc084fc : 0x7b3eb5)
+        : conduitKindColor(link?.kind || 'flow', isDark);
+      cond.lineMat.color.setHex(hex);
+      cond.lineMat.opacity = Math.min(0.95, 0.28 + strength * 0.34);
+      cond.ribbonMat.color.setHex(hex);
+      cond.ribbonMat.opacity = Math.min(0.75, 0.14 + strength * 0.26);
+
+      // Advance streaming directional flux particles along the morphed geodesic!
+      const speed = (flux >= 0 ? 1 : -1) * (0.28 + Math.min(2.2, Math.abs(flux)) * 0.55);
+      cond.phase = (cond.phase + dt * speed) % 1;
+      if (cond.phase < 0) cond.phase += 1;
+
+      const pPos = cond.partGeo.attributes.position.array;
+      for (let p = 0; p < PARTICLES_PER_CONDUIT; p += 1) {
+        const u = (cond.phase + p / PARTICLES_PER_CONDUIT) % 1;
+        evaluateConduitPoint(cA, cB, u, arch, evalState, _ptA);
+        pPos[p * 3] = _ptA[0];
+        pPos[p * 3 + 1] = _ptA[1];
+        pPos[p * 3 + 2] = _ptA[2];
+      }
+      cond.partGeo.attributes.position.needsUpdate = true;
+      cond.partMat.color.setHex(hex);
+      cond.partMat.size = 0.068 + Math.min(0.065, strength * 0.025);
+
+      // Mid-conduit satellite live-animated glyph (renders for active special/strong channels)
+      evaluateConduitPoint(cA, cB, 0.5, arch + 0.05, evalState, _ptC);
+      cond.satSprite.position.set(_ptC[0], _ptC[1], _ptC[2]);
+      cond.midWorldPos.set(_ptC[0], _ptC[1], _ptC[2]).applyMatrix4(this.latticeGroup.matrixWorld);
+
+      const isSpecial = link && (link.kind !== 'flow' || link.metaController !== undefined || link.handoffTo !== undefined);
+      const showSat = isSpecial || strength > 1.05;
+      cond.satSprite.visible = showSat;
+      if (showSat) {
+        const scale = isSpecial ? 0.42 : 0.28;
+        cond.satSprite.scale.set(scale, scale, 1);
+        const shouldDrawSat = !this.isSoftwareGl || ((Math.floor(this.fxTime * 12) + i) % 3 === 0);
+        if (shouldDrawSat) {
+          drawRelationalAnimationFrame(cond.satCtx, 128, cond.desc, this.fxTime * 1.15, {
+            theme: this.theme,
+            charge: Math.min(4, strength * 1.6),
+            velocity: flux,
+            flux: Math.abs(flux) + 0.5,
+            curvature: metrics.curvature,
+            isMeta: link?.metaController !== undefined,
+          });
+          cond.satTex.needsUpdate = true;
+        }
+      }
+    }
+
+    // 6. Migrating control tether arc (from primary controller to handoffTo controller)
+    if (activeTetherLink) {
+      const { link } = activeTetherLink;
+      const fromC = this.locusCenters[link.controller];
+      const toC = this.locusCenters[link.handoffTo];
+      const tPos = this.tetherGeo.attributes.position.array;
+      for (let s = 0; s <= 24; s += 1) {
+        evaluateConduitPoint(fromC, toC, s / 24, 0.48, evalState, _ptA);
+        tPos[s * 3] = _ptA[0];
+        tPos[s * 3 + 1] = _ptA[1];
+        tPos[s * 3 + 2] = _ptA[2];
+      }
+      this.tetherGeo.attributes.position.needsUpdate = true;
+      this.tetherLine.visible = true;
+    } else {
+      this.tetherLine.visible = false;
+    }
+  }
+
+  _projectAnchorsTo2D() {
+    if (!this.webglReady || !this.viewWidth || !this.viewHeight) return;
+    const hw = this.viewWidth * 0.5;
+    const hh = this.viewHeight * 0.5;
+    const padX = Math.min(115, this.viewWidth * 0.14);
+    const padTop = 92;
+    const padBot = 148;
+
+    for (let i = 0; i < this.locusSlots.length; i += 1) {
+      const slot = this.locusSlots[i];
+      const card = this.locusCards[i];
+      _vec3A.copy(slot.worldPos).project(this.camera);
+      let sx = (_vec3A.x * 0.5 + 0.5) * this.viewWidth;
+      let sy = (-_vec3A.y * 0.5 + 0.5) * this.viewHeight;
+
+      // Gently nudge outward from center so the card frames its 3D animated world without covering it!
+      const dx = sx - hw;
+      const dy = sy - hh;
+      const len = Math.hypot(dx, dy) || 1;
+      sx += (dx / len) * 52;
+      sy += (dy / len) * 44;
+
+      sx = Math.max(padX, Math.min(this.viewWidth - padX, sx));
+      sy = Math.max(padTop, Math.min(this.viewHeight - padBot, sy));
+
+      // Smooth exponential damping prevents micro-jitter during fast morphs
+      if (card.lastX < -500) {
+        card.lastX = sx;
+        card.lastY = sy;
+      } else {
+        card.lastX += (sx - card.lastX) * 0.24;
+        card.lastY += (sy - card.lastY) * 0.24;
+      }
+      const depthScale = Math.max(0.88, Math.min(1.06, 1.02 - (_vec3A.z - 0.5) * 0.35));
+      card.el.style.transform = `translate3d(${card.lastX.toFixed(1)}px, ${card.lastY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${depthScale.toFixed(3)})`;
+      card.el.style.zIndex = String(Math.round(20 - _vec3A.z * 10));
+    }
+
+    // Project up to 3 special conduit tags cleanly
+    const links = this.snapshot?.sample?.links || [];
+    let shown = 0;
+    for (let i = 0; i < this.conduits.length; i += 1) {
+      const badge = this.conduitBadges[i];
+      const link = links[i];
+      const tag = kindShortTag(link);
+      if (!tag || !this.conduits[i].satSprite.visible || shown >= 3) {
+        badge.hidden = true;
+        continue;
+      }
+      shown += 1;
+      badge.hidden = false;
+      if (badge.textContent !== tag) badge.textContent = tag;
+      badge.dataset.kind = link?.metaController !== undefined ? 'meta' : (link?.kind || 'flow');
+      _vec3B.copy(this.conduits[i].midWorldPos).project(this.camera);
+      const sx = (_vec3B.x * 0.5 + 0.5) * this.viewWidth;
+      const sy = (-_vec3B.y * 0.5 + 0.5) * this.viewHeight - 24;
+      badge.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    }
+  }
+
+  _drawFallback2D() {
+    const ctx = this.ctx2d;
+    if (!ctx) return;
+    const w = this.viewWidth || 640;
+    const h = this.viewHeight || 480;
+    ctx.clearRect(0, 0, w, h);
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const r = Math.min(w, h) * 0.25;
+    const angles = [-Math.PI * 0.72, -Math.PI * 0.28, Math.PI * 0.28, Math.PI * 0.72];
+    const pts = angles.map((a, i) => [
+      cx + Math.cos(a + Math.sin(this.fxTime * 0.4 + i) * 0.08) * r,
+      cy + Math.sin(a + Math.cos(this.fxTime * 0.35 + i) * 0.08) * r,
+    ]);
+    for (let i = 0; i < this.locusCards.length; i += 1) {
+      const card = this.locusCards[i];
+      card.el.style.transform = `translate3d(${pts[i][0].toFixed(1)}px, ${pts[i][1].toFixed(1)}px, 0) translate(-50%, -50%)`;
+    }
+  }
+
+  _tick = () => {
+    if (this.disposed) return;
+    this.rafId = 0;
+
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameMs) / 1000));
+    this.lastFrameMs = now;
+
+    const activeMotion = this.motionEnabled && !this.snapshot?.frozen;
+    this.fxTime += dt * (this.motionEnabled ? 1 : 0.22);
+
+    if (activeMotion) {
+      if (this.morphSpeed > 0) {
+        this.morphTime += dt;
+      }
+
+      if (!this.isDragging && this.rotationSpeed > 0) {
+        const step = this.rotController.step(dt, this.rotationSpeed * 0.65, this.rotationChaos);
+        if (step.angle > 1e-6) {
+          _rotAxis.set(step.axis[0], step.axis[1], step.axis[2]).normalize();
+          _deltaQuat.setFromAxisAngle(_rotAxis, step.angle);
+          this.orientation.premultiply(_deltaQuat).normalize();
+        }
+      }
+    }
+
+    if (this.webglReady) {
+      // Smoothly incorporate pointer orbit drag
+      this.dragOffsetX *= 0.992;
+      this.dragOffsetY *= 0.992;
+      _dragEuler.set(this.dragOffsetX, this.dragOffsetY, 0, 'YXZ');
+      _dragQuat.setFromEuler(_dragEuler);
+      this.latticeGroup.quaternion.copy(_dragQuat).multiply(this.orientation);
+      this.latticeGroup.updateMatrixWorld(true);
+
+      this.haloPoints.rotation.y = this.fxTime * 0.04;
+      this.haloPoints.rotation.x = Math.sin(this.fxTime * 0.03) * 0.12;
+
+      this._updateMorphGeometry(this.morphTime, dt);
+      this.renderer.render(this.scene, this.camera);
+      this._projectAnchorsTo2D();
+
+      this._scheduleNextFrame();
+    } else {
+      this._drawFallback2D();
+      this.rafId = requestAnimationFrame(this._tick);
+    }
+  };
+
+  _scheduleNextFrame() {
+    if (this.disposed) return;
+    if (this.isSoftwareGl && this.renderer) {
+      const gl = this.renderer.getContext();
+      if (gl && typeof gl.fenceSync === 'function') {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (this.disposed) {
+            try { gl.deleteSync(sync); } catch {}
+            return;
+          }
+          const status = gl.clientWaitSync(sync, 0, 0);
+          if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED || status === gl.WAIT_FAILED) {
+            try { gl.deleteSync(sync); } catch {}
+            this.rafId = requestAnimationFrame(this._tick);
+          } else {
+            this.pendingTimeout = window.setTimeout(poll, 16);
+          }
+        };
+        this.pendingTimeout = window.setTimeout(poll, 16);
+        return;
+      }
+      this.pendingTimeout = window.setTimeout(() => {
+        this.rafId = requestAnimationFrame(this._tick);
+      }, 33);
+      return;
+    }
+    this.rafId = requestAnimationFrame(this._tick);
+  }
+
+  _startLoop() {
+    if (this.disposed || this.rafId) return;
+    this.lastFrameMs = performance.now();
+    this.rafId = requestAnimationFrame(this._tick);
+  }
+
+  _cancelLoop() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    if (this.pendingTimeout) {
+      clearTimeout(this.pendingTimeout);
+      this.pendingTimeout = 0;
+    }
+  }
+
+  dispose() {
+    this.disposed = true;
+    this._cancelLoop();
+    this._resizeObserver?.disconnect();
+    if (this._onPointerDown) this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    if (this._onPointerMove) window.removeEventListener('pointermove', this._onPointerMove);
+    if (this._onPointerUp) window.removeEventListener('pointerup', this._onPointerUp);
+
+    if (this.webglReady) {
+      this.gridGeo?.dispose();
+      this.gridMat?.dispose();
+      this.shellGeo?.dispose();
+      this.shellMat?.dispose();
+      this.nodeGeo?.dispose();
+      this.nodeMat?.dispose();
+      this.haloGeo?.dispose();
+      this.haloMat?.dispose();
+      this.tetherGeo?.dispose();
+      this.tetherMat?.dispose();
+      for (const s of this.locusSlots || []) {
+        s.edgeGeo.dispose();
+        s.edgeMat.dispose();
+        s.diskGeo.dispose();
+        s.diskMat.dispose();
+        s.texture.dispose();
+      }
+      for (const c of this.conduits || []) {
+        c.lineGeo.dispose();
+        c.lineMat.dispose();
+        c.ribbonGeo.dispose();
+        c.ribbonMat.dispose();
+        c.partGeo.dispose();
+        c.partMat.dispose();
+        c.satMat.dispose();
+        c.satTex.dispose();
+      }
+      this.envTarget?.dispose();
+      this.pmrem?.dispose();
+      this.renderer?.dispose();
+    }
   }
 }
-export default FlowScene;

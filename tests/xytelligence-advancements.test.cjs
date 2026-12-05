@@ -164,22 +164,22 @@ test('empirical audit confirms observation, n-back memory, and planning material
   assert.ok(fixedHold / total <= 0.45, `Fixed Hold policy too effective: ${fixedHold}/${total}`);
 });
 
-test('opening screen is unobstructed, style.css is offline-clean, and all app.mjs DOM IDs exist', () => {
+test('N-tropy 3D sanctuary UI is offline-clean, has no IQ mentions, and all app.mjs DOM IDs exist', () => {
   const root = path.resolve(__dirname, '..');
   const html = fs.readFileSync(path.join(root, 'xyintelligence/index.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'xyintelligence/style.css'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'xyintelligence/app.mjs'), 'utf8');
+  const curriculum = fs.readFileSync(path.join(root, 'xyintelligence/curriculum.mjs'), 'utf8');
 
   // Unlisted & noindex constraints preserved
   assert.match(html, /<meta\s+name="robots"\s+content="noindex,nofollow">/i);
 
-  // Welcome-overlay clutter completely removed
-  for (const removedId of ['welcome-overlay', 'start-btn', 'tutorial-btn', 'quick-n', 'quick-level', 'quick-horizon']) {
-    assert.ok(!html.includes(`id="${removedId}"`), `index.html must not contain removed #${removedId}`);
-    assert.ok(!app.includes(`'${removedId}'`), `app.mjs must not reference removed #${removedId}`);
-  }
+  // Strictly zero mentions of IQ in any game descriptions, HTML, or curriculum copy
+  assert.ok(!/\bIQ\b/i.test(html), 'index.html must never mention IQ');
+  assert.ok(!/\bIQ\b/i.test(curriculum), 'curriculum.mjs must never mention IQ');
+  assert.ok(!/\bSun\b|\bMoon\b|\bLeaf\b|\bWave\b/.test(html), 'index.html must use abstract harmonic loci instead of Sun/Moon/Leaf/Wave');
 
-  // Every static ID is unique, and every $('...') call in app.mjs resolves to index.html or dynamic help DOM
+  // Every static ID is unique, and every $('...') call in app.mjs resolves to index.html or dynamic DOM
   const staticIds = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(staticIds).size, staticIds.length, 'Duplicate IDs in xyintelligence/index.html');
   const staticSet = new Set(staticIds);
@@ -189,13 +189,63 @@ test('opening screen is unobstructed, style.css is offline-clean, and all app.mj
     assert.ok(staticSet.has(id) || dynamicSet.has(id), `app.mjs references missing DOM element #${id}`);
   }
 
-  // CSS exists, has no external imports/urls, and hides active HUD in idle state
+  // Offline-clean CSS with zero backdrop-filter blur over WebGL and zero external CDN URLs
   assert.ok(!/@import\b/i.test(css), 'style.css must not use external @import');
   assert.ok(!/url\(\s*['"]?https?:/i.test(css), 'style.css must not load external URLs');
-  assert.match(css, /body\[data-phase="idle"\][\s\S]*\.observation-hud/);
-  assert.match(css, /body\[data-phase="idle"\][\s\S]*\.dock-primary/);
-  for (const newId of ['stabilize-btn', 'goal-constraint', 'next-goal-line', 'wind-down-badge', 'inspect-early', 'inspect-late', 'inspect-move', 'inspect-compare']) {
-    assert.ok(staticSet.has(newId), `index.html missing required element #${newId}`);
+  assert.ok(!/backdrop-filter\s*:/i.test(css), 'style.css must avoid backdrop-filter over WebGL');
+  for (const reqId of ['scene-mount', 'play-btn', 'settings-drawer', 'tier-readout', 'tier-dots', 'form-name', 'trial-counter', 'action-0', 'action-1', 'action-2', 'action-3', 'action-hold', 'action-stabilize', 'reserve-bar', 'next-goal', 'inspect-bar']) {
+    assert.ok(staticSet.has(reqId), `index.html missing required sanctuary element #${reqId}`);
+  }
+});
+
+test('10-tier curriculum scales complexity monotonically and provides progression evaluation', async () => {
+  const C = await import('../xyintelligence/curriculum.mjs');
+  assert.equal(C.TIERS.length, 10);
+  let prevScore = -Infinity;
+  for (const tier of C.TIERS) {
+    const score = C.tierComplexityScore(tier);
+    assert.ok(score > prevScore, `Tier ${tier.id} complexity (${score}) must strictly exceed previous (${prevScore})`);
+    prevScore = score;
+    assert.ok(!/\bIQ\b/i.test(tier.name) && !/\bIQ\b/i.test(tier.subtitle));
+  }
+  assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 88, goalsMet: 4, goalCycles: 5 }).direction, 'up');
+  assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 30, goalsMet: 0, goalCycles: 4 }).direction, 'down');
+  assert.equal(C.evaluateTierProgression(10, { scored: 10, accuracy: 95, goalsMet: 5, goalCycles: 5 }).direction, 'stay');
+});
+
+test('procedural animation engine provides 320 unique deterministic visual worlds', async () => {
+  const A = await import('../xyintelligence/animations.mjs');
+  assert.ok(A.ANIMATION_CATALOG_SIZE >= 300, `Expected >= 300 animations, got ${A.ANIMATION_CATALOG_SIZE}`);
+  const catalog = A.enumerateAnimationCatalog();
+  assert.equal(catalog.length, A.ANIMATION_CATALOG_SIZE);
+  const uniqueKeys = new Set(catalog.map(item => item.key));
+  assert.equal(uniqueKeys.size, A.ANIMATION_CATALOG_SIZE);
+
+  const d1 = A.resolveAnimationDescriptor({ seed: 42, trialIndex: 3, slot: 1, role: 'locus' });
+  const d2 = A.resolveAnimationDescriptor({ seed: 42, trialIndex: 3, slot: 1, role: 'locus' });
+  assert.deepEqual(d1, d2);
+});
+
+test('3D morphing relational manifold preserves finite non-degenerate tetrahedral loci across forms', async () => {
+  const M = await import('../xyintelligence/manifold.mjs');
+  const bounds = M.TETRAHEDRAL_CELLS.map(M.cellIndexToBounds);
+  const centers = bounds.map(b => M.cellBoundsCenter(b));
+  for (const t of [0, 3.2, 6.8, 12.5, 22.1, 48.0, 95.3]) {
+    const metrics = M.sampleManifoldMetrics(t);
+    assert.ok(typeof metrics.formLabel === 'string' && metrics.formLabel.length > 2);
+    assert.ok(Number.isFinite(metrics.curvature) && Number.isFinite(metrics.twist));
+    const morphed = centers.map(c => M.evaluateMorphPoint(c[0], c[1], c[2], t, [0, 0, 0]));
+    for (let i = 0; i < morphed.length; i += 1) {
+      assert.ok(morphed[i].every(Number.isFinite), `Non-finite locus coord at t=${t}`);
+      for (let j = i + 1; j < morphed.length; j += 1) {
+        const dist = Math.hypot(
+          morphed[i][0] - morphed[j][0],
+          morphed[i][1] - morphed[j][1],
+          morphed[i][2] - morphed[j][2]
+        );
+        assert.ok(dist > 0.35, `Tetrahedral loci collapsed too closely (${dist}) at t=${t}`);
+      }
+    }
   }
 });
 
