@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <!-- self-of-loci:assets:start -->
-  <link rel="stylesheet" href="assets/practice.e77008064f64.css">
-  <script src="assets/practice.1260a28dfd22.js" defer></script>
+  <link rel="stylesheet" href="assets/practice.47c02f6541c9.css">
+  <script src="assets/practice.ea9072198e06.js" defer></script>
   <!-- self-of-loci:assets:end -->
 </head>
 <body class="loci-zen-body">
@@ -56,6 +56,10 @@
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               <span id="quick-bell-label">Bell on</span>
             </button>
+            <label class="voice-tick-control" for="quick-voice-toggle" title="Verbalise every breath instruction for eyes-closed practice">
+              <input type="checkbox" id="quick-voice-toggle">
+              <span>Speak instructions</span>
+            </label>
           </div>
 
           <p class="micro orb-rhythm-note" id="rhythm-note">5s in · 5s out · 1 breath per instruction · auto-advances stages</p>
@@ -229,7 +233,7 @@
             </div>
 
             <details class="sound-settings">
-              <summary>Sound, chimes &amp; eyes-closed voice <span>Optional — 100% offline</span></summary>
+              <summary>Sound, chimes &amp; eyes-closed voice <span>Studio voice &amp; chimes</span></summary>
               <div class="sound-grid">
                 <label class="check-label"><input type="checkbox" id="bell-enabled" checked> Soft bell at inhale &amp; exhale</label>
                 <label class="check-label"><input type="checkbox" id="stage-chime-enabled" checked> Ascending chime between parts &amp; stages</label>
@@ -256,6 +260,14 @@
                     <option value="all">Every breath instruction</option>
                   </select>
                 </label>
+                <label>Spoken voice
+                  <select id="voice-persona">
+                    <option value="Kore" selected>Kore — Warm &amp; serene</option>
+                    <option value="Zephyr">Zephyr — Soft &amp; luminous</option>
+                    <option value="Charon">Charon — Deep &amp; grounded</option>
+                    <option value="Puck">Puck — Gentle &amp; tender</option>
+                  </select>
+                </label>
                 <label class="volume-label">Voice pace
                   <input id="voice-rate" type="range" min="75" max="115" value="90">
                 </label>
@@ -264,6 +276,7 @@
                   <button type="button" class="button" id="test-chime">Test chime</button>
                   <button type="button" class="button" id="test-voice">Test voice</button>
                 </div>
+                <p class="micro voice-status-note" id="voice-status-note" aria-live="polite"></p>
               </div>
             </details>
           </section>

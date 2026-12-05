@@ -83,7 +83,12 @@
   });
   const voice = VOICE ? new VOICE.VoiceGuide({
     mode: practice.preferences.voice,
-    rate: practice.preferences.voiceRate
+    rate: practice.preferences.voiceRate,
+    voiceName: practice.preferences.voiceName,
+    onStatus(info) {
+      const note = $('voice-status-note');
+      if (note && info && info.message) note.textContent = info.message;
+    }
   }) : null;
 
   // Session runtime state (1-to-1 exact breath progression + automatic stage-to-stage continuation)
@@ -186,6 +191,42 @@
   function currentFrame() {
     if (!course.length) rebuildCourse(true);
     return CUR.resolveBreathFrame(course, breathOffset, practice.preferences.cuePace || 1);
+  }
+
+  function prefetchUpcomingCues(lookaheadBreaths) {
+    if (!voice || practice.preferences.voice === 'off') return;
+    const count = Math.max(1, lookaheadBreaths || 4);
+    const pace = practice.preferences.cuePace || 1;
+    const items = [];
+    let simMode = state.settings.mode;
+    let simStage = practice.preferences.masteryStage;
+    let simCourse = course.length ? course : CUR.getCourse({ mode: simMode, stage: simStage });
+    let simOffset = breathOffset;
+
+    for (let i = 0; i < count; i++) {
+      let f = CUR.resolveBreathFrame(simCourse, simOffset, pace);
+      if (f && f.done && autoContinueStages && !exactStageMode) {
+        const next = CUR.nextStageInPath(simMode, simStage);
+        if (next) {
+          simMode = next.mode;
+          simStage = next.stage;
+          simCourse = CUR.getCourse({ mode: simMode, stage: simStage });
+          simOffset = 0;
+          f = CUR.resolveBreathFrame(simCourse, simOffset, pace);
+        } else {
+          break;
+        }
+      }
+      if (!f || !f.cue) break;
+      if (practice.preferences.voice === 'all') {
+        items.push({ text: f.cue.inhale, phase: 'inhale' });
+        items.push({ text: f.cue.exhale, phase: 'exhale' });
+      } else if (practice.preferences.voice === 'stages' && f.cueIndexInStep === 0) {
+        items.push({ text: `${f.step.title}. ${f.cue.inhale}`, phase: 'inhale' });
+      }
+      simOffset += pace;
+    }
+    if (items.length) voice.prefetch(items);
   }
 
   function sessionDurationSeconds() {
@@ -610,10 +651,7 @@
     if (practice.preferences.stageChime && state.settings.bell) {
       audio.transition();
     }
-    if (voice && practice.preferences.voice !== 'off') {
-      const f = currentFrame();
-      voice.announceStage(currentStageLabel(), f ? f.cue.inhale : '');
-    }
+    prefetchUpcomingCues(4);
     return true;
   }
 
@@ -623,13 +661,16 @@
     if (snap.status === 'running' && !isOwnPace()) {
       const phaseChanged = snap.breathPhaseIndex !== lastBreathPhaseIndex;
       const cycleAdvanced = lastBreathCycleIndex !== -1 && snap.breathCycleIndex > lastBreathCycleIndex;
+      let justChangedStage = false;
 
       if (cycleAdvanced && !held) {
         breathOffset += (snap.breathCycleIndex - lastBreathCycleIndex);
         const frame = currentFrame();
         if (frame && frame.done) {
           if (autoContinueStages && !exactStageMode) {
-            if (!advanceToNextStageAutomatically()) {
+            if (advanceToNextStageAutomatically()) {
+              justChangedStage = true;
+            } else {
               breathOffset = 0; // loop gently if full path completes with time left
             }
           }
@@ -647,16 +688,21 @@
 
         const frame = currentFrame();
         if (frame) {
-          if (lastStepIndex !== -1 && frame.stepIndex !== lastStepIndex) {
-            if (practice.preferences.stageChime && state.settings.bell) {
-              audio.transition();
-            }
-            if (voice && practice.preferences.voice !== 'off') {
+          const stepChanged = !justChangedStage && lastStepIndex !== -1 && frame.stepIndex !== lastStepIndex;
+          if (stepChanged && practice.preferences.stageChime && state.settings.bell) {
+            audio.transition();
+          }
+
+          if (voice && practice.preferences.voice === 'all') {
+            const phase = snap.breathPhase === 'exhale' ? 'exhale' : 'inhale';
+            const spoken = phase === 'exhale' ? frame.cue.exhale : frame.cue.inhale;
+            voice.announceCue(spoken, phase);
+            if (phase === 'inhale') prefetchUpcomingCues(4);
+          } else if (voice && practice.preferences.voice === 'stages') {
+            if (justChangedStage || stepChanged || lastStepIndex === -1) {
               voice.announceStage(frame.step.title, frame.cue.inhale);
+              prefetchUpcomingCues(4);
             }
-          } else if (voice && practice.preferences.voice === 'all') {
-            const spoken = snap.breathPhase === 'exhale' ? frame.cue.exhale : frame.cue.inhale;
-            voice.announceCue(spoken);
           }
           lastStepIndex = frame.stepIndex;
         }
@@ -673,7 +719,13 @@
     rafId = 0;
     audio.complete();
     audio.stop();
-    if (voice) voice.stop();
+    if (voice) {
+      if (practice.preferences.voice !== 'off') {
+        voice.speak('Well done. Return gently to the room.', { phase: 'exhale' });
+      } else {
+        voice.stop();
+      }
+    }
     updateOrbVisual(clock ? clock.snapshot() : null);
 
     const next = CUR.nextStageInPath(state.settings.mode, practice.preferences.masteryStage);
@@ -715,7 +767,12 @@
     held = false;
     lastBreathPhaseIndex = -1;
     lastBreathCycleIndex = 0;
-    lastStepIndex = 0;
+    lastStepIndex = -1;
+
+    if (voice && practice.preferences.voice !== 'off') {
+      voice.unlock();
+      prefetchUpcomingCues(4);
+    }
 
     const duration = sessionDurationSeconds();
     const inh = isOwnPace() ? 5 : (state.settings.inhale || 5);
@@ -739,9 +796,9 @@
     clock.start();
     const snap = clock.snapshot();
     onClockTick(snap);
-    if (voice && practice.preferences.voice !== 'off') {
+    if (isOwnPace() && voice && practice.preferences.voice !== 'off') {
       const f = currentFrame();
-      if (f) voice.announceStage(f.step.title, f.cue.inhale);
+      if (f) voice.speak(f.cue.inhale, { phase: 'inhale' });
     }
     cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(tickLoop);
@@ -822,7 +879,9 @@
     $('bell-volume').value = String(Math.round((state.settings.volume ?? 0.85) * 100));
     $('ambient-volume').value = String(Math.round((practice.preferences.ambientVolume ?? 0.75) * 100));
     $('voice-mode').value = practice.preferences.voice || 'off';
+    $('voice-persona').value = practice.preferences.voiceName || 'Kore';
     $('voice-rate').value = String(Math.round((practice.preferences.voiceRate ?? 0.9) * 100));
+    $('quick-voice-toggle').checked = (practice.preferences.voice || 'off') !== 'off';
 
     $('quick-bell').setAttribute('aria-pressed', state.settings.bell ? 'true' : 'false');
     $('quick-bell-label').textContent = state.settings.bell ? 'Bell on' : 'Bell off';
@@ -1252,6 +1311,32 @@
     }
   });
 
+  $('quick-voice-toggle').addEventListener('change', () => {
+    const enabled = Boolean($('quick-voice-toggle').checked);
+    practice.preferences.voice = enabled ? 'all' : 'off';
+    if (voice) {
+      if (enabled) voice.unlock();
+      voice.configure({
+        mode: practice.preferences.voice,
+        rate: practice.preferences.voiceRate,
+        voiceName: practice.preferences.voiceName
+      });
+    }
+    saveAll();
+    syncSettingsUI();
+    if (enabled) {
+      prefetchUpcomingCues(4);
+      const snap = clock ? clock.snapshot() : null;
+      if (snap && snap.status === 'running') {
+        const f = currentFrame();
+        if (f && f.cue) {
+          const phase = snap.breathPhase === 'exhale' ? 'exhale' : 'inhale';
+          voice.announceCue(phase === 'exhale' ? f.cue.exhale : f.cue.inhale, phase);
+        }
+      }
+    }
+  });
+
   // Completion card actions
   $('completion-next-stage').addEventListener('click', () => {
     if (advanceToNextStageAutomatically()) {
@@ -1279,6 +1364,7 @@
       updateOrbVisual(null);
     }
     renderAllGuide(clock ? clock.snapshot() : null);
+    prefetchUpcomingCues(4);
   });
 
   $('stage-bar').addEventListener('click', e => {
@@ -1293,6 +1379,7 @@
       updateOrbVisual(null);
     }
     renderAllGuide(clock ? clock.snapshot() : null);
+    prefetchUpcomingCues(4);
   });
 
   $('auto-advance-stages').addEventListener('change', e => {
@@ -1325,6 +1412,10 @@
     const pace = practice.preferences.cuePace || 1;
     breathOffset = Math.max(0, breathOffset - pace);
     renderAllGuide(clock ? clock.snapshot() : null);
+    if (isOwnPace() && voice && practice.preferences.voice !== 'off') {
+      const f = currentFrame();
+      if (f && f.cue) voice.speak(f.cue.inhale, { phase: 'inhale' });
+    }
   });
   $('step-next').addEventListener('click', () => {
     const frame = currentFrame();
@@ -1332,6 +1423,11 @@
     if (frame && breathOffset + pace < frame.totalBreaths) {
       breathOffset += pace;
       renderAllGuide(clock ? clock.snapshot() : null);
+      if (isOwnPace() && voice && practice.preferences.voice !== 'off') {
+        const f = currentFrame();
+        if (f && f.cue) voice.speak(f.cue.inhale, { phase: 'inhale' });
+        prefetchUpcomingCues(4);
+      }
     }
   });
   $('guide-hold').addEventListener('click', () => {
@@ -1409,13 +1505,41 @@
 
   $('voice-mode').addEventListener('change', () => {
     practice.preferences.voice = $('voice-mode').value;
-    if (voice) voice.configure({ mode: practice.preferences.voice, rate: practice.preferences.voiceRate });
+    if (voice) {
+      if (practice.preferences.voice !== 'off') voice.unlock();
+      voice.configure({
+        mode: practice.preferences.voice,
+        rate: practice.preferences.voiceRate,
+        voiceName: practice.preferences.voiceName
+      });
+    }
     saveAll();
+    syncSettingsUI();
+    if (practice.preferences.voice !== 'off') prefetchUpcomingCues(4);
+  });
+
+  $('voice-persona').addEventListener('change', () => {
+    practice.preferences.voiceName = $('voice-persona').value;
+    if (voice) {
+      voice.configure({
+        mode: practice.preferences.voice,
+        rate: practice.preferences.voiceRate,
+        voiceName: practice.preferences.voiceName
+      });
+    }
+    saveAll();
+    if (practice.preferences.voice !== 'off') prefetchUpcomingCues(4);
   });
 
   $('voice-rate').addEventListener('input', () => {
     practice.preferences.voiceRate = Math.max(0.75, Math.min(1.15, Number($('voice-rate').value) / 100));
-    if (voice) voice.configure({ mode: practice.preferences.voice, rate: practice.preferences.voiceRate });
+    if (voice) {
+      voice.configure({
+        mode: practice.preferences.voice,
+        rate: practice.preferences.voiceRate,
+        voiceName: practice.preferences.voiceName
+      });
+    }
     saveAll();
   });
 
@@ -1428,7 +1552,10 @@
     audio.transition();
   });
   $('test-voice').addEventListener('click', () => {
-    if (voice) voice.test();
+    if (voice) {
+      voice.unlock();
+      voice.test();
+    }
   });
 
   // Palace & Memory Card actions

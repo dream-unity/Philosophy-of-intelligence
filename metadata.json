@@ -1,0 +1,8 @@
+{
+  "name": "Self of Loci — Breath-Metronome Method of Loci",
+  "description": "Internalise the Method of Loci on a calm breath metronome with studio-quality eyes-closed spoken guidance, imaginary palace generation, 8-breath emotional memory encoding, CBT spatial reflection, and Vipassana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
