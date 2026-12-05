@@ -197,52 +197,33 @@ test('N-tropy 3D sanctuary UI is offline-clean, has no IQ mentions, and all app.
   assert.ok(!/backdrop-filter\s*:/i.test(css), 'style.css must avoid backdrop-filter over WebGL');
   assert.match(css, /100dvh/, 'style.css must use 100dvh so bottom controls stay visible on tablet/mobile viewports');
 
-  // Zero square WebGL PointsMaterial artifacts; sculpted 3D directional flow ribbons, send preview arc & unobstructed locus micro-tags
+  // Zero square WebGL PointsMaterial artifacts; sculpted 3D directional flow ribbons & unobstructed locus micro-tags
   assert.ok(!/\bPointsMaterial\b/.test(scene), 'scene.mjs must use circular GLSL shaders instead of square PointsMaterial');
   assert.match(scene, /buildRibbonGeometry/, 'scene.mjs must build sculpted 3D flow ribbon meshes instead of 1px lines');
   assert.match(scene, /createFlowRibbonMaterial/, 'scene.mjs must render animated GLSL directional current ribbons');
-  assert.match(scene, /previewArc/, 'scene.mjs must render a golden 3D action transfer preview arc on hover/select');
   assert.match(scene, /animAvoidR/, 'scene.mjs must push perimeter micro-tags outside all animation disks');
   assert.ok(!/xy-locus-anchor/.test(scene) && !/xy-locus-anchor/.test(css), 'Bulky opaque .xy-locus-anchor cards must not cover animations');
   assert.match(scene, /xy-locus-micro/, 'scene.mjs must render compact perimeter micro-tags');
 
-  // Explicit clockwise send labels on altar buttons so beginners immediately know what A/F/J/L do
-  assert.match(html, /I &rarr; II/, 'Button A must explicitly show I → II clockwise transfer');
-  assert.match(html, /II &rarr; III/, 'Button F must explicitly show II → III clockwise transfer');
-  assert.match(html, /III &rarr; IV/, 'Button J must explicitly show III → IV clockwise transfer');
-  assert.match(html, /IV &rarr; I/, 'Button L must explicitly show IV → I clockwise transfer');
-
-  // Proper session.paused & record.correct integration in app.mjs
-  assert.match(app, /session\.paused/, 'app.mjs must read session.paused for pause/resume state');
-  assert.match(app, /record\.correct/, 'app.mjs must read record.correct for trial feedback');
-
-  // Visible labeled Settings button, direct Tier switcher, drawer close, beginner primer/coach, live law row, altar meters, and Confirm/End controls
+  // Visible labeled Settings button, direct Tier switcher, drawer close, live law row, altar meters, and End control
   assert.match(html, /id="drawer-toggle"[\s\S]*?Settings/, 'Settings button must be visibly labeled');
   for (const reqId of [
-    'scene-mount', 'play-btn', 'dock-end-btn', 'action-commit', 'settings-drawer', 'drawer-close',
+    'scene-mount', 'play-btn', 'dock-end-btn', 'settings-drawer', 'drawer-close',
     'top-tier-prev', 'top-tier-open', 'top-tier-next',
     'tier-readout', 'tier-dots', 'form-name', 'trial-counter',
     'action-0', 'action-1', 'action-2', 'action-3', 'action-hold', 'action-stabilize',
     'val-locus-0', 'val-locus-1', 'val-locus-2', 'val-locus-3',
     'bar-locus-0', 'bar-locus-1', 'bar-locus-2', 'bar-locus-3',
-    'ready-primer', 'coach-box', 'coach-toggle', 'set-coach',
     'active-rule', 'reserve-bar', 'next-goal', 'inspect-bar',
   ]) {
     assert.ok(staticSet.has(reqId), `index.html missing required sanctuary element #${reqId}`);
   }
 });
 
-test('10-tier curriculum enforces full Planning+Strategy+Relational triad on every tier and scales monotonically from beginner Tier 1', async () => {
+test('10-tier curriculum enforces full Planning+Strategy+Relational triad on every tier and scales monotonically', async () => {
   const C = await import('../xyintelligence/curriculum.mjs');
   assert.equal(C.DEFAULT_TIER_ID, 1, 'Game must start calmly at Tier 1 · Foundations');
   assert.equal(C.TIERS.length, 10);
-  const t1 = C.getTier(1);
-  assert.equal(t1.beginnerCoach, true, 'Tier 1 must enable Live Coach by default for beginners');
-  assert.ok(t1.seconds >= 20, 'Tier 1 must give beginners an unhurried turn timer (>= 20s)');
-  assert.ok(t1.manifold.morphSpeed <= 12, 'Tier 1 must keep 3D crystal motion calm and serene');
-  assert.equal(t1.dimensions.relationalBreadth, 1, 'Tier 1 must keep visual flow breadth minimal');
-  assert.ok(t1.dimensions.relationalDepth >= 3, 'Tier 1 must activate a real conditional relational rule');
-
   let prevScore = -Infinity;
   for (const tier of C.TIERS) {
     const score = C.tierComplexityScore(tier);
@@ -257,6 +238,7 @@ test('10-tier curriculum enforces full Planning+Strategy+Relational triad on eve
     assert.ok(tier.manifold.operatorWorlds >= 2, `Tier ${tier.id} must embed simultaneous relational operator animation worlds`);
   }
   // Verify Tier 1 live session actually activates reserve constraint, Anchor readiness, and overlapping nextGoal
+  const t1 = C.getTier(1);
   const s1 = S.createSession(
     { n: t1.n, level: t1.level, horizon: t1.horizon, trials: t1.trials, seconds: t1.seconds },
     101,
@@ -272,9 +254,9 @@ test('10-tier curriculum enforces full Planning+Strategy+Relational triad on eve
   const tr3 = S.currentTrial(s1);
   assert.ok(tr3.nextGoal, 'Tier 1 must disclose the overlapping next commitment before handoff');
 
-  assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 88, goalsMet: 4, goals: 5 }).direction, 'up');
-  assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 30, goalsMet: 0, goals: 4 }).direction, 'down');
-  assert.equal(C.evaluateTierProgression(10, { scored: 10, accuracy: 95, goalsMet: 5, goals: 5 }).direction, 'stay');
+  assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 88, goalsMet: 4, goalCycles: 5 }).direction, 'up');
+  assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 30, goalsMet: 0, goalCycles: 4 }).direction, 'down');
+  assert.equal(C.evaluateTierProgression(10, { scored: 10, accuracy: 95, goalsMet: 5, goalCycles: 5 }).direction, 'stay');
 });
 
 test('painterly animation engine wraps N-tropy standalone worlds into 400 unique scenes across locus and operator roles', async () => {

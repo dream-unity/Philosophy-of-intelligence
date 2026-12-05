@@ -10,7 +10,6 @@
   const FOCUS_MODES = Object.freeze(['paired', 'cycle', 'manual']);
   const CUE_PACES = Object.freeze([1, 2, 3]);
   const VOICE_MODES = Object.freeze(['off', 'stages', 'all']);
-  const VOICE_NAMES = Object.freeze(['Kore', 'Zephyr', 'Charon', 'Puck']);
   const ENTRY_KINDS = Object.freeze(['event', 'procedure', 'rehearsal']);
   const CERTAINTIES = Object.freeze(['', 'clear', 'partial', 'uncertain']);
   const ACTION_STATUSES = Object.freeze(['planned', 'helped', 'adjusted', 'skipped']);
@@ -45,8 +44,7 @@
     ambientVolume: 0.75,
     stageChime: true,
     voice: 'off',
-    voiceRate: 0.9,
-    voiceName: 'Kore'
+    voiceRate: 0.9
   });
 
   // Authored correspondence between each course stage and the Signal quality
@@ -298,8 +296,7 @@
       ambientVolume: boundedNumber(own(raw, 'ambientVolume'), DEFAULT_PREFERENCES.ambientVolume, 0, 1.5, false),
       stageChime: typeof own(raw, 'stageChime') === 'boolean' ? own(raw, 'stageChime') : DEFAULT_PREFERENCES.stageChime,
       voice: choice(voiceVal, VOICE_MODES, DEFAULT_PREFERENCES.voice),
-      voiceRate: boundedNumber(own(raw, 'voiceRate'), DEFAULT_PREFERENCES.voiceRate, 0.75, 1.15, false),
-      voiceName: choice(own(raw, 'voiceName'), VOICE_NAMES, DEFAULT_PREFERENCES.voiceName)
+      voiceRate: boundedNumber(own(raw, 'voiceRate'), DEFAULT_PREFERENCES.voiceRate, 0.75, 1.15, false)
     };
   }
 
