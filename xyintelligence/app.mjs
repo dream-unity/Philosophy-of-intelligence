@@ -14,9 +14,9 @@ import {
   TIERS, DEFAULT_TIER_ID, LOCUS_IDENTITIES,
   getTier, tierToSettings, tierToDimensions, tierToManifoldPrefs,
   evaluateTierProgression,
-} from './curriculum.mjs?v=manifold1';
-import { ANIMATION_CATALOG_SIZE } from './animations.mjs?v=manifold1';
-import { FlowScene } from './scene.mjs?v=manifold1';
+} from './curriculum.mjs?v=manifold2';
+import { ANIMATION_CATALOG_SIZE } from './animations.mjs?v=manifold2';
+import { FlowScene } from './scene.mjs?v=manifold2';
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,14 +46,14 @@ function presentLoci(text) {
 }
 
 const KEYS = {
-  tier: 'poi.xytelligence.tier.v5',
-  prefs: 'poi.xytelligence.settings.v5',
-  dims: 'poi.xytelligence.dimensions.v5',
-  manifold: 'poi.xytelligence.manifold.v5',
-  guided: 'poi.xytelligence.guided.v5',
-  save: 'poi.xytelligence.session.v5',
-  stats: 'poi.xytelligence.results.v5',
-  theme: 'poi.xytelligence.theme.v5',
+  tier: 'poi.xytelligence.tier.v6',
+  prefs: 'poi.xytelligence.settings.v6',
+  dims: 'poi.xytelligence.dimensions.v6',
+  manifold: 'poi.xytelligence.manifold.v6',
+  guided: 'poi.xytelligence.guided.v6',
+  save: 'poi.xytelligence.session.v6',
+  stats: 'poi.xytelligence.results.v6',
+  theme: 'poi.xytelligence.theme.v6',
 };
 
 const DIAGNOSTIC_LABELS = {
@@ -116,14 +116,14 @@ let lastFrameMs = performance.now();
 let lastSaveMs = lastFrameMs;
 let audioCtx = null;
 
-// Idle living 3D relational sculpture state before Play is pressed
+// Calm idle living 3D relational sculpture matching the currently selected tier!
 const idleWorld = {
   seed: 72819,
   index: 0,
   world: initialWorld(72819),
-  card: cardAt(72819, 0, Math.max(3, settings.level)),
+  card: cardAt(72819, 0, settings.level),
   elapsedMs: 0,
-  durationMs: 13000,
+  durationMs: 15000,
 };
 
 const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -249,17 +249,18 @@ function selectTier(id) {
   settings = normalizeSettings(tierToSettings(tier.id, settings));
   dimensions = normalizeDimensions(tierToDimensions(tier.id), settings);
   manifoldPrefs = tierToManifoldPrefs(tier.id, manifoldPrefs);
+  idleWorld.card = cardAt(idleWorld.seed, idleWorld.index, settings.level);
   syncManifoldConfig();
   syncDrawerInputs();
-  syncHeaderStatus();
+  syncUI();
   persistState();
-  announce(`Selected Tier ${tier.roman} · ${tier.name}.`);
+  announce(`Selected Tier ${tier.id} · ${tier.name}.`);
 }
 
 function syncDrawerInputs() {
   const tier = getTier(activeTierId);
   setText('drawer-tier-mark', `Tier ${tier.roman}`);
-  setText('tier-readout', `Tier ${tier.roman} · ${tier.name}`);
+  setText('tier-readout', `Tier ${tier.id} · ${tier.name}`);
   setText('tier-desc', tier.subtitle);
   document.querySelectorAll('.xy-tier-dot').forEach(btn => {
     btn.classList.toggle('is-active', Number(btn.dataset.tier) === tier.id);
@@ -296,7 +297,7 @@ function syncHeaderStatus() {
   const tier = getTier(activeTierId);
   const curSettings = session ? session.settings : settings;
   setText('status-n', `N = ${curSettings.n}`);
-  setText('status-tier', `Tier ${tier.roman} · ${tier.name}`);
+  setText('status-tier', `Tier ${tier.id} · ${tier.name}`);
   setText('status-horizon', `${curSettings.horizon} ahead`);
 }
 
@@ -644,26 +645,27 @@ function syncUI() {
   setText('play-btn', bodyState === 'playing' ? 'Pause' : bodyState === 'paused' ? 'Resume' : 'Play');
 
   if (!session || session.phase === 'results') {
-    setText('trial-badge', 'READY');
+    const tier = getTier(activeTierId);
+    setText('trial-badge', `READY · TIER ${tier.id}`);
     setText('return-hint', 'Drag crystal to orbit');
-    $('stream-strip').innerHTML = '<span class="xy-pulse-chip is-current">Live 3D Preview</span>';
-    setText('echo-kicker', '3D MANIFOLD');
-    setText('echo-modifier', '10 simultaneous live worlds');
+    $('stream-strip').innerHTML = `<span class="xy-pulse-chip is-current">Tier ${tier.id} · ${tier.name}</span>`;
+    setText('echo-kicker', 'PAINTERLY MANIFOLD');
+    setText('echo-modifier', `${ANIMATION_CATALOG_SIZE} animated cinema worlds`);
     setText('phase-label', 'STANDBY');
     setText('countdown-text', `${settings.seconds.toFixed(1)}s`);
     $('phase-fill').style.width = `${((idleWorld.elapsedMs / idleWorld.durationMs) * 100).toFixed(1)}%`;
 
-    const tier = getTier(activeTierId);
-    setText('goal-deadline', `Tier ${tier.roman} · ${tier.name}`);
-    setText('goal-title', 'Remember the evolving manifold.');
+    setText('goal-deadline', `Tier ${tier.id} · ${tier.name}`);
+    setText('goal-title', 'Press Play to begin.');
     setText('goal-progress', tier.subtitle);
     show('reserve-bar', false);
     show('next-goal', false);
     show('contrast-box', false);
     show('memory-open', false);
+    show('dock-end-btn', false);
     show('inspect-bar', Boolean(inspectState));
     show('aux-controls', !inspectState);
-    setText('prompt-hint', 'Press Play to enter the relational stream');
+    setText('prompt-hint', 'Use Tier ‹ › above or Settings, then press Play');
     setText('trial-counter', String(settings.trials));
     setText('trial-counter-sub', 'TRIALS');
 
@@ -762,6 +764,7 @@ function syncUI() {
   }
 
   show('memory-open', scored);
+  show('dock-end-btn', true);
 
   // Altar buttons & Inspect bar
   const canInspect = session.phase === 'paused' && session.history.length > 0;
@@ -864,12 +867,12 @@ function stepLoop(now) {
       });
     }
   } else {
-    // Serene living idle 3D relational sculpture preview
+    // Serene living idle 3D relational sculpture preview matching current tier
     idleWorld.elapsedMs += dtMs;
     if (idleWorld.elapsedMs >= idleWorld.durationMs) {
       idleWorld.elapsedMs = 0;
       idleWorld.index = (idleWorld.index + 1) % 24;
-      idleWorld.card = cardAt(idleWorld.seed, idleWorld.index, Math.max(3, settings.level));
+      idleWorld.card = cardAt(idleWorld.seed, idleWorld.index, settings.level);
     }
     const p = idleWorld.elapsedMs / idleWorld.durationMs;
     const live = advanceField(idleWorld.world, idleWorld.card, 0, Math.round(p * FIELD_STEPS));
@@ -897,6 +900,10 @@ function stepLoop(now) {
 
 function bindEvents() {
   $('drawer-toggle')?.addEventListener('click', () => toggleDrawer());
+  $('drawer-close')?.addEventListener('click', () => toggleDrawer(false));
+  $('top-tier-prev')?.addEventListener('click', () => selectTier(Math.max(1, activeTierId - 1)));
+  $('top-tier-next')?.addEventListener('click', () => selectTier(Math.min(TIERS.length, activeTierId + 1)));
+  $('top-tier-open')?.addEventListener('click', () => toggleDrawer(true));
   $('theme-toggle')?.addEventListener('click', () => {
     const cur = document.documentElement.dataset.theme;
     applyTheme(cur === 'dark' ? 'light' : 'dark');
@@ -907,13 +914,15 @@ function bindEvents() {
   $('memory-open')?.addEventListener('click', () => openMemoryModal());
   $('play-btn')?.addEventListener('click', () => handlePlayPause());
   $('apply-start')?.addEventListener('click', () => startFreshStream());
-  $('end-session-btn')?.addEventListener('click', () => {
+  const finishCurrentStream = () => {
     if (!session) return;
     endSession(session);
     toggleDrawer(false);
     handleSessionComplete();
     syncUI();
-  });
+  };
+  $('end-session-btn')?.addEventListener('click', finishCurrentStream);
+  $('dock-end-btn')?.addEventListener('click', finishCurrentStream);
 
   $('results-next-btn')?.addEventListener('click', () => startFreshStream());
   $('results-replay-btn')?.addEventListener('click', () => {

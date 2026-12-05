@@ -6,17 +6,18 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="Xytelligence: 3D morphing relational reasoning, temporal working memory, and contingent strategic planning across ten progressive tiers.">
   <title>Xytelligence</title>
-  <link rel="stylesheet" href="./style.css?v=manifold1">
+  <link rel="stylesheet" href="./style.css?v=manifold2">
 </head>
 <body data-state="ready">
   <div class="xy-clerestory" aria-hidden="true"></div>
   <div class="xy-announcement sr-only" id="announcement" role="status" aria-live="polite"></div>
 
-  <!-- Weightless Floating Sanctuary Header (N-tropy Cathedral Aesthetic) -->
+  <!-- Weightless Floating Sanctuary Header with Clear Settings & Direct Tier Switcher -->
   <header class="xy-topbar">
     <div class="xy-topbar-left">
-      <button type="button" class="xy-icon-btn" id="drawer-toggle" aria-expanded="false" aria-controls="settings-drawer" title="Configuration">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <button type="button" class="xy-settings-btn" id="drawer-toggle" aria-expanded="false" aria-controls="settings-drawer" title="Open Settings & Levels">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
+        <span>Settings</span>
       </button>
       <a class="xy-back-link" href="/games/">Games</a>
       <span class="xy-crumb-sep" aria-hidden="true">/</span>
@@ -31,13 +32,15 @@
     </div>
 
     <div class="xy-status" aria-live="polite">
-      <span class="xy-status-rule" aria-hidden="true"></span>
+      <button type="button" class="xy-top-step" id="top-tier-prev" aria-label="Previous tier" title="Previous tier">&lsaquo;</button>
+      <button type="button" class="xy-top-tier-btn" id="top-tier-open" title="Click to choose Tier I–X">
+        <span class="xy-status-mode" id="status-tier">Tier 1 · Currents</span>
+      </button>
+      <button type="button" class="xy-top-step" id="top-tier-next" aria-label="Next tier" title="Next tier">&rsaquo;</button>
+      <span class="xy-status-dot" aria-hidden="true">&middot;</span>
       <span class="xy-status-n" id="status-n">N = 1</span>
-      <span class="xy-status-dot" aria-hidden="true">&middot;</span>
-      <span class="xy-status-mode" id="status-tier">Tier III · Thresholds</span>
-      <span class="xy-status-dot" aria-hidden="true">&middot;</span>
-      <span class="xy-status-horizon" id="status-horizon">2 ahead</span>
-      <span class="xy-status-rule" aria-hidden="true"></span>
+      <span class="xy-status-dot xy-hide-sm" aria-hidden="true">&middot;</span>
+      <span class="xy-status-horizon xy-hide-sm" id="status-horizon">2 ahead</span>
     </div>
 
     <div class="xy-topbar-right">
@@ -54,7 +57,7 @@
     </div>
   </header>
 
-  <!-- Full-Bleed Unobstructed 3D Morphing Relational Sanctuary -->
+  <!-- Full-Viewport Dynamic-Height (100dvh) 3D Morphing Sanctuary -->
   <main class="xy-stage-shell" aria-label="3D morphing relational manifold stage">
     <!-- Sacred Geometry Astrolabe Oculus Backdrop -->
     <svg class="xy-oculus" viewBox="0 0 900 900" fill="none" aria-hidden="true">
@@ -64,29 +67,27 @@
       <circle cx="450" cy="450" r="215" stroke="currentColor" stroke-width="0.55" stroke-dasharray="2 7" opacity="0.2"/>
       <line x1="450" y1="20" x2="450" y2="880" stroke="currentColor" stroke-width="0.55" opacity="0.16"/>
       <line x1="20" y1="450" x2="880" y2="450" stroke="currentColor" stroke-width="0.55" opacity="0.16"/>
-      <line x1="156" y1="156" x2="744" y2="744" stroke="currentColor" stroke-width="0.5" opacity="0.12"/>
-      <line x1="744" y1="156" x2="156" y2="744" stroke="currentColor" stroke-width="0.5" opacity="0.12"/>
     </svg>
 
     <!-- 3D WebGL Morphing Crystal Manifold Mount -->
     <div class="xy-scene-mount" id="scene-mount"></div>
 
-    <!-- Sleek Upper-Left Editorial Telemetry Rail (Never Overlaps 3D Manifold) -->
+    <!-- Proportional Upper-Left Telemetry Rail -->
     <aside class="xy-hud-left" aria-label="Temporal stream telemetry">
       <div class="xy-rail-head">
-        <span class="xy-kicker" id="trial-badge">READY</span>
+        <span class="xy-kicker" id="trial-badge">READY · TIER 1</span>
         <span class="xy-rail-meta" id="return-hint">Drag crystal to orbit</span>
       </div>
       <div class="xy-stream-strip" id="stream-strip" aria-label="Memory trail"></div>
       <div class="xy-rail-divider"></div>
       <div class="xy-echo-row">
-        <span class="xy-kicker" id="echo-kicker">3D MANIFOLD</span>
-        <strong class="xy-echo-value" id="echo-modifier">10 simultaneous live worlds</strong>
+        <span class="xy-kicker" id="echo-kicker">PAINTERLY MANIFOLD</span>
+        <strong class="xy-echo-value" id="echo-modifier">400 animated cinema worlds</strong>
       </div>
       <div class="xy-phase-wrap">
         <div class="xy-phase-head">
-          <span class="xy-kicker" id="phase-label">OBSERVE</span>
-          <span class="xy-phase-time" id="countdown-text">13.0s</span>
+          <span class="xy-kicker" id="phase-label">STANDBY</span>
+          <span class="xy-phase-time" id="countdown-text">15.0s</span>
         </div>
         <div class="xy-phase-track">
           <div class="xy-phase-fill" id="phase-fill"></div>
@@ -98,14 +99,14 @@
       <div class="xy-storage-note" id="storage-note" hidden></div>
     </aside>
 
-    <!-- Sleek Upper-Right Editorial Commitment Rail -->
+    <!-- Proportional Upper-Right Commitment Rail -->
     <aside class="xy-hud-right" aria-label="Strategic commitment and planning tools">
       <div class="xy-rail-head">
         <span class="xy-kicker">COMMITMENT</span>
-        <span class="xy-rail-meta" id="goal-deadline">Press Play to begin</span>
+        <span class="xy-rail-meta" id="goal-deadline">Tier 1 · Currents</span>
       </div>
-      <h2 class="xy-goal-title" id="goal-title">Remember the evolving manifold.</h2>
-      <p class="xy-goal-progress" id="goal-progress">Four harmonic loci and six coupled conduits morph continuously in 3D space.</p>
+      <h2 class="xy-goal-title" id="goal-title">Press Play to begin.</h2>
+      <p class="xy-goal-progress" id="goal-progress">Foundational coupled currents inside a gentle morphing lattice.</p>
       <div class="xy-reserve-bar" id="reserve-bar" hidden></div>
       <div class="xy-next-goal" id="next-goal" hidden></div>
       <div class="xy-contrast-box" id="contrast-box" hidden></div>
@@ -122,23 +123,23 @@
         <span class="xy-caption-sep" aria-hidden="true">&middot;</span>
         <span class="xy-caption-value" id="form-name">Glass Sphere</span>
       </div>
-      <div class="xy-form-sub" id="form-sub">320 kinetic worlds · Curved coupling</div>
+      <div class="xy-form-sub" id="form-sub">400 animated worlds · Tier 1</div>
     </div>
 
     <!-- Bottom-Right Editorial Trial Counter (Signature N-tropy Placement) -->
     <div class="xy-counter-wrap">
-      <span class="xy-counter" id="trial-counter">32</span>
+      <span class="xy-counter" id="trial-counter">24</span>
       <span class="xy-counter-sub" id="trial-counter-sub">TRIALS</span>
     </div>
 
-    <!-- Bottom-Center Sculpted Alabaster-Crystal Altar Console -->
+    <!-- Always-Visible Bottom-Center Sculpted Alabaster-Crystal Altar Console -->
     <div class="xy-altar-stack">
-      <!-- Companion micro-strip: Hold / Anchor / Replay stages -->
       <div class="xy-altar-substrip" id="altar-substrip">
-        <span class="xy-prompt-hint" id="prompt-hint">Select a locus, Hold, or Anchor before the echo</span>
+        <span class="xy-prompt-hint" id="prompt-hint">Select Tier 1–10 above, or press Play to start</span>
         <div class="xy-aux-controls" id="aux-controls">
           <button type="button" class="xy-aux-btn" id="action-hold" data-action="-1">Hold <kbd>Space</kbd></button>
           <button type="button" class="xy-aux-btn" id="action-stabilize" data-action="4" hidden>Anchor <kbd>E</kbd></button>
+          <button type="button" class="xy-aux-btn xy-end-btn" id="dock-end-btn" hidden>End</button>
         </div>
         <div class="xy-inspect-bar" id="inspect-bar" hidden>
           <span class="xy-kicker">Inspect</span>
@@ -151,7 +152,6 @@
         </div>
       </div>
 
-      <!-- Primary Sculpted Altar Console -->
       <div class="xy-console" role="group" aria-label="Relational locus interventions">
         <button type="button" class="xy-key-btn" id="action-0" data-action="0" style="--btn-accent:#b48234">
           <span class="xy-key-dot" aria-hidden="true"></span>
@@ -183,18 +183,21 @@
     <aside class="xy-sidebar" id="settings-drawer" hidden aria-label="Session configuration">
       <div class="xy-sidebar-scroll">
         <div class="xy-sidebar-head">
-          <h2>Configuration</h2>
-          <span class="xy-sidebar-mark" id="drawer-tier-mark">Tier III</span>
+          <h2>Settings &amp; Levels</h2>
+          <button type="button" class="xy-modal-close" id="drawer-close" aria-label="Close settings">&times;</button>
         </div>
 
         <!-- 10-Tier Progressive Ladder -->
         <section class="xy-drawer-section">
-          <span class="xy-sub-label">Progression Tier (I – X)</span>
+          <div class="xy-rail-head">
+            <span class="xy-sub-label">Progression Level (1 – 10)</span>
+            <span class="xy-sidebar-mark" id="drawer-tier-mark">Tier I</span>
+          </div>
           <div class="xy-tier-picker">
             <button type="button" class="xy-arrow-btn" id="tier-prev" aria-label="Previous tier">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
             </button>
-            <div class="xy-tier-readout" id="tier-readout">Tier III · Thresholds</div>
+            <div class="xy-tier-readout" id="tier-readout">Tier 1 · Currents</div>
             <button type="button" class="xy-arrow-btn" id="tier-next" aria-label="Next tier">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
             </button>
@@ -207,16 +210,16 @@
         <section class="xy-drawer-section">
           <span class="xy-sub-label">3D Morphing Manifold</span>
           <label class="xy-slider-row">
-            <span>Morph tempo <strong id="val-morph-speed">40%</strong></span>
-            <input type="range" id="set-morph-speed" min="0" max="100" step="2" value="40">
+            <span>Morph tempo <strong id="val-morph-speed">18%</strong></span>
+            <input type="range" id="set-morph-speed" min="0" max="100" step="2" value="18">
           </label>
           <label class="xy-slider-row">
-            <span>Rotation drift <strong id="val-rot-speed">38%</strong></span>
-            <input type="range" id="set-rot-speed" min="0" max="120" step="2" value="38">
+            <span>Rotation drift <strong id="val-rot-speed">14%</strong></span>
+            <input type="range" id="set-rot-speed" min="0" max="120" step="2" value="14">
           </label>
           <label class="xy-slider-row">
-            <span>Direction chaos <strong id="val-rot-chaos">55%</strong></span>
-            <input type="range" id="set-rot-chaos" min="0" max="100" step="5" value="55">
+            <span>Direction chaos <strong id="val-rot-chaos">22%</strong></span>
+            <input type="range" id="set-rot-chaos" min="0" max="100" step="5" value="22">
           </label>
           <label class="xy-select-row">
             <span>Optical finish</span>
@@ -241,20 +244,20 @@
               <input type="range" id="set-horizon" min="2" max="4" step="1" value="2">
             </label>
             <label class="xy-dim-cell">
-              <span>Breadth <strong id="val-breadth">2</strong></span>
-              <input type="range" id="set-breadth" min="1" max="4" step="1" value="2">
+              <span>Breadth <strong id="val-breadth">1</strong></span>
+              <input type="range" id="set-breadth" min="1" max="4" step="1" value="1">
             </label>
             <label class="xy-dim-cell">
-              <span>Depth <strong id="val-depth">3</strong></span>
-              <input type="range" id="set-depth" min="1" max="4" step="1" value="3">
+              <span>Depth <strong id="val-depth">1</strong></span>
+              <input type="range" id="set-depth" min="1" max="4" step="1" value="1">
             </label>
             <label class="xy-dim-cell">
-              <span>Flexibility <strong id="val-flexibility">2</strong></span>
-              <input type="range" id="set-flexibility" min="1" max="3" step="1" value="2">
+              <span>Flexibility <strong id="val-flexibility">1</strong></span>
+              <input type="range" id="set-flexibility" min="1" max="3" step="1" value="1">
             </label>
             <label class="xy-dim-cell">
-              <span>Uncertainty <strong id="val-uncertainty">2</strong></span>
-              <input type="range" id="set-uncertainty" min="1" max="3" step="1" value="2">
+              <span>Uncertainty <strong id="val-uncertainty">1</strong></span>
+              <input type="range" id="set-uncertainty" min="1" max="3" step="1" value="1">
             </label>
           </div>
         </section>
@@ -263,12 +266,12 @@
         <section class="xy-drawer-section">
           <span class="xy-sub-label">Session Cadence</span>
           <label class="xy-slider-row">
-            <span>Seconds / pulse <strong id="val-seconds">13.0s</strong></span>
-            <input type="range" id="set-seconds" min="6" max="24" step="0.5" value="13">
+            <span>Seconds / pulse <strong id="val-seconds">15.0s</strong></span>
+            <input type="range" id="set-seconds" min="6" max="24" step="0.5" value="15">
           </label>
           <label class="xy-slider-row">
-            <span>Total trials <strong id="val-trials">32</strong></span>
-            <input type="range" id="set-trials" min="12" max="80" step="2" value="32">
+            <span>Total trials <strong id="val-trials">24</strong></span>
+            <input type="range" id="set-trials" min="12" max="80" step="2" value="24">
           </label>
           <div class="xy-check-list">
             <label class="xy-check-item"><input type="checkbox" id="set-guided"> Guided strategic contrast</label>
@@ -280,7 +283,7 @@
 
         <div class="xy-drawer-actions">
           <button type="button" class="xy-primary-btn" id="apply-start">Start Fresh Stream</button>
-          <button type="button" class="xy-secondary-btn" id="end-session-btn" hidden>End Session</button>
+          <button type="button" class="xy-secondary-btn" id="end-session-btn" hidden>End Current Stream</button>
         </div>
       </div>
     </aside>
@@ -289,7 +292,6 @@
   <!-- Modal Backdrop & Dialogs -->
   <div class="xy-modal-backdrop" id="modal-backdrop" hidden></div>
 
-  <!-- Look Ahead Forecast Modal -->
   <section class="xy-modal" id="forecast-modal" role="dialog" aria-modal="true" aria-labelledby="forecast-title" hidden>
     <div class="xy-modal-head">
       <h2 id="forecast-title">Contingent Look Ahead</h2>
@@ -298,7 +300,6 @@
     <div class="xy-modal-body" id="forecast-body"></div>
   </section>
 
-  <!-- Memory Help Modal -->
   <section class="xy-modal" id="memory-modal" role="dialog" aria-modal="true" aria-labelledby="memory-title" hidden>
     <div class="xy-modal-head">
       <h2 id="memory-title">Remembered Echo Reference</h2>
@@ -307,25 +308,22 @@
     <div class="xy-modal-body" id="memory-body"></div>
   </section>
 
-  <!-- Guide Modal -->
   <section class="xy-modal" id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
     <div class="xy-modal-head">
       <h2 id="guide-title">How Xytelligence Works</h2>
       <button type="button" class="xy-modal-close" data-close-modal aria-label="Close">&times;</button>
     </div>
     <div class="xy-modal-body">
-      <p><strong>Xytelligence</strong> combines continuous relational reasoning, exact N-back temporal memory, and multi-step contingent planning inside a continuously morphing 3D crystal manifold.</p>
+      <p><strong>Xytelligence</strong> unites continuous relational reasoning, exact N-back temporal memory, and multi-step contingent planning inside a continuously morphing 3D optical-quartz manifold.</p>
       <ul class="xy-guide-list">
-        <li><strong>Four Tetrahedral Loci, Six Coupled Conduits:</strong> Six units of conserved charge circulate continuously across four harmonic loci (<em>I · Aurum, II · Indigo, III · Viridian, IV · Cerulean</em>), each capped at 4.0 and animated by live procedural kinetic worlds.</li>
-        <li><strong>Continuous Within-Trial Evolution:</strong> Early (26%) and late (74%) configurations blend smoothly—order matters, and end-frame shortcuts fail. Higher tiers introduce conditional gates, inhibitors, switches, authority migrations, polarity morphs, feedback loops, and meta-rules.</li>
-        <li><strong>One Strategic Intervention Before the N-Back Echo:</strong> Before the field from <em>N</em> pulses earlier returns (possibly reversed or doubled), choose a locus send (<kbd>A</kbd>, <kbd>F</kbd>, <kbd>J</kbd>, <kbd>L</kbd>) to shift up to 1.0 unit clockwise, <kbd>Space</kbd> to Hold, or <kbd>E</kbd> to Anchor and dampen the returning echo.</li>
-        <li><strong>Overlapping Commitments &amp; Reserves:</strong> Satisfy the active target at its deadline while protecting any ongoing reserve constraint and preparing for the approaching commitment already disclosed ahead.</li>
-        <li><strong>Inspect &amp; Orbit:</strong> Drag the 3D crystal to inspect conduits from any angle; <kbd>Shift</kbd>+click any locus to pin a personal plan bookmark; use the Inspect stage bar when paused to replay exact 0%, 26%, 74%, Move, and Echo states.</li>
+        <li><strong>Ten Progressive Tiers (1 – 10):</strong> Begin calmly at <em>Tier 1 · Currents</em> and climb through <em>Counterflows, Thresholds, Migrations, Polarities, Cascades, Hierarchies, Bifurcations, Manifolds,</em> and <em>Synthesis</em>.</li>
+        <li><strong>Four Tetrahedral Loci &amp; 400 Animated Cinema Worlds:</strong> Six units of conserved charge circulate continuously across four harmonic loci (<em>I · Aurum, II · Indigo, III · Viridian, IV · Cerulean</em>), each inhabiting a luminous stained-glass compartment of the morphing 3×3×3 crystal.</li>
+        <li><strong>Continuous Evolution &amp; N-Back Echo:</strong> Early (26%) and late (74%) configurations blend smoothly—order matters. Before the field from <em>N</em> pulses earlier returns, choose a locus send (<kbd>A</kbd>, <kbd>F</kbd>, <kbd>J</kbd>, <kbd>L</kbd>), <kbd>Space</kbd> to Hold, or <kbd>E</kbd> to Anchor.</li>
+        <li><strong>Orbit, Pin &amp; Inspect:</strong> Drag the 3D crystal to view from any angle; <kbd>Shift</kbd>+click a locus to bookmark it; pause to replay exact 0%, 26%, 74%, Move, and Echo states.</li>
       </ul>
     </div>
   </section>
 
-  <!-- History & Diagnostics Modal -->
   <section class="xy-modal" id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-title" hidden>
     <div class="xy-modal-head">
       <h2 id="stats-title">Session Diagnostics &amp; History</h2>
@@ -334,7 +332,6 @@
     <div class="xy-modal-body" id="stats-body"></div>
   </section>
 
-  <!-- Session Results Modal -->
   <section class="xy-modal" id="results-modal" role="dialog" aria-modal="true" aria-labelledby="results-title" hidden>
     <div class="xy-modal-head">
       <h2 id="results-title">Stream Complete</h2>
@@ -347,6 +344,6 @@
     </div>
   </section>
 
-  <script type="module" src="./app.mjs?v=manifold1"></script>
+  <script type="module" src="./app.mjs?v=manifold2"></script>
 </body>
 </html>

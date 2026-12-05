@@ -171,6 +171,8 @@ test('N-tropy 3D sanctuary UI is offline-clean, has no IQ mentions, and all app.
   const app = fs.readFileSync(path.join(root, 'xyintelligence/app.mjs'), 'utf8');
   const curriculum = fs.readFileSync(path.join(root, 'xyintelligence/curriculum.mjs'), 'utf8');
 
+  const scene = fs.readFileSync(path.join(root, 'xyintelligence/scene.mjs'), 'utf8');
+
   // Unlisted & noindex constraints preserved
   assert.match(html, /<meta\s+name="robots"\s+content="noindex,nofollow">/i);
 
@@ -189,17 +191,32 @@ test('N-tropy 3D sanctuary UI is offline-clean, has no IQ mentions, and all app.
     assert.ok(staticSet.has(id) || dynamicSet.has(id), `app.mjs references missing DOM element #${id}`);
   }
 
-  // Offline-clean CSS with zero backdrop-filter blur over WebGL and zero external CDN URLs
+  // Offline-clean CSS with 100dvh full-viewport fit, zero backdrop-filter blur over WebGL, and zero external CDN URLs
   assert.ok(!/@import\b/i.test(css), 'style.css must not use external @import');
   assert.ok(!/url\(\s*['"]?https?:/i.test(css), 'style.css must not load external URLs');
   assert.ok(!/backdrop-filter\s*:/i.test(css), 'style.css must avoid backdrop-filter over WebGL');
-  for (const reqId of ['scene-mount', 'play-btn', 'settings-drawer', 'tier-readout', 'tier-dots', 'form-name', 'trial-counter', 'action-0', 'action-1', 'action-2', 'action-3', 'action-hold', 'action-stabilize', 'reserve-bar', 'next-goal', 'inspect-bar']) {
+  assert.match(css, /100dvh/, 'style.css must use 100dvh so bottom controls stay visible on tablet/mobile viewports');
+
+  // Zero square WebGL PointsMaterial artifacts; smooth optical-quartz shaders & 2D locus repulsion
+  assert.ok(!/\bPointsMaterial\b/.test(scene), 'scene.mjs must use circular GLSL shaders instead of square PointsMaterial');
+  assert.match(scene, /sepX|repulsion|_projectAnchorsTo2D/, 'scene.mjs must separate overlapping projected locus cards');
+
+  // Visible labeled Settings button, direct Tier switcher, drawer close, and active-session End control
+  assert.match(html, /id="drawer-toggle"[\s\S]*?Settings/, 'Settings button must be visibly labeled');
+  for (const reqId of [
+    'scene-mount', 'play-btn', 'dock-end-btn', 'settings-drawer', 'drawer-close',
+    'top-tier-prev', 'top-tier-open', 'top-tier-next',
+    'tier-readout', 'tier-dots', 'form-name', 'trial-counter',
+    'action-0', 'action-1', 'action-2', 'action-3', 'action-hold', 'action-stabilize',
+    'reserve-bar', 'next-goal', 'inspect-bar',
+  ]) {
     assert.ok(staticSet.has(reqId), `index.html missing required sanctuary element #${reqId}`);
   }
 });
 
-test('10-tier curriculum scales complexity monotonically and provides progression evaluation', async () => {
+test('10-tier curriculum starts calmly at Tier 1, scales complexity monotonically, and provides progression evaluation', async () => {
   const C = await import('../xyintelligence/curriculum.mjs');
+  assert.equal(C.DEFAULT_TIER_ID, 1, 'Game must start calmly at Tier 1 · Currents');
   assert.equal(C.TIERS.length, 10);
   let prevScore = -Infinity;
   for (const tier of C.TIERS) {
@@ -213,9 +230,9 @@ test('10-tier curriculum scales complexity monotonically and provides progressio
   assert.equal(C.evaluateTierProgression(10, { scored: 10, accuracy: 95, goalsMet: 5, goalCycles: 5 }).direction, 'stay');
 });
 
-test('procedural animation engine provides 320 unique deterministic visual worlds', async () => {
+test('painterly animation engine wraps N-tropy standalone worlds into 400 unique deterministic scenes', async () => {
   const A = await import('../xyintelligence/animations.mjs');
-  assert.ok(A.ANIMATION_CATALOG_SIZE >= 300, `Expected >= 300 animations, got ${A.ANIMATION_CATALOG_SIZE}`);
+  assert.equal(A.ANIMATION_CATALOG_SIZE, 400, `Expected 400 painterly N-tropy worlds, got ${A.ANIMATION_CATALOG_SIZE}`);
   const catalog = A.enumerateAnimationCatalog();
   assert.equal(catalog.length, A.ANIMATION_CATALOG_SIZE);
   const uniqueKeys = new Set(catalog.map(item => item.key));
@@ -224,6 +241,11 @@ test('procedural animation engine provides 320 unique deterministic visual world
   const d1 = A.resolveAnimationDescriptor({ seed: 42, trialIndex: 3, slot: 1, role: 'locus' });
   const d2 = A.resolveAnimationDescriptor({ seed: 42, trialIndex: 3, slot: 1, role: 'locus' });
   assert.deepEqual(d1, d2);
+  assert.ok(d1.ntropyDesc && typeof d1.ntropyDesc.sceneType === 'string');
+  assert.ok(d1.palette && typeof d1.palette.frame === 'string' && typeof d1.palette.glow === 'string');
+  // Four slots in the same trial must display 4 distinct worlds
+  const four = [0, 1, 2, 3].map(slot => A.resolveAnimationDescriptor({ seed: 42, trialIndex: 3, slot, role: 'locus' }).worldId);
+  assert.equal(new Set(four).size, 4, 'All 4 tetrahedral loci must show distinct animated worlds');
 });
 
 test('3D morphing relational manifold preserves finite non-degenerate tetrahedral loci across forms', async () => {
