@@ -218,3 +218,76 @@ test('completed sessions automatically apply 75% promotion, below-35% demotion, 
     assert.equal(JSON.parse(game.stored.get(SETTINGS_KEY)).n, example.nextN);
   }
 });
+
+test('warm-up trials never ask if a pattern matches, even after reaching the goal', async () => {
+  const [nback, relational, progression, worlds] = await imports;
+  let time = 0;
+  const elements = new Map();
+  const makeEl = () => ({
+    textContent: '',
+    hidden: false,
+    disabled: false,
+    dataset: {},
+    value: 0,
+    style: {},
+    attrs: new Map(),
+    classes: new Set(),
+    setAttribute(k, v) { this.attrs.set(k, v); },
+    classList: {
+      toggle(name, on) { if (on) this.set?.add(name); else this.set?.delete(name); },
+    },
+    replaceChildren() {},
+    append() {},
+    querySelector() { return null; },
+  });
+  const dockButton = makeEl();
+  const dockResult = makeEl();
+  dockButton.querySelector = () => dockResult;
+  const world = vm.createContext({
+    ...nback,
+    ...relational,
+    ...progression,
+    ...worlds,
+    MazeStage: null,
+    MazeSound: null,
+    renderWorkedExamples: () => {},
+    performance: { now: () => time },
+    crypto: { randomUUID: () => 'warmup-ui-check' },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    window: { scrollTo: () => {} },
+    document: {
+      hidden: false,
+      body: { dataset: {}, classList: { toggle: () => {} } },
+      createElement: () => makeEl(),
+      createTextNode: text => ({ textContent: text }),
+      querySelector: sel => (sel === '[data-feature="0"]' ? dockButton : null),
+      querySelectorAll: () => [],
+      getElementById: id => {
+        if (!elements.has(id)) elements.set(id, makeEl());
+        return elements.get(id);
+      },
+    },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+  });
+  vm.runInContext(
+    `${controllerSource}\nfillSetup = () => {}; revealBoard = () => {}; renderMaze = () => {};`,
+    world,
+    { filename: gamePath },
+  );
+  const run = expr => vm.runInContext(expr, world);
+  run('startSession({ level: 1, n: 1, trialTime: 5000, countdownMs: 0, numTrials: 10 })');
+  // Solve warm-up trial 1 directly
+  run('playState = { ...playState, cell: session.maze.end }; renderBoardState(); renderDock();');
+  assert.equal(elements.get('maze-heading').textContent, 'Goal reached! Remember this pattern.');
+  assert.equal(dockButton.disabled, true);
+  assert.equal(dockResult.textContent, 'Warm-up');
+
+  // Advance to trial 2 (first 1-back comparison trial)
+  time = 5000;
+  run('closeTrial();');
+  run('playState = { ...playState, cell: session.maze.end }; renderBoardState(); renderDock();');
+  assert.equal(elements.get('maze-heading').textContent, 'Goal reached! Does the pattern match?');
+  assert.equal(dockButton.disabled, false);
+  assert.equal(dockResult.textContent, 'Match');
+});

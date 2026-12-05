@@ -425,8 +425,11 @@ function renderMaze() {
 
   const available = DIRS.filter((dir, dirIndex) => applyPlayStep(maze, playState, dirIndex, false) !== null);
   const current = playState.cell;
+  const warmup = Boolean(session && session.trialIndex < settings.n);
   setText('position-status', phase === 'playing'
-    ? `Row ${Math.floor(current / maze.size) + 1}, column ${current % maze.size + 1}. ${isSolved() ? 'Goal reached! Decide whether this strategic pattern matches.' : `Open moves: ${available.map(d => LABELS[d].toLowerCase()).join(', ') || 'none'}.${hud.onPortal ? ' Portal ready: press W to warp.' : ''}`}`
+    ? `Row ${Math.floor(current / maze.size) + 1}, column ${current % maze.size + 1}. ${isSolved()
+      ? (warmup ? 'Goal reached! Remember this pattern for upcoming mazes.' : 'Goal reached! Decide whether this strategic pattern matches.')
+      : `Open moves: ${available.map(d => LABELS[d].toLowerCase()).join(', ') || 'none'}.${hud.onPortal ? ' Portal ready: press W to warp.' : ''}`}`
     : 'Maze controls resume when play is active.');
 
   for (const button of document.querySelectorAll('[data-move]')) {
@@ -458,12 +461,17 @@ function renderBoardState() {
   setText('phase-tag', phase === 'paused' ? 'Paused' : phase === 'countdown' ? 'Get ready' : phase === 'ready' ? 'Ready'
     : session.trialIndex < settings.n ? `Warm-up ${session.trialIndex + 1} / ${settings.n}` : `${settings.n}-back`);
   const rule = getLevelRule(settings.level);
+  const warmup = Boolean(session && session.trialIndex < settings.n);
   setText('maze-kicker', session ? `Maze ${session.trialIndex + 1} · ${rule.name}` : 'Planning × strategy × relational memory');
   setText('maze-heading', phase === 'ready'
     ? (settings.level === 1 ? 'Guide the Orb to the Rainbow Goal.' : 'Plan the winning strategy.')
     : phase === 'paused' ? 'Your place is kept.'
-      : isSolved() ? 'Goal reached! Does the pattern match?'
-        : (settings.level === 1 ? 'Guide the Orb safely to OUT!' : 'Solve the strategy. Spot the match.'));
+      : warmup
+        ? (isSolved()
+          ? 'Goal reached! Remember this pattern.'
+          : (settings.level === 1 ? 'Guide the Orb safely to OUT!' : 'Solve and remember this strategy.'))
+        : isSolved() ? 'Goal reached! Does the pattern match?'
+          : (settings.level === 1 ? 'Guide the Orb safely to OUT!' : 'Solve the strategy. Spot the match.'));
 
   if (phase === 'ready') {
     setText('cover-title', 'Every path is a living strategy.');
@@ -515,23 +523,26 @@ function renderDock() {
     button.append(label, key, result);
     $('dock-left')?.append(button);
   }
+  const warmup = Boolean(session && session.trialIndex < settings.n);
   const button = document.querySelector('[data-feature="0"]');
   if (button) {
     const pressed = Boolean(session?.responses[0] && phase !== 'summary');
     const feedback = pressed && settings.feedback === 'show';
     const hit = feedback && session.targets[0];
-    button.disabled = phase !== 'playing' || pressed;
+    const warmupLocked = phase === 'playing' && warmup;
+    button.disabled = phase !== 'playing' || pressed || warmupLocked;
     button.setAttribute('aria-pressed', String(pressed));
-    button.setAttribute('aria-label', `Whole strategic pattern match (${settings.keybindings[0].toUpperCase()})${pressed ? ' — response recorded' : ''}`);
+    button.setAttribute('aria-label', warmupLocked
+      ? 'Pattern match unlocks after warm-up'
+      : `Whole strategic pattern match (${settings.keybindings[0].toUpperCase()})${pressed ? ' — response recorded' : ''}`);
     button.classList.toggle('is-pressed', pressed);
     button.classList.toggle('is-hit', Boolean(hit));
     button.classList.toggle('is-false', feedback && !hit);
     const resEl = button.querySelector('.match-result');
-    if (resEl) resEl.textContent = pressed ? feedback ? hit ? 'Hit' : 'False alarm' : 'Recorded' : 'Match';
+    if (resEl) resEl.textContent = warmupLocked ? 'Warm-up' : pressed ? feedback ? hit ? 'Hit' : 'False alarm' : 'Recorded' : 'Match';
   }
   setText('play-toggle', phase === 'ready' || phase === 'summary' ? 'Play' : 'Stop');
   $('play-toggle')?.setAttribute('aria-label', phase === 'ready' || phase === 'summary' ? 'Play session' : 'Stop session');
-  const warmup = session && session.trialIndex < settings.n;
   setText('dock-instruction', phase === 'summary' ? `Session recorded. Your next session uses ${settings.n}-back.`
     : phase === 'playing' && warmup ? 'Remember this maze. There is no earlier comparison yet.'
       : `Press Pattern when all parts for Level ${settings.level} match ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
@@ -540,8 +551,9 @@ function renderDock() {
     : phase === 'paused' ? 'Paused · Resume above · Space stops'
       : phase === 'countdown' ? 'Get ready · Your first living maze is launching'
         : phase === 'summary' ? `${session.history.length} ${session.history.length === 1 ? 'trial' : 'trials'} recorded`
-          : pressed ? 'Match recorded · Next world is automatic'
-            : 'No press = no match · Next world is automatic');
+          : warmup ? 'Warm-up · Remember this pattern · Next world is automatic'
+            : pressed ? 'Match recorded · Next world is automatic'
+              : 'No press = no match · Next world is automatic');
 }
 
 function renderSummary() {
@@ -917,7 +929,7 @@ document.addEventListener('keydown', event => {
   const feature = settings.keybindings.indexOf(key);
   if (feature >= 0) {
     event.preventDefault();
-    if (!event.repeat) respond(feature);
+    if (!event.repeat && (!session || session.trialIndex >= settings.n)) respond(feature);
     return;
   }
   if (key === 'w') {
