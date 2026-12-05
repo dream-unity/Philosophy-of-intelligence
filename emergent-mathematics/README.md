@@ -18,6 +18,8 @@ Generation is reproducible for a fixed topic, level and seed. Each problem conta
 
 Steps have stable IDs and `requires` dependencies. The canonical array is one valid topological order; the checker must accept other orders satisfying the same prerequisites. A step with a numeric `gap` includes `before`, `after`, `value`, `precision` and `tolerance`. Quantities usually request 2 decimal places; probabilities and some intermediate approximations request 4. The full-precision answer remains internal. Displayed irrational approximations use `≈`.
 
+The card bank is seeded but must not accidentally present a valid finished explanation. If its correct cards already form a valid order, the engine reverses an actual prerequisite relationship. Missing-value cards, dependent calculations and ordering feedback conceal the requested result; distractors use symbolic forms wherever their numbers would disclose it. The normal-distribution reference supplies the same full set of relevant table entries in every scenario, so players must standardise before choosing an entry.
+
 ## Animation contracts
 
 All scene curves are actual functions of the stated model. `tMin/tMax` define replay progress; `xMin/xMax` define the plot domain and need not be physical time. Plot and scene units are specified by the content.
@@ -36,6 +38,8 @@ All scene curves are actual functions of the stated model. `tMin/tMax` define re
 | graph | Mathematical curves; function machines provide `transformInput(t)`, `transformOutput(t)` and `initialInput`. |
 
 Animations and statistical distributions are illustrations of explicit models. Sampling is not used as evidence for exact probabilities. The controlled-pod model is not presented as Earth-gravity free fall. Collision velocities are signed and momentum is conserved; joining carts do not conserve kinetic energy. Lift data are generated consistently with constant acceleration.
+
+Survey paths use independent parameters rather than a shared physical time. Each plot marker follows the corresponding point in the moving illustration; the playback readout explicitly labels this as a path scan. Complex multiplication retains its separate transformation-fraction display and graph bounds contain both coordinate components.
 
 ## Build and release
 
@@ -57,3 +61,5 @@ For local preview, build first, then serve the repository root using `python3 -m
 Run `node --test tests/emergent-content.test.cjs`. The tests exercise all topics across three levels and varied seeds, then verify independent mathematical invariants: stationary maxima, intersecting equations, sector geometry, both trigonometric crossings, series sums, numerical derivatives, exponential thresholds, iterative roots, vector coincidences, complex products, Newton's law, conservation of momentum, work-energy balance, probability normalisation and normal-tail quadrature. These checks supplement browser interaction and layout tests.
 
 `emergent-engine.test.cjs` checks mathematical input parsing, marking tolerances, dependency-based reasoning orders, distractors, and numeric gaps. `emergent-release.test.cjs` checks that published assets exactly match their maintained sources, all asset references resolve, dependency order is preserved, the route remains unlisted, and the release builder leaves unrelated files intact. The release test intentionally fails if source edits have not been rebuilt.
+
+`emergent-scenes.test.cjs` checks survey-path markers and traced segments against the actual model coordinates at multiple playback positions and canvas sizes, including transitions to complex multiplication. Exact input supports square and cube roots plus trigonometric and inverse-trigonometric functions, all using radians.

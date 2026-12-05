@@ -9,12 +9,16 @@
   const LIMITS = Object.freeze({ length: 256, tokens: 128, depth: 24, exponent: 1024 });
   const FUNCTIONS = Object.freeze({
     sqrt: Math.sqrt,
+    cbrt: Math.cbrt,
     ln: Math.log,
     log: Math.log10,
     exp: Math.exp,
     sin: Math.sin,
     cos: Math.cos,
     tan: Math.tan,
+    asin: Math.asin,
+    acos: Math.acos,
+    atan: Math.atan,
     abs: Math.abs
   });
   const CONSTANTS = Object.freeze({ pi: Math.PI, e: Math.E });
@@ -32,6 +36,7 @@
       .replace(/÷/g, '/')
       .replace(/π/g, 'pi')
       .replace(/√/g, 'sqrt')
+      .replace(/∛/g, 'cbrt')
       .replace(/\*\*/g, '^');
     const tokens = [];
     let cursor = 0;
@@ -174,6 +179,25 @@
     return result;
   }
 
+  function shuffleSteps(problem, seed = 1, includeDistractors = false) {
+    const steps = Array.isArray(problem?.steps) ? problem.steps : [];
+    const cards = shuffle(includeDistractors ? [...steps, ...(problem.distractors || [])] : steps, seed);
+    const stepIds = new Set(steps.map(step => step.id));
+    const correctIds = cards.filter(step => stepIds.has(step.id)).map(step => step.id);
+    // A random shuffle can accidentally display a complete valid solution.
+    // Retain the varied shuffle, but reverse one real prerequisite relationship
+    // in that case so constructing an order is always part of the exercise.
+    if (validateOrder(problem, correctIds).ok) {
+      const dependent = cards.find(step => stepIds.has(step.id) && step.requires?.length);
+      if (dependent) {
+        const first = cards.findIndex(step => step.id === dependent.requires[0]);
+        const second = cards.indexOf(dependent);
+        [cards[first], cards[second]] = [cards[second], cards[first]];
+      }
+    }
+    return cards;
+  }
+
   function toleranceFor(answer) {
     if (Number.isFinite(answer.tolerance) && answer.tolerance >= 0) return answer.tolerance;
     if (Number.isInteger(answer.precision) && answer.precision >= 0 && answer.precision <= 12) {
@@ -224,6 +248,27 @@
     for (const step of steps.values()) {
       if ((step.requires || []).some(id => !steps.has(id) || id === step.id)) return invalidProblem();
     }
+    const gapStepId = options && options.gapStepId;
+    const gapStep = gapStepId !== undefined && gapStepId !== null ? steps.get(gapStepId) : null;
+    if (gapStepId !== undefined && gapStepId !== null && (!gapStep || !gapStep.gap || !Number.isFinite(gapStep.gap.value))) return invalidProblem();
+    // Error feedback must preserve the same missing-value exercise as the cards.
+    // Quoting an original card here would otherwise reveal its blank, or reveal
+    // that value again in a later calculation that the interface concealed.
+    const concealed = new Set(gapStep ? [gapStepId] : []);
+    if (gapStep) {
+      for (let pass = 0; pass < steps.size; pass++) {
+        let changed = false;
+        for (const step of steps.values()) {
+          if (!concealed.has(step.id) && (step.requires || []).some(id => concealed.has(id))) {
+            concealed.add(step.id); changed = true;
+          }
+        }
+        if (!changed) break;
+      }
+    }
+    const feedbackStep = step => step.id === gapStepId && gapStep
+      ? `${step.gap.before || ''}?${step.gap.after || ''}`
+      : concealed.has(step.id) ? (step.explanation || 'The later calculation') : step.math;
     const distractors = new Map();
     for (const step of problem.distractors || []) {
       if (!step || steps.has(step.id) || distractors.has(step.id)) return invalidProblem();
@@ -262,12 +307,10 @@
       const { step, blockedBy } = firstDependency;
       const prerequisite = steps.get(blockedBy[0]);
       return { ok: false, kind: 'dependency', stepId: step.id, missing: blockedBy, correctCount,
-        message: `“${step.math}” needs an earlier result. Put “${prerequisite.math}” before it.` };
+        message: `“${feedbackStep(step)}” needs an earlier result. Put “${feedbackStep(prerequisite)}” before it.` };
     }
-    const gapStepId = options && options.gapStepId;
     if (gapStepId !== undefined && gapStepId !== null) {
-      const step = steps.get(gapStepId);
-      if (!step || !step.gap || !Number.isFinite(step.gap.value)) return invalidProblem();
+      const step = gapStep;
       const received = parseNumber(gapValues && hasOwn(gapValues, gapStepId) ? gapValues[gapStepId] : undefined);
       if (received === null) {
         return { ok: false, kind: 'gap', stepId: gapStepId, correctCount: Math.max(0, steps.size - 1),
@@ -281,5 +324,5 @@
     return { ok: true, kind: 'correct', correctCount: steps.size, message: 'Your steps form a valid mathematical explanation.' };
   }
 
-  return Object.freeze({ parseNumber, hashSeed, rng, shuffle, validateOrder, checkAnswers, LIMITS });
+  return Object.freeze({ parseNumber, hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers, LIMITS });
 });

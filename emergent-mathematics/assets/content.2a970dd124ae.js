@@ -94,7 +94,7 @@
         step('factor',`(x − ${a})(x − ${b}) = 0`,'Factor the quadratic.',['rearrange']),
         step('roots',`x = ${a} or x = ${b}`,'A product is zero when at least one factor is zero.',['factor'],gap(`Smaller root x = `,a)),
         step('domain',`Both ${a} and ${b} lie in [0, ${xMax}].`,'Keep all roots within the stated interval.',['roots'])
-      ],[distractor('multiply','(x² − c)(mx + d) = 0','Multiplying the two y-values does not express their equality.'),distractor('one-root',`x = ${a} only`,'Both factors can be zero; the second root is also in the domain.')],
+      ],[distractor('multiply','(x² − c)(mx + d) = 0','Multiplying the two y-values does not express their equality.'),distractor('one-root','Keep only the smaller root.','Both factors can be zero; the second root is also in the domain.')],
       [answer('Smaller x-coordinate',a),answer('Larger x-coordinate',b)],'At a meeting, the two y-values must be equal.',
       'Graph intersections turn two descriptions of the same point into a simultaneous equation.',
       'Mentally shift the straight guide upward. Could the number of intersections change?',
@@ -131,7 +131,7 @@
         step('formula','A = ½r²θ','The sector area is proportional to its angle in radians.'),
         step('substitute',`A = ½ × ${radius}² × (${degrees}π / 180)`,'Substitute the radius and the exact angle.',['radians','formula']),
         step('result',`A ≈ ${fmt(area,2)} m²`,'Round only the final area.',['substitute'],gap('A ≈ ',area,' m²'))
-      ],[distractor('degrees',`A = ½ × ${radius}² × ${degrees}`,'Degrees cannot be substituted directly into the radian sector formula.'),distractor('length',`A = ${radius} × (${degrees}π / 180)`,'rθ gives arc length, not sector area.')],
+      ],[distractor('degrees',`A = ½ × ${radius}² × ${degrees}`,'Degrees cannot be substituted directly into the radian sector formula.'),distractor('length','A = rθ','rθ gives arc length, not sector area; its units are length, not length squared.')],
       [answer('Swept area',area,'m²')],'Convert the angle before using the sector-area formula.',
       'One full turn is 2π radians, so the sector occupies θ/(2π) of a full circle.',
       'Imagine doubling the radius while keeping the angle fixed. Predict the area factor before calculating.',
@@ -151,7 +151,7 @@
         step('angles',`2πt / ${period} = α or π − α`,'Sine is positive in the first and second quadrants.',['first']),
         step('times',`t ≈ ${fmt(t1,2)} h or ${fmt(t2,2)} h`,'Divide both angles by the angular frequency.',['angles'],gap('First crossing t ≈ ',t1,' h')),
         step('interval',`Both times lie in 0 ≤ t < ${period}.`,'Check that all answers belong to the requested cycle.',['times'])
-      ],[distractor('principal',`t = (${period}/2π)sin⁻¹(${fracText}) only`,'The principal inverse-sine value gives only one crossing.'),distractor('amplitude',`sin(2πt / ${period}) = ${fmt(target)}`,'The midline and amplitude must be removed before applying inverse sine.')],
+      ],[distractor('principal','Keep only the crossing obtained from the principal inverse-sine value.','The principal inverse-sine value gives only one crossing.'),distractor('amplitude',`sin(2πt / ${period}) = ${fmt(target)}`,'The midline and amplitude must be removed before applying inverse sine.')],
       [answer('First crossing',t1,'h'),answer('Second crossing',t2,'h')],'A positive sine value normally appears twice during one complete cycle.',
       'A single height can correspond to different times: one on the rise and one on the fall.',
       'Picture moving the marker toward the highest tide. What happens to the gap between the two crossing times?',
@@ -169,7 +169,7 @@
         step('last',`u${n} = ${a} + ${n-1} × ${d} = ${last} L`,'Calculate the final delivery size.',['nth'],gap(`u${n} = `,last,' L')),
         step('sum','Sₙ = n(a + uₙ) / 2','The average of the first and last terms is the mean delivery size.'),
         step('total',`S${n} = ${n}(${a} + ${last}) / 2 = ${total} L`,'Multiply the average delivery by the number of deliveries.',['last','sum'])
-      ],[distractor('offbyone',`u${n} = ${a} + ${n} × ${d}`,'There are n − 1 increases between the first and nth deliveries.'),distractor('last-times-n',`S${n} = ${n} × ${last}`,'The earlier deliveries are smaller than the final one.')],
+      ],[distractor('offbyone',`u${n} = ${a} + ${n} × ${d}`,'There are n − 1 increases between the first and nth deliveries.'),distractor('last-times-n','Sₙ = n × uₙ','The earlier deliveries are smaller than the final one.')],
       [answer('Total delivered',total,'L')],'Find the final delivery, then use the average of the first and last.',
       'Pairing the first and last terms reveals the same pair total all the way through an arithmetic series.',
       'Imagine a sequence whose deliveries decrease. Which part of the formula would change?',
@@ -324,7 +324,7 @@
       [answer('Real part',real),answer('Imaginary part',imag)],'Expand every pair of terms, then replace i² before collecting terms.',
       'Multiplication by a complex number combines a rotation with a scaling of distance from the origin.',
       'Picture multiplication by i alone. Follow one point through four successive multiplications.',
-      scene('vectors',1,ymax,[curve('Real part during transformation',t=>position(t)[0],'gold'),curve('Imaginary part during transformation',t=>position(t)[1])],{origin:[0,0],direction:[a,b],multiplier:[c,d],position,complex:true,real,imaginary:imag,modulus:mod},{xLabel:'Transformation fraction',yLabel:'Component',xMin:0,xMax:1,yMin:xmin,planeBounds:{xMin:xmin,xMax:xmax,yMin:0,yMax:ymax}}));
+      scene('vectors',1,Math.max(xmax,ymax),[curve('Real part during transformation',t=>position(t)[0],'gold'),curve('Imaginary part during transformation',t=>position(t)[1])],{origin:[0,0],direction:[a,b],multiplier:[c,d],position,complex:true,real,imaginary:imag,modulus:mod},{xLabel:'Transformation fraction',yLabel:'Component',xMin:0,xMax:1,yMin:xmin,planeBounds:{xMin:xmin,xMax:xmax,yMin:0,yMax:ymax}}));
   };
 
   generators.forces = (r,level) => {
@@ -337,7 +337,7 @@
         step('friction',`Friction = μR = ${fmt(friction)} N`,'Sliding friction opposes the rightward motion.',['normal'],gap('Friction = ',friction,' N')),
         step('net',`Fnet = ${fmt(F)} − ${fmt(friction)} = ${mass*a} N`,'Subtract the opposing friction from the applied pull.',['friction']),
         step('newton',`a = Fnet / m = ${mass*a} / ${mass} = ${a} m/s²`,'Use Newton’s second law with the resultant force.',['net'])
-      ],[distractor('ignore-friction',`a = ${fmt(F)} / ${mass}`,'The applied pull is not the resultant force when friction acts.'),distractor('add-friction',`Fnet = ${fmt(F)} + ${fmt(friction)}`,'The friction acts in the opposite direction to the pull.')],
+      ],[distractor('ignore-friction',`a = ${fmt(F)} / ${mass}`,'The applied pull is not the resultant force when friction acts.'),distractor('add-friction','Fnet = F + μR','The friction acts in the opposite direction to the pull.')],
       [answer('Acceleration',a,'m/s²')],'Find the normal reaction first, then friction, then the horizontal resultant.',
       'Acceleration responds to the combined force, so forces must be resolved before dividing by mass.',
       'Imagine increasing the sled’s mass while keeping the same pull and surface. How do both friction and acceleration change?',
@@ -358,7 +358,7 @@
       ],[distractor('average',`v = (${u1} + ${fmt(u2)}) / 2`,'An unweighted average is not generally correct when masses differ.'),distractor('energy','½m₁u₁² + ½m₂u₂² = ½(m₁ + m₂)v²','Kinetic energy is generally not conserved when objects lock together.')],
       [answer('Common velocity',v,'m/s')],'Write the total momentum before and after the carts join, keeping velocity signs.',
       'Momentum is conserved through the joining collision even though some kinetic energy changes into other forms.',
-      'Imagine increasing the mass of the left-moving cart. Could the final direction reverse?',
+      'Imagine increasing the mass of cart B while keeping both initial velocities fixed. How would the common velocity change?',
       scene('force',T,Math.max(...endpoints)+3,[curve('Cart A position',position),curve('Cart B position',secondPosition,'gold')],{position,secondPosition,velocity:t=>t<collisionTime?u1:v,secondVelocity:t=>t<collisionTime?u2:v,mass:m1,mass1:m1,mass2:m2,secondMass:m2,collisionTime,unit:'m'},{yLabel:'Position (m)',yMin:Math.min(0,...endpoints)-1}));
   };
 
@@ -372,7 +372,7 @@
         step('ke',`ΔKE = ½m(v² − u²) = ${fmt(ke)} J`,'Calculate the increase in kinetic energy.'),
         step('work',`W = ${pe} + ${fmt(ke)} = ${fmt(work)} J`,'Useful work equals the total increase in mechanical energy.',['pe','ke'],gap('W = ',work,' J')),
         step('power',`Paverage = W / t = ${fmt(work)} / ${T} ≈ ${fmt(power,2)} W`,'Average power is the transferred energy divided by elapsed time.',['work'])
-      ],[distractor('height-only',`Paverage = ${pe} / ${T}`,'This accounts for the rise but omits the increase in kinetic energy.'),distractor('time-multiply',`Paverage = ${fmt(work)} × ${T}`,'Power is energy per unit time, so divide by the time.')],
+      ],[distractor('height-only',`Paverage = ${pe} / ${T}`,'This accounts for the rise but omits the increase in kinetic energy.'),distractor('time-multiply','Paverage = W × t','Power is energy per unit time, so divide by the time.')],
       [answer('Average useful power',power,'W')],'Find both energy changes before dividing their sum by time.',
       'Average power measures how quickly energy is transferred; it is different from the total work.',
       'Imagine the same height and speed change achieved in twice the time. How would the average power compare?',
@@ -425,18 +425,20 @@
     const erf=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);
     return (1+sign*erf)/2;
   }
+  const NORMAL_TABLE_Z = [-1.5,-1,-0.5,0.5,1,1.5,2];
+  const normalTable = 'Left-tail reference table: ' + NORMAL_TABLE_Z.map(z=>`Φ(${fmt(z)}) ≈ ${fmt(normalCDF(z),4)}`).join('; ') + '.';
   generators.normal = (r,level) => {
-    const mean=int(r,4,9)*10,sd=int(r,2,level+5),z=pick(r,[-1.5,-1,-0.5,0.5,1,1.5,2]),threshold=mean+z*sd,cdf=normalCDF(z),value=1-cdf;
+    const mean=int(r,4,9)*10,sd=int(r,2,level+5),z=pick(r,NORMAL_TABLE_Z),threshold=mean+z*sd,cdf=normalCDF(z),value=1-cdf;
     const density=x=>Math.exp(-0.5*((x-mean)/sd)**2)/(sd*Math.sqrt(2*Math.PI)),xmin=mean-3.5*sd,xmax=mean+3.5*sd;
     return base('normal','The sensor threshold','A sensor’s readings follow a stated normal model. A threshold divides the distribution into readings below and above it.',
       `Find P(X > ${fmt(threshold)}). Give a probability between 0 and 1 to 4 decimal places.`,
-      [`X ~ N(${mean}, ${sd*sd})`,`Mean μ = ${mean}; standard deviation σ = ${sd}.`,`For checking the table: Φ(${fmt(z)}) ≈ ${fmt(cdf,4)}.`],
+      [`X ~ N(${mean}, ${sd*sd})`,`Mean μ = ${mean}; standard deviation σ = ${sd}.`,normalTable],
       'N(μ, σ²) uses variance as its second parameter. Φ(z) is the standard normal probability to the left of z. The displayed curve is a probability density, not a sample histogram.',[
         step('standardise',`z = (${fmt(threshold)} − ${mean}) / ${sd}`,'Subtract the mean, then divide by the standard deviation.'),
         step('z',`z = ${fmt(z)}`,'Express the threshold as a number of standard deviations from the mean.',['standardise'],gap('z = ',z)),
         step('left',`P(X ≤ ${fmt(threshold)}) = Φ(${fmt(z)}) ≈ ${fmt(cdf,4)}`,'The normal table gives the area to the left of the threshold.',['z']),
         step('right',`P(X > ${fmt(threshold)}) = 1 − Φ(${fmt(z)}) ≈ ${fmt(value,4)}`,'Take the complement to obtain the requested upper tail.',['left'])
-      ],[distractor('variance',`z = (${fmt(threshold)} − ${mean}) / ${sd*sd}`,'Standardisation divides by the standard deviation, not the variance.'),distractor('wrong-tail',`P(X > ${fmt(threshold)}) = Φ(${fmt(z)})`,'Φ is the left-tail probability; this question asks for the right tail.')],
+      ],[distractor('variance',`z = (${fmt(threshold)} − ${mean}) / ${sd*sd}`,'Standardisation divides by the standard deviation, not the variance.'),distractor('wrong-tail',`P(X > ${fmt(threshold)}) = Φ(z)`,'Φ is the left-tail probability; this question asks for the right tail.')],
       [answer('Upper-tail probability',value,'',4)],'Convert the threshold to z, then ask whether you need the left area or its complement.',
       'Probability is area under the density curve. The height of the curve at the threshold is not the tail probability.',
       'Picture keeping the threshold fixed while increasing the mean. Which side gains probability?',

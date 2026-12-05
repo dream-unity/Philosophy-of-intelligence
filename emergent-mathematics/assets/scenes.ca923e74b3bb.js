@@ -33,6 +33,12 @@
     for (let x = Math.ceil(lo / step) * step, i = 0; x <= hi + step / 1000 && i < 30; x += step, i++) ticks.push(Math.abs(x) < step / 1000 ? 0 : x);
     return ticks;
   }
+  function pointAt(fn, parameter, fallback) {
+    try {
+      const point = fn(parameter);
+      return Array.isArray(point) && point.length >= 2 && point.every(Number.isFinite) ? point : fallback;
+    } catch (_) { return fallback; }
+  }
 
   function create(canvas, onFrame) {
     if (!canvas || typeof canvas.getContext !== 'function') throw new TypeError('A canvas is required.');
@@ -109,6 +115,19 @@
       if (s.kind === 'root' && reveal && Array.isArray(iterations) && iterations.length) return clamp(iterations[Math.min(iterations.length - 1, Math.floor(progress * iterations.length))], b.xMin, b.xMax);
       return b.xMin + (b.xMax - b.xMin) * progress;
     }
+    function surveyPaths(s, parameter) {
+      const p = s.params || {};
+      if (s.kind !== 'vectors' || p.complex) return null;
+      const paths = [{ origin: p.origin || [0, 0], position: p.position, curve: s.curves?.[0], label: 'Path A' }];
+      if (p.secondPosition) paths.push({ origin: p.secondOrigin || [0, 0], position: p.secondPosition, curve: s.curves?.[1], label: 'Path B' });
+      return paths.map(path => ({ ...path, point: pointAt(path.position, parameter, path.origin) }));
+    }
+    function parameterReadout() {
+      const s = problem && problem.scene;
+      return s?.kind === 'vectors' && !s.params?.complex
+        ? { parameterLabel: 'Path scan', parameterValue: currentTime() }
+        : {};
+    }
     function bounds(scene) {
       const xMin = finite(scene.xMin, finite(scene.tMin));
       const xMax = Math.max(xMin + 1e-6, finite(scene.xMax, finite(scene.tMax, 1)));
@@ -118,6 +137,8 @@
     }
     function getReadouts(s, t) {
       const p = s.params || {};
+      const paths = surveyPaths(s, t);
+      if (paths) return paths.map(path => ({ label: `${path.label} (x, y)`, value: `(${format(path.point[0])}, ${format(path.point[1])})`, unit: '' }));
       if (s.kind === 'arc') return [{ label: 'Height', value: call(p.height, t, call(s.curves?.[0]?.fn, t)), unit: p.unit || 'm' }];
       if (s.kind === 'flow') {
         const result = [{ label: p.radius ? 'Volume' : 'Amount', value: call(p.amount, t), unit: p.unit || 'L' }];
@@ -160,6 +181,7 @@
       const mapY = v => y + h - (v - b.yMin) / (b.yMax - b.yMin) * h;
       const currentX = currentGraphX();
       const curves = s.curves || [];
+      const paths = surveyPaths(s, t);
       text('MODEL TRACE', x, rect.y + 18, { size: 11, weight: 600, color: COLORS.dim });
       if (curves.length <= 2) {
         let lx = x;
@@ -214,13 +236,13 @@
             n === active ? COLORS.mint + 'a8' : COLORS.mint + '27', n === active ? COLORS.mint : COLORS.mint + '55');
         }
       } else {
-        for (const curve of curves) {
+        for (const [index, curve] of curves.entries()) {
           const color = COLORS[curve.color] || COLORS.mint;
-          function drawCurve(to, alpha, lineWidth) {
+          function drawCurve(from, to, alpha, lineWidth) {
             const samples = Math.max(50, Math.ceil(w / 2));
             ctx.beginPath(); let pen = false;
             for (let i = 0; i <= samples; i++) {
-              const xx = b.xMin + (to - b.xMin) * i / samples;
+              const xx = from + (to - from) * i / samples;
               let yy;
               try { yy = curve.fn(xx); } catch (_) { yy = NaN; }
               if (!Number.isFinite(yy)) { pen = false; continue; }
@@ -229,16 +251,22 @@
             }
             ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lineWidth; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); ctx.globalAlpha = 1;
           }
-          drawCurve(b.xMax, .18, 1.6);
-          drawCurve(currentX, .95, 2.4);
+          drawCurve(b.xMin, b.xMax, .18, 1.6);
+          // Survey paths use independent parameters. Their moving markers can
+          // have different x-coordinates at the same replay position.
+          const path = paths && paths[index];
+          drawCurve(path ? path.origin[0] : b.xMin, path ? path.point[0] : currentX, .95, 2.4);
         }
       }
-      const mx = mapX(discrete ? Math.round(currentX) : currentX);
-      line(mx, y, mx, y + h, COLORS.mint + '75', 1, [3, 5]);
-      for (const curve of curves) {
-        const xx = discrete ? Math.round(currentX) : currentX;
-        const yy = call(curve.fn, xx, NaN);
-        if (Number.isFinite(yy) && yy >= b.yMin && yy <= b.yMax) dot(mapX(xx), mapY(yy), COLORS[curve.color] || COLORS.mint, 4.5);
+      if (!paths) {
+        const mx = mapX(discrete ? Math.round(currentX) : currentX);
+        line(mx, y, mx, y + h, COLORS.mint + '75', 1, [3, 5]);
+      }
+      for (const [index, curve] of curves.entries()) {
+        const path = paths && paths[index];
+        const xx = path ? path.point[0] : discrete ? Math.round(currentX) : currentX;
+        const yy = path ? path.point[1] : call(curve.fn, xx, NaN);
+        if (Number.isFinite(yy) && xx >= b.xMin && xx <= b.xMax && yy >= b.yMin && yy <= b.yMax) dot(mapX(xx), mapY(yy), COLORS[curve.color] || COLORS.mint, 4.5);
       }
       ctx.restore();
     }
@@ -252,7 +280,7 @@
       const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
       const pad = 21;
       const compact = rect.h < 220;
-      text(s.kind === 'distribution' ? 'DISTRIBUTION SCAN' : s.kind === 'root' ? 'SEARCH THE CURVE' : 'THE MOVING SYSTEM', rect.x + pad, rect.y + 18, { size: 11, weight: 600, color: COLORS.dim });
+      text(s.kind === 'distribution' ? 'DISTRIBUTION SCAN' : s.kind === 'root' ? 'SEARCH THE CURVE' : s.kind === 'vectors' && !p.complex ? 'INDEPENDENT PATH SCANS' : 'THE MOVING SYSTEM', rect.x + pad, rect.y + 18, { size: 11, weight: 600, color: COLORS.dim });
       const body = { x: rect.x + pad, y: rect.y + 46, w: rect.w - 2 * pad, h: Math.max(40, rect.h - 90) };
       const bx = body.x + body.w / 2, by = body.y + body.h / 2;
       const valueSize = compact ? 23 : 28;
@@ -358,11 +386,10 @@
         if (!compact) text('of the initial quantity', bx, by + 27, { align: 'center', size: 12, color: COLORS.dim });
         text(`${format(value)} ${p.unit || 'units'}`, bx, rect.y + rect.h - 27, { align: 'center', size: compact ? 19 : 23, mono: true, color: COLORS.white });
       } else if (s.kind === 'vectors') {
-        const safePoint = (fn, at, fallback) => { try { const a = fn(at); return Array.isArray(a) && a.length >= 2 && a.every(Number.isFinite) ? a : fallback; } catch (_) { return fallback; } };
         const origin = p.origin || [0, 0], secondOrigin = p.secondOrigin || [0, 0];
-        const end = safePoint(p.position, finite(s.tMax, 1), origin);
-        const secondEnd = p.secondPosition ? safePoint(p.secondPosition, finite(s.tMax, 1), secondOrigin) : secondOrigin;
-        const samples = Array.from({ length: 41 }, (_, i) => safePoint(p.position, finite(s.tMin) + (finite(s.tMax, 1) - finite(s.tMin)) * i / 40, origin));
+        const end = pointAt(p.position, finite(s.tMax, 1), origin);
+        const secondEnd = p.secondPosition ? pointAt(p.secondPosition, finite(s.tMax, 1), secondOrigin) : secondOrigin;
+        const samples = Array.from({ length: 41 }, (_, i) => pointAt(p.position, finite(s.tMin) + (finite(s.tMax, 1) - finite(s.tMin)) * i / 40, origin));
         const all = [origin, end, ...samples, ...(p.secondPosition ? [secondOrigin, secondEnd] : []), [0, 0]];
         const xmin = Math.min(...all.map(a => a[0])), xmax = Math.max(...all.map(a => a[0]));
         const ymin = Math.min(...all.map(a => a[1])), ymax = Math.max(...all.map(a => a[1]));
@@ -371,7 +398,7 @@
         const py = v => by - (v - (ymax + ymin) / 2) * scale;
         line(body.x, py(0), body.x + body.w, py(0), COLORS.grid);
         line(px(0), body.y, px(0), body.y + body.h, COLORS.grid);
-        const a = safePoint(p.position, t, origin);
+        const a = pointAt(p.position, t, origin);
         if (p.complex) {
           ctx.beginPath(); samples.forEach((q, i) => i ? ctx.lineTo(px(q[0]), py(q[1])) : ctx.moveTo(px(q[0]), py(q[1])));
           ctx.strokeStyle = COLORS.mint + '4a'; ctx.lineWidth = 1.5; ctx.stroke();
@@ -379,12 +406,16 @@
         arrow(px(origin[0]), py(origin[1]), px(a[0]), py(a[1]), COLORS.mint, 2);
         dot(px(a[0]), py(a[1]), COLORS.mint, 4.5);
         if (p.secondPosition) {
-          const bb = safePoint(p.secondPosition, t, secondOrigin);
+          const bb = pointAt(p.secondPosition, t, secondOrigin);
           line(px(secondOrigin[0]), py(secondOrigin[1]), px(secondEnd[0]), py(secondEnd[1]), COLORS.gold + '4a', 1, [3, 5]);
           arrow(px(secondOrigin[0]), py(secondOrigin[1]), px(bb[0]), py(bb[1]), COLORS.gold, 2);
           dot(px(bb[0]), py(bb[1]), COLORS.gold, 4.5);
         }
-        text(`(${format(a[0])}, ${format(a[1])})`, bx, rect.y + rect.h - 27, { align: 'center', size: compact ? 20 : 24, mono: true, color: COLORS.white });
+        if (!p.complex && p.secondPosition) {
+          const bb = pointAt(p.secondPosition, t, secondOrigin);
+          text(`A: (${format(a[0])}, ${format(a[1])})`, bx, rect.y + rect.h - 39, { align: 'center', size: compact ? 14 : 16, mono: true, color: COLORS.mint, maxWidth: body.w });
+          text(`B: (${format(bb[0])}, ${format(bb[1])})`, bx, rect.y + rect.h - 18, { align: 'center', size: compact ? 14 : 16, mono: true, color: COLORS.gold, maxWidth: body.w });
+        } else text(`(${format(a[0])}, ${format(a[1])})`, bx, rect.y + rect.h - 27, { align: 'center', size: compact ? 20 : 24, mono: true, color: COLORS.white });
       } else if (s.kind === 'force') {
         const times = Array.from({ length: 31 }, (_, i) => finite(s.tMin) + (finite(s.tMax, 1) - finite(s.tMin)) * i / 30);
         const values = times.map(x => call(p.position, x));
@@ -496,7 +527,7 @@
     function notify(now = performance.now(), force = false) {
       if (typeof onFrame !== 'function' || (!force && now - lastNotify < 100)) return;
       lastNotify = now;
-      onFrame({ progress, time: currentTime(), graphX: currentGraphX(), playing, readouts: readouts.map(v => ({ ...v })) });
+      onFrame({ progress, time: currentTime(), graphX: currentGraphX(), playing, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() });
     }
     function loop(now) {
       if (destroyed) return;
@@ -534,7 +565,7 @@
       setPlaying(value) { if (!problem) return; playing = !!value; if (playing && progress >= 1) progress = 0; previous = 0; dirty = true; notify(performance.now(), true); },
       setSpeed(value) { speed = clamp(finite(Number(value), 1), .1, 4); },
       setReveal(value) { reveal = !!value; dirty = true; },
-      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, readouts: readouts.map(v => ({ ...v })) }; },
+      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
       destroy() { destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility); }
     };
   }

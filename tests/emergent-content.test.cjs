@@ -80,6 +80,13 @@ test('complex animation endpoints and magnitudes satisfy complex multiplication'
   const [x,y]=s.direction,[u,v]=s.multiplier;
   close(a[0],x*u-y*v);close(a[1],x*v+y*u);close(s.position(0)[0],x);close(s.position(0)[1],y);close(s.position(1)[0],a[0]);close(s.position(1)[1],a[1]);close(Math.hypot(...a),Math.hypot(x,y)*Math.hypot(u,v));
 }));
+test('both complex components remain visible throughout the transformation',()=>cases('complex',p=>{
+  const s=p.scene;
+  for(const component of s.curves)for(let i=0;i<=100;i++){
+    const value=component.fn(i/100);
+    assert.ok(value>=s.yMin && value<=s.yMax,`${component.label} is clipped at transformation fraction ${i/100}`);
+  }
+}));
 test('force and motion share the same acceleration',()=>cases('forces',(p,s,a)=>{
   close((s.force-s.friction)/s.mass,a[0]);close(derivative(s.velocity,2),a[0]);close(derivative(s.position,2),s.velocity(2),1e-7);
 }));
@@ -102,3 +109,30 @@ test('normal tail answer matches independent density quadrature',()=>cases('norm
   const integral=simpson(s.probability,s.threshold,s.mean+8*s.sd);
   close(integral,a[0],2e-7);assert.ok(a[0]>0&&a[0]<1);
 }));
+test('distractors do not supply the solved values needed by missing-value exercises',()=>{
+  for(const [topic,id] of [['intersections','one-root'],['trigonometry','principal'],['arithmetic','last-times-n'],['forces','add-friction'],['energy','time-multiply']]){
+    cases(topic,p=>{
+      const card=p.distractors.find(step=>step.id===id);
+      assert.doesNotMatch(card.math,/\d/,'This misconception must remain symbolic rather than include the calculated missing value.');
+    });
+  }
+  cases('normal',p=>assert.match(p.distractors.find(step=>step.id==='wrong-tail').math,/Φ\(z\)/,'A wrong-tail card must not identify the required standardised value.'));
+});
+test('normal reference table supports every generated threshold without identifying its standardised value',()=>{
+  const references=new Set(),requiredZ=new Set();
+  cases('normal',(p,s)=>{
+    const reference=p.givens.find(line=>line.startsWith('Left-tail reference table:'));
+    assert.ok(reference,'A self-contained normal table must be supplied.');
+    references.add(reference);
+    requiredZ.add((s.threshold-s.mean)/s.sd);
+  });
+  assert.equal(references.size,1,'The lookup reference must not vary with the required z answer.');
+  assert.ok(requiredZ.size>1,'Exercise must require selecting between different table entries.');
+  const entries=[...references.values()][0].matchAll(/Φ\(([^)]+)\) ≈ (\d+(?:\.\d+)?)/g);
+  const table=new Map([...entries].map(([,z,cdf])=>[Number(z.replace('−','-')),Number(cdf)]));
+  for(const z of requiredZ)assert.ok(table.has(z),`Missing lookup for z = ${z}`);
+  for(const [z,cdf] of table){
+    const density=x=>Math.exp(-x*x/2)/Math.sqrt(2*Math.PI);
+    assert.ok(Math.abs(simpson(density,-8,z,1200)-cdf)<=0.000050001,'Table value must be correct to four decimal places.');
+  }
+});

@@ -24,6 +24,15 @@ test('powers have mathematical precedence and are right-associative', () => {
   for (const [input, expected] of samples) assert.equal(Engine.parseNumber(input), expected, input);
 });
 
+test('exact answers support the cube-root and inverse-trigonometric operations used by the scenarios', () => {
+  assert.equal(Engine.parseNumber('cbrt(-8)'), -2);
+  assert.equal(Engine.parseNumber('∛(27)'), 3);
+  assert.equal(Engine.parseNumber('asin(0.5)'), Math.asin(0.5));
+  assert.equal(Engine.parseNumber('acos(0.5)'), Math.acos(0.5));
+  assert.equal(Engine.parseNumber('atan(1)'), Math.atan(1));
+  assert.equal(Engine.parseNumber('asin(2)'), null);
+});
+
 test('empty, malformed, non-finite and code inputs cannot become numerical answers', () => {
   const inputs = [
     '', ' ', null, undefined, false, [], {}, NaN, Infinity,
@@ -111,6 +120,30 @@ test('only an explicitly requested missing value is checked, and a blank is neve
   assert.equal(JSON.stringify(peakProblem), snapshot);
 });
 
+test('missing-value ordering feedback never quotes the hidden answer or its downstream calculation', () => {
+  const problem = {
+    steps: [
+      { id: 'start', math: 'x = a + b', requires: [], explanation: 'Add the given values.' },
+      { id: 'gap', math: 'x = 73', requires: ['start'], gap: { before: 'x = ', value: 73, after: ' m' } },
+      { id: 'later', math: 'y = 2 × 73 = 146', requires: ['gap'], explanation: 'Double the previous result.' },
+      { id: 'last', math: 'z = 146 + 1 = 147', requires: ['later'], explanation: 'Add one to that result.' }
+    ]
+  };
+  for (const order of [
+    ['gap', 'start', 'later', 'last'],
+    ['start', 'later', 'gap', 'last'],
+    ['start', 'gap', 'last', 'later']
+  ]) {
+    const result = Engine.validateOrder(problem, order, { gap: '1' }, { gapStepId: 'gap' });
+    assert.equal(result.kind, 'dependency');
+    assert.doesNotMatch(result.message, /73|146|147/);
+    assert.match(result.message, /earlier result/);
+  }
+  const unmasked = Engine.validateOrder(problem, ['gap', 'start', 'later', 'last']);
+  assert.match(unmasked.message, /x = 73/);
+  assert.equal(Engine.validateOrder(problem, ['start', 'gap', 'later', 'last'], { gap: '73' }, { gapStepId: 'gap' }).ok, true);
+});
+
 test('independent answers admit exact alternatives and enforce the stated tolerance', () => {
   assert.equal(Engine.checkAnswers(peakProblem, ['12/4', '2+12*3-2*3^2']).ok, true);
   assert.equal(Engine.checkAnswers(peakProblem, ['3.005', '19.995']).ok, true);
@@ -142,6 +175,21 @@ test('seeded shuffling is deterministic, non-mutating, and preserves each entry 
       assert.ok(value >= 0 && value < 1);
     }
   }
+});
+
+test('jumbled banks never present an already valid reasoning order, including with distractors', () => {
+  const original = JSON.stringify(peakProblem);
+  for (const includeDistractors of [false, true]) {
+    for (let seed = 0; seed < 100; seed++) {
+      const cards = Engine.shuffleSteps(peakProblem, seed, includeDistractors);
+      const correctIds = cards.filter(card => card.id !== 'wrong').map(card => card.id);
+      assert.equal(Engine.validateOrder(peakProblem, correctIds).kind, 'dependency');
+      assert.deepEqual(cards, Engine.shuffleSteps(peakProblem, seed, includeDistractors));
+      assert.equal(cards.length, peakProblem.steps.length + Number(includeDistractors));
+      assert.equal(new Set(cards.map(card => card.id)).size, cards.length);
+    }
+  }
+  assert.equal(JSON.stringify(peakProblem), original);
 });
 
 test('malformed internal problems fail closed with recoverable feedback', () => {

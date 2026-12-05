@@ -8,7 +8,7 @@
   }
   const Content = window.EMContent, Engine = window.EMEngine;
   const KEY = 'poi.emergent-mathematics.v1';
-  const CONTENT_REVISION = '2026-12-05.1';
+  const CONTENT_REVISION = '2026-12-05.2';
   const MODES = ['arrange', 'select', 'complete', 'solve'];
   const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', solve: 'Solve without cards' };
   const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', solve: 'Independent' };
@@ -190,8 +190,7 @@
     save();
   }
   function allCards() {
-    const cards = current.mode === 'arrange' ? problem.steps : [...problem.steps,...problem.distractors];
-    return Engine.shuffle(cards, current.seed + 9481);
+    return Engine.shuffleSteps(problem, current.seed + 9481, current.mode !== 'arrange');
   }
   function isGap(step) { return current.mode === 'complete' && !current.settled && step.id === current.gapStepId; }
   function concealedCalculations() {
@@ -389,9 +388,18 @@
     const units=xl.match(/\(([^)]+)\)/)?.[1]||'';
     const parameter=/Time/i.test(xl)?'t':xl==='x'?'x':/Input/.test(xl)?'x':'';
     const graphX=Number.isFinite(frame.graphX)?frame.graphX:frame.time;
-    const val=Number.isFinite(graphX)?graphX.toFixed(2):'0.00';
-    $('time-readout').textContent=(parameter?parameter+' = ':'')+val+(units?' '+units:'');
-    $('time-readout').title=xl;
+    const independentScan=typeof frame.parameterLabel==='string'&&frame.parameterLabel.length>0&&Number.isFinite(frame.parameterValue);
+    const value=independentScan?frame.parameterValue:graphX;
+    const val=Number.isFinite(value)?value.toFixed(2):'0.00';
+    const readout=$('time-readout');
+    readout.textContent=independentScan?frame.parameterLabel+' = '+val:(parameter?parameter+' = ':'')+val+(units?' '+units:'');
+    if(independentScan){
+      readout.title='Independent path parameters; matching values do not mean the markers meet';
+      readout.setAttribute('aria-label',readout.title);
+    }else{
+      readout.title=xl;
+      readout.removeAttribute('aria-label');
+    }
     $('play-label').textContent=frame.playing?'Pause':frame.progress>=1?'Play again':'Play';
     $('play-pause').setAttribute('aria-label',frame.playing?'Pause animation':'Play animation');
     $('play-icon').setAttribute('d',frame.playing?'M6 4v12M14 4v12':'M6 3l10 7-10 7z');

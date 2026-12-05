@@ -19,3 +19,21 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 .mobile-navigation{display:none}
 @media(max-width:960px){.mobile-navigation{display:flex;position:sticky;top:8px;z-index:5;gap:8px;width:fit-content;margin:0 auto 18px;padding:5px;background:#12231bf5;border:1px solid #60764d;border-radius:11px;box-shadow:0 5px 18px #0003}.mobile-navigation a{display:block;padding:8px 18px;min-height:40px;font-size:.875rem;text-decoration:none;color:var(--mint);border-radius:7px}.mobile-navigation a:last-child{background:#d8e9a9;color:#1d2a18}.question-box h3,#scenario-title{scroll-margin-top:88px}}
 @media(max-width:600px){.select-field>span,.select-field select{font-size:.875rem}.header-actions .quiet-button{font-size:.8125rem}.scenario-story,.mode-instructions{font-size:1rem}}
+
+/* Keep mathematical controls legible and usable with touch at every width. */
+@media screen {
+  .header-actions .quiet-button,.list-heading>span,.sequence-tools>span,
+  .sequence-tools .text-button,.gap-help,.answer-field .precision-note,
+  .assumptions-details summary,.model-assumptions,.microcopy,
+  .secondary-actions .text-button,.settings-field small,.toggle-field small {
+    font-size:.875rem;
+  }
+  .step-controls{gap:4px;justify-content:space-between}
+  .step-controls button{font-size:.875rem;min-height:44px;min-width:44px;padding:6px 3px}
+  .sequence-tools .text-button,.secondary-actions .text-button,.play-button,
+  .playback .compact,.speed-label select{min-height:44px}
+  .time-readout,.speed-label select,.live-readouts{font-size:.875rem}
+  .playback{flex-wrap:wrap}
+  .time-readout{white-space:nowrap;max-width:100%}
+  .list-heading{flex-wrap:wrap}
+}
