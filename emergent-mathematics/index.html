@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b19">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Observe a mathematical world in motion. Arrange its reasoning, understand its relationships, and learn to solve it independently.">
+  <title>Emergent Mathematics · Philosophy of Intelligence</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <!-- emergent-mathematics:assets:start -->
+  <link rel="stylesheet" href="assets/game.205765f47ef0.css">
+  <script defer src="assets/content.83f2afe773ee.js"></script>
+  <script defer src="assets/engine.43817200d6cf.js"></script>
+  <script defer src="assets/scenes.cdfef8a9ca58.js"></script>
+  <script defer src="assets/game.67965001d285.js"></script>
+  <!-- emergent-mathematics:assets:end -->
+</head>
+<body>
+  <a class="skip-link" href="#question">Skip to the mathematical question</a>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="identity">
+        <svg class="brand-symbol" viewBox="0 0 52 52" aria-hidden="true"><path d="M7 41V11M7 41h39"/><path class="symbol-curve" d="M8 37C15 34 17 12 27 12S37 35 46 17"/><circle cx="27" cy="12" r="3.5"/></svg>
+        <div><a class="parent-brand" href="/">Philosophy of Intelligence</a><h1>Emergent <span>Mathematics</span></h1></div>
+      </div>
+      <nav class="header-actions" aria-label="Practice controls">
+        <button type="button" class="quiet-button" id="help-open">How to play</button>
+        <button type="button" class="quiet-button" id="progress-open">Topics &amp; progress</button>
+        <button type="button" class="quiet-button" id="settings-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg>Settings</button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="practice-bar" aria-label="Choose your practice">
+        <label class="select-field"><span>Mathematical topic</span><select id="topic-select" aria-label="Mathematical topic"><option value="quadratic">Differentiation · maximum height</option></select></label>
+        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="solve">Solve without cards</option></select></label>
+        <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
+      </section>
+
+      <nav class="mobile-navigation" aria-label="Move around this scenario"><a href="#scenario-title">View scene</a><a href="#question">Build reasoning</a></nav>
+
+      <div id="load-error" class="feedback error" role="alert" hidden><strong>The game could not load.</strong><p>Refresh this page to try again. Your saved practice is kept in this browser.</p><button type="button" onclick="location.reload()">Reload game</button></div>
+      <noscript><p class="feedback error">This game needs JavaScript to animate the scenarios and check your answers. Enable JavaScript and reload the page.</p></noscript>
+
+      <div class="game-grid" id="game-grid">
+        <section class="world-panel" aria-labelledby="scenario-title">
+          <div class="panel-heading"><span class="eyebrow"><span class="section-index">01</span>Observe the relationship</span><span class="topic-tag" id="topic-tag">Pure · AS</span></div>
+          <h2 id="scenario-title">A world of mathematics in motion.</h2>
+          <p class="scenario-story" id="scenario-story">Watch what changes. Then build the reasoning that explains it.</p>
+          <section class="model-box" aria-labelledby="model-heading">
+            <h3 id="model-heading">The model</h3><ul id="givens"></ul><details class="assumptions-details"><summary>Model assumptions</summary><p id="assumptions" class="model-assumptions"></p></details>
+          </section>
+          <div class="scene-wrap">
+            <canvas id="scene" width="900" height="520" role="img" aria-label="Animated mathematical scenario with a labelled graph">The animation visualises the model stated beneath it. All information needed to solve the question is provided as text.</canvas>
+            <div class="scene-legend" id="scene-legend" aria-hidden="true"></div>
+          </div>
+          <div class="playback" aria-label="Animation controls">
+            <button type="button" class="play-button" id="play-pause" aria-label="Pause animation"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="play-icon" d="M6 4v12M14 4v12"/></svg><span id="play-label">Pause</span></button>
+            <button type="button" class="quiet-button compact" id="replay">Replay</button>
+            <label class="scrub-label"><span class="sr-only">Explore the animation timeline</span><input id="timeline" type="range" min="0" max="1000" value="0" step="1" aria-label="Explore the animation timeline"></label>
+            <output class="time-readout" id="time-readout" for="timeline" aria-live="off">0.00 s</output>
+            <label class="speed-label"><span class="sr-only">Animation speed</span><select id="animation-speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+          </div>
+          <div id="live-readouts" class="live-readouts" aria-hidden="true"></div>
+
+
+        </section>
+
+        <section class="reasoning-panel" aria-labelledby="reasoning-title">
+          <div class="panel-heading"><span class="eyebrow"><span class="section-index">02</span>Construct the mathematics</span><span class="mode-tag" id="mode-tag">Order</span></div>
+          <h2 id="reasoning-title" class="sr-only">Make the reasoning emerge.</h2>
+          <section class="question-box" aria-labelledby="question-label">
+            <p id="question-label" class="eyebrow">Your question</p><h3 id="question" tabindex="-1">Loading your first scenario…</h3><p class="answer-instruction" id="answer-instruction"></p>
+          </section>
+          <p class="mode-instructions" id="mode-instructions">Tap the steps in a valid order. Each step must follow the information it needs.</p>
+          <div class="support-notice" id="support-notice" hidden></div>
+
+          <div class="cards-workspace" id="cards-workspace">
+            <div class="bank-section"><div class="list-heading"><h3>Jumbled steps</h3><span id="bank-count">0 available</span></div><div id="step-bank" class="step-bank" role="group" aria-label="Jumbled mathematical steps"></div></div>
+            <div class="sequence-section"><div class="list-heading"><h3>Your reasoning</h3><div class="sequence-tools"><span id="sequence-count">0 steps</span><button type="button" class="text-button" id="clear-sequence">Clear</button></div></div><ol id="step-sequence" class="step-sequence" aria-label="Your ordered reasoning"></ol><div id="empty-sequence" class="empty-sequence"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 8h22v24H9zM15 15h10M15 21h10M15 27h6"/></svg><p>Tap a step above to begin.<span>Build a mathematical explanation, one step at a time.</span></p></div></div>
+          </div>
+
+          <form id="independent-workspace" class="independent-workspace" hidden novalidate>
+            <label class="working-label" for="working-notes">Work out your own method</label><textarea id="working-notes" rows="5" placeholder="Write your reasoning here, or work on paper. Which relationship do you need first?"></textarea>
+            <p class="microcopy">Your written method is for comparison with the worked solution; it is not automatically marked.</p>
+            <div id="answer-fields" class="answer-fields"></div>
+            <p class="microcopy">You can enter a number or an expression, such as 3/4, sqrt(5), or 2*pi. Put units only in your working.</p>
+          </form>
+
+          <div id="feedback" class="feedback" role="status" aria-live="polite" tabindex="-1" hidden></div>
+          <div class="primary-actions"><button type="button" class="primary-button" id="check-answer">Check reasoning</button><button type="button" class="primary-button next-button" id="next-scenario" hidden>Next scenario</button><button type="button" class="secondary-button" id="hint-button">Give me a hint</button></div>
+          <div class="secondary-actions"><button type="button" class="text-button" id="reveal-button">Show worked solution</button><button type="button" class="text-button" id="skip-button">Skip this scenario</button></div>
+          <section class="worked-solution" id="worked-solution" aria-labelledby="solution-title" hidden>
+            <div class="solution-heading"><span class="eyebrow">Understand the relationship</span><h3 id="solution-title">One valid way to reason.</h3></div>
+            <ol id="solution-steps"></ol>
+            <div class="insight-box"><strong>The connection</strong><p id="insight"></p></div>
+            <details class="inner-practice"><summary>Take it into your imagination</summary><p id="transfer"></p><p class="microcopy">Then check the mathematics on paper. Mental practice complements written A-level practice.</p></details>
+          </section>
+        </section>
+      </div>
+
+      <section id="session-summary" class="summary-panel" tabindex="-1" hidden></section>
+      <footer class="game-footer"><p>Observe. Construct. Understand.</p><span>A-level practice · beta · unlisted</span><button type="button" id="coverage-open" class="text-button">Topics &amp; syllabus reference</button></footer>
+      <p class="storage-note" id="storage-note" hidden role="status">Progress could not be saved in this browser. You can continue practising in this session.</p>
+    </main>
+  </div>
+
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-top"><span class="eyebrow">A small game. Real mathematics.</span><button type="button" class="close-button" data-close aria-label="Close instructions">×</button></div>
+    <h2 id="help-title">How to play</h2><p class="dialog-intro">Watch a changing world, then build the mathematics that explains it. Take as long as you need.</p>
+    <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene. Read the model and the question underneath it; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand.</strong><p>Check your reasoning. Feedback tells you which relationship needs attention. The worked solution explains why each operation is needed.</p></li></ol>
+    <div class="example-box"><strong>A tiny example</strong><p>A lift moves at 3 metres per second for 4 seconds.</p><p class="example-math">Distance = speed × time<br>Distance = 3 × 4<br>Distance = 12 m</p><p>Multiplying needs the speed and time. An answer that uses a result must come after the step that establishes it. Independent steps can appear in either order.</p></div>
+    <h3>Four levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Solve without cards</dt><dd>Develop your own method, enter the answers, and compare your working.</dd></dl>
+    <p>“Adapt to my progress” starts with ordering and reduces support after three first-attempt successes without hints at the current level, within that topic. You can choose any level yourself.</p><p class="microcopy">Topic selection and number complexity are separate from support. Progress measures practice, not an exam grade or a claim of complete mastery.</p>
+    <button type="button" class="primary-button dialog-done" data-close>Let’s explore</button>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-top"><span class="eyebrow">Make space for your thinking</span><button type="button" class="close-button" data-close aria-label="Close settings">×</button></div>
+    <h2 id="settings-title">Practice settings</h2>
+    <label class="settings-field"><span>Number complexity</span><select id="complexity-select"><option value="1">Gentle · smaller numbers</option><option value="2" selected>Standard</option><option value="3">Stretch · larger numbers</option></select><small>Changes the numerical parameters. Each topic keeps its own mathematical ideas.</small></label>
+    <label class="settings-field"><span>Scenarios in a session</span><select id="session-length"><option value="4">4 scenarios</option><option value="6" selected>6 scenarios</option><option value="10">10 scenarios</option><option value="0">Open practice · no session limit</option></select></label>
+    <label class="toggle-field"><span><strong>Automatically play each new scene</strong><small>You can pause or scrub at any time.</small></span><input type="checkbox" id="autoplay-toggle" checked></label>
+    <label class="toggle-field"><span><strong>Show live measurements</strong><small>Follow the changing values while the scene moves.</small></span><input type="checkbox" id="readouts-toggle" checked></label>
+    <p class="microcopy">No time pressure, lives, or speed bonuses. Settings and progress are saved on this device. Changes to topic, support, or number complexity start a fresh scenario.</p>
+    <button type="button" class="primary-button dialog-done" data-close>Return to practice</button>
+  </dialog>
+
+  <dialog id="progress-dialog" class="wide-dialog" aria-labelledby="progress-title">
+    <div class="dialog-top"><span class="eyebrow">Your mathematical landscape</span><button type="button" class="close-button" data-close aria-label="Close progress">×</button></div>
+    <h2 id="progress-title">Topics &amp; progress</h2><p class="dialog-intro">Practise a specific relationship or mix topics. A solved scenario records practice; it does not certify syllabus mastery.</p>
+    <div class="progress-overview" id="progress-overview"></div>
+    <div class="topic-filters" role="group" aria-label="Filter topics"><button type="button" class="filter-button active" data-filter="All" aria-pressed="true">All topics</button><button type="button" class="filter-button" data-filter="Pure" aria-pressed="false">Pure</button><button type="button" class="filter-button" data-filter="Mechanics" aria-pressed="false">Mechanics</button><button type="button" class="filter-button" data-filter="Statistics" aria-pressed="false">Statistics</button></div>
+    <div class="topic-catalogue" id="topic-catalogue"></div>
+    <details class="syllabus-note"><summary>What this version covers</summary><p>These are original practice scenarios for selected AS and A-level topics in pure mathematics, mechanics and statistics. Cambridge International Mathematics 9709 (2026–2027) is a provisional reference. Your exam board and applied-paper route may differ.</p><p>This game is not a complete A-level course or an official exam resource. Use it with topic teaching, written calculations, proof, and past-paper practice.</p><a href="https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Cambridge International 9709 syllabus, 2026–2027</a></details>
+    <div class="progress-actions"><button type="button" class="secondary-button" id="export-progress">Download my progress</button><button type="button" class="text-button" id="reset-progress">Reset saved progress</button></div>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Reset your practice record?</h2><p>This clears only Emergent Mathematics progress on this device. Download it first if you want to keep a copy.</p><div class="primary-actions"><button type="button" class="secondary-button" data-close>Keep progress</button><button type="button" class="primary-button" id="confirm-reset">Reset progress</button></div></dialog>
+  <div id="announcer" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
