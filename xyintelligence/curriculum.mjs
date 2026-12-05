@@ -1,11 +1,18 @@
 /**
- * Progressive 10-Tier Relational Reasoning & Strategic Planning Curriculum.
+ * Progressive 10-Tier Relational Reasoning, Planning & Strategic Thinking Curriculum.
  *
- * Scales cognitive load systematically across ten distinct tiers — advancing
- * simultaneously in relational depth, channel breadth, temporal memory distance,
- * contingent planning horizon, uncertainty, strategic flexibility, and 3D
- * manifold dynamics. Every tier is paired with clean abstract harmonic loci
- * and rich simultaneous procedural animations.
+ * Every single tier — from Tier 1 through Tier 10 — engages ALL THREE cognitive
+ * pillars simultaneously at all times:
+ *   1. Relational Reasoning: evolving conditional gates, inhibitors, switches,
+ *      control migrations, polarity morphs, feedback loops, and higher-order meta-rules.
+ *   2. Planning: continuous overlapping binding commitments where the approaching
+ *      obligation is already visible while solving the current one.
+ *   3. Strategic Thinking: ongoing reserve constraints ("deliver while preserving")
+ *      plus the full action vocabulary (locus redirection, deliberate Hold, and
+ *      Anchor echo-stabilization with cooldown).
+ *
+ * Complexity scales strictly monotonically from accessible entry mastery (Tier 1)
+ * through extreme multi-layer synthesis (Tier 10).
  */
 
 export const LOCUS_IDENTITIES = Object.freeze([
@@ -68,25 +75,25 @@ export const LOCUS_SHORT_NAMES = Object.freeze(LOCUS_IDENTITIES.map(l => l.name)
 
 /**
  * Ten finely graduated progression tiers.
- * Each step raises structural complexity monotonically across relational,
- * temporal, strategic, and spatial-manifold dimensions.
+ * Every tier activates relational rules, overlapping planning commitments,
+ * ongoing reserve constraints, and Anchor strategic trade-offs simultaneously.
  */
 export const TIERS = Object.freeze([
   Object.freeze({
     id: 1,
     roman: 'I',
-    name: 'Currents',
-    subtitle: 'Foundational coupled currents inside a gentle morphing lattice.',
+    name: 'Foundations',
+    subtitle: 'Conditional gates, overlapping commitments, reserve protection, and Anchor in a calm morphing lattice.',
     complexityIndex: 1,
     n: 1,
-    level: 1,
+    level: 3,
     horizon: 2,
     seconds: 15,
     trials: 24,
     dimensions: Object.freeze({
       temporalMemory: 1,
       relationalBreadth: 1,
-      relationalDepth: 1,
+      relationalDepth: 2,
       planningHorizon: 2,
       strategicFlexibility: 1,
       uncertaintyManagement: 1,
@@ -95,20 +102,21 @@ export const TIERS = Object.freeze([
       morphSpeed: 18,
       rotationSpeed: 14,
       rotationChaos: 22,
-      coupling: 0,
-      satelliteCount: 2,
+      coupling: 0.12,
+      operatorWorlds: 2,
     }),
-    overlapping: false,
-    allowStabilize: false,
+    overlapping: true,
+    constraints: true,
+    allowStabilize: true,
   }),
   Object.freeze({
     id: 2,
     roman: 'II',
     name: 'Counterflows',
-    subtitle: 'Competing streams and mid-trial polarity reversals across paired loci.',
+    subtitle: 'Competing conditional streams, inhibitors, and dual-step strategic trade-offs under overlapping reserves.',
     complexityIndex: 2,
     n: 1,
-    level: 2,
+    level: 3,
     horizon: 2,
     seconds: 14,
     trials: 28,
@@ -117,24 +125,25 @@ export const TIERS = Object.freeze([
       relationalBreadth: 2,
       relationalDepth: 2,
       planningHorizon: 2,
-      strategicFlexibility: 1,
+      strategicFlexibility: 2,
       uncertaintyManagement: 1,
     }),
     manifold: Object.freeze({
       morphSpeed: 24,
       rotationSpeed: 18,
-      rotationChaos: 30,
-      coupling: 0.12,
-      satelliteCount: 2,
+      rotationChaos: 28,
+      coupling: 0.22,
+      operatorWorlds: 3,
     }),
-    overlapping: false,
-    allowStabilize: false,
+    overlapping: true,
+    constraints: true,
+    allowStabilize: true,
   }),
   Object.freeze({
     id: 3,
     roman: 'III',
     name: 'Thresholds',
-    subtitle: 'Conditional gates, inhibitors, switches, and Anchor stabilization.',
+    subtitle: 'Full conditional gates, inhibitors, switches, and mid-trial authority migrations under uncertainty.',
     complexityIndex: 3,
     n: 1,
     level: 3,
@@ -143,7 +152,7 @@ export const TIERS = Object.freeze([
     trials: 32,
     dimensions: Object.freeze({
       temporalMemory: 1,
-      relationalBreadth: 2,
+      relationalBreadth: 3,
       relationalDepth: 3,
       planningHorizon: 2,
       strategicFlexibility: 2,
@@ -152,18 +161,19 @@ export const TIERS = Object.freeze([
     manifold: Object.freeze({
       morphSpeed: 30,
       rotationSpeed: 24,
-      rotationChaos: 38,
-      coupling: 0.25,
-      satelliteCount: 3,
+      rotationChaos: 36,
+      coupling: 0.34,
+      operatorWorlds: 3,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
   Object.freeze({
     id: 4,
     roman: 'IV',
     name: 'Migrations',
-    subtitle: 'Two-back returning echoes with mid-trial authority migration and morphing gates.',
+    subtitle: 'Two-back returning echoes with mid-trial authority handoffs and morphing gate-inhibitor polarities.',
     complexityIndex: 4,
     n: 2,
     level: 3,
@@ -182,17 +192,18 @@ export const TIERS = Object.freeze([
       morphSpeed: 36,
       rotationSpeed: 28,
       rotationChaos: 44,
-      coupling: 0.38,
-      satelliteCount: 3,
+      coupling: 0.45,
+      operatorWorlds: 4,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
   Object.freeze({
     id: 5,
     roman: 'V',
     name: 'Polarities',
-    subtitle: 'Three-step contingent planning under shifting gates and overlapping targets.',
+    subtitle: 'Three-step contingent planning under shifting gates, polarity inversions, and overlapping targets.',
     complexityIndex: 5,
     n: 2,
     level: 3,
@@ -211,17 +222,18 @@ export const TIERS = Object.freeze([
       morphSpeed: 42,
       rotationSpeed: 34,
       rotationChaos: 50,
-      coupling: 0.5,
-      satelliteCount: 3,
+      coupling: 0.56,
+      operatorWorlds: 4,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
   Object.freeze({
     id: 6,
     roman: 'VI',
     name: 'Cascades',
-    subtitle: 'Self-limiting feedback loops across six dense simultaneous channels.',
+    subtitle: 'Self-limiting feedback loops and higher-order meta-rules across dense coupled channels.',
     complexityIndex: 6,
     n: 2,
     level: 4,
@@ -240,17 +252,18 @@ export const TIERS = Object.freeze([
       morphSpeed: 48,
       rotationSpeed: 38,
       rotationChaos: 56,
-      coupling: 0.65,
-      satelliteCount: 4,
+      coupling: 0.68,
+      operatorWorlds: 4,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
   Object.freeze({
     id: 7,
     roman: 'VII',
     name: 'Hierarchies',
-    subtitle: 'Higher-order meta-rules inverting controllers across a three-back stream.',
+    subtitle: 'Higher-order meta-rules inverting controllers across a three-back relational stream.',
     complexityIndex: 7,
     n: 3,
     level: 4,
@@ -270,16 +283,17 @@ export const TIERS = Object.freeze([
       rotationSpeed: 44,
       rotationChaos: 62,
       coupling: 0.78,
-      satelliteCount: 4,
+      operatorWorlds: 4,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
   Object.freeze({
     id: 8,
     roman: 'VIII',
     name: 'Bifurcations',
-    subtitle: 'Four-step minimax contingency planning under dual-constraint uncertainty.',
+    subtitle: 'Four-step minimax contingency planning under dual-constraint uncertainty and nested rules.',
     complexityIndex: 8,
     n: 3,
     level: 4,
@@ -298,17 +312,18 @@ export const TIERS = Object.freeze([
       morphSpeed: 60,
       rotationSpeed: 50,
       rotationChaos: 68,
-      coupling: 0.9,
-      satelliteCount: 4,
+      coupling: 0.88,
+      operatorWorlds: 5,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
   Object.freeze({
     id: 9,
     roman: 'IX',
     name: 'Manifolds',
-    subtitle: 'Four-back returning echoes coupled with dynamic 3D topological drift.',
+    subtitle: 'Four-back returning echoes coupled with continuous 3D topological drift and meta-inversions.',
     complexityIndex: 9,
     n: 4,
     level: 4,
@@ -327,17 +342,18 @@ export const TIERS = Object.freeze([
       morphSpeed: 68,
       rotationSpeed: 56,
       rotationChaos: 74,
-      coupling: 1.0,
-      satelliteCount: 4,
+      coupling: 0.96,
+      operatorWorlds: 5,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
   Object.freeze({
     id: 10,
     roman: 'X',
     name: 'Synthesis',
-    subtitle: 'Five-back relational synthesis, nested meta-rules, and full manifold coupling.',
+    subtitle: 'Five-back relational synthesis, nested higher-order rules, four-step contingency, and full manifold coupling.',
     complexityIndex: 10,
     n: 5,
     level: 4,
@@ -357,9 +373,10 @@ export const TIERS = Object.freeze([
       rotationSpeed: 64,
       rotationChaos: 80,
       coupling: 1.0,
-      satelliteCount: 4,
+      operatorWorlds: 6,
     }),
     overlapping: true,
+    constraints: true,
     allowStabilize: true,
   }),
 ]);
@@ -453,7 +470,9 @@ export function tierComplexityScore(tier) {
     + d.planningHorizon * 14
     + d.strategicFlexibility * 10
     + d.uncertaintyManagement * 10
-    + Math.round(tier.manifold.coupling * 15)
+    + Math.round(tier.manifold.coupling * 20)
+    + (tier.manifold.operatorWorlds || 2) * 3
     + (tier.overlapping ? 6 : 0)
+    + (tier.constraints ? 6 : 0)
   );
 }

@@ -14,9 +14,9 @@ import {
   TIERS, DEFAULT_TIER_ID, LOCUS_IDENTITIES,
   getTier, tierToSettings, tierToDimensions, tierToManifoldPrefs,
   evaluateTierProgression,
-} from './curriculum.mjs?v=manifold2';
-import { ANIMATION_CATALOG_SIZE } from './animations.mjs?v=manifold2';
-import { FlowScene } from './scene.mjs?v=manifold2';
+} from './curriculum.mjs?v=manifold3';
+import { ANIMATION_CATALOG_SIZE } from './animations.mjs?v=manifold3';
+import { FlowScene } from './scene.mjs?v=manifold3';
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,14 +46,14 @@ function presentLoci(text) {
 }
 
 const KEYS = {
-  tier: 'poi.xytelligence.tier.v6',
-  prefs: 'poi.xytelligence.settings.v6',
-  dims: 'poi.xytelligence.dimensions.v6',
-  manifold: 'poi.xytelligence.manifold.v6',
-  guided: 'poi.xytelligence.guided.v6',
-  save: 'poi.xytelligence.session.v6',
-  stats: 'poi.xytelligence.results.v6',
-  theme: 'poi.xytelligence.theme.v6',
+  tier: 'poi.xytelligence.tier.v7',
+  prefs: 'poi.xytelligence.settings.v7',
+  dims: 'poi.xytelligence.dimensions.v7',
+  manifold: 'poi.xytelligence.manifold.v7',
+  guided: 'poi.xytelligence.guided.v7',
+  save: 'poi.xytelligence.session.v7',
+  stats: 'poi.xytelligence.results.v7',
+  theme: 'poi.xytelligence.theme.v7',
 };
 
 const DIAGNOSTIC_LABELS = {
@@ -326,11 +326,13 @@ function startFreshStream() {
 
   const tier = getTier(activeTierId);
   const seed = ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) || 1;
+  // Enforce ALL THREE pillars (Relational Reasoning + Overlapping Planning + Reserve & Anchor Strategy) on EVERY tier!
   session = createSession(settings, seed, {
     dimensions,
     guided: guidedMode,
-    allowStabilize: tier.allowStabilize || settings.level >= 3,
-    overlapping: tier.overlapping || settings.level >= 2,
+    allowStabilize: true,
+    overlapping: true,
+    constraints: true,
     strictObjective: true,
   });
   playTone(528, 0.12, 'triangle', 0.06);
@@ -488,6 +490,7 @@ function buildInspectSnapshot() {
     selected: r.chosen,
     interactive: false,
     frozen: true,
+    operatorWorlds: getTier(activeTierId).manifold.operatorWorlds,
   };
 }
 
@@ -649,8 +652,9 @@ function syncUI() {
     setText('trial-badge', `READY · TIER ${tier.id}`);
     setText('return-hint', 'Drag crystal to orbit');
     $('stream-strip').innerHTML = `<span class="xy-pulse-chip is-current">Tier ${tier.id} · ${tier.name}</span>`;
-    setText('echo-kicker', 'PAINTERLY MANIFOLD');
+    setText('echo-kicker', 'RELATIONAL MANIFOLD');
     setText('echo-modifier', `${ANIMATION_CATALOG_SIZE} animated cinema worlds`);
+    setText('active-rule', 'Conditional gates, overlapping targets & reserve constraints active');
     setText('phase-label', 'STANDBY');
     setText('countdown-text', `${settings.seconds.toFixed(1)}s`);
     $('phase-fill').style.width = `${((idleWorld.elapsedMs / idleWorld.durationMs) * 100).toFixed(1)}%`;
@@ -813,6 +817,39 @@ function syncUI() {
   setText('trial-counter-sub', 'TRIALS');
 }
 
+function formatActiveRule(card) {
+  if (!card?.channels) return 'Coupled currents evolving continuously.';
+  const ctrls = card.channels.filter(c => c.controller !== undefined);
+  if (!ctrls.length) return 'Coupled continuous flows evolving across six conduits.';
+  const c = ctrls[0];
+  const aName = LOCUS_IDENTITIES[c.a]?.numeral;
+  const bName = LOCUS_IDENTITIES[c.b]?.numeral;
+  const ctrlName = LOCUS_IDENTITIES[c.controller]?.shortName;
+  const verb = c.kind === 'gate' ? 'opens' : c.kind === 'inhibitor' ? 'inhibits' : c.kind === 'feedback' ? 'regulates' : 'reverses';
+  let text = `${ctrlName} ${verb} ${aName}–${bName}`;
+  if (c.handoffTo !== undefined) text += ` → ${LOCUS_IDENTITIES[c.handoffTo]?.numeral}`;
+  if (c.morphToKind) text += ` (${c.kind === 'gate' ? 'open→inhib' : 'inhib→open'})`;
+  if (c.metaController !== undefined) text += ` · ${LOCUS_IDENTITIES[c.metaController]?.numeral} ${c.metaMode === 'invert' ? 'inverts' : 'overrides'}`;
+  return text;
+}
+
+function syncAltarMeters(world, goal = null) {
+  if (!world) return;
+  const targetNodes = new Set((goal?.conditions || []).map(c => c.node));
+  const reserveNode = goal?.constraint?.node ?? -1;
+  for (let i = 0; i < 4; i += 1) {
+    const val = Number(world[i] ?? 1.5);
+    setText(`val-locus-${i}`, val.toFixed(1));
+    const fill = $(`bar-locus-${i}`);
+    if (fill) fill.style.width = `${Math.max(4, Math.min(100, (val / 4) * 100)).toFixed(1)}%`;
+    const btn = $(`action-${i}`);
+    if (btn) {
+      btn.classList.toggle('is-target', targetNodes.has(i));
+      btn.classList.toggle('is-reserve', reserveNode === i);
+    }
+  }
+}
+
 function stepLoop(now) {
   const dtMs = Math.min(80, Math.max(0, now - lastFrameMs));
   lastFrameMs = now;
@@ -821,8 +858,13 @@ function stepLoop(now) {
     clearFeedback();
   }
 
+  const tier = getTier(activeTierId);
+  const operatorWorlds = tier.manifold.operatorWorlds || 3;
+
   if (inspectState) {
-    scene.render(buildInspectSnapshot());
+    const snap = buildInspectSnapshot();
+    scene.render(snap);
+    if (snap) syncAltarMeters(snap.world, snap.goal);
   } else if (session && session.phase === 'running') {
     const settled = tick(session, dtMs);
     if (settled) {
@@ -845,7 +887,10 @@ function stepLoop(now) {
         selected: session.selected,
         interactive: !trial.warmup,
         frozen: false,
+        operatorWorlds,
       });
+      syncAltarMeters(trial.world, trial.goal);
+      setText('active-rule', formatActiveRule(trial.newCard));
       setText('countdown-text', `${(session.remainingMs / 1000).toFixed(1)}s`);
       $('phase-fill').style.width = `${((trial.progress ?? 0) * 100).toFixed(1)}%`;
       if (settled) syncUI();
@@ -864,7 +909,10 @@ function stepLoop(now) {
         selected: session.selected,
         interactive: false,
         frozen: true,
+        operatorWorlds,
       });
+      syncAltarMeters(trial.world, trial.goal);
+      setText('active-rule', formatActiveRule(trial.newCard));
     }
   } else {
     // Serene living idle 3D relational sculpture preview matching current tier
@@ -887,7 +935,10 @@ function stepLoop(now) {
       selected: null,
       interactive: false,
       frozen: false,
+      operatorWorlds,
     });
+    syncAltarMeters(live.world, null);
+    setText('active-rule', formatActiveRule(idleWorld.card));
     $('phase-fill').style.width = `${(p * 100).toFixed(1)}%`;
   }
 

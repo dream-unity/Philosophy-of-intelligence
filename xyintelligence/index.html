@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="Xytelligence: 3D morphing relational reasoning, temporal working memory, and contingent strategic planning across ten progressive tiers.">
   <title>Xytelligence</title>
-  <link rel="stylesheet" href="./style.css?v=manifold2">
+  <link rel="stylesheet" href="./style.css?v=manifold3">
 </head>
 <body data-state="ready">
   <div class="xy-clerestory" aria-hidden="true"></div>
@@ -34,7 +34,7 @@
     <div class="xy-status" aria-live="polite">
       <button type="button" class="xy-top-step" id="top-tier-prev" aria-label="Previous tier" title="Previous tier">&lsaquo;</button>
       <button type="button" class="xy-top-tier-btn" id="top-tier-open" title="Click to choose Tier I–X">
-        <span class="xy-status-mode" id="status-tier">Tier 1 · Currents</span>
+        <span class="xy-status-mode" id="status-tier">Tier 1 · Foundations</span>
       </button>
       <button type="button" class="xy-top-step" id="top-tier-next" aria-label="Next tier" title="Next tier">&rsaquo;</button>
       <span class="xy-status-dot" aria-hidden="true">&middot;</span>
@@ -81,8 +81,12 @@
       <div class="xy-stream-strip" id="stream-strip" aria-label="Memory trail"></div>
       <div class="xy-rail-divider"></div>
       <div class="xy-echo-row">
-        <span class="xy-kicker" id="echo-kicker">PAINTERLY MANIFOLD</span>
+        <span class="xy-kicker" id="echo-kicker">RELATIONAL MANIFOLD</span>
         <strong class="xy-echo-value" id="echo-modifier">400 animated cinema worlds</strong>
+      </div>
+      <div class="xy-rule-row" id="active-rule-wrap">
+        <span class="xy-kicker">ACTIVE LAW</span>
+        <span class="xy-rule-text" id="active-rule">Live conditional gates &amp; coupled currents</span>
       </div>
       <div class="xy-phase-wrap">
         <div class="xy-phase-head">
@@ -103,10 +107,10 @@
     <aside class="xy-hud-right" aria-label="Strategic commitment and planning tools">
       <div class="xy-rail-head">
         <span class="xy-kicker">COMMITMENT</span>
-        <span class="xy-rail-meta" id="goal-deadline">Tier 1 · Currents</span>
+        <span class="xy-rail-meta" id="goal-deadline">Tier 1 · Foundations</span>
       </div>
       <h2 class="xy-goal-title" id="goal-title">Press Play to begin.</h2>
-      <p class="xy-goal-progress" id="goal-progress">Foundational coupled currents inside a gentle morphing lattice.</p>
+      <p class="xy-goal-progress" id="goal-progress">Conditional gates, overlapping commitments, reserve protection, and Anchor in a calm morphing lattice.</p>
       <div class="xy-reserve-bar" id="reserve-bar" hidden></div>
       <div class="xy-next-goal" id="next-goal" hidden></div>
       <div class="xy-contrast-box" id="contrast-box" hidden></div>
@@ -156,12 +160,16 @@
         <button type="button" class="xy-key-btn" id="action-0" data-action="0" style="--btn-accent:#b48234">
           <span class="xy-key-dot" aria-hidden="true"></span>
           <span class="xy-key-label">I · Aurum</span>
+          <span class="xy-key-val" id="val-locus-0">1.5</span>
           <span class="xy-key-cap">A</span>
+          <span class="xy-key-bar"><span class="xy-key-bar-fill" id="bar-locus-0"></span></span>
         </button>
         <button type="button" class="xy-key-btn" id="action-1" data-action="1" style="--btn-accent:#5b63b8">
           <span class="xy-key-dot" aria-hidden="true"></span>
           <span class="xy-key-label">II · Indigo</span>
+          <span class="xy-key-val" id="val-locus-1">1.5</span>
           <span class="xy-key-cap">F</span>
+          <span class="xy-key-bar"><span class="xy-key-bar-fill" id="bar-locus-1"></span></span>
         </button>
 
         <button type="button" class="xy-play-btn" id="play-btn">Play</button>
@@ -169,12 +177,16 @@
         <button type="button" class="xy-key-btn" id="action-2" data-action="2" style="--btn-accent:#2e856e">
           <span class="xy-key-dot" aria-hidden="true"></span>
           <span class="xy-key-label">III · Viridian</span>
+          <span class="xy-key-val" id="val-locus-2">1.5</span>
           <span class="xy-key-cap">J</span>
+          <span class="xy-key-bar"><span class="xy-key-bar-fill" id="bar-locus-2"></span></span>
         </button>
         <button type="button" class="xy-key-btn" id="action-3" data-action="3" style="--btn-accent:#2c7ea8">
           <span class="xy-key-dot" aria-hidden="true"></span>
           <span class="xy-key-label">IV · Cerulean</span>
+          <span class="xy-key-val" id="val-locus-3">1.5</span>
           <span class="xy-key-cap">L</span>
+          <span class="xy-key-bar"><span class="xy-key-bar-fill" id="bar-locus-3"></span></span>
         </button>
       </div>
     </div>
@@ -197,7 +209,7 @@
             <button type="button" class="xy-arrow-btn" id="tier-prev" aria-label="Previous tier">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
             </button>
-            <div class="xy-tier-readout" id="tier-readout">Tier 1 · Currents</div>
+            <div class="xy-tier-readout" id="tier-readout">Tier 1 · Foundations</div>
             <button type="button" class="xy-arrow-btn" id="tier-next" aria-label="Next tier">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
             </button>
@@ -314,12 +326,12 @@
       <button type="button" class="xy-modal-close" data-close-modal aria-label="Close">&times;</button>
     </div>
     <div class="xy-modal-body">
-      <p><strong>Xytelligence</strong> unites continuous relational reasoning, exact N-back temporal memory, and multi-step contingent planning inside a continuously morphing 3D optical-quartz manifold.</p>
+      <p><strong>Xytelligence</strong> binds relational reasoning, continuous multi-step planning, and strategic resource trade-offs into every single trial across all ten tiers.</p>
       <ul class="xy-guide-list">
-        <li><strong>Ten Progressive Tiers (1 – 10):</strong> Begin calmly at <em>Tier 1 · Currents</em> and climb through <em>Counterflows, Thresholds, Migrations, Polarities, Cascades, Hierarchies, Bifurcations, Manifolds,</em> and <em>Synthesis</em>.</li>
-        <li><strong>Four Tetrahedral Loci &amp; 400 Animated Cinema Worlds:</strong> Six units of conserved charge circulate continuously across four harmonic loci (<em>I · Aurum, II · Indigo, III · Viridian, IV · Cerulean</em>), each inhabiting a luminous stained-glass compartment of the morphing 3×3×3 crystal.</li>
+        <li><strong>The Triad on Every Tier (1 – 10):</strong> Even at <em>Tier 1 · Foundations</em>, conditional gates/inhibitors, overlapping commitments, ongoing reserve constraints, and Anchor stabilization operate together — scaling monotonically through <em>Synthesis</em>.</li>
+        <li><strong>Simultaneous Animated Worlds &amp; Flow Ribbons:</strong> Four large primary locus worlds and active relational operator worlds animate live inside the morphing optical-quartz crystal, linked by glowing directional flow ribbons and controller tethers.</li>
         <li><strong>Continuous Evolution &amp; N-Back Echo:</strong> Early (26%) and late (74%) configurations blend smoothly—order matters. Before the field from <em>N</em> pulses earlier returns, choose a locus send (<kbd>A</kbd>, <kbd>F</kbd>, <kbd>J</kbd>, <kbd>L</kbd>), <kbd>Space</kbd> to Hold, or <kbd>E</kbd> to Anchor.</li>
-        <li><strong>Orbit, Pin &amp; Inspect:</strong> Drag the 3D crystal to view from any angle; <kbd>Shift</kbd>+click a locus to bookmark it; pause to replay exact 0%, 26%, 74%, Move, and Echo states.</li>
+        <li><strong>Orbit, Click &amp; Inspect:</strong> Drag the 3D crystal to view from any angle; click any animated locus world directly (or <kbd>Shift</kbd>+click to bookmark it); pause to replay exact 0%, 26%, 74%, Move, and Echo states.</li>
       </ul>
     </div>
   </section>
@@ -344,6 +356,6 @@
     </div>
   </section>
 
-  <script type="module" src="./app.mjs?v=manifold2"></script>
+  <script type="module" src="./app.mjs?v=manifold3"></script>
 </body>
 </html>

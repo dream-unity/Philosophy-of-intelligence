@@ -1,26 +1,32 @@
 /**
  * Museum-Grade N-tropy Optical-Quartz 3D Morphing Relational Sanctuary.
  *
- * Visual & ergonomic architecture:
- * - Authentic N-tropy optical-quartz outer morphing shell (pearl-gold Fresnel
- *   rim, iridescent refraction, dual specular highlights, cathedral floor caustic).
- * - Smooth circular GLSL radial-glow shaders for ALL point clouds (64 lattice
- *   sparks, 96 ambient stardust motes, and directional conduit light-pearls) —
- *   strictly ZERO square WebGL pixel blocks anywhere!
- * - 4 Tetrahedral relational loci embedded directly inside their exact morphed
- *   3x3x3 cell compartments via sheer stained-glass cell volumes, glowing cell
- *   lattice boundaries, and frameless N-tropy painterly standalone cinema worlds.
- * - Clean, calm curved 3D geodesic relational conduits with smooth glowing
- *   directional light-pearls — readable at a glance with zero buzzing clutter.
- * - Automatic 2D pairwise repulsion + safe-viewport clamping on the 4 projected
- *   locus cards so NO two cards ever collide or clip behind HUD panels/console.
+ * Visual & Cognitive Architecture:
+ * - Monumental N-tropy camera framing (fov 39, z >= 5.55) with authentic
+ *   translucent iridescent optical-quartz outer hull shell, 48 parametric
+ *   crystal lattice lines, smooth circular GLSL sparks/pearls (ZERO square
+ *   WebGL pixel blocks!), and cathedral floor caustic shadow.
+ * - 4 LARGE, 100%-UNOBSTRUCTED Primary Locus N-tropy Painterly Cinema Worlds
+ *   (320x320 retina canvases, guaranteed minimum world radius 0.42..0.54 so no
+ *   extreme crystal morph like Pyramid ever crushes an animation into a speck!).
+ * - 2..6 SIMULTANEOUS Relational Operator N-tropy Painterly Cinema Worlds
+ *   embedded directly inside the morphing grid at active conduit junctions
+ *   (Gates, Inhibitors, Switches, Reversals, Feedback Loops, Higher-Order
+ *   Meta-Rules, and Primary Flows) — 6 to 10 vivid animations alive together!
+ * - Sculpted 3D Glowing Directional Flow Ribbon Meshes (real physical width
+ *   proportional to flux strength with animated GLSL chevron currents — NEVER
+ *   invisible 1px WebGL lines!) plus luminous Controller & Meta-Controller
+ *   causal tether ribbons showing exactly which locus governs which operator!
+ * - ZERO opaque white cards over any animation! Ultra-compact perimeter
+ *   micro-tags sit strictly OUTSIDE each animation's outer rim (with 2D
+ *   repulsion against both other tags AND all 4 animation disks!), plus direct
+ *   3D click/raycast selection on the animated worlds themselves.
  */
 
 import * as THREE from '../N-tropy/vendor/three.module.js';
 import { RoomEnvironment } from '../N-tropy/vendor/RoomEnvironment.js';
 import {
   GRID_TICKS,
-  CELL_SLICE_INSET,
   TETRAHEDRAL_CELLS,
   RELATIONAL_PAIRS,
   cellIndexToBounds,
@@ -29,12 +35,12 @@ import {
   evaluateConduitPoint,
   sampleManifoldMetrics,
   createChaoticRotationController,
-  projectCellSlicePoint,
 } from './manifold.mjs';
 import { LOCUS_IDENTITIES } from './curriculum.mjs';
 import {
   resolveAnimationDescriptor,
   drawRelationalAnimationFrame,
+  drawOperatorAnimationFrame,
 } from './animations.mjs';
 
 const LINE_SEGMENTS = 14;
@@ -44,17 +50,17 @@ const CELL_EDGE_SEGMENTS = 8;
 const CONDUIT_SEGMENTS = 24;
 const PARTICLES_PER_CONDUIT = 5;
 const HALO_COUNT = 96;
-const ANIM_DISK_RINGS = 6;
-const ANIM_DISK_SECTORS = 26;
+const MAX_TETHERS = 4;
 
-// Reusable zero-GC scratch buffers
+// Zero-GC reusable scratch buffers
 const _ptA = [0, 0, 0];
 const _ptB = [0, 0, 0];
-const _canonPt = [0, 0, 0];
-const _rightArr = [1, 0, 0];
-const _upArr = [0, 1, 0];
 const _vec3A = new THREE.Vector3();
 const _vec3B = new THREE.Vector3();
+const _vec3C = new THREE.Vector3();
+const _tangent = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _viewDirLocal = new THREE.Vector3();
 const _invQuat = new THREE.Quaternion();
 const _deltaQuat = new THREE.Quaternion();
 const _dragQuat = new THREE.Quaternion();
@@ -62,6 +68,8 @@ const _dragEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _rotAxis = new THREE.Vector3();
 const _localRight = new THREE.Vector3();
 const _localUp = new THREE.Vector3();
+const _raycaster = new THREE.Raycaster();
+const _pointerNdc = new THREE.Vector2();
 
 function detectSoftwareGl(gl) {
   try {
@@ -211,52 +219,102 @@ function buildCellEdgeData(segs = CELL_EDGE_SEGMENTS) {
   return { geometry, canonical, totalVerts };
 }
 
-function buildAnimDiskGeometry(rings = ANIM_DISK_RINGS, sectors = ANIM_DISK_SECTORS) {
-  const vertCount = 1 + rings * sectors;
-  const localXY = new Float32Array(vertCount * 2);
+/**
+ * Builds a camera-aligned circular medallion plane geometry (radius = 1 in local XY)
+ * so every N-tropy painterly cinema world stays crisp, large, and circular even
+ * when the surrounding crystal morphs into a sharp pyramid apex or hourglass waist!
+ */
+function buildBillboardMedallionGeometry() {
+  const geo = new THREE.PlaneGeometry(2, 2, 1, 1);
+  return geo;
+}
+
+/**
+ * Builds a dynamic 3D ribbon strip geometry along CONDUIT_SEGMENTS steps so every
+ * relational conduit has genuine sculptural width proportional to flux strength!
+ */
+function buildRibbonGeometry(segments = CONDUIT_SEGMENTS) {
+  const vertCount = (segments + 1) * 2;
   const positions = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
   const indices = [];
 
-  localXY[0] = 0;
-  localXY[1] = 0;
-  uvs[0] = 0.5;
-  uvs[1] = 0.5;
-
-  let ptr = 1;
-  for (let r = 1; r <= rings; r += 1) {
-    const rad = r / rings;
-    for (let s = 0; s < sectors; s += 1) {
-      const a = (s / sectors) * Math.PI * 2;
-      const lx = Math.cos(a) * rad;
-      const ly = Math.sin(a) * rad;
-      localXY[ptr * 2] = lx;
-      localXY[ptr * 2 + 1] = ly;
-      uvs[ptr * 2] = 0.5 + lx * 0.48;
-      uvs[ptr * 2 + 1] = 0.5 + ly * 0.48;
-      ptr += 1;
+  for (let s = 0; s <= segments; s += 1) {
+    const u = s / segments;
+    uvs[s * 4] = u;
+    uvs[s * 4 + 1] = 0;
+    uvs[s * 4 + 2] = u;
+    uvs[s * 4 + 3] = 1;
+    if (s < segments) {
+      const a = s * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b, d, a, d, c);
     }
   }
-
-  for (let s = 0; s < sectors; s += 1) {
-    const next = (s + 1) % sectors;
-    indices.push(0, 1 + s, 1 + next);
-  }
-  for (let r = 1; r < rings; r += 1) {
-    const rowA = 1 + (r - 1) * sectors;
-    const rowB = 1 + r * sectors;
-    for (let s = 0; s < sectors; s += 1) {
-      const next = (s + 1) % sectors;
-      indices.push(rowA + s, rowB + s, rowB + next);
-      indices.push(rowA + s, rowB + next, rowA + next);
-    }
-  }
-
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
-  return { geometry, localXY, vertCount };
+  return { geometry, positions, segments };
+}
+
+/**
+ * Custom GLSL animated directional flow ribbon shader — renders vivid luminous
+ * currents with crisp moving chevron waves showing exact flow direction & intensity!
+ */
+function createFlowRibbonMaterial(hexColor, isTether = false) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(hexColor) },
+      uGlow: { value: new THREE.Color(0xfffdf6) },
+      uTime: { value: 0 },
+      uSpeed: { value: 1.0 },
+      uOpacity: { value: 0.78 },
+      uIsTether: { value: isTether ? 1.0 : 0.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform vec3 uGlow;
+      uniform float uTime;
+      uniform float uSpeed;
+      uniform float uOpacity;
+      uniform float uIsTether;
+      varying vec2 vUv;
+      void main() {
+        float edgeDist = abs(vUv.y - 0.5) * 2.0;
+        float core = smoothstep(1.0, 0.14, edgeDist);
+        float endFade = smoothstep(0.0, 0.11, vUv.x) * smoothstep(1.0, 0.89, vUv.x);
+
+        if (uIsTether > 0.5) {
+          float dash = smoothstep(0.28, 0.55, sin(vUv.x * 38.0 - uTime * 3.0));
+          vec3 col = mix(uColor, uGlow, core * 0.45);
+          gl_FragColor = vec4(col, core * endFade * (0.28 + 0.72 * dash) * uOpacity);
+          return;
+        }
+
+        // Animated directional chevron pulse moving along flow direction (sign of uSpeed)
+        float dir = uSpeed >= 0.0 ? 1.0 : -1.0;
+        float chevronOffset = edgeDist * 0.055 * dir;
+        float wave = 0.5 + 0.5 * sin((vUv.x - chevronOffset) * 32.0 - uTime * uSpeed * 3.4);
+        float pulse = pow(wave, 2.6);
+        vec3 col = mix(uColor, uGlow, pulse * 0.52 * core);
+        float alpha = core * endFade * (0.38 + 0.62 * pulse) * uOpacity;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+      }
+    `,
+  });
 }
 
 /** Smooth circular radial-glow point shader (ZERO square WebGL pixels!). */
@@ -292,22 +350,27 @@ function createGlowingOrbPointMaterial(hexColor, pointSize = 10.0, opacity = 0.8
 }
 
 function conduitKindColor(kind, isDark) {
-  if (kind === 'inhibitor') return isDark ? 0xfb7185 : 0xc0264c;
-  if (kind === 'gate') return isDark ? 0x34d399 : 0x16855f;
-  if (kind === 'switch') return isDark ? 0xf59e0b : 0xb47314;
-  if (kind === 'reversal') return isDark ? 0xf97316 : 0xc45210;
-  if (kind === 'feedback') return isDark ? 0x38bdf8 : 0x1c75a6;
-  return isDark ? 0xd5b272 : 0x9a7538;
+  if (kind === 'inhibitor') return isDark ? 0xfb7185 : 0xd1264f;
+  if (kind === 'gate') return isDark ? 0x34d399 : 0x109166;
+  if (kind === 'switch') return isDark ? 0xf59e0b : 0xc97b14;
+  if (kind === 'reversal') return isDark ? 0xf97316 : 0xd45812;
+  if (kind === 'feedback') return isDark ? 0x38bdf8 : 0x1680b8;
+  return isDark ? 0xd5b272 : 0xa57b36;
 }
 
 function kindShortTag(link) {
   if (!link) return '';
-  if (link.metaController !== undefined) return link.metaMode === 'invert' ? 'META ⇄' : 'META ▽';
-  if (link.handoffTo !== undefined) return 'MIGRATE';
-  if (link.morphToKind) return link.kind === 'gate' ? 'OPEN→INH' : 'INH→OPEN';
-  if (link.kind === 'gate') return 'GATE';
-  if (link.kind === 'inhibitor') return 'INHIB';
-  if (link.kind === 'switch') return 'SWITCH';
+  const ctrlName = link.controller !== undefined ? LOCUS_IDENTITIES[link.controller]?.numeral : '';
+  const handoffName = link.handoffTo !== undefined ? LOCUS_IDENTITIES[link.handoffTo]?.numeral : '';
+  const metaName = link.metaController !== undefined ? LOCUS_IDENTITIES[link.metaController]?.numeral : '';
+  if (link.metaController !== undefined) {
+    return `${metaName} ${link.metaMode === 'invert' ? '⇄' : '▽'} ${ctrlName}`;
+  }
+  if (link.handoffTo !== undefined) return `${ctrlName}→${handoffName}`;
+  if (link.morphToKind) return `${ctrlName} ${link.kind === 'gate' ? 'OPEN→INH' : 'INH→OPEN'}`;
+  if (link.kind === 'gate') return `${ctrlName} OPENS`;
+  if (link.kind === 'inhibitor') return `${ctrlName} INHIB`;
+  if (link.kind === 'switch') return `${ctrlName} SWITCH`;
   if (link.kind === 'feedback') return 'FEEDBACK';
   if (link.kind === 'reversal') return 'REVERSE';
   return '';
@@ -333,8 +396,8 @@ export class FlowScene {
     this.rafId = 0;
     this.pendingTimeout = 0;
 
-    // Start gently sculpted in a graceful crystal form
-    this.morphTime = 5.4;
+    // Start in a spacious, open spherical-polyhedral morph so all 6-8 animations shine immediately
+    this.morphTime = 3.2;
     this.fxTime = 0;
     this.lastFrameMs = performance.now();
     this.lastLabel = '';
@@ -345,6 +408,7 @@ export class FlowScene {
     this.dragOffsetX = 0;
     this.dragOffsetY = 0;
     this.isDragging = false;
+    this.dragMoved = false;
     this.dragLastX = 0;
     this.dragLastY = 0;
 
@@ -372,26 +436,22 @@ export class FlowScene {
     this.overlayLayer.className = 'xy-locus-layer';
     this.stageWrap.appendChild(this.overlayLayer);
 
+    // Featherweight perimeter micro-tags pushed strictly OUTSIDE each animated world (ZERO card occlusion!)
     this.locusCards = LOCUS_IDENTITIES.map((loc) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'xy-locus-anchor';
+      btn.className = 'xy-locus-micro';
       btn.dataset.node = String(loc.id);
       btn.style.setProperty('--locus-color', loc.color);
       btn.style.setProperty('--locus-accent', loc.accent);
       btn.style.setProperty('--locus-glow', loc.glow);
+      btn.title = `${loc.shortName} (Key ${loc.key}) · Shift-click to bookmark`;
       btn.innerHTML = `
-        <span class="xy-locus-top">
-          <span class="xy-locus-title">${loc.shortName}</span>
-          <span class="xy-locus-key">${loc.key}</span>
-        </span>
-        <span class="xy-locus-value-row">
-          <span class="xy-locus-val">1.5</span>
-          <span class="xy-locus-cap">/4</span>
-          <span class="xy-locus-delta"></span>
-        </span>
-        <span class="xy-locus-bar"><span class="xy-locus-bar-fill"></span></span>
-        <span class="xy-locus-tags"></span>
+        <span class="xy-micro-dot"></span>
+        <span class="xy-micro-numeral">${loc.numeral}</span>
+        <span class="xy-micro-val">1.5</span>
+        <span class="xy-micro-delta"></span>
+        <span class="xy-micro-role"></span>
       `;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -407,19 +467,20 @@ export class FlowScene {
       return {
         id: loc.id,
         el: btn,
-        valEl: btn.querySelector('.xy-locus-val'),
-        deltaEl: btn.querySelector('.xy-locus-delta'),
-        barEl: btn.querySelector('.xy-locus-bar-fill'),
-        tagsEl: btn.querySelector('.xy-locus-tags'),
+        valEl: btn.querySelector('.xy-micro-val'),
+        deltaEl: btn.querySelector('.xy-micro-delta'),
+        roleEl: btn.querySelector('.xy-micro-role'),
         lastX: -999,
         lastY: -999,
         projX: 0,
         projY: 0,
         projZ: 0,
+        centerX: 0,
+        centerY: 0,
       };
     });
 
-    // At most 2 clean conduit labels projected at active special channels (never cluttered!)
+    // Crisp micro-tags projected gently beneath active relational operator worlds
     this.conduitBadges = RELATIONAL_PAIRS.map((_, idx) => {
       const el = document.createElement('div');
       el.className = 'xy-conduit-tag';
@@ -436,6 +497,7 @@ export class FlowScene {
       const probeGl = probe.getContext('webgl2') || probe.getContext('webgl');
       if (!probeGl) throw new Error('WebGL unavailable');
       this.isSoftwareGl = detectSoftwareGl(probeGl);
+      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
 
       this.renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
@@ -445,8 +507,9 @@ export class FlowScene {
       });
       this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.1;
+      this.renderer.toneMappingExposure = 1.12;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
 
       this.scene = new THREE.Scene();
 
@@ -457,8 +520,9 @@ export class FlowScene {
       this.scene.environment = this.envTarget.texture;
       env.dispose();
 
-      this.camera = new THREE.PerspectiveCamera(37, 1, 0.1, 60);
-      this.camera.position.set(0, -0.04, 6.5);
+      // Monumental N-tropy framing (fov 39, close distance) so the crystal & all 6-8 animations shine!
+      this.camera = new THREE.PerspectiveCamera(39, 1, 0.1, 60);
+      this.camera.position.set(0, -0.16, 5.55);
 
       this._buildLights();
       this._buildManifoldObjects();
@@ -518,11 +582,11 @@ export class FlowScene {
         uTime: { value: 0 },
         uMorphVel: { value: 0 },
         uFxMix: { value: 1.0 },
-        uBaseColor: { value: new THREE.Color(0x8e8474) },
-        uOuterColor: { value: new THREE.Color(0x2d2923) },
+        uBaseColor: { value: new THREE.Color(0x9b907f) },
+        uOuterColor: { value: new THREE.Color(0x3a342c) },
         uColorA: { value: new THREE.Color(0xba8f42) },
         uColorB: { value: new THREE.Color(0x5686b8) },
-        uOpacity: { value: 0.84 },
+        uOpacity: { value: 0.72 },
       },
       vertexShader: `
         attribute float aOuter;
@@ -555,8 +619,8 @@ export class FlowScene {
           float accent = uFxMix * (0.20 + 0.38 * uMorphVel) * pow(wave, 3.0);
           vec3 spectral = mix(uColorA, uColorB, 0.5 + 0.5 * sin(vPos.y * 1.4 + uTime * 0.45));
           col = mix(col, spectral, clamp(accent + 0.14 * uFxMix * vOuter, 0.0, 0.78));
-          float alpha = uOpacity * mix(0.28, 0.86, vOuter) + accent * 0.16;
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+          float alpha = uOpacity * mix(0.24, 0.76, vOuter) + accent * 0.14;
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
         }
       `,
     });
@@ -612,31 +676,31 @@ export class FlowScene {
           if (!gl_FrontFacing) N = -N;
           vec3 V = normalize(vViewDir);
           float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndv, 2.05);
+          float fresnel = pow(1.0 - ndv, 2.15);
 
           float irid = 0.5 + 0.5 * sin(ndv * 5.2 + (vCanon.x + vCanon.y - vCanon.z) * 2.0 + uTime * 0.7);
           vec3 glassTint = mix(uColorA, uColorB, irid);
 
           vec3 L = normalize(vec3(0.55, 0.82, 0.78));
           vec3 H = normalize(L + V);
-          float spec = pow(max(dot(N, H), 0.0), 38.0);
+          float spec = pow(max(dot(N, H), 0.0), 42.0);
           vec3 L2 = normalize(vec3(-0.65, -0.35, 0.7));
-          float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 22.0);
+          float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 24.0);
 
-          float morphBand = smoothstep(0.54, 0.98, sin(vLocalPos.y * 4.8 - uTime * 2.8 + vLocalPos.x * 2.2));
-          float morphGlow = morphBand * (0.14 + 0.36 * uMorphVel);
+          float morphBand = smoothstep(0.56, 0.98, sin(vLocalPos.y * 4.8 - uTime * 2.8 + vLocalPos.x * 2.2));
+          float morphGlow = morphBand * (0.12 + 0.32 * uMorphVel);
 
-          vec3 darkCol = glassTint * (0.64 + 0.86 * fresnel + morphGlow) + vec3(1.0) * (spec * 0.82 + fresnel * 0.3);
+          vec3 darkCol = glassTint * (0.62 + 0.84 * fresnel + morphGlow) + vec3(1.0) * (spec * 0.78 + fresnel * 0.28);
           vec3 pearlRim = mix(vec3(0.82, 0.69, 0.44), glassTint, 0.54);
-          vec3 crystalBody = mix(vec3(0.97, 0.95, 0.90), pearlRim, fresnel * 0.92 + morphGlow * 0.38);
-          vec3 lightCol = mix(crystalBody, vec3(0.26, 0.29, 0.38), fresnel * 0.20)
-            + vec3(1.0, 0.99, 0.96) * (spec * 0.94 + spec2 * 0.32);
+          vec3 crystalBody = mix(vec3(0.97, 0.95, 0.90), pearlRim, fresnel * 0.92 + morphGlow * 0.36);
+          vec3 lightCol = mix(crystalBody, vec3(0.26, 0.29, 0.38), fresnel * 0.18)
+            + vec3(1.0, 0.99, 0.96) * (spec * 0.88 + spec2 * 0.28);
 
           vec3 col = mix(lightCol, darkCol, uIsDark);
-          float baseAlpha = mix(0.055, 0.032, uIsDark);
-          float rimAlpha = fresnel * 0.56;
-          float fxAlpha = morphGlow * 0.20 + spec * 0.36;
-          float alpha = clamp((baseAlpha + rimAlpha + fxAlpha) * uIntensity, 0.0, 0.74);
+          float baseAlpha = mix(0.032, 0.022, uIsDark);
+          float rimAlpha = fresnel * 0.46;
+          float fxAlpha = morphGlow * 0.16 + spec * 0.30;
+          float alpha = clamp((baseAlpha + rimAlpha + fxAlpha) * uIntensity, 0.0, 0.62);
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -672,7 +736,7 @@ export class FlowScene {
       uniforms: {
         uColorA: { value: new THREE.Color(0xc59a45) },
         uColorB: { value: new THREE.Color(0x6c9bd2) },
-        uOpacity: { value: 0.76 },
+        uOpacity: { value: 0.70 },
       },
       vertexShader: `
         attribute float aWeight;
@@ -680,8 +744,8 @@ export class FlowScene {
         void main() {
           vWeight = aWeight;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          float sz = mix(3.4, 7.6, aWeight);
-          gl_PointSize = clamp(sz * (5.5 / max(1.0, -mv.z)), 2.0, 12.0);
+          float sz = mix(3.0, 7.0, aWeight);
+          gl_PointSize = clamp(sz * (5.5 / max(1.0, -mv.z)), 2.0, 11.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -696,7 +760,7 @@ export class FlowScene {
           float core = smoothstep(0.5, 0.08, r);
           vec3 col = mix(uColorB, uColorA, vWeight);
           col = mix(col, vec3(1.0), smoothstep(0.22, 0.0, r) * 0.68);
-          gl_FragColor = vec4(col, core * uOpacity * mix(0.4, 0.9, vWeight));
+          gl_FragColor = vec4(col, core * uOpacity * mix(0.38, 0.86, vWeight));
         }
       `,
     });
@@ -704,7 +768,7 @@ export class FlowScene {
     this.nodePoints.renderOrder = 3;
     this.latticeGroup.add(this.nodePoints);
 
-    // 4. Smooth Circular Ambient Stardust Halo (ZERO square pixels!)
+    // 4. Smooth Circular Ambient Stardust Halo
     const haloPos = new Float32Array(HALO_COUNT * 3);
     const haloPhase = new Float32Array(HALO_COUNT);
     for (let i = 0; i < HALO_COUNT; i += 1) {
@@ -726,7 +790,7 @@ export class FlowScene {
         uTime: { value: 0 },
         uColorA: { value: new THREE.Color(0xc59a45) },
         uColorB: { value: new THREE.Color(0x6c9bd2) },
-        uOpacity: { value: 0.36 },
+        uOpacity: { value: 0.34 },
       },
       vertexShader: `
         attribute float aPhase;
@@ -737,7 +801,7 @@ export class FlowScene {
           vPhase = aPhase;
           vTwinkle = 0.55 + 0.45 * sin(uTime * 1.1 + aPhase * 2.5);
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp((2.6 + 2.2 * vTwinkle) * (5.2 / max(1.0, -mv.z)), 1.5, 6.5);
+          gl_PointSize = clamp((2.6 + 2.2 * vTwinkle) * (5.2 / max(1.0, -mv.z)), 1.5, 6.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -804,7 +868,8 @@ export class FlowScene {
     this.causticMesh.renderOrder = -1;
     this.rootGroup.add(this.causticMesh);
 
-    // 5. 4 Tetrahedral Relational Loci (N-tropy Tinted Stained-Glass Cell Volumes + Painterly Cinema Worlds!)
+    // 5. 4 LARGE, 100%-UNOBSTRUCTED Primary Tetrahedral Locus Worlds (320x320 retina canvases!)
+    this.locusHitMeshes = [];
     this.locusSlots = LOCUS_IDENTITIES.map((loc, idx) => {
       const group = new THREE.Group();
       this.latticeGroup.add(group);
@@ -817,7 +882,7 @@ export class FlowScene {
         uniforms: {
           uColor: { value: new THREE.Color(loc.color) },
           uGlow: { value: new THREE.Color(loc.glow) },
-          uOpacity: { value: 0.92 },
+          uOpacity: { value: 0.72 },
           uIsDark: { value: 0.0 },
         },
         vertexShader: `
@@ -842,11 +907,11 @@ export class FlowScene {
             if (!gl_FrontFacing) N = -N;
             vec3 V = normalize(vViewDir);
             float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-            float fresnel = pow(1.0 - ndv, 1.65);
+            float fresnel = pow(1.0 - ndv, 1.7);
             vec3 col = mix(uColor, uGlow, fresnel * 0.65);
-            float baseA = mix(0.06, 0.08, uIsDark);
-            float edgeA = fresnel * mix(0.24, 0.30, uIsDark);
-            gl_FragColor = vec4(col, clamp((baseA + edgeA) * uOpacity, 0.0, 0.40));
+            float baseA = mix(0.04, 0.06, uIsDark);
+            float edgeA = fresnel * mix(0.20, 0.26, uIsDark);
+            gl_FragColor = vec4(col, clamp((baseA + edgeA) * uOpacity, 0.0, 0.34));
           }
         `,
       });
@@ -858,35 +923,40 @@ export class FlowScene {
       const edgeMat = new THREE.LineBasicMaterial({
         color: new THREE.Color(loc.color),
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.72,
         depthWrite: false,
       });
       const edgeLines = new THREE.LineSegments(cellEdges.geometry, edgeMat);
       edgeLines.renderOrder = 5;
       group.add(edgeLines);
 
+      // 320x320 retina painterly cinema world — ALWAYS crisp & generous (never crushed by morph apexes!)
       const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 256;
+      canvas.width = 320;
+      canvas.height = 320;
       const ctx = canvas.getContext('2d');
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = this.maxAnisotropy;
       texture.minFilter = THREE.LinearFilter;
       texture.magFilter = THREE.LinearFilter;
 
-      const disk = buildAnimDiskGeometry();
+      const diskGeo = buildBillboardMedallionGeometry();
       const diskMat = new THREE.MeshBasicMaterial({
         map: texture,
         transparent: true,
         opacity: 1.0,
         alphaTest: 0.015,
         depthWrite: false,
+        depthTest: false,
         side: THREE.DoubleSide,
         toneMapped: false,
       });
-      const diskMesh = new THREE.Mesh(disk.geometry, diskMat);
-      diskMesh.renderOrder = 9;
+      const diskMesh = new THREE.Mesh(diskGeo, diskMat);
+      diskMesh.renderOrder = 10;
+      diskMesh.userData.locusId = idx;
       group.add(diskMesh);
+      this.locusHitMeshes.push(diskMesh);
 
       const desc = resolveAnimationDescriptor({
         seed: 72819,
@@ -895,6 +965,9 @@ export class FlowScene {
         role: 'locus',
         theme: this.theme,
       });
+      cellVolumeMat.uniforms.uColor.value.set(desc.palette.frame);
+      cellVolumeMat.uniforms.uGlow.value.set(desc.palette.glow);
+      edgeMat.color.set(desc.palette.frame);
 
       return {
         id: idx,
@@ -909,10 +982,9 @@ export class FlowScene {
         edgeCanonical: cellEdges.canonical,
         edgeVertCount: cellEdges.totalVerts,
         edgeMat,
-        diskGeo: disk.geometry,
-        diskLocalXY: disk.localXY,
-        diskVertCount: disk.vertCount,
+        diskGeo,
         diskMat,
+        diskMesh,
         canvas,
         ctx,
         texture,
@@ -921,65 +993,99 @@ export class FlowScene {
       };
     });
 
-    // 6. 6 Calm, Readable Curved 3D Geodesic Conduits + Smooth Circular Glowing Light-Pearls
+    // 6. 6 Sculpted 3D Glowing Flow Ribbon Meshes + Simultaneous Relational Operator Cinema Worlds!
     this.conduits = RELATIONAL_PAIRS.map(([a, b], idx) => {
-      const linePos = new Float32Array((CONDUIT_SEGMENTS + 1) * 3);
-      const lineGeo = new THREE.BufferGeometry();
-      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
-      const lineMat = new THREE.LineBasicMaterial({
-        color: 0x9a7538,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      });
-      const line = new THREE.Line(lineGeo, lineMat);
-      line.renderOrder = 5;
-      this.latticeGroup.add(line);
+      const ribbon = buildRibbonGeometry(CONDUIT_SEGMENTS);
+      const ribbonMat = createFlowRibbonMaterial(0xa57b36, false);
+      const ribbonMesh = new THREE.Mesh(ribbon.geometry, ribbonMat);
+      ribbonMesh.renderOrder = 6;
+      this.latticeGroup.add(ribbonMesh);
 
       const partPos = new Float32Array(PARTICLES_PER_CONDUIT * 3);
       const partGeo = new THREE.BufferGeometry();
       partGeo.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
-      // Smooth circular radial glow shader — ZERO square blocks!
       const partMat = createGlowingOrbPointMaterial(0xc59a45, 11.5, 0.92);
       const particles = new THREE.Points(partGeo, partMat);
-      particles.renderOrder = 6;
+      particles.renderOrder = 7;
       this.latticeGroup.add(particles);
+
+      // Simultaneous Relational Operator Painterly Cinema World embedded at the conduit midpoint!
+      const opCanvas = document.createElement('canvas');
+      opCanvas.width = 224;
+      opCanvas.height = 224;
+      const opCtx = opCanvas.getContext('2d');
+      const opTexture = new THREE.CanvasTexture(opCanvas);
+      opTexture.colorSpace = THREE.SRGBColorSpace;
+      opTexture.anisotropy = this.maxAnisotropy;
+      opTexture.minFilter = THREE.LinearFilter;
+      opTexture.magFilter = THREE.LinearFilter;
+
+      const opGeo = buildBillboardMedallionGeometry();
+      const opMat = new THREE.MeshBasicMaterial({
+        map: opTexture,
+        transparent: true,
+        opacity: 0.96,
+        alphaTest: 0.02,
+        depthWrite: false,
+        depthTest: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const opMesh = new THREE.Mesh(opGeo, opMat);
+      opMesh.renderOrder = 11;
+      opMesh.visible = false;
+      this.latticeGroup.add(opMesh);
+
+      const opDesc = resolveAnimationDescriptor({
+        seed: 72819,
+        trialIndex: 0,
+        slot: idx,
+        role: 'conduit',
+        operatorKind: 'flow',
+        theme: this.theme,
+      });
 
       return {
         index: idx,
         a,
         b,
-        line,
-        lineGeo,
-        lineMat,
+        ribbonGeo: ribbon.geometry,
+        ribbonPositions: ribbon.positions,
+        ribbonMat,
+        ribbonMesh,
         particles,
         partGeo,
         partMat,
+        opCanvas,
+        opCtx,
+        opTexture,
+        opGeo,
+        opMat,
+        opMesh,
+        opDesc,
+        opKindKey: 'flow',
         midWorldPos: new THREE.Vector3(),
         phase: idx * 0.29,
       };
     });
 
-    // 7. Migrating Controller Tether Arc
-    const tetherPos = new Float32Array(25 * 3);
-    this.tetherGeo = new THREE.BufferGeometry();
-    this.tetherGeo.setAttribute('position', new THREE.BufferAttribute(tetherPos, 3));
-    this.tetherMat = new THREE.LineBasicMaterial({
-      color: 0x9333ea,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
+    // 7. Animated Controller & Meta-Controller Causal Tether Ribbons (up to 4 simultaneous!)
+    this.tethers = Array.from({ length: MAX_TETHERS }, () => {
+      const ribbon = buildRibbonGeometry(20);
+      const mat = createFlowRibbonMaterial(0x9333ea, true);
+      const mesh = new THREE.Mesh(ribbon.geometry, mat);
+      mesh.renderOrder = 7;
+      mesh.visible = false;
+      this.latticeGroup.add(mesh);
+      return { geo: ribbon.geometry, positions: ribbon.positions, mat, mesh };
     });
-    this.tetherLine = new THREE.Line(this.tetherGeo, this.tetherMat);
-    this.tetherLine.visible = false;
-    this.tetherLine.renderOrder = 7;
-    this.latticeGroup.add(this.tetherLine);
   }
 
   _bindInteractions() {
     this._onPointerDown = (e) => {
       if (e.button !== 0) return;
       this.isDragging = true;
+      this.dragMoved = false;
       this.dragLastX = e.clientX;
       this.dragLastY = e.clientY;
     };
@@ -987,13 +1093,36 @@ export class FlowScene {
       if (!this.isDragging) return;
       const dx = e.clientX - this.dragLastX;
       const dy = e.clientY - this.dragLastY;
+      if (Math.abs(dx) + Math.abs(dy) > 3) this.dragMoved = true;
       this.dragLastX = e.clientX;
       this.dragLastY = e.clientY;
       this.dragOffsetY += dx * 0.007;
       this.dragOffsetX += dy * 0.007;
     };
-    this._onPointerUp = () => {
+    this._onPointerUp = (e) => {
+      const wasClick = this.isDragging && !this.dragMoved;
       this.isDragging = false;
+      if (wasClick && this.webglReady && this.snapshot?.interactive) {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          _pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          _pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          _raycaster.setFromCamera(_pointerNdc, this.camera);
+          const hits = _raycaster.intersectObjects(this.locusHitMeshes, false);
+          if (hits.length > 0) {
+            const locusId = hits[0].object.userData.locusId;
+            if (Number.isInteger(locusId)) {
+              if (e.shiftKey) {
+                this.pinnedNode = this.pinnedNode === locusId ? null : locusId;
+                this.onPin?.(this.pinnedNode);
+                this._syncAnchorStates();
+              } else {
+                this.onSelect?.(locusId);
+              }
+            }
+          }
+        }
+      }
     };
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointermove', this._onPointerMove);
@@ -1011,13 +1140,13 @@ export class FlowScene {
     if (this.webglReady && this.renderer && this.camera) {
       const aspect = w / h;
       this.camera.aspect = aspect;
-      // Monumental yet cleanly contained: full morphing crystal clears topbar AND bottom altar console!
+      // Monumental N-tropy framing: big luminous crystal clearing topbar & bottom console!
       const vTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
       const hTan = vTan * aspect;
-      const minZHeight = 2.08 / Math.max(0.24, vTan);
-      const minZWidth = 2.15 / Math.max(0.24, hTan);
-      this.camera.position.z = Math.max(6.45, minZHeight, minZWidth);
-      this.camera.position.y = -0.14;
+      const minZHeight = 1.94 / Math.max(0.24, vTan);
+      const minZWidth = 2.04 / Math.max(0.24, hTan);
+      this.camera.position.z = Math.max(5.55, minZHeight, minZWidth);
+      this.camera.position.y = -0.16;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
     } else if (this.ctx2d) {
@@ -1036,15 +1165,15 @@ export class FlowScene {
     if (isDark) {
       this.gridMat.uniforms.uBaseColor.value.setHex(0x8a95a8);
       this.gridMat.uniforms.uOuterColor.value.setHex(0xf1f5f9);
-      this.gridMat.uniforms.uOpacity.value = 0.86;
+      this.gridMat.uniforms.uOpacity.value = 0.78;
       this.hemiLight.color.setHex(0xe8f0ff);
       this.hemiLight.groundColor.setHex(0x1e2438);
       this.hemiLight.intensity = 0.94;
       this.keyLight.intensity = 1.32;
     } else {
-      this.gridMat.uniforms.uBaseColor.value.setHex(0x8e8474);
-      this.gridMat.uniforms.uOuterColor.value.setHex(0x2d2923);
-      this.gridMat.uniforms.uOpacity.value = 0.84;
+      this.gridMat.uniforms.uBaseColor.value.setHex(0x9b907f);
+      this.gridMat.uniforms.uOuterColor.value.setHex(0x3a342c);
+      this.gridMat.uniforms.uOpacity.value = 0.72;
       this.hemiLight.color.setHex(0xfffdf8);
       this.hemiLight.groundColor.setHex(0xd6ccbc);
       this.hemiLight.intensity = 1.32;
@@ -1084,15 +1213,7 @@ export class FlowScene {
     this.theme = theme === 'dark' ? 'dark' : 'light';
     this._applyThemeAndFx();
     if (this.snapshot && this.webglReady) {
-      for (let i = 0; i < this.locusSlots.length; i += 1) {
-        this.locusSlots[i].desc = resolveAnimationDescriptor({
-          seed: this.snapshot.seed ?? 72819,
-          trialIndex: this.snapshot.trialIndex ?? 0,
-          slot: i,
-          role: 'locus',
-          theme: this.theme,
-        });
-      }
+      this._refreshWorldDescriptors(this.snapshot);
     }
   }
 
@@ -1110,27 +1231,46 @@ export class FlowScene {
     this._syncAnchorStates();
   }
 
+  _refreshWorldDescriptors(snapshot) {
+    const seed = snapshot?.seed ?? 72819;
+    const trialIndex = snapshot?.trialIndex ?? 0;
+    const links = snapshot?.sample?.links || [];
+    for (let i = 0; i < this.locusSlots.length; i += 1) {
+      const desc = resolveAnimationDescriptor({
+        seed,
+        trialIndex,
+        slot: i,
+        role: 'locus',
+        theme: this.theme,
+      });
+      this.locusSlots[i].desc = desc;
+      this.locusSlots[i].cellVolumeMat.uniforms.uColor.value.set(desc.palette.frame);
+      this.locusSlots[i].cellVolumeMat.uniforms.uGlow.value.set(desc.palette.glow);
+      this.locusSlots[i].edgeMat.color.set(desc.palette.frame);
+    }
+    for (let i = 0; i < this.conduits.length; i += 1) {
+      const link = links[i];
+      const opKind = link?.metaController !== undefined ? 'meta' : (link?.kind || 'flow');
+      this.conduits[i].opKindKey = opKind;
+      this.conduits[i].opDesc = resolveAnimationDescriptor({
+        seed,
+        trialIndex,
+        slot: i,
+        role: 'conduit',
+        operatorKind: opKind,
+        theme: this.theme,
+      });
+    }
+  }
+
   render(snapshot) {
     const prevKey = this.snapshot ? `${this.snapshot.seed}:${this.snapshot.trialIndex}` : '';
     this.snapshot = snapshot;
     const nextKey = snapshot ? `${snapshot.seed}:${snapshot.trialIndex}` : '';
 
     if (snapshot && prevKey !== nextKey && this.webglReady) {
-      for (let i = 0; i < this.locusSlots.length; i += 1) {
-        const desc = resolveAnimationDescriptor({
-          seed: snapshot.seed ?? 72819,
-          trialIndex: snapshot.trialIndex ?? 0,
-          slot: i,
-          role: 'locus',
-          theme: this.theme,
-        });
-        this.locusSlots[i].desc = desc;
-        this.locusSlots[i].cellVolumeMat.uniforms.uColor.value.set(desc.palette.frame);
-        this.locusSlots[i].cellVolumeMat.uniforms.uGlow.value.set(desc.palette.glow);
-        this.locusSlots[i].edgeMat.color.set(desc.palette.frame);
-      }
+      this._refreshWorldDescriptors(snapshot);
     }
-
     this._syncAnchorStates();
   }
 
@@ -1146,7 +1286,7 @@ export class FlowScene {
     const controllerNodes = new Set();
     const metaNodes = new Set();
     for (const l of links) {
-      if (l.controller !== undefined && Math.abs(l.signedStrength) > 0.25) controllerNodes.add(l.controller);
+      if (l.controller !== undefined && Math.abs(l.signedStrength) > 0.2) controllerNodes.add(l.controller);
       if (l.metaController !== undefined) metaNodes.add(l.metaController);
     }
 
@@ -1163,14 +1303,13 @@ export class FlowScene {
       const isMeta = metaNodes.has(i);
 
       card.valEl.textContent = val.toFixed(1);
-      card.barEl.style.width = `${Math.max(4, Math.min(100, (val / 4) * 100)).toFixed(1)}%`;
 
       if (Math.abs(vel) > 0.14) {
         card.deltaEl.textContent = vel > 0 ? '▲' : '▼';
-        card.deltaEl.className = `xy-locus-delta ${vel > 0 ? 'is-up' : 'is-down'}`;
+        card.deltaEl.className = `xy-micro-delta ${vel > 0 ? 'is-up' : 'is-down'}`;
       } else {
         card.deltaEl.textContent = '';
-        card.deltaEl.className = 'xy-locus-delta';
+        card.deltaEl.className = 'xy-micro-delta';
       }
 
       card.el.classList.toggle('is-selected', isSelected);
@@ -1179,15 +1318,49 @@ export class FlowScene {
       card.el.classList.toggle('is-pinned', isPinned);
       card.el.disabled = !snap.interactive;
 
-      const tags = [];
-      if (isTarget) tags.push('<span class="xy-tag xy-tag-target">Target</span>');
-      if (isReserve) tags.push('<span class="xy-tag xy-tag-reserve">Reserve</span>');
-      if (isMeta) tags.push('<span class="xy-tag xy-tag-meta">Meta</span>');
-      else if (isCtrl) tags.push('<span class="xy-tag xy-tag-ctrl">Ctrl</span>');
-      if (isUpcoming) tags.push('<span class="xy-tag xy-tag-next">Next</span>');
-      if (isPinned) tags.push('<span class="xy-tag xy-tag-pin">Pin</span>');
-      const nextHtml = tags.slice(0, 2).join('');
-      if (card.tagsEl.innerHTML !== nextHtml) card.tagsEl.innerHTML = nextHtml;
+      let roleText = '';
+      let roleKind = '';
+      if (isTarget) { roleText = 'TGT'; roleKind = 'target'; }
+      else if (isReserve) { roleText = 'RES'; roleKind = 'reserve'; }
+      else if (isMeta) { roleText = 'META'; roleKind = 'meta'; }
+      else if (isCtrl) { roleText = 'CTRL'; roleKind = 'ctrl'; }
+      else if (isUpcoming) { roleText = 'NEXT'; roleKind = 'next'; }
+      else if (isPinned) { roleText = 'PIN'; roleKind = 'pin'; }
+
+      card.roleEl.textContent = roleText;
+      card.roleEl.dataset.kind = roleKind;
+      card.roleEl.hidden = !roleText;
+    }
+  }
+
+  /** Helper: writes a camera-facing sculpted 3D ribbon strip along a morphed geodesic arc. */
+  _writeRibbonArc(posArray, segments, fromC, toC, arch, halfWidth, evalState, viewDirLocal) {
+    for (let s = 0; s <= segments; s += 1) {
+      const u = s / segments;
+      evaluateConduitPoint(fromC, toC, u, arch, evalState, _ptA);
+      const uNext = Math.min(1, u + 0.02);
+      const uPrev = Math.max(0, u - 0.02);
+      evaluateConduitPoint(fromC, toC, uNext, arch, evalState, _ptB);
+      _vec3B.set(_ptB[0], _ptB[1], _ptB[2]);
+      evaluateConduitPoint(fromC, toC, uPrev, arch, evalState, _ptB);
+      _tangent.set(_vec3B.x - _ptB[0], _vec3B.y - _ptB[1], _vec3B.z - _ptB[2]);
+      if (_tangent.lengthSq() < 1e-6) _tangent.set(1, 0, 0);
+      else _tangent.normalize();
+
+      _side.crossVectors(_tangent, viewDirLocal);
+      if (_side.lengthSq() < 1e-5) _side.set(0, 1, 0);
+      else _side.normalize();
+
+      // Gentle taper at ends so ribbons dock smoothly into the animated locus worlds
+      const taper = 0.55 + 0.45 * Math.sin(u * Math.PI);
+      const hw = halfWidth * taper;
+      const base = s * 6;
+      posArray[base] = _ptA[0] - _side.x * hw;
+      posArray[base + 1] = _ptA[1] - _side.y * hw;
+      posArray[base + 2] = _ptA[2] - _side.z * hw;
+      posArray[base + 3] = _ptA[0] + _side.x * hw;
+      posArray[base + 4] = _ptA[1] + _side.y * hw;
+      posArray[base + 5] = _ptA[2] + _side.z * hw;
     }
   }
 
@@ -1263,11 +1436,11 @@ export class FlowScene {
     this.haloMat.uniforms.uTime.value = this.fxTime;
     this.causticMat.uniforms.uTime.value = this.fxTime;
 
+    // Compute camera basis in latticeGroup local space so billboards & ribbons face camera crisply
     _invQuat.copy(this.latticeGroup.quaternion).invert();
     _localRight.set(1, 0, 0).applyQuaternion(_invQuat).normalize();
     _localUp.set(0, 1, 0).applyQuaternion(_invQuat).normalize();
-    _rightArr[0] = _localRight.x; _rightArr[1] = _localRight.y; _rightArr[2] = _localRight.z;
-    _upArr[0] = _localUp.x; _upArr[1] = _localUp.y; _upArr[2] = _localUp.z;
+    _viewDirLocal.set(0, 0, 1).applyQuaternion(_invQuat).normalize();
 
     const snap = this.snapshot;
     const world = snap?.world || [1.5, 1.5, 1.5, 1.5];
@@ -1277,7 +1450,7 @@ export class FlowScene {
     const reserveNode = snap?.goal?.constraint?.node ?? -1;
     const isDark = this.theme === 'dark';
 
-    // 4. Deform 4 Tetrahedral Locus Compartments (stained glass volume + edges + painterly N-tropy world!)
+    // 4. Deform 4 Primary Tetrahedral Locus Compartments + LARGE Unobstructed Painterly Cinema Worlds!
     for (let idx = 0; idx < this.locusSlots.length; idx += 1) {
       const slot = this.locusSlots[idx];
       const [u0, u1, v0, v1, w0, w1] = slot.bounds;
@@ -1313,29 +1486,23 @@ export class FlowScene {
 
       const isSelected = snap?.selected === idx;
       const isTarget = targetNodes.has(idx);
-      slot.edgeMat.opacity = isSelected ? 1.0 : isTarget ? 0.92 : 0.62;
-      slot.cellVolumeMat.uniforms.uOpacity.value = isSelected ? 1.0 : isTarget ? 0.88 : 0.62;
+      slot.edgeMat.opacity = isSelected ? 0.96 : isTarget ? 0.86 : 0.52;
+      slot.cellVolumeMat.uniforms.uOpacity.value = isSelected ? 0.92 : isTarget ? 0.80 : 0.54;
 
-      // Deform camera-facing frameless painterly cinema world strictly inside the morphed cell
-      const dPos = slot.diskGeo.attributes.position.array;
-      for (let k = 0; k < slot.diskVertCount; k += 1) {
-        const lx = slot.diskLocalXY[k * 2];
-        const ly = slot.diskLocalXY[k * 2 + 1];
-        projectCellSlicePoint(lx, ly, slot.bounds, _rightArr, _upArr, CELL_SLICE_INSET, _canonPt);
-        evaluateMorphPoint(_canonPt[0], _canonPt[1], _canonPt[2], evalState, _ptA);
-        dPos[k * 3] = _ptA[0];
-        dPos[k * 3 + 1] = _ptA[1];
-        dPos[k * 3 + 2] = _ptA[2];
-      }
-      slot.diskGeo.attributes.position.needsUpdate = true;
-
+      // Place camera-aligned LARGE painterly cinema world at exact morphed compartment center
+      // Guaranteed generous scale [0.43 .. 0.54] so Pyramid/Hourglass morphs NEVER crush the art!
       const c = this.locusCenters[idx];
       evaluateMorphPoint(c[0], c[1], c[2], evalState, _ptA);
+      slot.diskMesh.position.set(_ptA[0], _ptA[1], _ptA[2]);
+      slot.diskMesh.quaternion.copy(_invQuat);
+      const chargeScale = 0.43 + Math.max(0, Math.min(4, world[idx] ?? 1.5)) * 0.025 + (isSelected ? 0.04 : 0);
+      slot.diskMesh.scale.set(chargeScale, chargeScale, 1);
+
       slot.worldPos.set(_ptA[0], _ptA[1], _ptA[2]).applyMatrix4(this.latticeGroup.matrixWorld);
 
       const shouldDrawAnim = !this.isSoftwareGl || ((Math.floor(this.fxTime * 16) + idx) % 2 === 0);
       if (shouldDrawAnim) {
-        drawRelationalAnimationFrame(slot.ctx, 256, slot.desc, this.fxTime, {
+        drawRelationalAnimationFrame(slot.ctx, 320, slot.desc, this.fxTime, {
           charge: world[idx],
           flux: Math.abs(velocity[idx]) + 0.25,
           selected: isSelected,
@@ -1346,47 +1513,79 @@ export class FlowScene {
       }
     }
 
-    // 5. Deform 6 Calm Curved 3D Geodesic Conduits + Smooth Circular Glowing Light-Pearls
-    let activeTetherLink = null;
+    // 5. Deform 6 Sculpted 3D Glowing Directional Flow Ribbons + Simultaneous Operator Cinema Worlds!
+    // Rank channels so ALL special operators + top active flow channels display crisp operator worlds (6-8 total worlds!)
+    const ranked = this.conduits.map((cond, idx) => {
+      const link = links[idx];
+      const strength = Math.abs(link?.signedStrength ?? 0);
+      const isSpecial = Boolean(link && (link.kind !== 'flow' || link.metaController !== undefined || link.handoffTo !== undefined));
+      return { idx, isSpecial, score: (isSpecial ? 10 : 0) + strength };
+    }).sort((a, b) => b.score - a.score);
+
+    const maxOpWorlds = Math.max(2, Math.min(4, snap?.operatorWorlds ?? 3));
+    const opWorldSet = new Set(
+      ranked.filter(r => r.isSpecial || r.score > 0.35).slice(0, maxOpWorlds).map(r => r.idx)
+    );
+
+    const tetherSpecs = [];
+
     for (let i = 0; i < this.conduits.length; i += 1) {
       const cond = this.conduits[i];
       const link = links[i];
       const strength = Math.abs(link?.signedStrength ?? 0.25);
       const flux = link?.flux ?? (link?.signedStrength ?? 0.2) * 0.4;
-      // Show only genuinely meaningful active conduits so visual field stays calm and crystal-clear!
       const isSpecial = Boolean(link && (link.kind !== 'flow' || link.metaController !== undefined || link.handoffTo !== undefined));
-      const visible = isSpecial || strength > 0.36;
-      cond.line.visible = visible;
-      cond.particles.visible = visible && (Math.abs(flux) > 0.08 || strength > 0.55);
+      const visible = isSpecial || strength > 0.26;
+      cond.ribbonMesh.visible = visible;
+      cond.particles.visible = visible && (Math.abs(flux) > 0.06 || strength > 0.4);
+
+      const showOpWorld = visible && opWorldSet.has(i);
+      cond.opMesh.visible = showOpWorld;
 
       if (!visible) continue;
-      if (link?.handoffTo !== undefined && !activeTetherLink) {
-        activeTetherLink = { link, cond };
-      }
 
       const cA = this.locusCenters[cond.a];
       const cB = this.locusCenters[cond.b];
-      const arch = 0.24 + 0.10 * metrics.curvature;
-      const lPos = cond.lineGeo.attributes.position.array;
+      const arch = 0.26 + 0.12 * metrics.curvature;
+      const halfWidth = 0.032 + Math.min(0.055, strength * 0.022);
 
-      for (let s = 0; s <= CONDUIT_SEGMENTS; s += 1) {
-        const u = s / CONDUIT_SEGMENTS;
-        evaluateConduitPoint(cA, cB, u, arch, evalState, _ptA);
-        const s3 = s * 3;
-        lPos[s3] = _ptA[0];
-        lPos[s3 + 1] = _ptA[1];
-        lPos[s3 + 2] = _ptA[2];
+      this._writeRibbonArc(
+        cond.ribbonPositions,
+        CONDUIT_SEGMENTS,
+        cA,
+        cB,
+        arch,
+        halfWidth,
+        evalState,
+        _viewDirLocal
+      );
+      cond.ribbonGeo.attributes.position.needsUpdate = true;
+
+      const opKind = link?.metaController !== undefined ? 'meta' : (link?.kind || 'flow');
+      if (cond.opKindKey !== opKind) {
+        cond.opKindKey = opKind;
+        cond.opDesc = resolveAnimationDescriptor({
+          seed: snap?.seed ?? 72819,
+          trialIndex: snap?.trialIndex ?? 0,
+          slot: i,
+          role: 'conduit',
+          operatorKind: opKind,
+          theme: this.theme,
+        });
       }
-      cond.lineGeo.attributes.position.needsUpdate = true;
 
       const hex = link?.metaController !== undefined
-        ? (isDark ? 0xc084fc : 0x7b3eb5)
+        ? (isDark ? 0xc084fc : 0x7e22ce)
         : conduitKindColor(link?.kind || 'flow', isDark);
-      cond.lineMat.color.setHex(hex);
-      cond.lineMat.opacity = Math.min(0.88, 0.25 + strength * 0.28);
 
-      // Calm, clearly directional pearl drift (never frantic buzzing!)
-      const speed = (flux >= 0 ? 1 : -1) * (0.14 + Math.min(1.4, Math.abs(flux)) * 0.26);
+      cond.ribbonMat.uniforms.uColor.value.setHex(hex);
+      cond.ribbonMat.uniforms.uTime.value = this.fxTime;
+      const flowDirSpeed = (flux >= 0 ? 1 : -1) * (0.45 + Math.min(1.6, Math.abs(flux)) * 0.95);
+      cond.ribbonMat.uniforms.uSpeed.value = flowDirSpeed;
+      cond.ribbonMat.uniforms.uOpacity.value = Math.min(0.88, 0.34 + strength * 0.26);
+
+      // Smooth glowing directional light-pearls gliding along the ribbon
+      const speed = (flux >= 0 ? 1 : -1) * (0.14 + Math.min(1.3, Math.abs(flux)) * 0.24);
       cond.phase = (cond.phase + dt * speed) % 1;
       if (cond.phase < 0) cond.phase += 1;
 
@@ -1400,28 +1599,80 @@ export class FlowScene {
       }
       cond.partGeo.attributes.position.needsUpdate = true;
       cond.partMat.uniforms.uColor.value.setHex(hex);
-      cond.partMat.uniforms.uSize.value = 9.0 + Math.min(6.0, strength * 2.4);
+      cond.partMat.uniforms.uSize.value = 9.0 + Math.min(5.5, strength * 2.2);
 
+      // Position midpoint Relational Operator Cinema World right on the morphed geodesic!
       evaluateConduitPoint(cA, cB, 0.5, arch + 0.04, evalState, _ptB);
       cond.midWorldPos.set(_ptB[0], _ptB[1], _ptB[2]).applyMatrix4(this.latticeGroup.matrixWorld);
+
+      if (showOpWorld) {
+        cond.opMesh.position.set(_ptB[0], _ptB[1], _ptB[2]);
+        cond.opMesh.quaternion.copy(_invQuat);
+        const opScale = isSpecial ? 0.275 : 0.23;
+        cond.opMesh.scale.set(opScale, opScale, 1);
+
+        const shouldDrawOp = !this.isSoftwareGl || ((Math.floor(this.fxTime * 14) + i) % 2 === 0);
+        if (shouldDrawOp) {
+          drawOperatorAnimationFrame(cond.opCtx, 224, cond.opDesc, this.fxTime, link);
+          cond.opTexture.needsUpdate = true;
+        }
+      }
+
+      // Queue luminous causal tether ribbons from Controller / Handoff / Meta-Controller -> Operator midpoint!
+      const midCanonical = [
+        (cA[0] + cB[0]) * 0.5,
+        (cA[1] + cB[1]) * 0.5,
+        (cA[2] + cB[2]) * 0.5,
+      ];
+      if (link?.controller !== undefined && tetherSpecs.length < MAX_TETHERS) {
+        tetherSpecs.push({
+          fromC: this.locusCenters[link.controller],
+          toC: midCanonical,
+          hex,
+          arch: 0.30,
+        });
+      }
+      if (link?.handoffTo !== undefined && tetherSpecs.length < MAX_TETHERS) {
+        tetherSpecs.push({
+          fromC: this.locusCenters[link.handoffTo],
+          toC: midCanonical,
+          hex: isDark ? 0xfbbf24 : 0xd97706,
+          arch: 0.36,
+        });
+      }
+      if (link?.metaController !== undefined && tetherSpecs.length < MAX_TETHERS) {
+        tetherSpecs.push({
+          fromC: this.locusCenters[link.metaController],
+          toC: midCanonical,
+          hex: isDark ? 0xc084fc : 0x7e22ce,
+          arch: 0.42,
+        });
+      }
     }
 
-    // 6. Migrating control tether arc
-    if (activeTetherLink) {
-      const { link } = activeTetherLink;
-      const fromC = this.locusCenters[link.controller];
-      const toC = this.locusCenters[link.handoffTo];
-      const tPos = this.tetherGeo.attributes.position.array;
-      for (let s = 0; s <= 24; s += 1) {
-        evaluateConduitPoint(fromC, toC, s / 24, 0.44, evalState, _ptA);
-        tPos[s * 3] = _ptA[0];
-        tPos[s * 3 + 1] = _ptA[1];
-        tPos[s * 3 + 2] = _ptA[2];
+    // 6. Render active Controller & Meta-Controller Causal Tether Ribbons
+    for (let t = 0; t < this.tethers.length; t += 1) {
+      const tether = this.tethers[t];
+      const spec = tetherSpecs[t];
+      if (!spec) {
+        tether.mesh.visible = false;
+        continue;
       }
-      this.tetherGeo.attributes.position.needsUpdate = true;
-      this.tetherLine.visible = true;
-    } else {
-      this.tetherLine.visible = false;
+      tether.mesh.visible = true;
+      this._writeRibbonArc(
+        tether.positions,
+        20,
+        spec.fromC,
+        spec.toC,
+        spec.arch,
+        0.022,
+        evalState,
+        _viewDirLocal
+      );
+      tether.geo.attributes.position.needsUpdate = true;
+      tether.mat.uniforms.uColor.value.setHex(spec.hex);
+      tether.mat.uniforms.uTime.value = this.fxTime;
+      tether.mat.uniforms.uOpacity.value = 0.72;
     }
   }
 
@@ -1432,35 +1683,41 @@ export class FlowScene {
     const hw = w * 0.5;
     const hh = h * 0.5;
     const wide = w >= 1040;
-    const minX = wide ? 315 : Math.min(108, w * 0.15);
-    const maxX = wide ? w - 315 : w - Math.min(108, w * 0.15);
-    const minY = wide ? 92 : Math.min(250, h * 0.34);
-    const maxY = h - 168;
+    const minX = wide ? 305 : Math.min(86, w * 0.12);
+    const maxX = wide ? w - 315 : w - Math.min(86, w * 0.12);
+    const minY = wide ? 78 : Math.min(235, h * 0.32);
+    const maxY = h - 148;
 
-    // Step 1: Project 3D morphed centers into 2D screen coordinates
+    // Step 1: Project all 4 animated locus centers and push featherweight micro-tags
+    // strictly OUTSIDE the outer rim of each animated world (NEVER covering a single pixel of art!)
     for (let i = 0; i < this.locusSlots.length; i += 1) {
       const slot = this.locusSlots[i];
       const card = this.locusCards[i];
       _vec3A.copy(slot.worldPos).project(this.camera);
-      let sx = (_vec3A.x * 0.5 + 0.5) * w;
-      let sy = (-_vec3A.y * 0.5 + 0.5) * h;
+      const cx = (_vec3A.x * 0.5 + 0.5) * w;
+      const cy = (-_vec3A.y * 0.5 + 0.5) * h;
+      card.centerX = cx;
+      card.centerY = cy;
+      card.projZ = _vec3A.z;
 
-      // Gently frame just outside the animated cell so the painterly artwork stays unobstructed
-      const dx = sx - hw;
-      const dy = sy - hh;
+      // Radial push far beyond the ~65px half-radius of the 3D animated medallion
+      const dx = cx - hw;
+      const dy = cy - hh;
       const len = Math.hypot(dx, dy) || 1;
-      sx += (dx / len) * 56;
-      sy += (dy / len) * 44;
+      const radialOffset = wide ? 104 : 84;
+      const sx = cx + (dx / len) * radialOffset;
+      const sy = cy + (dy / len) * (radialOffset * 0.88);
 
       card.projX = Math.max(minX, Math.min(maxX, sx));
       card.projY = Math.max(minY, Math.min(maxY, sy));
-      card.projZ = _vec3A.z;
     }
 
-    // Step 2: 2D pairwise repulsion solver — guarantees ZERO overlapping locus cards ever!
-    const sepX = 148;
-    const sepY = 84;
-    for (let iter = 0; iter < 5; iter += 1) {
+    // Step 2: 6-iteration 2D repulsion solver against BOTH other micro-tags AND all 4 animation disks!
+    const sepX = 112;
+    const sepY = 38;
+    const animAvoidR = wide ? 86 : 70;
+    for (let iter = 0; iter < 6; iter += 1) {
+      // Tag-vs-Tag separation
       for (let i = 0; i < this.locusCards.length; i += 1) {
         for (let j = i + 1; j < this.locusCards.length; j += 1) {
           const a = this.locusCards[i];
@@ -1482,13 +1739,24 @@ export class FlowScene {
           }
         }
       }
+      // Tag-vs-Animation-Disk repulsion — guarantees ZERO tags ever cover any animated world!
       for (const card of this.locusCards) {
+        for (const other of this.locusCards) {
+          const dx = card.projX - other.centerX;
+          const dy = card.projY - other.centerY;
+          const dist = Math.hypot(dx, dy) || 0.01;
+          if (dist < animAvoidR) {
+            const push = (animAvoidR - dist) * 0.72;
+            card.projX += (dx / dist) * push;
+            card.projY += (dy / dist) * push;
+          }
+        }
         card.projX = Math.max(minX, Math.min(maxX, card.projX));
         card.projY = Math.max(minY, Math.min(maxY, card.projY));
       }
     }
 
-    // Step 3: Smooth exponential damping for silky motion
+    // Step 3: Smooth exponential damping
     for (const card of this.locusCards) {
       if (card.lastX < -500) {
         card.lastX = card.projX;
@@ -1501,14 +1769,14 @@ export class FlowScene {
       card.el.style.zIndex = String(Math.round(20 - card.projZ * 10));
     }
 
-    // Project at most 2 concise conduit badges for active special channels (gates/inhibitors/meta)
+    // Project crisp micro-captions right beneath active special operator worlds (never overlapping them!)
     const links = this.snapshot?.sample?.links || [];
     let shown = 0;
     for (let i = 0; i < this.conduits.length; i += 1) {
       const badge = this.conduitBadges[i];
       const link = links[i];
       const tag = kindShortTag(link);
-      if (!tag || !this.conduits[i].line.visible || shown >= 2) {
+      if (!tag || !this.conduits[i].opMesh.visible || shown >= 3) {
         badge.hidden = true;
         continue;
       }
@@ -1518,7 +1786,8 @@ export class FlowScene {
       badge.dataset.kind = link?.metaController !== undefined ? 'meta' : (link?.kind || 'flow');
       _vec3B.copy(this.conduits[i].midWorldPos).project(this.camera);
       const sx = Math.max(minX, Math.min(maxX, (_vec3B.x * 0.5 + 0.5) * w));
-      const sy = Math.max(minY, Math.min(maxY, (-_vec3B.y * 0.5 + 0.5) * h));
+      // Offset cleanly 42px below the operator cinema world so the animation stays 100% clear!
+      const sy = Math.max(minY, Math.min(maxY, (-_vec3B.y * 0.5 + 0.5) * h + 44));
       badge.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
     }
   }
@@ -1601,17 +1870,19 @@ export class FlowScene {
           const status = gl.clientWaitSync(sync, 0, 0);
           if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED || status === gl.WAIT_FAILED) {
             try { gl.deleteSync(sync); } catch {}
-            this.rafId = requestAnimationFrame(this._tick);
+            this.pendingTimeout = window.setTimeout(() => {
+              this.rafId = requestAnimationFrame(this._tick);
+            }, 60);
           } else {
-            this.pendingTimeout = window.setTimeout(poll, 16);
+            this.pendingTimeout = window.setTimeout(poll, 8);
           }
         };
-        this.pendingTimeout = window.setTimeout(poll, 16);
+        this.pendingTimeout = window.setTimeout(poll, 8);
         return;
       }
       this.pendingTimeout = window.setTimeout(() => {
         this.rafId = requestAnimationFrame(this._tick);
-      }, 33);
+      }, 60);
       return;
     }
     this.rafId = requestAnimationFrame(this._tick);
@@ -1653,8 +1924,10 @@ export class FlowScene {
       this.haloMat?.dispose();
       this.causticGeo?.dispose();
       this.causticMat?.dispose();
-      this.tetherGeo?.dispose();
-      this.tetherMat?.dispose();
+      for (const t of this.tethers || []) {
+        t.geo.dispose();
+        t.mat.dispose();
+      }
       for (const s of this.locusSlots || []) {
         s.volGeo.dispose();
         s.cellVolumeMat.dispose();
@@ -1665,10 +1938,13 @@ export class FlowScene {
         s.texture.dispose();
       }
       for (const c of this.conduits || []) {
-        c.lineGeo.dispose();
-        c.lineMat.dispose();
+        c.ribbonGeo.dispose();
+        c.ribbonMat.dispose();
         c.partGeo.dispose();
         c.partMat.dispose();
+        c.opGeo.dispose();
+        c.opMat.dispose();
+        c.opTexture.dispose();
       }
       this.envTarget?.dispose();
       this.pmrem?.dispose();

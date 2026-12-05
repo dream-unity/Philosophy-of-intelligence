@@ -197,26 +197,32 @@ test('N-tropy 3D sanctuary UI is offline-clean, has no IQ mentions, and all app.
   assert.ok(!/backdrop-filter\s*:/i.test(css), 'style.css must avoid backdrop-filter over WebGL');
   assert.match(css, /100dvh/, 'style.css must use 100dvh so bottom controls stay visible on tablet/mobile viewports');
 
-  // Zero square WebGL PointsMaterial artifacts; smooth optical-quartz shaders & 2D locus repulsion
+  // Zero square WebGL PointsMaterial artifacts; sculpted 3D directional flow ribbons & unobstructed locus micro-tags
   assert.ok(!/\bPointsMaterial\b/.test(scene), 'scene.mjs must use circular GLSL shaders instead of square PointsMaterial');
-  assert.match(scene, /sepX|repulsion|_projectAnchorsTo2D/, 'scene.mjs must separate overlapping projected locus cards');
+  assert.match(scene, /buildRibbonGeometry/, 'scene.mjs must build sculpted 3D flow ribbon meshes instead of 1px lines');
+  assert.match(scene, /createFlowRibbonMaterial/, 'scene.mjs must render animated GLSL directional current ribbons');
+  assert.match(scene, /animAvoidR/, 'scene.mjs must push perimeter micro-tags outside all animation disks');
+  assert.ok(!/xy-locus-anchor/.test(scene) && !/xy-locus-anchor/.test(css), 'Bulky opaque .xy-locus-anchor cards must not cover animations');
+  assert.match(scene, /xy-locus-micro/, 'scene.mjs must render compact perimeter micro-tags');
 
-  // Visible labeled Settings button, direct Tier switcher, drawer close, and active-session End control
+  // Visible labeled Settings button, direct Tier switcher, drawer close, live law row, altar meters, and End control
   assert.match(html, /id="drawer-toggle"[\s\S]*?Settings/, 'Settings button must be visibly labeled');
   for (const reqId of [
     'scene-mount', 'play-btn', 'dock-end-btn', 'settings-drawer', 'drawer-close',
     'top-tier-prev', 'top-tier-open', 'top-tier-next',
     'tier-readout', 'tier-dots', 'form-name', 'trial-counter',
     'action-0', 'action-1', 'action-2', 'action-3', 'action-hold', 'action-stabilize',
-    'reserve-bar', 'next-goal', 'inspect-bar',
+    'val-locus-0', 'val-locus-1', 'val-locus-2', 'val-locus-3',
+    'bar-locus-0', 'bar-locus-1', 'bar-locus-2', 'bar-locus-3',
+    'active-rule', 'reserve-bar', 'next-goal', 'inspect-bar',
   ]) {
     assert.ok(staticSet.has(reqId), `index.html missing required sanctuary element #${reqId}`);
   }
 });
 
-test('10-tier curriculum starts calmly at Tier 1, scales complexity monotonically, and provides progression evaluation', async () => {
+test('10-tier curriculum enforces full Planning+Strategy+Relational triad on every tier and scales monotonically', async () => {
   const C = await import('../xyintelligence/curriculum.mjs');
-  assert.equal(C.DEFAULT_TIER_ID, 1, 'Game must start calmly at Tier 1 · Currents');
+  assert.equal(C.DEFAULT_TIER_ID, 1, 'Game must start calmly at Tier 1 · Foundations');
   assert.equal(C.TIERS.length, 10);
   let prevScore = -Infinity;
   for (const tier of C.TIERS) {
@@ -224,15 +230,39 @@ test('10-tier curriculum starts calmly at Tier 1, scales complexity monotonicall
     assert.ok(score > prevScore, `Tier ${tier.id} complexity (${score}) must strictly exceed previous (${prevScore})`);
     prevScore = score;
     assert.ok(!/\bIQ\b/i.test(tier.name) && !/\bIQ\b/i.test(tier.subtitle));
+    // Every single tier must enforce all three cognitive pillars simultaneously
+    assert.equal(tier.overlapping, true, `Tier ${tier.id} must enforce overlapping commitments (planning)`);
+    assert.equal(tier.constraints, true, `Tier ${tier.id} must enforce ongoing reserve constraints (strategy)`);
+    assert.equal(tier.allowStabilize, true, `Tier ${tier.id} must enable Anchor intervention (strategy)`);
+    assert.ok(tier.level >= 3, `Tier ${tier.id} must include conditional relational gates/inhibitors (relational reasoning)`);
+    assert.ok(tier.manifold.operatorWorlds >= 2, `Tier ${tier.id} must embed simultaneous relational operator animation worlds`);
   }
+  // Verify Tier 1 live session actually activates reserve constraint, Anchor readiness, and overlapping nextGoal
+  const t1 = C.getTier(1);
+  const s1 = S.createSession(
+    { n: t1.n, level: t1.level, horizon: t1.horizon, trials: t1.trials, seconds: t1.seconds },
+    101,
+    { dimensions: t1.dimensions, allowStabilize: t1.allowStabilize, overlapping: t1.overlapping, constraints: t1.constraints, strictObjective: true }
+  );
+  S.advance(s1);
+  const tr2 = S.currentTrial(s1);
+  assert.equal(tr2.allowStabilize, true);
+  assert.equal(tr2.stabilizeReady, true);
+  assert.ok(tr2.goal && tr2.goal.constraint, 'Tier 1 must include an active ongoing reserve constraint');
+  S.chooseAction(s1, E.HOLD);
+  S.advance(s1);
+  const tr3 = S.currentTrial(s1);
+  assert.ok(tr3.nextGoal, 'Tier 1 must disclose the overlapping next commitment before handoff');
+
   assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 88, goalsMet: 4, goalCycles: 5 }).direction, 'up');
   assert.equal(C.evaluateTierProgression(3, { scored: 10, accuracy: 30, goalsMet: 0, goalCycles: 4 }).direction, 'down');
   assert.equal(C.evaluateTierProgression(10, { scored: 10, accuracy: 95, goalsMet: 5, goalCycles: 5 }).direction, 'stay');
 });
 
-test('painterly animation engine wraps N-tropy standalone worlds into 400 unique deterministic scenes', async () => {
+test('painterly animation engine wraps N-tropy standalone worlds into 400 unique scenes across locus and operator roles', async () => {
   const A = await import('../xyintelligence/animations.mjs');
   assert.equal(A.ANIMATION_CATALOG_SIZE, 400, `Expected 400 painterly N-tropy worlds, got ${A.ANIMATION_CATALOG_SIZE}`);
+  assert.equal(typeof A.drawOperatorAnimationFrame, 'function', 'animations.mjs must export drawOperatorAnimationFrame');
   const catalog = A.enumerateAnimationCatalog();
   assert.equal(catalog.length, A.ANIMATION_CATALOG_SIZE);
   const uniqueKeys = new Set(catalog.map(item => item.key));
@@ -243,9 +273,11 @@ test('painterly animation engine wraps N-tropy standalone worlds into 400 unique
   assert.deepEqual(d1, d2);
   assert.ok(d1.ntropyDesc && typeof d1.ntropyDesc.sceneType === 'string');
   assert.ok(d1.palette && typeof d1.palette.frame === 'string' && typeof d1.palette.glow === 'string');
-  // Four slots in the same trial must display 4 distinct worlds
+  // Four locus slots + two simultaneous relational operator worlds in the same trial must display distinct worlds
   const four = [0, 1, 2, 3].map(slot => A.resolveAnimationDescriptor({ seed: 42, trialIndex: 3, slot, role: 'locus' }).worldId);
   assert.equal(new Set(four).size, 4, 'All 4 tetrahedral loci must show distinct animated worlds');
+  const ops = [0, 1, 2, 3].map(slot => A.resolveAnimationDescriptor({ seed: 42, trialIndex: 3, slot, role: 'conduit', operatorKind: slot % 2 ? 'gate' : 'inhibitor' }).worldId);
+  assert.equal(new Set(ops).size, 4, 'Simultaneous relational operator worlds must show distinct animated worlds');
 });
 
 test('3D morphing relational manifold preserves finite non-degenerate tetrahedral loci across forms', async () => {
