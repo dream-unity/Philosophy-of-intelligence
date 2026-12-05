@@ -1,22 +1,23 @@
 import {
   HOLD, STABILIZE, FIELD_STEPS,
   cardAt, initialWorld, advanceField, sampleField, stepWorld,
+  scoreGoal, scoreConstraint,
   describeCard, describeModifier, describeGoal, describeConstraint,
   describeForecast, describeForecastDetails, actionLabel, legalAction,
 } from './engine.mjs?v=field5';
 import {
   DEFAULT_SETTINGS, normalizeSettings, normalizeDimensions,
   createSession, currentTrial, chooseAction, clearAction, revealMemory,
-  tick, pauseSession, resumeSession, endSession, summarize, serializeSession, restoreSession,
+  tick, advance, pauseSession, resumeSession, endSession, summarize, serializeSession, restoreSession,
   explainContrast,
 } from './session.mjs?v=field5';
 import {
   TIERS, DEFAULT_TIER_ID, LOCUS_IDENTITIES,
   getTier, tierToSettings, tierToDimensions, tierToManifoldPrefs,
   evaluateTierProgression,
-} from './curriculum.mjs?v=manifold3';
-import { ANIMATION_CATALOG_SIZE } from './animations.mjs?v=manifold3';
-import { FlowScene } from './scene.mjs?v=manifold3';
+} from './curriculum.mjs?v=manifold4';
+import { ANIMATION_CATALOG_SIZE } from './animations.mjs?v=manifold4';
+import { FlowScene } from './scene.mjs?v=manifold4';
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,27 +46,46 @@ function presentLoci(text) {
   return out;
 }
 
+function shortMoveName(action) {
+  if (action === HOLD) return 'Hold (No send)';
+  if (action === STABILIZE) return 'Anchor (Calm wave)';
+  if (Number.isInteger(action) && action >= 0 && action < 4) {
+    const from = LOCUS_IDENTITIES[action];
+    const to = LOCUS_IDENTITIES[(action + 1) % 4];
+    return `${from.numeral} → ${to.numeral} (${from.name} → ${to.name})`;
+  }
+  return presentLoci(actionLabel(action));
+}
+
+function shortMoveKey(action) {
+  if (action === HOLD) return 'Space';
+  if (action === STABILIZE) return 'E';
+  if (Number.isInteger(action) && action >= 0 && action < 4) return LOCUS_IDENTITIES[action].key;
+  return '';
+}
+
 const KEYS = {
-  tier: 'poi.xytelligence.tier.v7',
-  prefs: 'poi.xytelligence.settings.v7',
-  dims: 'poi.xytelligence.dimensions.v7',
-  manifold: 'poi.xytelligence.manifold.v7',
-  guided: 'poi.xytelligence.guided.v7',
-  save: 'poi.xytelligence.session.v7',
-  stats: 'poi.xytelligence.results.v7',
-  theme: 'poi.xytelligence.theme.v7',
+  tier: 'poi.xytelligence.tier.v8',
+  prefs: 'poi.xytelligence.settings.v8',
+  dims: 'poi.xytelligence.dimensions.v8',
+  manifold: 'poi.xytelligence.manifold.v8',
+  coach: 'poi.xytelligence.coach.v8',
+  guided: 'poi.xytelligence.guided.v8',
+  save: 'poi.xytelligence.session.v8',
+  stats: 'poi.xytelligence.results.v8',
+  theme: 'poi.xytelligence.theme.v8',
 };
 
 const DIAGNOSTIC_LABELS = {
   myopic: 'Short-horizon (greedy) bias',
-  memoryLure: 'Current-cue interference',
+  memoryLure: 'Current-wave interference',
   orderConfusion: 'Early/late order confusion',
   endpointShortcut: 'Late-frame reading',
   strategyPersistence: 'Prior-move persistence',
   higherOrderMiss: 'Conditional / meta-rule miss',
   competingGoals: 'Competing dual-target trade-off',
   blocked: 'Blocked boundary send',
-  omission: 'Unanswered pulse',
+  omission: 'Unanswered turn',
 };
 
 function readStore(key, fallback) {
@@ -88,11 +108,12 @@ function announce(msg) {
   setText('announcement', presentLoci(msg));
 }
 
-// Persistent state initialization
+// Persistent state initialization (calm Tier 1 · Foundations with Live Coach ON by default)
 let activeTierId = getTier(readStore(KEYS.tier, DEFAULT_TIER_ID)).id;
 let settings = normalizeSettings(readStore(KEYS.prefs, tierToSettings(activeTierId, DEFAULT_SETTINGS)));
 let dimensions = normalizeDimensions(readStore(KEYS.dims, tierToDimensions(activeTierId)), settings);
 let manifoldPrefs = readStore(KEYS.manifold, tierToManifoldPrefs(activeTierId));
+let liveCoach = Boolean(readStore(KEYS.coach, getTier(activeTierId).beginnerCoach));
 let guidedMode = Boolean(readStore(KEYS.guided, false));
 let resultsHistory = readStore(KEYS.stats, []);
 if (!Array.isArray(resultsHistory)) resultsHistory = [];
@@ -109,11 +130,13 @@ try {
 let activeModal = null;
 let drawerOpen = false;
 let inspectState = null; // { record, stage: 'start'|'early'|'late'|'afterMove'|'afterEcho' }
+let hoveredAction = null; // 0..3, HOLD (-1), STABILIZE (4), or null
 let feedbackText = '';
 let feedbackKind = '';
 let feedbackUntil = 0;
 let lastFrameMs = performance.now();
 let lastSaveMs = lastFrameMs;
+let lastCoachTickMs = 0;
 let audioCtx = null;
 
 // Calm idle living 3D relational sculpture matching the currently selected tier!
@@ -121,12 +144,20 @@ const idleWorld = {
   seed: 72819,
   index: 0,
   world: initialWorld(72819),
-  card: cardAt(72819, 0, settings.level),
+  card: cardAt(72819, 0, settings.level, {
+    breadth: dimensions.relationalBreadth,
+    depth: dimensions.relationalDepth,
+    flexibility: dimensions.strategicFlexibility,
+    uncertainty: dimensions.uncertaintyManagement,
+  }),
   elapsedMs: 0,
-  durationMs: 15000,
+  durationMs: 24000,
 };
 
 const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+const isSessionRunning = () => Boolean(session && session.phase === 'running' && !session.paused);
+const isSessionPaused = () => Boolean(session && session.phase === 'running' && session.paused);
 
 // Instantiate N-tropy-grade 3D WebGL Morphing Relational Sanctuary
 const scene = new FlowScene(
@@ -192,6 +223,7 @@ function persistState() {
   writeStore(KEYS.prefs, settings);
   writeStore(KEYS.dims, dimensions);
   writeStore(KEYS.manifold, manifoldPrefs);
+  writeStore(KEYS.coach, liveCoach);
   writeStore(KEYS.guided, guidedMode);
   if (session && session.phase !== 'results') {
     try {
@@ -205,7 +237,7 @@ function persistState() {
   lastSaveMs = performance.now();
 }
 
-function setFeedback(text, kind = '', ms = 4200) {
+function setFeedback(text, kind = '', ms = 4800) {
   feedbackText = presentLoci(text);
   feedbackKind = kind;
   feedbackUntil = performance.now() + ms;
@@ -249,7 +281,13 @@ function selectTier(id) {
   settings = normalizeSettings(tierToSettings(tier.id, settings));
   dimensions = normalizeDimensions(tierToDimensions(tier.id), settings);
   manifoldPrefs = tierToManifoldPrefs(tier.id, manifoldPrefs);
-  idleWorld.card = cardAt(idleWorld.seed, idleWorld.index, settings.level);
+  liveCoach = Boolean(tier.beginnerCoach);
+  idleWorld.card = cardAt(idleWorld.seed, idleWorld.index, settings.level, {
+    breadth: dimensions.relationalBreadth,
+    depth: dimensions.relationalDepth,
+    flexibility: dimensions.strategicFlexibility,
+    uncertainty: dimensions.uncertaintyManagement,
+  });
   syncManifoldConfig();
   syncDrawerInputs();
   syncUI();
@@ -286,6 +324,7 @@ function syncDrawerInputs() {
   bindVal('set-seconds', settings.seconds, 'val-seconds', `${settings.seconds.toFixed(1)}s`);
   bindVal('set-trials', settings.trials, 'val-trials', String(settings.trials));
 
+  if ($('set-coach')) $('set-coach').checked = liveCoach;
   if ($('set-guided')) $('set-guided').checked = guidedMode;
   if ($('set-adaptive')) $('set-adaptive').checked = settings.adaptive;
   if ($('set-sound')) $('set-sound').checked = settings.sound;
@@ -301,16 +340,161 @@ function syncHeaderStatus() {
   setText('status-horizon', `${curSettings.horizon} ahead`);
 }
 
+function syncCoachButtons() {
+  const btn = $('coach-toggle');
+  if (btn) {
+    btn.textContent = liveCoach ? 'Coach: On' : 'Coach: Off';
+    btn.classList.toggle('is-active', liveCoach);
+  }
+  if ($('set-coach')) $('set-coach').checked = liveCoach;
+}
+
 function toggleDrawer(force) {
   drawerOpen = force === undefined ? !drawerOpen : Boolean(force);
   show('settings-drawer', drawerOpen);
   $('drawer-toggle')?.setAttribute('aria-expanded', String(drawerOpen));
   if (drawerOpen) {
-    if (session && session.phase === 'running') {
+    if (isSessionRunning()) {
       pauseSession(session);
       syncUI();
     }
     syncDrawerInputs();
+  }
+}
+
+/* ==========================================================================
+   Plain-English Coaching & Exact Live Move Outcome Preview
+   ========================================================================== */
+
+function formatReturningWave(modifier, sourcePulse) {
+  const type = typeof modifier === 'string' ? modifier : modifier?.type || 'normal';
+  if (type === 'reverse') return `Turn ${sourcePulse} replays backward (flows reversed)`;
+  if (type === 'double') return `Turn ${sourcePulse} replays at 2× strength (Anchor softens it)`;
+  return `Turn ${sourcePulse} replays forward (same wave)`;
+}
+
+function formatActiveRule(card, world = null) {
+  if (!card?.channels) return 'Colored ribbons carry energy smoothly between the 4 worlds.';
+  const ctrls = card.channels.filter(c => c.controller !== undefined);
+  if (!ctrls.length) return 'Energy flows steadily along the highlighted ribbons.';
+  const c = ctrls[0];
+  const aName = LOCUS_IDENTITIES[c.a]?.numeral;
+  const bName = LOCUS_IDENTITIES[c.b]?.numeral;
+  const ctrl = LOCUS_IDENTITIES[c.controller];
+  const thresh = Number(c.threshold ?? 1.5).toFixed(1);
+  const verb = c.kind === 'gate'
+    ? 'opens'
+    : c.kind === 'inhibitor'
+      ? 'blocks'
+      : c.kind === 'feedback'
+        ? 'regulates'
+        : 'reverses';
+
+  let status = '';
+  if (world) {
+    const val = Number(world[c.controller] ?? 1.5);
+    const active = val >= (c.threshold ?? 1.5);
+    if (c.kind === 'gate') status = ` · now ${val.toFixed(1)} (${active ? 'OPEN' : 'CLOSED'})`;
+    else if (c.kind === 'inhibitor') status = ` · now ${val.toFixed(1)} (${active ? 'BLOCKED' : 'FLOWING'})`;
+    else if (c.kind === 'switch') status = ` · now ${val.toFixed(1)} (${active ? 'REVERSED' : 'NORMAL'})`;
+  }
+
+  let text = `${ctrl.shortName} ${verb} ${aName}–${bName} when ≥ ${thresh}${status}`;
+  if (c.handoffTo !== undefined) text += ` (shifts to ${LOCUS_IDENTITIES[c.handoffTo]?.numeral})`;
+  if (c.morphToKind) text += ` (${c.kind === 'gate' ? 'gate→blocker' : 'blocker→gate'})`;
+  if (c.metaController !== undefined) {
+    text += ` · ${LOCUS_IDENTITIES[c.metaController]?.numeral} ${c.metaMode === 'invert' ? 'flips' : 'overrides'} rule`;
+  }
+  return text;
+}
+
+function previewMoveOutcome(trial, action) {
+  if (!trial || trial.warmup || !trial.goal) return null;
+  const liveEnd = advanceField(trial.world, trial.newCard, trial.liveStep, FIELD_STEPS, { type: 'normal' }).world;
+  const res = stepWorld(liveEnd, action, trial.activeCard, trial.modifier, { canStabilize: trial.stabilizeReady });
+  if (!res.valid) {
+    return {
+      tone: 'warn',
+      html: `<strong>${esc(shortMoveName(action))}:</strong> Not available right now (sender is empty or receiver is full).`,
+    };
+  }
+  const goalScore = scoreGoal(res.world, trial.goal);
+  const resCheck = scoreConstraint(res.world, trial.goal);
+  const parts = [];
+
+  for (const cond of trial.goal.conditions || []) {
+    const loc = LOCUS_IDENTITIES[cond.node];
+    const nowV = (trial.world[cond.node] ?? 0).toFixed(1);
+    const endV = (res.world[cond.node] ?? 0).toFixed(1);
+    const targetStr = cond.op === 'band' ? `${cond.low}–${cond.high}` : cond.op === 'min' ? `≥ ${cond.value}` : `≤ ${cond.value}`;
+    const met = cond.op === 'band'
+      ? (res.world[cond.node] >= cond.low - 0.05 && res.world[cond.node] <= cond.high + 0.05)
+      : cond.op === 'min'
+        ? res.world[cond.node] >= cond.value - 0.05
+        : res.world[cond.node] <= cond.value + 0.05;
+    parts.push(`${loc.numeral} ${nowV}→<strong>${endV}</strong> (${met ? '✓ in ' : 'target '}${targetStr})`);
+  }
+
+  if (trial.goal.constraint) {
+    const c = trial.goal.constraint;
+    const loc = LOCUS_IDENTITIES[c.node];
+    const endV = (res.world[c.node] ?? 0).toFixed(1);
+    parts.push(`Reserve ${loc.numeral} → <strong>${endV}</strong> (${resCheck.met ? '✓ safe' : '⚠ breaks limit!'})`);
+  }
+
+  const good = goalScore.met && resCheck.met;
+  const warn = !resCheck.met;
+  return {
+    tone: warn ? 'warn' : good ? 'good' : '',
+    html: `<strong>Preview · ${esc(shortMoveName(action))}:</strong> ${parts.join(' · ')}`,
+  };
+}
+
+function updateCoachBox(trial) {
+  const el = $('coach-box');
+  if (!el) return;
+  if (!liveCoach || !session || session.phase !== 'running' || !trial) {
+    el.hidden = true;
+    return;
+  }
+
+  if (trial.warmup) {
+    el.hidden = false;
+    el.className = 'xy-coach-box';
+    el.innerHTML = `<strong>Turn 1 (Watch Only):</strong> Watch which ribbons grow bright — this wave replays on Turn ${trial.pulse + session.settings.n}. Press <strong>Confirm</strong> (Enter) whenever you're ready.`;
+    return;
+  }
+
+  const previewAct = hoveredAction !== null ? hoveredAction : session.selected;
+  if (previewAct !== null) {
+    const prev = previewMoveOutcome(trial, previewAct);
+    if (prev) {
+      el.hidden = false;
+      el.className = `xy-coach-box${prev.tone === 'good' ? ' is-good' : prev.tone === 'warn' ? ' is-warn' : ''}`;
+      el.innerHTML = prev.html;
+      return;
+    }
+  }
+
+  // No move hovered/selected yet: offer a crisp 1-line Coach recommendation & explain why!
+  const withAnalysis = currentTrial(session, { analysis: true });
+  const bestList = withAnalysis?.analysis?.objectiveActions?.length
+    ? withAnalysis.analysis.objectiveActions
+    : withAnalysis?.analysis?.bestActions || [];
+  if (bestList.length) {
+    const best = bestList[0];
+    const keyHint = shortMoveKey(best);
+    const keyLabel = keyHint ? ` [${keyHint}]` : '';
+    const extra = best === STABILIZE
+      ? 'softens the returning wave so it stays under control.'
+      : best === HOLD
+        ? 'lets the natural flow and returning wave carry you into target.'
+        : 'shifts 1.0 energy clockwise to balance your Goal, Reserve, and Next turn.';
+    el.hidden = false;
+    el.className = 'xy-coach-box';
+    el.innerHTML = `<strong>Coach Tip:</strong> Try <strong>${esc(shortMoveName(best))}${esc(keyLabel)}</strong> — it ${extra} <em>Hover any button to preview its result.</em>`;
+  } else {
+    el.hidden = true;
   }
 }
 
@@ -322,6 +506,7 @@ function startFreshStream() {
   closeModals();
   toggleDrawer(false);
   inspectState = null;
+  hoveredAction = null;
   clearFeedback();
 
   const tier = getTier(activeTierId);
@@ -346,13 +531,13 @@ function handlePlayPause() {
     startFreshStream();
     return;
   }
-  if (session.phase === 'running') {
+  if (isSessionRunning()) {
     pauseSession(session);
     playTone(330, 0.08, 'sine', 0.045);
     syncUI();
     persistState();
     announce('Stream paused.');
-  } else if (session.phase === 'paused') {
+  } else if (isSessionPaused()) {
     inspectState = null;
     resumeSession(session);
     playTone(495, 0.09, 'triangle', 0.05);
@@ -363,10 +548,10 @@ function handlePlayPause() {
 }
 
 function handleActionSelect(action) {
-  if (!session || session.phase !== 'running') return;
+  if (!isSessionRunning()) return;
   const trial = currentTrial(session);
   if (!trial || trial.warmup) {
-    setFeedback('Warm-up pulse: observe & remember the evolving relational field.', '', 2400);
+    setFeedback('Turn 1 is watch-only! Watch the glowing ribbons, then press Confirm (Enter) or wait.', '', 3200);
     return;
   }
   if (session.selected === action) {
@@ -378,10 +563,10 @@ function handleActionSelect(action) {
       playTone(190, 0.11, 'sawtooth', 0.04);
       setFeedback(
         action === STABILIZE
-          ? 'Anchor is on cooldown for this pulse.'
-          : 'That locus intervention is blocked at its boundary.',
+          ? 'Anchor is resting for 1 turn (cooldown).'
+          : 'That send is blocked right now (sender is empty or receiver is full).',
         'miss',
-        2800
+        3000
       );
       return;
     }
@@ -391,24 +576,43 @@ function handleActionSelect(action) {
   syncUI();
 }
 
+function handleCommitNow() {
+  if (!isSessionRunning()) return;
+  const trial = currentTrial(session);
+  if (!trial) return;
+  if (!trial.warmup && session.selected === null) {
+    setFeedback('Pick a move first (A, F, J, L, Hold, or Anchor), then press Confirm.', '', 2600);
+    return;
+  }
+  const settled = advance(session, { reason: 'confirm' });
+  if (settled) {
+    hoveredAction = null;
+    handleTrialSettled(session.lastResult);
+    if (session.phase === 'results') handleSessionComplete();
+    persistState();
+    syncUI();
+  }
+}
+
 function handleTrialSettled(record) {
   if (!record) return;
   if (record.warmup) {
-    setFeedback(`Pulse ${record.pulse} encoded. Watch how the relational field evolves.`, '', 3000);
+    setFeedback(`Turn ${record.pulse} memorized! Now pick your first move before Turn ${record.pulse} replays.`, '', 4200);
     return;
   }
-  if (record.outcome === 'omission') {
+  if (record.omission) {
     playTone(210, 0.14, 'sawtooth', 0.04);
-    setFeedback('No response recorded before the echo. Use Hold (Space) to wait deliberately.', 'miss', 4200);
-  } else if (record.optimal) {
+    setFeedback('Time ran out with no move selected. Pick a move or press Space (Hold) before the timer ends.', 'miss', 4600);
+  } else if (record.correct) {
     playTone(660, 0.1, 'triangle', 0.06);
-    const bonus = record.goalChecked && record.goalMet ? ' Commitment satisfied!' : '';
-    setFeedback(`Optimal strategic move (${actionLabel(record.chosen)}).${bonus}`, 'hit', 3600);
+    const bonus = record.commitmentMet === true ? ' Goal reached!' : '';
+    setFeedback(`Great move: ${shortMoveName(record.action)}.${bonus}`, 'hit', 4000);
   } else {
     playTone(240, 0.13, 'sawtooth', 0.045);
-    const diag = record.diagnostics?.[0] ? ` · ${DIAGNOSTIC_LABELS[record.diagnostics[0]] || record.diagnostics[0]}` : '';
-    const best = record.bestActions?.length ? actionLabel(record.bestActions[0]) : 'Hold';
-    setFeedback(`Suboptimal (${actionLabel(record.chosen)}). Best preserved line: ${best}${diag}.`, 'miss', 4800);
+    const diagKey = record.diagnosis?.tags?.[0];
+    const diag = diagKey ? ` (${DIAGNOSTIC_LABELS[diagKey] || diagKey})` : '';
+    const bestAct = record.objectiveActions?.[0] ?? record.bestActions?.[0] ?? HOLD;
+    setFeedback(`You picked ${shortMoveName(record.action)}. Stronger line: ${shortMoveName(bestAct)}${diag}.`, 'miss', 5200);
   }
 }
 
@@ -422,9 +626,8 @@ function handleSessionComplete() {
     n: session.settings.n,
     horizon: session.settings.horizon,
     accuracy: sum.accuracy,
-    independentAccuracy: sum.independentAccuracy,
     goalsMet: sum.goalsMet,
-    goalCycles: sum.goalCycles,
+    goalCycles: sum.goals,
     scored: sum.scored,
     diagnostics: sum.diagnostics,
   });
@@ -436,6 +639,7 @@ function handleSessionComplete() {
     settings = normalizeSettings(tierToSettings(activeTierId, settings));
     dimensions = normalizeDimensions(tierToDimensions(activeTierId), settings);
     manifoldPrefs = tierToManifoldPrefs(activeTierId, manifoldPrefs);
+    liveCoach = Boolean(prog.nextTier.beginnerCoach);
     syncManifoldConfig();
   }
   persistState();
@@ -448,7 +652,7 @@ function handleSessionComplete() {
 
 function enterInspect(record, stage = 'afterEcho') {
   if (!record) return;
-  if (session && session.phase === 'running') pauseSession(session);
+  if (isSessionRunning()) pauseSession(session);
   inspectState = { record, stage };
   closeModals();
   syncUI();
@@ -459,7 +663,7 @@ function buildInspectSnapshot() {
   const r = inspectState.record;
   const stage = inspectState.stage;
   const liveCard = r.newCard;
-  const echoCard = r.activeCard;
+  const echoCard = r.card;
 
   let world = r.liveBefore;
   let sample = sampleField(world, liveCard, 0);
@@ -472,7 +676,7 @@ function buildInspectSnapshot() {
     world = res.world;
     sample = sampleField(world, liveCard, 0.74);
   } else if (stage === 'afterMove') {
-    const moveRes = stepWorld(r.liveAfter, r.chosen ?? HOLD, echoCard, r.modifier, { canStabilize: true });
+    const moveRes = stepWorld(r.liveAfter, r.appliedAction ?? r.action ?? HOLD, echoCard, r.modifier, { canStabilize: true });
     world = moveRes.afterIntervention;
     sample = echoCard ? sampleField(world, echoCard, 0, r.modifier) : sampleField(world, liveCard, 1);
   } else if (stage === 'afterEcho') {
@@ -487,7 +691,8 @@ function buildInspectSnapshot() {
     sample,
     goal: r.goal,
     nextGoal: null,
-    selected: r.chosen,
+    selected: r.action,
+    previewAction: r.action,
     interactive: false,
     frozen: true,
     operatorWorlds: getTier(activeTierId).manifold.operatorWorlds,
@@ -495,7 +700,7 @@ function buildInspectSnapshot() {
 }
 
 /* ==========================================================================
-   Modals (Look Ahead, Memory Help, Guide, Diagnostics, Results)
+   Modals (Look Ahead, Memory Recall, Guide, Diagnostics, Results)
    ========================================================================== */
 
 function openModal(id) {
@@ -517,20 +722,20 @@ function openForecastModal() {
   const body = $('forecast-body');
   if (!body) return;
   if (!session || session.phase === 'results') {
-    body.innerHTML = `<p>Press <strong>Play</strong> to begin a relational stream. Look Ahead reveals the upcoming pulse window, possible interior orders, and returning echo modifiers across your planning horizon.</p>`;
+    body.innerHTML = `<p>Press <strong>Play</strong> to begin. Look Ahead shows the upcoming waves and returning echoes across your planning horizon.</p>`;
     openModal('forecast-modal');
     return;
   }
   const trial = currentTrial(session);
   const forecast = trial.forecast || [];
   if (!forecast.length) {
-    body.innerHTML = `<p>Warm-up pulse ${trial.pulse} of ${session.settings.n}. Observe how the six conduits evolve continuously across 26% and 74% — this field returns at pulse ${trial.pulse + session.settings.n}.</p>`;
+    body.innerHTML = `<p>Warm-up Turn ${trial.pulse} of ${session.settings.n}. Watch how energy moves along the ribbons — this exact wave replays on Turn ${trial.pulse + session.settings.n}.</p>`;
     openModal('forecast-modal');
     return;
   }
 
   const cardsHtml = forecast.map((slot, idx) => {
-    const mod = describeModifier(slot.modifier);
+    const mod = formatReturningWave(slot.modifier, slot.sourceIndex + 1);
     const echoText = slot.known
       ? presentLoci(describeCard(slot.cards[0]))
       : presentLoci(describeForecast(slot.cards));
@@ -539,7 +744,7 @@ function openForecastModal() {
       .join('');
     return `
       <div class="xy-detail-card">
-        <h3>Step +${idx + 1} · Pulse ${slot.pulse} (Echo from T${slot.sourceIndex + 1} · ${esc(mod)})</h3>
+        <h3>Step +${idx + 1} · Turn ${slot.pulse} (${esc(mod)})</h3>
         <div>${esc(echoText)}</div>
         ${details}
       </div>
@@ -555,17 +760,17 @@ function openMemoryModal() {
   if (!body || !session || session.phase === 'results') return;
   const trial = currentTrial(session);
   if (!trial || trial.warmup || !trial.activeCard) return;
-  if (session.phase === 'running') revealMemory(session);
+  if (isSessionRunning()) revealMemory(session);
   const details = describeForecastDetails([trial.activeCard], { ordered: true })
     .map(d => `<div><strong>${esc(d.label)}:</strong> ${esc(presentLoci(d.text))}</div>`)
     .join('');
   body.innerHTML = `
     <div class="xy-detail-card">
-      <h3>Remembered Echo from Pulse T${trial.sourceIndex + 1} (${esc(describeModifier(trial.modifier))})</h3>
+      <h3>Returning Wave from Turn ${trial.sourceIndex + 1} (${esc(describeModifier(trial.modifier))})</h3>
       <p>${esc(presentLoci(describeCard(trial.activeCard)))}</p>
       ${details}
     </div>
-    <p><em>Assisted responses are tracked separately from independent working-memory accuracy.</em></p>
+    <p><em>Using Recall marks this turn as assisted so your independent memory score stays accurate.</em></p>
   `;
   openModal('memory-modal');
   syncUI();
@@ -575,7 +780,7 @@ function openStatsModal() {
   const body = $('stats-body');
   if (!body) return;
   if (!resultsHistory.length) {
-    body.innerHTML = `<p>Complete your first stream to inspect multi-session relational accuracy, commitment success rates, and counterfactual error diagnostics.</p>`;
+    body.innerHTML = `<p>Complete your first stream to inspect your accuracy, goal success rate, and error profile.</p>`;
     openModal('stats-modal');
     return;
   }
@@ -599,7 +804,7 @@ function openStatsModal() {
       <div class="xy-stat-tile"><span class="xy-kicker">Latest Tier</span><span class="xy-stat-num">${getTier(latest.tierId || activeTierId).roman}</span></div>
     </div>
     <div class="xy-detail-card">
-      <h3>Counterfactual Error Profile</h3>
+      <h3>Decision Error Profile</h3>
       ${topDiags.length
         ? topDiags.map(([k, v]) => `<div><strong>${esc(DIAGNOSTIC_LABELS[k] || k)}:</strong> ${v}</div>`).join('')
         : '<div>No recurring error patterns recorded yet.</div>'}
@@ -615,12 +820,13 @@ function openResultsModal(sum, prog) {
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4);
+  const rawAcc = sum.scored > 0 ? Math.round((sum.correct / sum.scored) * 100) : 0;
 
   body.innerHTML = `
     <div class="xy-stat-grid">
-      <div class="xy-stat-tile"><span class="xy-kicker">Optimal Rate</span><span class="xy-stat-num">${sum.accuracy}%</span></div>
-      <div class="xy-stat-tile"><span class="xy-kicker">Independent</span><span class="xy-stat-num">${sum.independentAccuracy}%</span></div>
-      <div class="xy-stat-tile"><span class="xy-kicker">Commitments</span><span class="xy-stat-num">${sum.goalsMet}/${sum.goalCycles}</span></div>
+      <div class="xy-stat-tile"><span class="xy-kicker">Optimal Rate</span><span class="xy-stat-num">${rawAcc}%</span></div>
+      <div class="xy-stat-tile"><span class="xy-kicker">Independent</span><span class="xy-stat-num">${Math.round(sum.accuracy)}%</span></div>
+      <div class="xy-stat-tile"><span class="xy-kicker">Goals Met</span><span class="xy-stat-num">${sum.goalsMet}/${sum.goals}</span></div>
     </div>
     <div class="xy-detail-card">
       <h3>Tier Progression · Tier ${esc(prog.nextTier.roman)} (${esc(prog.nextTier.name)})</h3>
@@ -630,7 +836,7 @@ function openResultsModal(sum, prog) {
       <h3>Diagnostic Breakdown</h3>
       ${topDiags.length
         ? topDiags.map(([k, v]) => `<div><strong>${esc(DIAGNOSTIC_LABELS[k] || k)}:</strong> ${v}</div>`).join('')
-        : '<div>Zero counterfactual planning errors on this stream.</div>'}
+        : '<div>Zero planning or relational errors on this stream.</div>'}
     </div>
   `;
   openModal('results-modal');
@@ -642,7 +848,10 @@ function openResultsModal(sum, prog) {
 
 function syncUI() {
   syncHeaderStatus();
-  const bodyState = session?.phase === 'running' ? 'playing' : session?.phase === 'paused' ? 'paused' : 'ready';
+  syncCoachButtons();
+  const running = isSessionRunning();
+  const paused = isSessionPaused();
+  const bodyState = running ? 'playing' : paused ? 'paused' : 'ready';
   document.body.dataset.state = bodyState;
 
   setText('play-btn', bodyState === 'playing' ? 'Pause' : bodyState === 'paused' ? 'Resume' : 'Play');
@@ -650,28 +859,32 @@ function syncUI() {
   if (!session || session.phase === 'results') {
     const tier = getTier(activeTierId);
     setText('trial-badge', `READY · TIER ${tier.id}`);
-    setText('return-hint', 'Drag crystal to orbit');
+    setText('return-hint', 'Drag crystal to rotate');
     $('stream-strip').innerHTML = `<span class="xy-pulse-chip is-current">Tier ${tier.id} · ${tier.name}</span>`;
-    setText('echo-kicker', 'RELATIONAL MANIFOLD');
-    setText('echo-modifier', `${ANIMATION_CATALOG_SIZE} animated cinema worlds`);
-    setText('active-rule', 'Conditional gates, overlapping targets & reserve constraints active');
-    setText('phase-label', 'STANDBY');
+    setText('echo-kicker', 'RETURNING WAVE');
+    setText('echo-modifier', `Watch each turn — it replays ${tier.n} turn${tier.n > 1 ? 's' : ''} later`);
+    setText('active-rule', formatActiveRule(idleWorld.card, idleWorld.world));
+    setText('phase-label', 'READY');
     setText('countdown-text', `${settings.seconds.toFixed(1)}s`);
     $('phase-fill').style.width = `${((idleWorld.elapsedMs / idleWorld.durationMs) * 100).toFixed(1)}%`;
 
+    setText('goal-kicker', 'HOW TO PLAY');
     setText('goal-deadline', `Tier ${tier.id} · ${tier.name}`);
     setText('goal-title', 'Press Play to begin.');
     setText('goal-progress', tier.subtitle);
+    show('ready-primer', true);
     show('reserve-bar', false);
     show('next-goal', false);
+    show('coach-box', false);
     show('contrast-box', false);
     show('memory-open', false);
+    show('action-commit', false);
     show('dock-end-btn', false);
     show('inspect-bar', Boolean(inspectState));
     show('aux-controls', !inspectState);
-    setText('prompt-hint', 'Use Tier ‹ › above or Settings, then press Play');
+    setText('prompt-hint', 'Press Play below — Tier 1 starts calm with Live Coach enabled');
     setText('trial-counter', String(settings.trials));
-    setText('trial-counter-sub', 'TRIALS');
+    setText('trial-counter-sub', 'TURNS');
 
     for (let i = 0; i < 4; i += 1) {
       const btn = $(`action-${i}`);
@@ -686,49 +899,51 @@ function syncUI() {
   }
 
   const trial = currentTrial(session, { analysis: session.guided });
-  const running = session.phase === 'running';
   const scored = !trial.warmup;
 
-  setText('trial-badge', `PULSE ${trial.pulse}`);
-  setText('return-hint', `Returns at T${trial.pulse + session.settings.n}`);
+  show('ready-primer', false);
+  setText('trial-badge', `TURN ${trial.pulse}`);
+  setText('return-hint', `Replays on Turn ${trial.pulse + session.settings.n}`);
 
-  // Memory trail chips
+  // Turn history strip
   const chips = [];
-  if (scored) chips.push(`<span class="xy-pulse-chip is-source">T${trial.sourceIndex + 1} ↺</span>`);
-  chips.push(`<span class="xy-pulse-chip is-current">T${trial.pulse}</span>`);
+  if (scored) chips.push(`<span class="xy-pulse-chip is-source">Turn ${trial.sourceIndex + 1} ↺</span>`);
+  chips.push(`<span class="xy-pulse-chip is-current">Turn ${trial.pulse}</span>`);
   $('stream-strip').innerHTML = chips.join(' <span style="opacity:.45">→</span> ');
 
   if (trial.warmup) {
     setText('echo-kicker', `WARM-UP ${trial.pulse} / ${session.settings.n}`);
-    setText('echo-modifier', 'Observe & remember');
+    setText('echo-modifier', `Watch & remember — replays on Turn ${trial.pulse + session.settings.n}`);
   } else {
-    setText('echo-kicker', `ECHO · PULSE T${trial.sourceIndex + 1}`);
-    setText('echo-modifier', describeModifier(trial.modifier));
+    setText('echo-kicker', `RETURNING WAVE (TURN ${trial.sourceIndex + 1})`);
+    setText('echo-modifier', formatReturningWave(trial.modifier, trial.sourceIndex + 1));
   }
 
   const progress = Math.max(0, Math.min(1, trial.progress ?? 0));
-  const phaseName = progress < 0.26 ? 'OPENING' : progress < 0.74 ? 'SHIFTING' : 'CLOSING';
-  setText('phase-label', inspectState ? `INSPECT · ${inspectState.stage.toUpperCase()}` : phaseName);
+  const phaseName = progress < 0.26 ? 'EARLY FLOW' : progress < 0.74 ? 'MID SHIFT' : 'LATE FLOW';
+  setText('phase-label', inspectState ? `INSPECT · ${inspectState.stage.toUpperCase()}` : paused ? 'PAUSED' : phaseName);
   setText('countdown-text', `${(session.remainingMs / 1000).toFixed(1)}s`);
   $('phase-fill').style.width = `${(progress * 100).toFixed(1)}%`;
 
-  // Commitment rail
+  // Goal & Reserve Rail
   if (trial.warmup || !trial.goal) {
-    setText('goal-deadline', 'Warm-up encoding');
-    setText('goal-title', 'Remember the evolution.');
-    setText('goal-progress', 'Track early (26%) and late (74%) conduit dominance plus conditional apertures.');
+    setText('goal-kicker', 'STEP 1 · OBSERVE');
+    setText('goal-deadline', 'No move needed yet');
+    setText('goal-title', 'Watch this wave carefully.');
+    setText('goal-progress', 'See which worlds gain and lose energy along the glowing ribbons. This wave replays next turn!');
     show('reserve-bar', false);
     show('next-goal', false);
     show('contrast-box', false);
   } else {
+    setText('goal-kicker', 'NOW GOAL');
     const remainingPulses = Math.max(1, session.goalEnd - session.index + 1);
-    setText('goal-deadline', `Due after T${session.goalEnd + 1} · ${remainingPulses} left`);
-    setText('goal-title', presentLoci(describeGoal(trial.goal)));
+    setText('goal-deadline', `Due in ${remainingPulses} turn${remainingPulses > 1 ? 's' : ''} (after T${session.goalEnd + 1})`);
+    setText('goal-title', `Get ${presentLoci(describeGoal(trial.goal))}`);
 
     const condSummaries = (trial.goal.conditions || []).map(c => {
       const val = (trial.world[c.node] ?? 0).toFixed(1);
       const targetStr = c.op === 'band' ? `${c.low}–${c.high}` : c.op === 'min' ? `≥ ${c.value}` : `≤ ${c.value}`;
-      return `${LOCUS_IDENTITIES[c.node].shortName} ${val} / ${targetStr}`;
+      return `Now ${LOCUS_IDENTITIES[c.node].shortName} = ${val} (need ${targetStr})`;
     });
     setText('goal-progress', condSummaries.join(' · '));
 
@@ -738,7 +953,7 @@ function syncUI() {
       const atRisk = (c.op === 'min' && cur < c.value + 0.15) || (c.op === 'max' && cur > c.value - 0.15);
       show('reserve-bar', true);
       const rEl = $('reserve-bar');
-      rEl.textContent = `Reserve: ${presentLoci(describeConstraint(c))} (now ${cur.toFixed(1)})`;
+      rEl.textContent = `Keep Safe: ${presentLoci(describeConstraint(c))} · now ${cur.toFixed(1)} ${atRisk ? '⚠ Low' : '✓'}`;
       rEl.classList.toggle('is-at-risk', atRisk);
     } else {
       show('reserve-bar', false);
@@ -746,7 +961,7 @@ function syncUI() {
 
     if (session.nextGoal) {
       show('next-goal', true);
-      setText('next-goal', `Next (after T${session.nextGoalEnd + 1}): ${presentLoci(describeGoal(session.nextGoal))}`);
+      setText('next-goal', `Next Goal (plan ahead): ${presentLoci(describeGoal(session.nextGoal))}`);
     } else {
       show('next-goal', false);
     }
@@ -767,11 +982,13 @@ function syncUI() {
     }
   }
 
+  updateCoachBox(trial);
+
   show('memory-open', scored);
   show('dock-end-btn', true);
 
   // Altar buttons & Inspect bar
-  const canInspect = session.phase === 'paused' && session.history.length > 0;
+  const canInspect = paused && session.history.length > 0;
   show('inspect-bar', Boolean(inspectState || canInspect));
   show('aux-controls', !inspectState);
   document.querySelectorAll('.xy-stage-btn[data-stage]').forEach(btn => {
@@ -779,15 +996,25 @@ function syncUI() {
   });
 
   const interactive = running && scored && !inspectState;
+  const canCommit = running && !inspectState && (trial.warmup || session.selected !== null);
+  show('action-commit', canCommit);
+  if ($('action-commit')) {
+    $('action-commit').innerHTML = trial.warmup
+      ? 'Ready for Turn 2 <kbd>Enter</kbd>'
+      : 'Confirm Move <kbd>Enter</kbd>';
+  }
+
   setText(
     'prompt-hint',
     inspectState
-      ? 'Inspecting exact recorded trajectory stages'
-      : trial.warmup
-        ? 'Warm-up pulse — observe the 3D manifold evolution'
-        : session.selected !== null
-          ? `Queued: ${presentLoci(actionLabel(session.selected))}`
-          : 'Select a locus, Hold, or Anchor before the echo'
+      ? 'Inspecting exact recorded turn stages'
+      : paused
+        ? 'Paused — press Resume or inspect past turn stages'
+        : trial.warmup
+          ? 'Watch Turn 1 flow — click "Ready for Turn 2" or let timer finish'
+          : session.selected !== null
+            ? `Selected: ${shortMoveName(session.selected)} · press Confirm (Enter) or wait`
+            : 'Click any clockwise send (I→II, II→III, III→IV, IV→I), Hold, or Anchor'
   );
 
   for (let i = 0; i < 4; i += 1) {
@@ -809,28 +1036,12 @@ function syncUI() {
     stabBtn.disabled = !ready;
     stabBtn.classList.toggle('is-selected', session.selected === STABILIZE);
     stabBtn.innerHTML = session.stabilizeReady
-      ? 'Anchor <kbd>E</kbd>'
-      : 'Anchor (cooldown)';
+      ? 'Anchor (Calm wave) <kbd>E</kbd>'
+      : 'Anchor (1-turn cooldown)';
   }
 
   setText('trial-counter', `${trial.pulse}/${session.settings.trials}`);
-  setText('trial-counter-sub', 'TRIALS');
-}
-
-function formatActiveRule(card) {
-  if (!card?.channels) return 'Coupled currents evolving continuously.';
-  const ctrls = card.channels.filter(c => c.controller !== undefined);
-  if (!ctrls.length) return 'Coupled continuous flows evolving across six conduits.';
-  const c = ctrls[0];
-  const aName = LOCUS_IDENTITIES[c.a]?.numeral;
-  const bName = LOCUS_IDENTITIES[c.b]?.numeral;
-  const ctrlName = LOCUS_IDENTITIES[c.controller]?.shortName;
-  const verb = c.kind === 'gate' ? 'opens' : c.kind === 'inhibitor' ? 'inhibits' : c.kind === 'feedback' ? 'regulates' : 'reverses';
-  let text = `${ctrlName} ${verb} ${aName}–${bName}`;
-  if (c.handoffTo !== undefined) text += ` → ${LOCUS_IDENTITIES[c.handoffTo]?.numeral}`;
-  if (c.morphToKind) text += ` (${c.kind === 'gate' ? 'open→inhib' : 'inhib→open'})`;
-  if (c.metaController !== undefined) text += ` · ${LOCUS_IDENTITIES[c.metaController]?.numeral} ${c.metaMode === 'invert' ? 'inverts' : 'overrides'}`;
-  return text;
+  setText('trial-counter-sub', 'TURNS');
 }
 
 function syncAltarMeters(world, goal = null) {
@@ -865,18 +1076,20 @@ function stepLoop(now) {
     const snap = buildInspectSnapshot();
     scene.render(snap);
     if (snap) syncAltarMeters(snap.world, snap.goal);
-  } else if (session && session.phase === 'running') {
+  } else if (isSessionRunning()) {
     const settled = tick(session, dtMs);
     if (settled) {
+      hoveredAction = null;
       handleTrialSettled(session.lastResult);
       if (session.phase === 'results') {
         handleSessionComplete();
       }
       persistState();
     }
-    const trial = session.phase === 'running' ? currentTrial(session) : null;
+    const trial = isSessionRunning() ? currentTrial(session) : null;
     if (trial) {
       const sample = sampleField(trial.world, trial.newCard, trial.progress ?? 0);
+      const previewAction = hoveredAction !== null ? hoveredAction : session.selected;
       scene.render({
         seed: session.seed,
         trialIndex: trial.index,
@@ -885,18 +1098,24 @@ function stepLoop(now) {
         goal: trial.goal,
         nextGoal: session.nextGoal,
         selected: session.selected,
+        previewAction,
         interactive: !trial.warmup,
         frozen: false,
         operatorWorlds,
       });
       syncAltarMeters(trial.world, trial.goal);
-      setText('active-rule', formatActiveRule(trial.newCard));
+      setText('active-rule', formatActiveRule(trial.newCard, trial.world));
       setText('countdown-text', `${(session.remainingMs / 1000).toFixed(1)}s`);
       $('phase-fill').style.width = `${((trial.progress ?? 0) * 100).toFixed(1)}%`;
-      if (settled) syncUI();
+      if (settled) {
+        syncUI();
+      } else if (liveCoach && now - lastCoachTickMs > 250) {
+        lastCoachTickMs = now;
+        updateCoachBox(trial);
+      }
     }
     if (now - lastSaveMs > 4000) persistState();
-  } else if (session && session.phase === 'paused') {
+  } else if (isSessionPaused()) {
     const trial = currentTrial(session);
     if (trial) {
       scene.render({
@@ -907,12 +1126,13 @@ function stepLoop(now) {
         goal: trial.goal,
         nextGoal: session.nextGoal,
         selected: session.selected,
+        previewAction: hoveredAction !== null ? hoveredAction : session.selected,
         interactive: false,
         frozen: true,
         operatorWorlds,
       });
       syncAltarMeters(trial.world, trial.goal);
-      setText('active-rule', formatActiveRule(trial.newCard));
+      setText('active-rule', formatActiveRule(trial.newCard, trial.world));
     }
   } else {
     // Serene living idle 3D relational sculpture preview matching current tier
@@ -920,7 +1140,12 @@ function stepLoop(now) {
     if (idleWorld.elapsedMs >= idleWorld.durationMs) {
       idleWorld.elapsedMs = 0;
       idleWorld.index = (idleWorld.index + 1) % 24;
-      idleWorld.card = cardAt(idleWorld.seed, idleWorld.index, settings.level);
+      idleWorld.card = cardAt(idleWorld.seed, idleWorld.index, settings.level, {
+        breadth: dimensions.relationalBreadth,
+        depth: dimensions.relationalDepth,
+        flexibility: dimensions.strategicFlexibility,
+        uncertainty: dimensions.uncertaintyManagement,
+      });
     }
     const p = idleWorld.elapsedMs / idleWorld.durationMs;
     const live = advanceField(idleWorld.world, idleWorld.card, 0, Math.round(p * FIELD_STEPS));
@@ -933,12 +1158,13 @@ function stepLoop(now) {
       goal: null,
       nextGoal: null,
       selected: null,
+      previewAction: hoveredAction,
       interactive: false,
       frozen: false,
       operatorWorlds,
     });
     syncAltarMeters(live.world, null);
-    setText('active-rule', formatActiveRule(idleWorld.card));
+    setText('active-rule', formatActiveRule(idleWorld.card, live.world));
     $('phase-fill').style.width = `${(p * 100).toFixed(1)}%`;
   }
 
@@ -963,7 +1189,13 @@ function bindEvents() {
   $('stats-open')?.addEventListener('click', () => openStatsModal());
   $('forecast-open')?.addEventListener('click', () => openForecastModal());
   $('memory-open')?.addEventListener('click', () => openMemoryModal());
+  $('coach-toggle')?.addEventListener('click', () => {
+    liveCoach = !liveCoach;
+    syncUI();
+    persistState();
+  });
   $('play-btn')?.addEventListener('click', () => handlePlayPause());
+  $('action-commit')?.addEventListener('click', () => handleCommitNow());
   $('apply-start')?.addEventListener('click', () => startFreshStream());
   const finishCurrentStream = () => {
     if (!session) return;
@@ -981,12 +1213,27 @@ function bindEvents() {
     if (last) enterInspect(last, 'afterEcho');
   });
 
-  // Action altar buttons
-  for (let i = 0; i < 4; i += 1) {
-    $(`action-${i}`)?.addEventListener('click', () => handleActionSelect(i));
-  }
-  $('action-hold')?.addEventListener('click', () => handleActionSelect(HOLD));
-  $('action-stabilize')?.addEventListener('click', () => handleActionSelect(STABILIZE));
+  // Action altar buttons + live hover preview wiring
+  const wireActionBtn = (id, action) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('click', () => handleActionSelect(action));
+    const onHover = () => {
+      hoveredAction = action;
+      if (isSessionRunning() && liveCoach) updateCoachBox(currentTrial(session));
+    };
+    const onLeave = () => {
+      if (hoveredAction === action) hoveredAction = null;
+      if (isSessionRunning() && liveCoach) updateCoachBox(currentTrial(session));
+    };
+    el.addEventListener('mouseenter', onHover);
+    el.addEventListener('focus', onHover);
+    el.addEventListener('mouseleave', onLeave);
+    el.addEventListener('blur', onLeave);
+  };
+  for (let i = 0; i < 4; i += 1) wireActionBtn(`action-${i}`, i);
+  wireActionBtn('action-hold', HOLD);
+  wireActionBtn('action-stabilize', STABILIZE);
 
   // 5-stage board inspection buttons
   document.querySelectorAll('.xy-stage-btn[data-stage]').forEach(btn => {
@@ -1022,6 +1269,7 @@ function bindEvents() {
   // Cadence & options
   bindRange('set-seconds', v => { settings.seconds = v; setText('val-seconds', `${v.toFixed(1)}s`); persistState(); });
   bindRange('set-trials', v => { settings.trials = v; setText('val-trials', String(v)); persistState(); });
+  $('set-coach')?.addEventListener('change', e => { liveCoach = e.target.checked; syncUI(); persistState(); });
   $('set-guided')?.addEventListener('change', e => { guidedMode = e.target.checked; persistState(); });
   $('set-adaptive')?.addEventListener('change', e => { settings.adaptive = e.target.checked; persistState(); });
   $('set-sound')?.addEventListener('change', e => { settings.sound = e.target.checked; persistState(); });
@@ -1051,9 +1299,12 @@ function bindEvents() {
     else if (key === 'f') { e.preventDefault(); handleActionSelect(1); }
     else if (key === 'j') { e.preventDefault(); handleActionSelect(2); }
     else if (key === 'l') { e.preventDefault(); handleActionSelect(3); }
+    else if (key === 'enter') {
+      if (isSessionRunning()) { e.preventDefault(); handleCommitNow(); }
+    }
     else if (key === ' ') {
       e.preventDefault();
-      if (session?.phase === 'running') handleActionSelect(HOLD);
+      if (isSessionRunning()) handleActionSelect(HOLD);
       else handlePlayPause();
     }
     else if (key === 'e') { e.preventDefault(); handleActionSelect(STABILIZE); }

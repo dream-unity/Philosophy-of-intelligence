@@ -1079,6 +1079,15 @@ export class FlowScene {
       this.latticeGroup.add(mesh);
       return { geo: ribbon.geometry, positions: ribbon.positions, mat, mesh };
     });
+
+    // 8. Luminous Golden Action Preview Arc (shows exact clockwise send sender -> receiver on hover/select!)
+    const prevRibbon = buildRibbonGeometry(24);
+    const prevMat = createFlowRibbonMaterial(0xf59e0b, false);
+    const prevMesh = new THREE.Mesh(prevRibbon.geometry, prevMat);
+    prevMesh.renderOrder = 12;
+    prevMesh.visible = false;
+    this.latticeGroup.add(prevMesh);
+    this.previewArc = { geo: prevRibbon.geometry, positions: prevRibbon.positions, mat: prevMat, mesh: prevMesh };
   }
 
   _bindInteractions() {
@@ -1674,6 +1683,35 @@ export class FlowScene {
       tether.mat.uniforms.uTime.value = this.fxTime;
       tether.mat.uniforms.uOpacity.value = 0.72;
     }
+
+    // 7. Luminous Golden 3D Action Transfer Preview Arc (visualizes sender -> receiver when hovered or selected!)
+    if (this.previewArc) {
+      const act = Number.isInteger(snap?.previewAction)
+        ? snap.previewAction
+        : (Number.isInteger(snap?.selected) ? snap.selected : null);
+      if (act !== null && act >= 0 && act < 4) {
+        const fromC = this.locusCenters[act];
+        const toC = this.locusCenters[(act + 1) % 4];
+        this.previewArc.mesh.visible = true;
+        this._writeRibbonArc(
+          this.previewArc.positions,
+          24,
+          fromC,
+          toC,
+          0.46,
+          0.064,
+          evalState,
+          _viewDirLocal
+        );
+        this.previewArc.geo.attributes.position.needsUpdate = true;
+        this.previewArc.mat.uniforms.uColor.value.setHex(isDark ? 0xfbbf24 : 0xd97706);
+        this.previewArc.mat.uniforms.uTime.value = this.fxTime;
+        this.previewArc.mat.uniforms.uSpeed.value = 2.4;
+        this.previewArc.mat.uniforms.uOpacity.value = 0.94;
+      } else {
+        this.previewArc.mesh.visible = false;
+      }
+    }
   }
 
   _projectAnchorsTo2D() {
@@ -1928,6 +1966,8 @@ export class FlowScene {
         t.geo.dispose();
         t.mat.dispose();
       }
+      this.previewArc?.geo?.dispose();
+      this.previewArc?.mat?.dispose();
       for (const s of this.locusSlots || []) {
         s.volGeo.dispose();
         s.cellVolumeMat.dispose();
