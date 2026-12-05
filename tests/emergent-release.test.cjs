@@ -11,7 +11,7 @@ const vm = require('node:vm');
 
 const root = resolve(__dirname, '..');
 const page = resolve(root, 'emergent-mathematics');
-const sources = ['game.css', 'content.js', 'engine.js', 'scenes.js', 'game.js'];
+const sources = ['game.css', 'content-kit.js', 'content.js', 'content-pure.js', 'content-applied.js', 'content-further.js', 'curriculum.js', 'engine.js', 'scenes.js', 'game.js'];
 const markerPattern = /<!-- emergent-mathematics:assets:start -->[\s\S]*?<!-- emergent-mathematics:assets:end -->/g;
 const readHtml = () => readFileSync(resolve(page, 'index.html'), 'utf8');
 

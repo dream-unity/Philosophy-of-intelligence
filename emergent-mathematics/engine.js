@@ -19,6 +19,13 @@
     asin: Math.asin,
     acos: Math.acos,
     atan: Math.atan,
+    sinh: Math.sinh,
+    cosh: Math.cosh,
+    tanh: Math.tanh,
+    asinh: Math.asinh,
+    acosh: Math.acosh,
+    atanh: Math.atanh,
+    fact: n => { if(!Number.isInteger(n)||n<0||n>170)return NaN;let value=1;for(let i=2;i<=n;i++)value*=i;return value; },
     abs: Math.abs
   });
   const CONSTANTS = Object.freeze({ pi: Math.PI, e: Math.E });
@@ -233,6 +240,16 @@
     return { ok: results.every(result => result.ok), results };
   }
 
+  function gapOperationText(step, gap) {
+    const explanation=String(step.explanation||'Carry out this operation.');
+    if(!gap||!Number.isFinite(gap.value))return explanation;
+    return explanation.replace(/[−-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/g,(token,offset,source)=>{
+      const n=Number(token.replace('−','-'));
+      const asPercent=source.slice(offset+token.length).trimStart().startsWith('%');
+      return closeEnough(asPercent?n/100:n,gap.value,toleranceFor(gap))?'the missing value':token;
+    });
+  }
+
   function validateOrder(problem, ids, gapValues = {}, options = {}) {
     const invalidProblem = () => ({
       ok: false, kind: 'invalid-problem', correctCount: 0,
@@ -254,7 +271,7 @@
     // Error feedback must preserve the same missing-value exercise as the cards.
     // Quoting an original card here would otherwise reveal its blank, or reveal
     // that value again in a later calculation that the interface concealed.
-    const concealed = new Set(gapStep ? [gapStepId] : []);
+    const concealed = new Set(gapStep ? [gapStepId,...(problem.concealWorkedValues?problem.steps.map(s=>s.id):[])] : []);
     if (gapStep) {
       for (let pass = 0; pass < steps.size; pass++) {
         let changed = false;
@@ -268,7 +285,7 @@
     }
     const feedbackStep = step => step.id === gapStepId && gapStep
       ? `${step.gap.before || ''}?${step.gap.after || ''}`
-      : concealed.has(step.id) ? (step.explanation || 'The later calculation') : step.math;
+      : concealed.has(step.id) ? (problem.concealWorkedValues?gapOperationText(step,gapStep.gap):step.explanation || 'The later calculation') : step.math;
     const distractors = new Map();
     for (const step of problem.distractors || []) {
       if (!step || steps.has(step.id) || distractors.has(step.id)) return invalidProblem();
@@ -324,5 +341,5 @@
     return { ok: true, kind: 'correct', correctCount: steps.size, message: 'Your steps form a valid mathematical explanation.' };
   }
 
-  return Object.freeze({ parseNumber, hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers, LIMITS });
+  return Object.freeze({ parseNumber, hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers, gapOperationText, LIMITS });
 });

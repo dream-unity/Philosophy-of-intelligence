@@ -9,11 +9,16 @@
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.85e4d3a99508.css">
-  <script defer src="assets/content.2a970dd124ae.js"></script>
-  <script defer src="assets/engine.eb6f6ea53c71.js"></script>
-  <script defer src="assets/scenes.ca923e74b3bb.js"></script>
-  <script defer src="assets/game.691563b6f125.js"></script>
+  <link rel="stylesheet" href="assets/game.2f88619e43aa.css">
+  <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
+  <script defer src="assets/content.b582af83596b.js"></script>
+  <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
+  <script defer src="assets/content-applied.abe4be316036.js"></script>
+  <script defer src="assets/content-further.ca16392bd443.js"></script>
+  <script defer src="assets/curriculum.043a811d9a35.js"></script>
+  <script defer src="assets/engine.fb932e888a57.js"></script>
+  <script defer src="assets/scenes.95b059ae538b.js"></script>
+  <script defer src="assets/game.0651ec4f9839.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -33,10 +38,14 @@
 
     <main>
       <section class="practice-bar" aria-label="Choose your practice">
-        <label class="select-field"><span>Mathematical topic</span><select id="topic-select" aria-label="Mathematical topic"><option value="quadratic">Differentiation · maximum height</option></select></label>
+        <label class="select-field"><span>Course</span><select id="course-select" aria-label="Course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics · optional</option></select></label>
+        <label class="select-field"><span>Subject</span><select id="section-select" aria-label="Syllabus subject"></select></label>
+        <label class="select-field"><span>Exercise</span><select id="topic-select" aria-label="Mathematical exercise"><option value="quadratic">Quadratic maxima</option></select></label>
         <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="solve">Solve without cards</option></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
+      <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
+      <div class="prerequisite-note" id="prerequisite-note" hidden></div>
 
       <nav class="mobile-navigation" aria-label="Move around this scenario"><a href="#scenario-title">View scene</a><a href="#question">Build reasoning</a></nav>
 
@@ -50,6 +59,7 @@
           <p class="scenario-story" id="scenario-story">Watch what changes. Then build the reasoning that explains it.</p>
           <section class="model-box" aria-labelledby="model-heading">
             <h3 id="model-heading">The model</h3><ul id="givens"></ul><details class="assumptions-details"><summary>Model assumptions</summary><p id="assumptions" class="model-assumptions"></p></details>
+            <details class="normal-reference" id="normal-reference" hidden><summary>Standard normal reference</summary><p>For Z with mean 0 and variance 1, Φ(z) = P(Z ≤ z). Enter your own standardised value or left-tail probability.</p><form id="normal-reference-form"><label><span>Look up</span><select id="normal-reference-mode"><option value="cdf">Left-tail probability Φ(z)</option><option value="upper">Right-tail probability 1 − Φ(z)</option><option value="inverse">z from a left-tail probability</option></select></label><label><span id="normal-reference-label">Standardised value z</span><input id="normal-reference-input" type="text" autocomplete="off" spellcheck="false" placeholder="Enter a value or expression"></label><button type="submit" class="secondary-button">Look up value</button><output id="normal-reference-output" aria-live="polite"></output></form></details>
           </section>
           <div class="scene-wrap">
             <canvas id="scene" width="900" height="520" role="img" aria-label="Animated mathematical scenario with a labelled graph">The animation visualises the model stated beneath it. All information needed to solve the question is provided as text.</canvas>
@@ -71,7 +81,7 @@
           <div class="panel-heading"><span class="eyebrow"><span class="section-index">02</span>Construct the mathematics</span><span class="mode-tag" id="mode-tag">Order</span></div>
           <h2 id="reasoning-title" class="sr-only">Make the reasoning emerge.</h2>
           <section class="question-box" aria-labelledby="question-label">
-            <p id="question-label" class="eyebrow">Your question</p><h3 id="question" tabindex="-1">Loading your first scenario…</h3><p class="answer-instruction" id="answer-instruction"></p>
+            <p id="question-label" class="eyebrow">Your question</p><h3 id="question" tabindex="-1">Loading your first scenario…</h3><p class="answer-instruction" id="answer-instruction"></p><p class="question-type" id="question-type"></p>
           </section>
           <p class="mode-instructions" id="mode-instructions">Tap the steps in a valid order. Each step must follow the information it needs.</p>
           <div class="support-notice" id="support-notice" hidden></div>
@@ -94,6 +104,7 @@
           <section class="worked-solution" id="worked-solution" aria-labelledby="solution-title" hidden>
             <div class="solution-heading"><span class="eyebrow">Understand the relationship</span><h3 id="solution-title">One valid way to reason.</h3></div>
             <ol id="solution-steps"></ol>
+            <section class="method-review" id="method-review" hidden aria-labelledby="method-review-title"><h4 id="method-review-title">Check your written reasoning</h4><p id="method-review-intro"></p><ul id="method-rubric"></ul><div class="review-actions"><button type="button" class="secondary-button" id="method-checked">I checked my method</button><button type="button" class="quiet-button" id="method-revisit">I need to revisit this</button></div><p id="method-review-status" role="status"></p></section>
             <div class="insight-box"><strong>The connection</strong><p id="insight"></p></div>
             <details class="inner-practice"><summary>Take it into your imagination</summary><p id="transfer"></p><p class="microcopy">Then check the mathematics on paper. Mental practice complements written A-level practice.</p></details>
           </section>
@@ -101,7 +112,7 @@
       </div>
 
       <section id="session-summary" class="summary-panel" tabindex="-1" hidden></section>
-      <footer class="game-footer"><p>Observe. Construct. Understand.</p><span>A-level practice · beta · unlisted</span><button type="button" id="coverage-open" class="text-button">Topics &amp; syllabus reference</button></footer>
+      <footer class="game-footer"><p>Observe. Construct. Understand.</p><span>Mathematics &amp; Further Mathematics · unlisted</span><button type="button" id="coverage-open" class="text-button">Curriculum &amp; syllabus references</button></footer>
       <p class="storage-note" id="storage-note" hidden role="status">Progress could not be saved in this browser. You can continue practising in this session.</p>
     </main>
   </div>
@@ -112,29 +123,33 @@
     <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene. Read its model and the question in the reasoning panel; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand.</strong><p>Check your reasoning. Feedback tells you which relationship needs attention. The worked solution explains why each operation is needed.</p></li></ol>
     <div class="example-box"><strong>A tiny example</strong><p>A lift moves at 3 metres per second for 4 seconds.</p><p class="example-math">Distance = speed × time<br>Distance = 3 × 4<br>Distance = 12 m</p><p>Multiplying needs the speed and time. An answer that uses a result must come after the step that establishes it. Independent steps can appear in either order.</p></div>
     <h3>Four levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Solve without cards</dt><dd>Develop your own method, enter the answers, and compare your working.</dd></dl>
-    <p>“Adapt to my progress” starts with ordering and reduces support after three first-attempt successes without hints at the current level, within that topic. You can choose any level yourself.</p><p class="microcopy">Topic selection and number complexity are separate from support. Progress measures practice, not an exam grade or a claim of complete mastery.</p>
+    <p>“Adapt to my progress” reduces support after three first-attempt successes without hints at the selected numerical level or higher. Where an exercise has different question types, at least two types must be represented. You can choose any support mode yourself.</p><p>New scenarios rotate through different question types, as well as different values. In missing-value practice, worked calculations stay hidden while you reconstruct the operations and calculate the blank.</p><p>Independent mixed review draws from your selected course route, removes the cards and hides the subject and question-type labels until you finish. Decide which mathematics fits the model. It has no time limit.</p><p>Further Mathematics is an optional separate course. Prerequisite links help you revisit the Mathematics it builds on. Dynamic graphs and changing abstract structures are mathematical scenarios too.</p><p class="microcopy">Numerical answers can be checked automatically. Proofs, explanations and written methods require comparison with the review criteria. Practice records do not certify syllabus mastery or an examination grade.</p>
     <button type="button" class="primary-button dialog-done" data-close>Let’s explore</button>
   </dialog>
 
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-top"><span class="eyebrow">Make space for your thinking</span><button type="button" class="close-button" data-close aria-label="Close settings">×</button></div>
     <h2 id="settings-title">Practice settings</h2>
-    <label class="settings-field"><span>Number complexity</span><select id="complexity-select"><option value="1">Gentle · smaller numbers</option><option value="2" selected>Standard</option><option value="3">Stretch · larger numbers</option></select><small>Changes the numerical parameters. Each topic keeps its own mathematical ideas.</small></label>
+    <label class="settings-field"><span>Course route</span><select id="route-select" aria-label="Course route"></select><small id="route-note"></small></label>
+    <label class="settings-field"><span>Question type</span><select id="variant-select" aria-label="Question type"><option value="auto">Rotate different question types</option></select><small>Choose a specific type, or rotate through all the types in your selected exercise.</small></label>
+    <p class="microcopy">The curriculum references Cambridge International Mathematics 9709 and Further Mathematics 9231 for 2026–2027. Confirm your examination board and paper route with your centre; “Explore every component” is a learning collection, not an examination entry.</p>
+    <label class="settings-field"><span>Numerical setting</span><select id="complexity-select"><option value="1">Gentle</option><option value="2" selected>Standard</option><option value="3">Stretch</option></select><small>Varies coefficient ranges in exercises that support it. Some question types use the same ranges at every setting. The question type and amount of support determine the mathematical demand; these settings are not examination grades.</small></label>
     <label class="settings-field"><span>Scenarios in a session</span><select id="session-length"><option value="4">4 scenarios</option><option value="6" selected>6 scenarios</option><option value="10">10 scenarios</option><option value="0">Open practice · no session limit</option></select></label>
     <label class="toggle-field"><span><strong>Automatically play each new scene</strong><small>You can pause or scrub at any time.</small></span><input type="checkbox" id="autoplay-toggle" checked></label>
-    <label class="toggle-field"><span><strong>Show live measurements</strong><small>Follow the changing values while the scene moves.</small></span><input type="checkbox" id="readouts-toggle" checked></label>
-    <p class="microcopy">No time pressure, lives, or speed bonuses. Settings and progress are saved on this device. Changes to topic, support, or number complexity start a fresh scenario.</p>
+    <label class="toggle-field"><span><strong>Show live measurements</strong><small>Some exercises reveal precise measurements only after you finish, so they do not give away a calculation.</small></span><input type="checkbox" id="readouts-toggle" checked></label>
+    <p class="microcopy">No time pressure, lives, or speed bonuses. Settings and progress are saved on this device. Changes to topic, support, or numerical setting start a fresh scenario.</p>
     <button type="button" class="primary-button dialog-done" data-close>Return to practice</button>
   </dialog>
 
   <dialog id="progress-dialog" class="wide-dialog" aria-labelledby="progress-title">
     <div class="dialog-top"><span class="eyebrow">Your mathematical landscape</span><button type="button" class="close-button" data-close aria-label="Close progress">×</button></div>
-    <h2 id="progress-title">Topics &amp; progress</h2><p class="dialog-intro">Practise a specific relationship or mix topics. A solved scenario records practice; it does not certify syllabus mastery.</p>
+    <h2 id="progress-title">Curriculum &amp; progress</h2><p class="dialog-intro">Explore each syllabus subject, inspect its learning objectives, and choose what to practise. Mathematics and Further Mathematics have separate records.</p>
+    <div class="catalogue-controls"><label class="select-field"><span>Show course</span><select id="catalogue-course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics</option></select></label><label class="select-field"><span>Find a subject or skill</span><input id="catalogue-search" type="search" placeholder="For example: integration, matrices, sampling" autocomplete="off"></label></div>
     <div class="progress-overview" id="progress-overview"></div>
     <div class="topic-filters" role="group" aria-label="Filter topics"><button type="button" class="filter-button active" data-filter="All" aria-pressed="true">All topics</button><button type="button" class="filter-button" data-filter="Pure" aria-pressed="false">Pure</button><button type="button" class="filter-button" data-filter="Mechanics" aria-pressed="false">Mechanics</button><button type="button" class="filter-button" data-filter="Statistics" aria-pressed="false">Statistics</button></div>
     <div class="topic-catalogue" id="topic-catalogue"></div>
-    <details class="syllabus-note"><summary>What this version covers</summary><p>These are original practice scenarios for selected AS and A-level topics in pure mathematics, mechanics and statistics. Cambridge International Mathematics 9709 (2026–2027) is a provisional reference. Your exam board and applied-paper route may differ.</p><p>This game is not a complete A-level course or an official exam resource. Use it with topic teaching, written calculations, proof, and past-paper practice.</p><a href="https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Cambridge International 9709 syllabus, 2026–2027</a></details>
-    <div class="progress-actions"><button type="button" class="secondary-button" id="export-progress">Download my progress</button><button type="button" class="text-button" id="reset-progress">Reset saved progress</button></div>
+    <details class="syllabus-note"><summary>Coverage, prerequisites and what progress means</summary><p>The course map includes Pure Mathematics, Mechanics, Statistics 1 and 2, the AS-only Pure Mathematics 2 component, and all four Further Mathematics components. Each objective links to practice types. Open a subject to inspect those links and your evidence of practice.</p><p>“Practice available” describes the question collection. “Independent answer checked” means a numerical answer was correct without cards or hints. “Repeated independent checks” additionally requires varied questions across separate days and a successful mixed-review check. Written methods and proofs remain self-reviewed, even when their numerical checks are correct.</p><p>These are original learning exercises, not official examination questions. Include unfamiliar written work and complete past papers in your preparation. No game score establishes an examination grade.</p><a href="https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Mathematics 9709 syllabus, 2026–2027</a><br><a href="https://www.cambridgeinternational.org/Images/697357-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Further Mathematics 9231 syllabus, 2026–2027</a></details>
+    <div class="progress-actions"><button type="button" class="secondary-button" id="export-progress">Download my progress</button><button type="button" class="secondary-button" id="export-curriculum">Download syllabus checklist</button><button type="button" class="text-button" id="reset-progress">Reset saved progress</button></div>
   </dialog>
 
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Reset your practice record?</h2><p>This clears only Emergent Mathematics progress on this device. Download it first if you want to keep a copy.</p><div class="primary-actions"><button type="button" class="secondary-button" data-close>Keep progress</button><button type="button" class="primary-button" id="confirm-reset">Reset progress</button></div></dialog>

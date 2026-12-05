@@ -1,11 +1,18 @@
 (function (root, factory) {
   'use strict';
   var api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+    for (const name of ['content-pure','content-applied','content-further']) {
+      const path = './' + name + '.js';
+      try { require.resolve(path); } catch (_) { continue; }
+      api.register(require(path));
+    }
+  }
   root.EMContent = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const SOURCES = [{ title: 'Cambridge International Mathematics 9709, 2026–2027 syllabus', url: 'https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf' }];
+  const SOURCES = [{ title: 'Cambridge International Mathematics 9709, 2026–2027 syllabus', url: 'https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf' },{ title: 'Cambridge International Further Mathematics 9231, 2026–2027 syllabus', url: 'https://www.cambridgeinternational.org/Images/697357-2026-2027-syllabus.pdf' }];
   const TOPICS = [
     ['quadratic','Quadratic maxima','Pure','AS','1.1 · 1.7','Connect a turning point to a changing rate.'],
     ['intersections','Graphs & intersections','Pure','AS','1.1 · 1.3','Find where two mathematical descriptions agree.'],
@@ -445,12 +452,49 @@
       scene('distribution',xmax-xmin,density(mean)*1.2,[curve('Normal density',density)],{discrete:false,probability:density,mean,sd,threshold,upperTail:true,unit:'density'},{xLabel:'Sensor reading X',yLabel:'Probability density',xMin:xmin,xMax:xmax}));
   };
 
-  function generate(topicId='quadratic',level=2,seed=1) {
+  const SECTIONS = [];
+  const FAMILIES = new Map();
+  const legacySections = {quadratic:'1.1',intersections:'1.3',functions:'1.2',radians:'1.4',trigonometry:'1.5',arithmetic:'1.6',geometric:'1.6',rates:'1.7',integration:'1.8',exponential:'3.2',iteration:'3.6',vectors:'3.7',differential:'3.8',complex:'3.9',forces:'4.4',momentum:'4.3',energy:'4.5',probability:'5.3',binomial:'5.4',normal:'5.5'};
+  const componentFor=id=>id.startsWith('9231-')?({1:'FP1',2:'FP2',3:'FM',4:'FS'}[id.split('-')[1][0]]):({1:'P1',2:'P2',3:'P3',4:'M1',5:'S1',6:'S2'}[id.split('-')[1][0]]);
+  const legacyObjectives={
+    quadratic:['1.7-stationary'],intersections:['1.1-simultaneous','1.1-solve'],functions:['1.2-composition'],
+    radians:['1.4-radians','1.4-area'],trigonometry:['1.5-inverse','1.5-solutions'],arithmetic:['1.6-progressions','1.6-finite'],geometric:['1.6-infinite'],
+    rates:['1.7-rules','1.7-tangents'],integration:['1.8-powers','1.8-definite'],exponential:['3.2-laws','3.2-solve'],iteration:['3.6-bracket','3.6-iterate'],
+    vectors:['3.7-line','3.7-relations'],differential:['3.8-separate','3.8-initial'],complex:['3.9-cartesian'],
+    forces:['4.4-newton'],momentum:['4.3-signed','4.3-impact'],energy:['4.5-energy','4.5-power'],probability:['5.3-rules','5.3-conditional'],binomial:['5.4-binomial'],normal:['5.5-standardise']
+  };
+  for(const t of TOPICS){
+    t.course='mathematics';t.section='9709-'+legacySections[t.id];t.component=componentFor(t.section);t.variants=['original'];
+    t.objectives=legacyObjectives[t.id].map(id=>'9709-'+id);t.variantObjectives={original:t.objectives};
+    if(t.id==='quadratic')t.alsoSections=['9709-1.7'];
+    if(t.id==='intersections')t.alsoSections=['9709-1.1'];
+  }
+  function register(pack){
+    if(!pack||!Array.isArray(pack.sections)||!Array.isArray(pack.families))throw new TypeError('Invalid curriculum pack.');
+    for(const section of pack.sections){
+      if(SECTIONS.some(s=>s.id===section.id))throw new Error('Duplicate curriculum section: '+section.id);
+      SECTIONS.push({...section,component:section.component||componentFor(section.id)});
+    }
+    for(const family of pack.families){
+      if(TOPICS.some(t=>t.id===family.id)||typeof family.generate!=='function')throw new Error('Invalid or duplicate exercise family: '+family.id);
+      const section=SECTIONS.find(s=>s.id===family.section);
+      if(!section)throw new Error('Missing section: '+family.section);
+      const course=section.course,component=section.component;
+      const group=/M/.test(component)&&!component.startsWith('FP')?'Mechanics':/S/.test(component)?'Statistics':'Pure';
+      const variantObjectives=Object.fromEntries(family.variants.map(variant=>[variant,[...new Set(family.generate(seededRng('coverage:'+family.id+':'+variant),2,variant).objectives||[])]]));
+      TOPICS.push({...family,variantObjectives,course,component,group,stage:course==='further'?'Further':component==='P3'||component==='S2'?'A level':'AS',syllabus:family.section.replace('-', ' · '),summary:family.summary||section.label});
+      FAMILIES.set(family.id,family);
+      generators[family.id]=family.generate;
+    }
+  }
+  function generate(topicId='quadratic',level=2,seed=1,variant) {
     if (!generators[topicId]) throw new RangeError('Unknown mathematics topic: '+topicId);
     level=Math.max(1,Math.min(3,Math.round(Number(level)||2)));
-    const p=generators[topicId](seededRng(String(seed)+':'+topicId),level);
+    const p=generators[topicId](seededRng(String(seed)+':'+topicId+ (variant?':'+variant:'')),level,variant);
     p.id=topicId+'-'+level+'-'+String(seed); p.level=level; p.seed=seed;
+    const meta=TOPICS.find(t=>t.id===topicId);
+    p.variantId=p.variantId||'original';p.sectionId=p.sectionId||meta.section;p.course=p.course||meta.course;p.objectives=p.objectives||meta.objectives||[];
     return p;
   }
-  return {TOPICS,SOURCES,generate,seededRng,fmt};
+  return {TOPICS,SECTIONS,SOURCES,FAMILIES,generate,register,seededRng,fmt};
 });
