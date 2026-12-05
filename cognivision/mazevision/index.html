@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101919">
+  <meta name="theme-color" content="#070b14">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Start with a simple path. Build up to patterns in whole mazes and the relationship between their areas and routes. Learn with real maze comparisons.">
+  <meta name="description" content="MazeVision combines live morphing strategic worlds with relational N-back reasoning across 12 progressively deeper levels—from a child-friendly first path to pure cross-mechanic isomorphism.">
   <title>MazeVision · Stage 1 · CogniVision</title>
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
-  <link rel="stylesheet" href="../game.css?v=cv-space1">
-  <script type="module" src="../game.mjs?v=cv-space1"></script>
+  <link rel="stylesheet" href="../game.css?v=cv5">
+  <script type="module" src="../game.mjs?v=cv5"></script>
 </head>
-<body data-phase="ready">
+<body data-phase="ready" data-state="ready">
   <div class="shell">
     <header class="masthead">
       <div class="identity">
@@ -19,7 +19,8 @@
         <div><a class="parent-brand" href="/cognivision/">CogniVision · All stages</a><h1>Maze<span>Vision</span></h1></div>
       </div>
       <div class="header-actions">
-        <span class="edition">Stage 1 · Maze / N-back</span>
+        <span class="edition">Stage 1 · Living Strategic N-back</span>
+        <button id="sound-toggle" class="quiet" type="button" aria-pressed="true" aria-label="Toggle sound effects">Sound On</button>
         <button id="pause-toggle" class="quiet" type="button" disabled>Pause</button>
         <button id="help-open" class="quiet" type="button" aria-label="How to play"><span class="wide-label">How to play</span><span class="compact-label">Help</span></button>
         <button id="settings-open" class="settings-trigger" type="button" aria-label="Game settings" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog"><span class="wide-label">Game </span>settings</button>
@@ -28,74 +29,167 @@
 
     <section class="setup-panel settings-first" id="setup-panel" aria-labelledby="setup-heading">
       <div class="setup-intro">
-        <div><span class="eyebrow">Start here</span><h2 id="setup-heading">Game settings</h2><p class="panel-copy">Start with Level 1 and 1-back. Find the way from IN to OUT, then compare its pattern with the previous maze. Tap Pattern once for a match; otherwise, leave it alone.</p></div>
-        <button type="button" class="examples-link" data-open-examples>Learn with pictures</button>
+        <div>
+          <span class="eyebrow">12 Living Strategic Levels</span>
+          <h2 id="setup-heading">Plan, strategize &amp; match across morphing worlds</h2>
+          <p class="panel-copy">Start at Level 1 (friendly enough for a 5-year-old) and climb through switches, tides, cascading circuits, energy budgets, 3D warp portals, rival pulses, currents, polarity prisms, dual agents, reactive sentinels, and pure structural isomorphism.</p>
+        </div>
+        <button type="button" class="examples-link" data-open-examples>Explore 36 visual examples</button>
       </div>
       <form id="setup-form">
         <div class="settings-grid">
-        <label class="setting" for="setup-level"><strong>Pattern difficulty</strong><span>Start with one simple idea. Each level adds another part of the path or the whole maze.</span><select id="setup-level" name="level" aria-describedby="setup-level-summary"><option value="1">Level 1 · A small path</option><option value="2">Level 2 · Path through areas</option><option value="3">Level 3 · How areas connect</option><option value="4">Level 4 · Inside each area</option><option value="5">Level 5 · The path’s place</option><option value="6">Level 6 · Two destinations</option></select><p id="setup-level-summary" class="level-setting-summary">Level 1: remember the shape of the successful path. Turning or flipping the drawing still counts as the same shape. Straight passages can be longer or shorter.</p></label>
-        <label class="setting" for="setup-n"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze; 2-back means two mazes earlier. After a completed session, 75% or more moves up one n-level; below 35% moves down one.</span><select id="setup-n" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
-        <label class="setting" for="setup-trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
-        <label class="setting" for="setup-countdown"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
-        <label class="setting" for="setup-trials"><strong>Mazes per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
-        <label class="setting" for="setup-feedback"><strong>Feedback while playing</strong><span>Show how your responses score now, or wait until the results.</span><select id="setup-feedback" name="feedback"><option value="show">Show during play</option><option value="hide">Only show in results</option></select></label>
-        <label class="setting" for="setup-key"><strong>Pattern response key</strong><span>Tap Pattern on screen or press this key. Choose one letter or digit.</span><input id="setup-key" name="patternKey" type="text" maxlength="1" pattern="[A-Za-z0-9]" value="A" required autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+          <label class="setting" for="setup-level">
+            <strong>Strategic level (1–12)</strong>
+            <span>Each level introduces a living animated strategic mechanic—no filler zones or arbitrary boxes.</span>
+            <select id="setup-level" name="level" aria-describedby="setup-level-summary">
+              <option value="1">Level 1 · Bright Path</option>
+              <option value="2">Level 2 · Switch &amp; Shortcut</option>
+              <option value="3">Level 3 · Shifting Tides</option>
+              <option value="4">Level 4 · Cascading Circuits</option>
+              <option value="5">Level 5 · Energy Budget</option>
+              <option value="6">Level 6 · Portal Relay</option>
+              <option value="7">Level 7 · Rival Interception</option>
+              <option value="8">Level 8 · Phase Lock &amp; Currents</option>
+              <option value="9">Level 9 · Polarity Prism</option>
+              <option value="10">Level 10 · Dual Agents</option>
+              <option value="11">Level 11 · Adversarial Sentinel</option>
+              <option value="12">Level 12 · Pure Isomorphism</option>
+            </select>
+            <p id="setup-level-summary" class="level-setting-summary">Guide the Orb around the Ember. Compare the upright steps and winning trick.</p>
+          </label>
+          <label class="setting" for="setup-n">
+            <strong>Memory distance (N-back)</strong>
+            <span>1-back compares with the previous maze; 2-back with two mazes earlier. 75%+ steps up; below 35% steps down.</span>
+            <select id="setup-n" name="n">
+              <option value="1">1-back · previous maze</option>
+              <option value="2">2-back · 2 mazes earlier</option>
+              <option value="3">3-back · 3 mazes earlier</option>
+              <option value="4">4-back · 4 mazes earlier</option>
+              <option value="5">5-back · 5 mazes earlier</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-morph">
+            <strong>Manifold motion</strong>
+            <span>Choose full 3D morphing worlds, gentle motion, or a flat still grid.</span>
+            <select id="setup-morph" name="morphMode">
+              <option value="living">Living 3D Morph</option>
+              <option value="calm">Gentle Motion</option>
+              <option value="flat">Flat Still Grid</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-trial-time">
+            <strong>Time per maze (s)</strong>
+            <span>Seconds before advancing automatically (1–300).</span>
+            <input id="setup-trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal">
+          </label>
+          <label class="setting" for="setup-countdown">
+            <strong>Countdown (s)</strong>
+            <span>Get-ready countdown before trial 1 (0–10).</span>
+            <input id="setup-countdown" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric">
+          </label>
+          <label class="setting" for="setup-trials">
+            <strong>Mazes per session</strong>
+            <span>Total trials shown before results (10–999).</span>
+            <input id="setup-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric">
+          </label>
+          <label class="setting" for="setup-feedback">
+            <strong>Feedback mode</strong>
+            <span>Show hits immediately or reveal in summary.</span>
+            <select id="setup-feedback" name="feedback">
+              <option value="show">Show during play</option>
+              <option value="hide">Only show in results</option>
+            </select>
+          </label>
+          <label class="setting" for="setup-key">
+            <strong>Pattern match key</strong>
+            <span>Press this key or tap Pattern on a match.</span>
+            <input id="setup-key" name="patternKey" type="text" maxlength="1" pattern="[A-Za-z0-9]" value="A" required autocomplete="off" spellcheck="false" autocapitalize="characters">
+          </label>
         </div>
         <div class="setup-actions">
-          <div><p class="settings-note">You can change every value. Your chosen settings are saved on this device.</p><button id="setup-beginner" class="secondary" type="button">Use beginner settings</button></div>
+          <div>
+            <p class="settings-note">Over 1,600 distinct patterns per level ensure fresh strategic structures every session.</p>
+            <button id="setup-beginner" class="secondary" type="button">Reset to Level 1</button>
+          </div>
           <button class="primary setup-start" type="submit">Start MazeVision</button>
         </div>
       </form>
     </section>
 
     <section class="settings-overview" id="settings-overview" hidden aria-labelledby="settings-overview-heading">
-      <div class="settings-overview-copy"><h2 id="settings-overview-heading">Your game settings</h2><p id="settings-summary"></p><p id="settings-overview-note">Open settings to change your difficulty, memory distance or pace.</p></div>
-      <button class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Change game settings</button>
+      <div class="settings-overview-copy">
+        <h2 id="settings-overview-heading">Your game settings</h2>
+        <p id="settings-summary"></p>
+        <p id="settings-overview-note">Open settings to switch levels, memory distance, motion, or pace.</p>
+      </div>
+      <button class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Change settings</button>
     </section>
 
     <main class="game-layout" id="play-area">
       <section class="maze-panel" aria-labelledby="maze-heading">
         <div class="maze-space">
-        <div class="maze-frame" id="maze-frame" tabindex="0" role="group" aria-label="Maze controls" aria-describedby="maze-instructions position-status">
-          <svg id="maze" viewBox="0 0 420 420" role="img" aria-labelledby="maze-title maze-description" style="visibility:hidden"><title id="maze-title">Your maze</title><desc id="maze-description">The maze appears when the session starts.</desc></svg>
-          <div class="stage-cover" id="stage-cover">
-            <div class="cover-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-            <h3 id="cover-title">A route becomes a memory.</h3>
-            <p id="cover-detail">Choose the Game settings above, then press Start MazeVision.</p>
-            <output id="cover-countdown" class="cover-countdown" aria-live="polite"></output>
-            <button id="cover-resume" class="primary" type="button" hidden>Resume</button>
+          <div class="maze-frame" id="maze-frame" tabindex="0" role="group" aria-label="Interactive morphing maze stage" aria-describedby="maze-instructions position-status">
+            <canvas id="maze-canvas" data-testid="maze-canvas" aria-label="Living morphing strategic maze"></canvas>
+            <div class="stage-cover" id="stage-cover">
+              <div class="cover-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+              <h3 id="cover-title">Every path is a living strategy.</h3>
+              <p id="cover-detail">Pick your level above, then press Start MazeVision to enter the morphing manifold.</p>
+              <output id="cover-countdown" class="cover-countdown" aria-live="polite"></output>
+              <button id="cover-resume" class="primary" type="button" hidden>Resume</button>
+            </div>
           </div>
         </div>
+        <div class="mechanic-hud" id="mechanic-hud" aria-live="polite">
+          <span class="hud-chip" id="hud-steps">Steps: 0</span>
+          <span class="hud-chip hud-dynamic" id="hud-mechanic">Safe Star Path</span>
+          <span class="hud-chip hud-world" id="hud-world">Sunlit Meadow</span>
+          <button type="button" id="warp-action" class="warp-button" hidden>Warp [W]</button>
         </div>
-        <div class="maze-legend"><span><i class="start-key"></i>Start</span><span><i class="exit-key"></i>Exit</span><span id="area-legend"><i class="area-key"></i>Outlined areas</span><span id="alternate-legend" hidden><i class="alternate-key"></i>OUT2<span class="legend-extended">: second destination</span></span><span class="legend-hint">Solid lines are walls. Follow open passages.</span></div>
+        <div class="maze-legend" id="maze-legend">
+          <span><i class="start-key"></i>Start</span>
+          <span><i class="exit-key"></i>Goal</span>
+          <span id="legend-extra"><i class="mechanic-key"></i><span id="legend-extra-text">Star Shortcut &amp; Ember</span></span>
+          <span class="legend-hint">Arrow keys, drag, or tap tiles. Backspace undoes.</span>
+        </div>
         <p class="sr-only" id="position-status" aria-live="polite"></p>
       </section>
 
       <aside class="console" aria-label="What to remember and how to respond">
         <div class="trial-overview">
           <div class="panel-heading">
-          <div><span class="eyebrow" id="maze-kicker">Planning × working memory</span><h2 id="maze-heading">Find the route. Spot the match.</h2></div>
-          <span class="phase-tag" id="phase-tag">Ready</span>
-        </div>
-        <div class="trial-clock" aria-label="Time remaining in this maze">
-          <div class="clock-label"><span id="timer-label">Time per maze</span><output id="time-left" aria-live="off">20.0s</output></div>
-          <progress id="time-progress" max="1" value="1" aria-label="Maze time remaining"></progress>
-        </div>
+            <div><span class="eyebrow" id="maze-kicker">Planning × strategy × relational memory</span><h2 id="maze-heading">Plan the winning strategy.</h2></div>
+            <span class="phase-tag" id="phase-tag">Ready</span>
+          </div>
+          <div class="trial-clock" aria-label="Time remaining in this maze">
+            <div class="clock-label"><span id="timer-label">Time per maze</span><output id="time-left" aria-live="off">20.0s</output></div>
+            <progress id="time-progress" max="1" value="1" aria-label="Maze time remaining"></progress>
+          </div>
           <div class="session-bar" aria-label="Session progress">
-      <button class="metric metric-guide" type="button" data-open-examples aria-label="Learn the current pattern level"><span class="eyebrow">Pattern guide</span><strong id="level-label">Level 1 <small>one simple path pattern</small></strong></button>
-      <div class="metric"><span class="eyebrow">Memory</span><strong id="n-label">1-back <small>previous maze</small></strong></div>
-      <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>35 trials</small></strong></div>
-      <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>no responses yet</small></strong></div>
-    </div>
+            <button class="metric metric-guide" type="button" data-open-examples aria-label="Learn the current level"><span class="eyebrow">Level</span><strong id="level-label">Level 1 <small>Bright Path</small></strong></button>
+            <div class="metric"><span class="eyebrow">Memory</span><strong id="n-label">1-back <small>previous maze</small></strong></div>
+            <div class="metric"><span class="eyebrow">Progress</span><strong id="round-label">Ready <small>35 mazes</small></strong></div>
+            <div class="metric"><span class="eyebrow">Accuracy</span><strong id="score-label">— <small>no responses yet</small></strong></div>
+          </div>
         </div>
-        <section class="level-guide" id="level-guide" aria-labelledby="level-guide-title"><span class="eyebrow">What to remember</span><h2 id="level-guide-title">Level 1 · A small path</h2><p id="level-guide-copy">Picture the shape of the way from IN to OUT.</p><details class="rule-details"><summary>See every part to compare</summary><ol id="level-rule-list"><li>Remember whether it is straight, has one bend, makes a U, or makes a zigzag.</li></ol></details><button type="button" class="examples-link" data-open-examples>Learn this level with pictures</button></section>
+
+        <section class="level-guide" id="level-guide" aria-labelledby="level-guide-title">
+          <span class="eyebrow">What to compare</span>
+          <h2 id="level-guide-title">Level 1 · Bright Path</h2>
+          <p id="level-guide-copy">Guide the glowing Orb safely around the Ember to reach the Rainbow Goal!</p>
+          <details class="rule-details">
+            <summary>Exact matching parts</summary>
+            <ol id="level-rule-list"><li>The exact upright steps of the safe Orb path (up, down, left, right).</li></ol>
+          </details>
+          <button type="button" class="examples-link" data-open-examples>See visual examples for this level</button>
+        </section>
+
         <section class="match-panel" id="match-panel" hidden aria-labelledby="match-heading">
-          <span class="eyebrow">The n-back task</span>
-          <h2 id="match-heading">Does the whole pattern match?</h2>
-          <p class="match-instruction" id="match-instruction">Compare the parts listed above with the maze one trial earlier.</p>
-          <p class="match-detail" id="match-detail">All the parts for your level must match. Tap Pattern or press its letter once for a match; otherwise leave it untouched.</p>
-          <button type="button" class="examples-link" data-open-examples>Learn with pictures</button>
-          <div class="response-rule"><span class="rule-key" aria-hidden="true">A</span><p><strong>One press compares the whole pattern.</strong><br>Nothing to submit. Keep planning until time runs out.</p></div>
+          <span class="eyebrow">The N-back comparison</span>
+          <h2 id="match-heading">Does the strategic pattern match?</h2>
+          <p class="match-instruction" id="match-instruction">Compare the strategic-relational parts above with the earlier maze.</p>
+          <p class="match-detail" id="match-detail">Press Pattern once for a match; leave it untouched if anything required differs.</p>
+          <button type="button" class="examples-link" data-open-examples>See visual examples</button>
+          <div class="response-rule"><span class="rule-key" aria-hidden="true">A</span><p><strong>One press compares the whole strategic pattern.</strong><br>No submit needed. The next world arrives automatically.</p></div>
           <dl class="score-guide">
             <div><dt><i class="score-dot hit"></i>Hit</dt><dd>Press on a match</dd></div>
             <div><dt><i class="score-dot miss"></i>Miss</dt><dd>No press on a match</dd></div>
@@ -105,87 +199,186 @@
           <p id="last-trial-feedback" class="last-trial-feedback" role="status" aria-live="polite"></p>
         </section>
 
-        <div class="principle"><span class="principle-line"></span><p>Plan the way.<br><em>Remember the structure.</em></p></div>
+        <div class="principle"><span class="principle-line"></span><p>Plan the trajectory.<br><em>Extract the deep relation.</em></p></div>
       </aside>
     </main>
 
     <section class="summary-panel" id="summary-panel" hidden aria-labelledby="summary-heading">
       <span class="eyebrow">Session complete</span>
-      <h2 id="summary-heading">A route becomes a memory.</h2>
+      <h2 id="summary-heading">Strategy becomes structure.</h2>
       <p id="summary-description"></p>
-      <div class="summary-stats"><div><strong id="summary-trials">35</strong><span>Trials completed</span></div><div><strong id="summary-solved">0</strong><span>Routes traced to exit</span></div><div><strong id="summary-accuracy">0%</strong><span>N-back accuracy</span></div></div>
-      <dl class="outcome-stats"><div><dt>Hits</dt><dd id="summary-hits">0</dd></div><div><dt>Misses</dt><dd id="summary-misses">0</dd></div><div><dt>False alarms</dt><dd id="summary-false-alarms">0</dd></div><div><dt>Correct rejections</dt><dd id="summary-correct-rejections">0</dd></div></dl>
-      <div class="results-table-wrap"><table class="results-table"><caption>N-back responses</caption><thead><tr><th scope="col">Channel</th><th scope="col">Hits</th><th scope="col">Misses</th><th scope="col">False alarms</th><th scope="col">Correct rejections</th><th scope="col">Accuracy</th></tr></thead><tbody id="feature-results"></tbody></table></div>
-      <p class="accuracy-note">Accuracy = hits ÷ (hits + misses + false alarms). Correct rejections are recorded separately. With no hits, misses or false alarms, accuracy is 100%.</p>
-      <section class="n-progression" id="summary-n-progression" aria-labelledby="summary-n-title"><span class="eyebrow">Automatic memory adjustment</span><h3 id="summary-n-title"></h3><p id="summary-n-detail"></p><p class="n-progression-rule">75% or higher: up one n-level. Below 35%: down one. Otherwise: stay. Pattern difficulty is a separate setting.</p></section>
+      <div class="summary-stats">
+        <div><strong id="summary-trials">35</strong><span>Trials completed</span></div>
+        <div><strong id="summary-solved">0</strong><span>Routes solved</span></div>
+        <div><strong id="summary-accuracy">0%</strong><span>N-back accuracy</span></div>
+      </div>
+      <dl class="outcome-stats">
+        <div><dt>Hits</dt><dd id="summary-hits">0</dd></div>
+        <div><dt>Misses</dt><dd id="summary-misses">0</dd></div>
+        <div><dt>False alarms</dt><dd id="summary-false-alarms">0</dd></div>
+        <div><dt>Correct rejections</dt><dd id="summary-correct-rejections">0</dd></div>
+      </dl>
+      <div class="results-table-wrap">
+        <table class="results-table">
+          <caption>N-back responses</caption>
+          <thead><tr><th scope="col">Channel</th><th scope="col">Hits</th><th scope="col">Misses</th><th scope="col">False alarms</th><th scope="col">Correct rejections</th><th scope="col">Accuracy</th></tr></thead>
+          <tbody id="feature-results"></tbody>
+        </table>
+      </div>
+      <p class="accuracy-note">Accuracy = hits ÷ (hits + misses + false alarms). Correct rejections are recorded separately.</p>
+      <section class="n-progression" id="summary-n-progression" aria-labelledby="summary-n-title">
+        <span class="eyebrow">Automatic memory adjustment</span>
+        <h3 id="summary-n-title"></h3>
+        <p id="summary-n-detail"></p>
+        <p class="n-progression-rule">75% or higher: up one n-level. Below 35%: down one. Otherwise: stay. Strategic level is chosen separately.</p>
+      </section>
       <p id="summary-suggestion"></p>
-      <div class="summary-actions"><button type="button" id="play-again" class="primary">Start next session</button><button type="button" id="next-level" class="secondary">Try pattern level 2</button></div>
+      <div class="summary-actions">
+        <button type="button" id="play-again" class="primary">Start next session</button>
+        <button type="button" id="next-level" class="secondary">Try level 2</button>
+      </div>
     </section>
-    <div class="page-footer"><span>Planning × working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
+
+    <div class="page-footer"><span>Planning × strategy × relational working memory</span><span id="save-status" role="status">Settings saved on this device</span></div>
   </div>
 
   <footer class="dock-shell" id="dock-shell" aria-label="Maze and match response controls">
     <div class="route-tools">
       <div class="route-controls">
-          <div class="route-actions"><button id="undo-route" class="secondary" type="button" disabled>Undo</button><button id="reset-route" aria-label="Clear traced route" class="quiet" type="button" disabled>Clear</button></div>
-          <div class="move-pad" aria-label="Move through the maze"><button type="button" data-move="N" aria-label="Move up" disabled>↑</button><button type="button" data-move="W" aria-label="Move left" disabled>←</button><button type="button" data-move="S" aria-label="Move down" disabled>↓</button><button type="button" data-move="E" aria-label="Move right" disabled>→</button></div>
+        <div class="route-actions">
+          <button id="undo-route" class="secondary" type="button" disabled>Undo</button>
+          <button id="reset-route" aria-label="Clear traced route" class="quiet" type="button" disabled>Clear</button>
         </div>
-        <p class="control-note" id="maze-instructions">Trace with a finger or mouse, tap a neighbouring square, or use arrow keys. Backspace undoes. Letter keys register matches.</p>
+        <div class="move-pad" aria-label="Move through the maze">
+          <button type="button" data-move="N" aria-label="Move up" disabled>↑</button>
+          <button type="button" data-move="W" aria-label="Move left" disabled>←</button>
+          <button type="button" data-move="S" aria-label="Move down" disabled>↓</button>
+          <button type="button" data-move="E" aria-label="Move right" disabled>→</button>
+        </div>
+      </div>
+      <p class="control-note" id="maze-instructions">Arrow keys, tap tiles, or drag. W warps on portals · Backspace undoes · M mutes sound.</p>
     </div>
     <div class="response-zone">
-    <p class="dock-instruction" id="dock-instruction">Press Pattern only when all the parts for your level match the earlier maze.</p>
-    <div class="response-dock" id="response-dock" role="toolbar" aria-label="N-back match responses">
-      <div class="dock-group" id="dock-left"></div>
-      <button id="play-toggle" class="play-button" type="button">Play</button>
-      <div class="dock-group" id="dock-right"></div>
+      <p class="dock-instruction" id="dock-instruction">Press Pattern only when every strategic-relational part for this level matches the earlier maze.</p>
+      <div class="response-dock" id="response-dock" role="toolbar" aria-label="N-back match responses">
+        <div class="dock-group" id="dock-left"></div>
+        <button id="play-toggle" class="play-button" type="button">Play</button>
+        <div class="dock-group" id="dock-right"></div>
+      </div>
     </div>
+    <div class="dock-meta">
+      <p class="dock-status" id="dock-status" aria-live="polite">Choose your level above, then press Start MazeVision.</p>
+      <button class="settings-trigger dock-settings" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Settings</button>
     </div>
-    <div class="dock-meta"><p class="dock-status" id="dock-status" aria-live="polite">Choose the Game settings above, then press Start MazeVision.</p><button class="settings-trigger dock-settings" type="button" data-open-settings aria-haspopup="dialog" aria-controls="settings-dialog">Settings</button></div>
   </footer>
 
   <dialog id="help-dialog" aria-labelledby="help-title">
-    <div class="dialog-header"><span class="eyebrow">MazeVision</span><button class="quiet" data-close="help-dialog" type="button" aria-label="Close instructions">Close</button></div>
-    <h2 id="help-title">Learn by comparing real mazes.</h2>
-    <p class="help-intro">Start with one easy idea: the shape of the way from IN to OUT. Higher levels ask you to connect that path with the organisation of the whole maze. The examples below show exactly what counts.</p>
+    <div class="dialog-header"><span class="eyebrow">MazeVision · 12 Levels</span><button class="quiet" data-close="help-dialog" type="button" aria-label="Close instructions">Close</button></div>
+    <h2 id="help-title">Plan, strategize &amp; compare across 12 living levels.</h2>
+    <p class="help-intro">Every trial tests planning, strategic decision-making, and relational reasoning simultaneously inside an animated morphing world. Level 1 is calm and upright for young learners; Levels 2–12 unlock deeper living dynamics up to pure cross-mechanic isomorphism.</p>
     <ol class="help-steps">
-      <li><strong>Find the way from IN to OUT.</strong><p>Solid lines are walls. Follow the open passages. You can work out the route in your mind, draw it with a finger or mouse, or move with the arrow keys.</p></li>
-      <li><strong>Remember the parts listed for your level.</strong><p>Level 1 only asks about the path’s simple shape. Later levels add the order of areas, their connections, what is inside them, and how the route fits into the whole maze.</p></li>
-      <li><strong>Compare with the correct earlier maze.</strong><p>At 1-back, compare with the previous maze. At 2-back, compare with the maze two turns earlier. Every part required by your level must agree.</p></li>
-      <li><strong>Match? Tap Pattern once. Different? Do nothing.</strong><p>Your click or keypress is recorded immediately. There is nothing to type or confirm. The timer moves to the next maze whether or not you respond or finish drawing the route.</p></li>
+      <li><strong>Solve the optimal strategy.</strong><p>Multiple loops and dynamic rules compete on every board. Trace with arrow keys, mouse, touch, or solve mentally. Press W (or tap Warp) when standing on a 3D Portal.</p></li>
+      <li><strong>Extract the level’s relational structure.</strong><p>Level 1 compares exact upright steps plus the winning trick. Levels 2–12 compare rotation/mirror-invariant turn shapes together with the winning causal, rhythmic, energetic, polarity, coupled-agent, or adversarial strategy.</p></li>
+      <li><strong>Compare N mazes back.</strong><p>At 1-back, compare with the previous maze; at 2-back, with two mazes earlier. World colors and morphing surfaces vary freely and never break a true match.</p></li>
+      <li><strong>Match? Tap Pattern once. Different? Leave it untouched.</strong><p>Each response scores immediately and the session advances automatically when time ends.</p></li>
     </ol>
-    <div class="pattern-rule-note"><strong>A turned or flipped drawing can still match.</strong><p>Turning or flipping the whole maze does not change the pattern. Making a straight passage longer or shorter does not change it either. Compare all the parts listed for your level.</p></div>
-    <div class="memory-distance-lesson"><h3>Which earlier maze do I compare?</h3><p>Suppose <strong>Maze 3</strong> is on screen now:</p><div class="memory-distance-rows"><p><strong>1-back</strong><span>Compare Maze 3 with <b>Maze 2</b>.</span></p><p><strong>2-back</strong><span>Compare Maze 3 with <b>Maze 1</b>.</span></p></div><p>The first n mazes build your memory: one maze at 1-back, two at 2-back, and so on. Leave Pattern untouched until an earlier comparison is available.</p></div>
+    <div class="pattern-rule-note">
+      <strong>Rotations, flips &amp; morphing worlds preserve the deep relation (Levels 2–12).</strong>
+      <p>Level 1 keeps directions strictly upright so a 5-year-old can match concretely. From Level 2 onward, rotating or mirroring the board—or changing the 3D manifold animation—never changes the underlying strategic-relational pattern.</p>
+    </div>
     <section id="worked-examples" class="worked-examples" aria-labelledby="worked-examples-title" tabindex="-1">
-      <span class="eyebrow">Real mazes · Every level</span>
+      <span class="eyebrow">Verified live boards · All 12 levels</span>
       <h3 id="worked-examples-title">See a match. See what changes.</h3>
-      <p class="examples-intro">Choose a level. Each example places the earlier maze beside the current maze, so you can compare them directly. The green line shows the way to OUT; you can hide it to try solving first.</p>
+      <p class="examples-intro">Pick any level from L1 to L12 to compare real generator-verified boards side by side.</p>
       <div class="example-mazes" id="example-mazes"></div>
-      <p class="examples-footnote">These examples use the same maze generator and matching rules as live play. The examples stay available whenever you need them; opening this guide pauses your session. <a href="./learn-level-1.svg" download>Save the Level 1 picture guide.</a></p>
     </section>
-    <section class="plain-score-lesson"><h3>What gets counted?</h3><div class="plain-score-grid"><p><strong>It matches and you press.</strong><span>You spotted the match. <small>Hit</small></span></p><p><strong>It matches and you do nothing.</strong><span>You missed the match. <small>Miss</small></span></p><p><strong>It differs and you press.</strong><span>You pressed on a different pattern. <small>False alarm</small></span></p><p><strong>It differs and you do nothing.</strong><span>You correctly left it alone. <small>Correct rejection</small></span></p></div></section>
-    <p class="help-bottom">Choose a comfortable time in Game settings. Pattern difficulty changes what you compare; memory distance changes how far back you remember. You can adjust them separately. After each completed session, a score of 75% or higher moves you up one n-level; below 35% moves you down one. Scores from 35% to under 75% keep the same n-level. The current range is 1-back to 5-back. Ending early does not change it.</p>
+    <section class="plain-score-lesson">
+      <h3>How responses are scored</h3>
+      <div class="plain-score-grid">
+        <p><strong>Matches &amp; you press</strong><span>Spotted the strategic match <small>Hit</small></span></p>
+        <p><strong>Matches &amp; no press</strong><span>Missed a true match <small>Miss</small></span></p>
+        <p><strong>Differs &amp; you press</strong><span>Pressed on a different structure <small>False alarm</small></span></p>
+        <p><strong>Differs &amp; no press</strong><span>Correctly held back <small>Correct rejection</small></span></p>
+      </div>
+    </section>
     <button class="primary" data-close="help-dialog" type="button">Got it</button>
   </dialog>
 
   <dialog id="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-change-note">
     <div class="dialog-header"><span class="eyebrow">MazeVision</span><button class="quiet" data-close="settings-dialog" type="button" aria-label="Close settings">Close</button></div>
     <h2 id="settings-title">Game settings</h2>
-    <p class="settings-dialog-intro">Choose the challenge and pace that suit you. Every setting is explained below.</p>
+    <p class="settings-dialog-intro">Tune your strategic level, memory distance, manifold motion, and pace.</p>
     <form id="settings-form">
       <div class="settings-grid">
-        <label class="setting" for="level-select"><strong>Pattern difficulty</strong><span>Start with one simple idea. Each level adds another part of the path or the whole maze.</span><select id="level-select" name="level" aria-describedby="settings-level-summary"><option value="1">Level 1 · A small path</option><option value="2">Level 2 · Path through areas</option><option value="3">Level 3 · How areas connect</option><option value="4">Level 4 · Inside each area</option><option value="5">Level 5 · The path’s place</option><option value="6">Level 6 · Two destinations</option></select><p id="settings-level-summary" class="level-setting-summary">Level 1: remember the shape of the successful path. Turning or flipping the drawing still counts as the same shape. Straight passages can be longer or shorter.</p></label>
-        <label class="setting" for="n-select"><strong>Memory distance (N-back)</strong><span>1-back means the previous maze; 2-back means two mazes earlier. After a completed session, 75% or more moves up one n-level; below 35% moves down one.</span><select id="n-select" name="n"><option value="1">1-back · previous maze</option><option value="2">2-back · 2 mazes earlier</option><option value="3">3-back · 3 mazes earlier</option><option value="4">4-back · 4 mazes earlier</option><option value="5">5-back · 5 mazes earlier</option></select></label>
-        <label class="setting" for="trial-time"><strong>Time for each maze</strong><span>Seconds before the next maze appears automatically. Choose 1–300.</span><input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal"></label>
-        <label class="setting" for="countdown-time"><strong>Countdown before play</strong><span>Seconds to get ready before the first maze. 0 starts immediately.</span><input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric"></label>
-        <label class="setting" for="num-trials"><strong>Mazes per session</strong><span>Total shown before your results, including warm-up. Choose 10–999.</span><input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric"></label>
-        <label class="setting" for="feedback-select"><strong>Feedback while playing</strong><span>Show how your responses score now, or wait until the results.</span><select id="feedback-select" name="feedback"><option value="show">Show during play</option><option value="hide">Only show in results</option></select></label>
+        <label class="setting" for="level-select">
+          <strong>Strategic level (1–12)</strong>
+          <span>Choose any level from Bright Path to Pure Isomorphism.</span>
+          <select id="level-select" name="level" aria-describedby="settings-level-summary">
+            <option value="1">Level 1 · Bright Path</option>
+            <option value="2">Level 2 · Switch &amp; Shortcut</option>
+            <option value="3">Level 3 · Shifting Tides</option>
+            <option value="4">Level 4 · Cascading Circuits</option>
+            <option value="5">Level 5 · Energy Budget</option>
+            <option value="6">Level 6 · Portal Relay</option>
+            <option value="7">Level 7 · Rival Interception</option>
+            <option value="8">Level 8 · Phase Lock &amp; Currents</option>
+            <option value="9">Level 9 · Polarity Prism</option>
+            <option value="10">Level 10 · Dual Agents</option>
+            <option value="11">Level 11 · Adversarial Sentinel</option>
+            <option value="12">Level 12 · Pure Isomorphism</option>
+          </select>
+          <p id="settings-level-summary" class="level-setting-summary">Guide the Orb around the Ember. Compare the upright steps and winning trick.</p>
+        </label>
+        <label class="setting" for="n-select">
+          <strong>Memory distance (N-back)</strong>
+          <span>1-back compares with the previous maze; up to 5-back.</span>
+          <select id="n-select" name="n">
+            <option value="1">1-back · previous maze</option>
+            <option value="2">2-back · 2 mazes earlier</option>
+            <option value="3">3-back · 3 mazes earlier</option>
+            <option value="4">4-back · 4 mazes earlier</option>
+            <option value="5">5-back · 5 mazes earlier</option>
+          </select>
+        </label>
+        <label class="setting" for="morph-select">
+          <strong>Manifold motion</strong>
+          <span>Control 3D morphing intensity.</span>
+          <select id="morph-select" name="morphMode">
+            <option value="living">Living 3D Morph</option>
+            <option value="calm">Gentle Motion</option>
+            <option value="flat">Flat Still Grid</option>
+          </select>
+        </label>
+        <label class="setting" for="trial-time">
+          <strong>Time per maze (s)</strong>
+          <span>Seconds before advancing automatically (1–300).</span>
+          <input id="trial-time" name="trialTime" type="number" min="1" max="300" step="0.5" value="20" required inputmode="decimal">
+        </label>
+        <label class="setting" for="countdown-time">
+          <strong>Countdown (s)</strong>
+          <span>Seconds before trial 1 (0–10).</span>
+          <input id="countdown-time" name="countdown" type="number" min="0" max="10" step="1" value="3" required inputmode="numeric">
+        </label>
+        <label class="setting" for="num-trials">
+          <strong>Mazes per session</strong>
+          <span>Total trials shown (10–999).</span>
+          <input id="num-trials" name="trials" type="number" min="10" max="999" step="1" value="35" required inputmode="numeric">
+        </label>
+        <label class="setting" for="feedback-select">
+          <strong>Feedback while playing</strong>
+          <span>Show hits immediately or wait for results.</span>
+          <select id="feedback-select" name="feedback">
+            <option value="show">Show during play</option>
+            <option value="hide">Only show in results</option>
+          </select>
+        </label>
       </div>
       <fieldset class="keybinding-fieldset"><legend>Pattern response key</legend><p>Tap Pattern on screen or press this key. Choose one letter or digit.</p><div id="keybindings" class="keybindings"></div></fieldset>
-      <button id="settings-beginner" class="secondary settings-beginner" type="button">Use beginner settings</button>
+      <button id="settings-beginner" class="secondary settings-beginner" type="button">Reset to Level 1</button>
       <p class="settings-note settings-change-note" id="settings-change-note">Starting with these settings begins a new session. Close to keep your current session.</p>
       <div class="settings-dialog-actions"><button type="button" class="secondary" data-close="settings-dialog">Close without starting</button><button id="settings-start" type="submit" class="primary">Start a new session</button></div>
     </form>
   </dialog>
-  <noscript><div class="noscript">MazeVision needs JavaScript to generate and play its mazes. Please enable JavaScript and reload.</div></noscript>
+  <noscript><div class="noscript">MazeVision needs JavaScript to run its living strategic mazes. Please enable JavaScript and reload.</div></noscript>
 </body>
 </html>

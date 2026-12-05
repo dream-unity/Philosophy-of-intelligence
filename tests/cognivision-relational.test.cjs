@@ -1,170 +1,129 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pathToFileURL } = require('node:url');
+const fs = require('node:fs');
 const path = require('node:path');
-const modulePromise = import(pathToFileURL(path.join(__dirname, '../cognivision/relational.mjs')).href);
 
-function graphOf(maze) {
-  const active = new Set(maze.activeCells);
-  const neighbors = maze.cells.map(() => []);
-  const offsets = [-maze.size, 1, maze.size, -1];
-  maze.cells.forEach((cell, index) => cell.walls.forEach((wall, direction) => {
-    if (wall) return;
-    const next = index + offsets[direction];
-    assert.ok(active.has(index) && active.has(next), 'open passages only join walkable squares');
-    assert.equal(maze.cells[next].walls[(direction + 2) % 4], false, 'passage walls are reciprocal');
-    if (direction === 1 || direction === 3) assert.equal(Math.floor(index / maze.size), Math.floor(next / maze.size));
-    neighbors[index].push(next);
-  }));
-  return neighbors;
-}
-function assertMaze(maze) {
-  const graph = graphOf(maze);
-  const reached = new Set([maze.start]); const queue = [maze.start];
-  for (let index = 0; index < queue.length; index += 1) for (const next of graph[queue[index]]) if (!reached.has(next)) { reached.add(next); queue.push(next); }
-  assert.equal(reached.size, maze.activeCells.length, 'all walkable squares are connected');
-  assert.equal(maze.activeCells.reduce((count, cell) => count + graph[cell].length, 0) / 2, maze.activeCells.length - 1, 'one connected tree gives one solution');
-  assert.equal(graph[maze.start].length, 1, 'IN is a passage end');
-  assert.equal(graph[maze.end].length, 1, 'OUT is a passage end');
-  assert.equal(maze.solution[0], maze.start); assert.equal(maze.solution.at(-1), maze.end);
-  assert.equal(new Set(maze.solution).size, maze.solution.length);
-  for (let index = 1; index < maze.solution.length; index += 1) assert.ok(graph[maze.solution[index - 1]].includes(maze.solution[index]));
-  const membership = new Map();
-  for (const [areaIndex, region] of maze.regions.entries()) {
-    assert.ok(region.cells.length > 0);
-    const own = new Set(region.cells); const seen = new Set([region.cells[0]]); const pending = [...seen];
-    for (let index = 0; index < pending.length; index += 1) for (const next of graph[pending[index]]) if (own.has(next) && !seen.has(next)) { seen.add(next); pending.push(next); }
-    assert.equal(seen.size, own.size, 'each outlined area is connected inside its outline');
-    for (const cell of region.cells) {
-      assert.equal(membership.has(cell), false, 'each square belongs to exactly one visible area');
-      membership.set(cell, areaIndex);
-      const { x, y, width, height } = region.bounds;
-      assert.ok(cell % maze.size >= x && cell % maze.size < x + width);
-      assert.ok(Math.floor(cell / maze.size) >= y && Math.floor(cell / maze.size) < y + height);
+const relationalPromise = import('../cognivision/relational.mjs');
+
+test('12 area-free strategic levels exist with zero IQ mentions anywhere in copy or HTML', async () => {
+  const { MIN_LEVEL, MAX_LEVEL, LEVELS, getLevelRule } = await relationalPromise;
+  assert.equal(MIN_LEVEL, 1);
+  assert.equal(MAX_LEVEL, 12);
+  assert.equal(LEVELS.length, 12);
+
+  for (let level = 1; level <= 12; level += 1) {
+    const rule = getLevelRule(level);
+    assert.equal(rule.level, level);
+    const combined = `${rule.name} ${rule.short} ${rule.description} ${rule.parts.join(' ')}`;
+    assert.equal(/\bIQ\b/i.test(combined), false, `Level ${level} copy must never mention IQ`);
+    assert.equal(/outlined areas|different areas/i.test(combined), false, `Level ${level} must not use artificial area boxes`);
+  }
+
+  const html = fs.readFileSync(path.join(__dirname, '../cognivision/mazevision/index.html'), 'utf8');
+  assert.equal(/\bIQ\b/i.test(html), false, 'HTML must never mention IQ');
+  assert.equal(/outlined areas/i.test(html), false, 'HTML must not reference outlined areas');
+});
+
+test('every level 1–12 provides well over 1,000 mathematically distinct patterns', async () => {
+  const { getLevelCatalogueCount } = await relationalPromise;
+  for (let level = 1; level <= 12; level += 1) {
+    const count = getLevelCatalogueCount(level);
+    assert.ok(count >= 1600, `Level ${level} must have >= 1600 distinct patterns (found ${count})`);
+  }
+});
+
+test('Level 1 Bright Path is genuinely age-5 playable: 5x5 upright, short 4–6 steps, no area clutter', async () => {
+  const { createPatternMaze, extractPattern } = await relationalPromise;
+  for (let i = 0; i < 12; i += 1) {
+    const maze = createPatternMaze({ level: 1, seed: `kid-check-${i}` });
+    assert.equal(maze.size, 5, 'Level 1 uses a clear 5x5 grid');
+    assert.equal(maze.regions.length, 0, 'Zero artificial area boxes');
+    assert.ok(maze.optimalSteps >= 4 && maze.optimalSteps <= 6, `Level 1 steps (${maze.optimalSteps}) must be 4–6`);
+    assert.ok(maze.world.morphAmplitude <= 0.2, 'Level 1 keeps manifold motion gentle');
+    const extracted = extractPattern(maze);
+    assert.equal(extracted.features[0].id, 'upright-path');
+    assert.equal(extracted.features[1].id, 'kid-strategy');
+  }
+});
+
+test('all 12 levels build zero-trust verified, area-free boards with exact interactive playState solver parity', async () => {
+  const {
+    createPatternMaze, extractPattern, createInitialPlayState, applyPlayStep, isGoalState, DIRS,
+  } = await relationalPromise;
+
+  const replaySolution = maze => {
+    let state = createInitialPlayState(maze);
+    const path = maze.solution;
+    assert.ok(Array.isArray(path) && path.length >= 2, `Level ${maze.level} must have a valid solution`);
+    for (let i = 1; i < path.length; i += 1) {
+      const prev = path[i - 1];
+      const curr = path[i];
+      const dx = (curr % maze.size) - (prev % maze.size);
+      const dy = Math.floor(curr / maze.size) - Math.floor(prev / maze.size);
+      const dist = Math.abs(dx) + Math.abs(dy);
+      let next = null;
+      if (dist > 1) {
+        next = applyPlayStep(maze, state, 0, true);
+      } else if (dist === 1) {
+        const dirName = dx === 1 ? 'E' : dx === -1 ? 'W' : dy === 1 ? 'S' : 'N';
+        next = applyPlayStep(maze, state, DIRS.indexOf(dirName), false);
+      } else {
+        // Level 10 wall-stall step: find a wall-blocked direction that advances partner
+        for (let d = 0; d < 4; d += 1) {
+          const cand = applyPlayStep(maze, state, d, false);
+          if (cand && cand.cell === curr && (!maze.partnerSolution || cand.partnerCell === maze.partnerSolution[i])) {
+            next = cand;
+            break;
+          }
+        }
+      }
+      assert.ok(next, `Step ${i} on Level ${maze.level} must be legal via applyPlayStep`);
+      state = next;
+    }
+    assert.equal(isGoalState(maze, state), true, `Replaying solution on Level ${maze.level} must reach goal state`);
+  };
+
+  for (let level = 1; level <= 12; level += 1) {
+    for (let s = 0; s < 3; s += 1) {
+      const maze = createPatternMaze({ level, seed: `parity-L${level}-${s}` });
+      assert.equal(maze.regions.length, 0, `Level ${level} must have zero artificial area boxes`);
+      const extracted = extractPattern(maze);
+      assert.deepEqual(extracted, maze.pattern, `Level ${level} zero-trust extraction must agree`);
+      replaySolution(maze);
     }
   }
-  assert.equal(membership.size, maze.activeCells.length);
-  if (maze.level === 6) {
-    assert.ok(reached.has(maze.alternateEnd)); assert.notEqual(maze.alternateEnd, maze.start); assert.notEqual(maze.alternateEnd, maze.end);
-    assert.equal(graph[maze.alternateEnd].length, 1);
-    assert.equal(maze.alternateSolution[0], maze.start); assert.equal(maze.alternateSolution.at(-1), maze.alternateEnd);
-  }
-  return graph;
-}
-
-test('beginner mazes have exactly the four taught simple shapes, at most two bends and one short side path', async () => {
-  const { createPatternMaze, patternsMatch } = await modulePromise;
-  const shapes = new Set();
-  for (let seed = 0; seed < 80; seed += 1) {
-    const maze = createPatternMaze({ level: 1, seed: `easy-budget-${seed}` });
-    const target = createPatternMaze({ level: 1, seed: `easy-redraw-${seed}`, sourceMaze: maze, matchPattern: maze.pattern });
-    for (const candidate of [maze, target]) {
-      const graph = assertMaze(candidate);
-      assert.equal(candidate.regions.length, 1); assert.equal(candidate.pattern.features.length, 1);
-      assert.ok(['', 'L', 'LL', 'LR'].includes(candidate.pattern.features[0].value));
-      assert.ok(candidate.activeCells.length <= 12, 'beginner mazes cannot hide an enormous unused region');
-      assert.ok(candidate.activeCells.filter(cell => graph[cell].length >= 3).length <= 1);
-    }
-    shapes.add(maze.pattern.features[0].value); assert.ok(patternsMatch(maze.pattern, target.pattern));
-  }
-  assert.deepEqual([...shapes].sort(), ['', 'L', 'LL', 'LR']);
 });
 
-test('all six levels produce connected actual mazes, visible area partitions and exact extracted patterns', async () => {
-  const { createPatternMaze, extractPattern, inspectMaze, getLevelRule } = await modulePromise;
-  const expectedCounts = [1, 2, 4, 5, 6, 7];
-  for (let level = 1; level <= 6; level += 1) for (let seed = 0; seed < 20; seed += 1) {
-    const maze = createPatternMaze({ level, seed: `real-maze-${level}-${seed}` });
-    assertMaze(maze);
-    assert.equal(maze.regions.length, expectedCounts[level - 1]);
-    assert.equal(maze.pattern.features.length, level); assert.equal(getLevelRule(level).parts.length, level);
-    assert.deepEqual(extractPattern(maze), maze.pattern);
-    const inspection = inspectMaze(maze);
-    if (level >= 2) assert.ok(inspection.routeAreas.length >= 2);
-    if (level >= 3) assert.ok(inspection.routeAreas.length < maze.regions.length, 'whole-map levels include areas outside the successful route');
-  }
-});
-
-test('matches preserve every selected relation across different drawings, stretching, rotation and reflection', async () => {
-  const { createPatternMaze, extractPattern, patternsMatch, transformMaze } = await modulePromise;
-  for (let level = 1; level <= 6; level += 1) for (let seed = 0; seed < 6; seed += 1) {
-    const maze = createPatternMaze({ level, seed: `drawing-${level}-${seed}` });
-    const before = JSON.stringify(maze);
-    const target = createPatternMaze({ level, seed: `other-drawing-${level}-${seed}`, sourceMaze: maze, matchPattern: maze.pattern });
-    assertMaze(target); assert.ok(patternsMatch(extractPattern(maze), extractPattern(target)));
-    assert.notDeepEqual(maze.cells, target.cells, 'a match is shown using a new wall drawing');
-    assert.notEqual(maze.size, target.size, 'corridor stretching makes this more than an orientation copy');
-    for (let turns = 0; turns < 4; turns += 1) for (const reflect of [false, true]) assert.ok(patternsMatch(maze.pattern, transformMaze(maze, { turns, reflect }).pattern));
-    assert.equal(JSON.stringify(maze), before, 'generation leaves earlier memory stimuli untouched');
-  }
-});
-
-test('each added layer has a real witness which changes that layer while all earlier layers stay identical', async () => {
-  const { createPatternMaze, comparePatterns, inspectMaze } = await modulePromise;
-  const indices = { 2: 0, 3: 0, 4: 44, 5: 9, 6: 0 };
-  for (let level = 2; level <= 6; level += 1) {
-    const index = indices[level];
-    const first = createPatternMaze({ level, seed: `layer-witness-${level}-${index}` });
-    const current = createPatternMaze({ level, seed: `layer-change-${level}-${index}`, sourceMaze: first, avoidPattern: first.pattern, nearMiss: true, differenceIndex: level - 1 });
-    assertMaze(first); assertMaze(current);
-    const differences = comparePatterns(first.pattern, current.pattern);
-    assert.deepEqual(differences.map(difference => difference.index), [level - 1]);
-    if (level >= 4) assert.deepEqual(inspectMaze(first).areas.map(area => area.shape).sort(), inspectMaze(current).areas.map(area => area.shape).sort(), 'advanced examples preserve the complete inventory of small structures');
-    if (level === 5) assert.deepEqual(first.pattern.features.slice(0, 4), current.pattern.features.slice(0, 4), 'same path ingredients and map can have a different correspondence');
-    if (level === 6) assert.deepEqual(first.pattern.features.slice(0, 5), current.pattern.features.slice(0, 5), 'moving the second destination alone changes the new relationship');
-  }
-});
-
-test('matching targets vary ignored details, so an identical-looking underlying maze is not required', async () => {
-  const { createPatternMaze, extractPattern, inspectMaze, patternsMatch } = await modulePromise;
-  for (let level = 1; level <= 6; level += 1) {
-    let changedBasePassages = 0; let changedIgnoredContents = 0;
-    for (let seed = 0; seed < 20; seed += 1) {
-      const source = createPatternMaze({ level, seed: `variety-source-${level}-${seed}` });
-      const target = createPatternMaze({ level, seed: `variety-target-${level}-${seed}`, sourceMaze: source, matchPattern: source.pattern });
-      assertMaze(target);
-      assert.ok(patternsMatch(extractPattern(source), extractPattern(target)));
-      assert.ok(patternsMatch(extractPattern(target.template), target.pattern), 'the saved base is the actual varied target, so replay can continue from it');
-      const changed = JSON.stringify(source.template.cells) !== JSON.stringify(target.template.cells);
-      if (changed) changedBasePassages += 1;
-      assert.equal(target.generation.variedBasePassages, changed);
-      const first = inspectMaze(source.template); const second = inspectMaze(target.template);
-      const contentsChanged = first.areas.some((area, index) => area.shape !== second.areas[index].shape);
-      if (contentsChanged) changedIgnoredContents += 1;
-      if (level === 1) {
-        assert.deepEqual(first.solution, second.solution, 'the beginner route stays simple while its harmless side path moves');
-        assert.ok(target.activeCells.length <= 12);
+test('Levels 2–12 preserve relational patterns under rotations and reflections (dihedral invariance)', async () => {
+  const { createPatternMaze, transformMaze, extractPattern, patternsMatch } = await relationalPromise;
+  for (let level = 2; level <= 12; level += 1) {
+    const base = createPatternMaze({ level, seed: `dihedral-L${level}` });
+    const basePattern = extractPattern(base);
+    for (const turns of [1, 2, 3]) {
+      for (const reflect of [false, true]) {
+        const rotated = transformMaze(base, { turns, reflect });
+        const rotatedPattern = extractPattern(rotated);
+        assert.equal(
+          patternsMatch(basePattern, rotatedPattern),
+          true,
+          `Level ${level} must remain invariant under turns=${turns}, reflect=${reflect}`,
+        );
       }
     }
-    assert.ok(changedBasePassages >= 10, `level ${level} must commonly redraw passages before any rotation or stretching`);
-    if (level === 2 || level === 3) assert.ok(changedIgnoredContents >= 5, `level ${level} must allow genuinely different unscored internal structures in matching targets`);
   }
 });
 
-test('near misses are checked from the passages and report their actual differences', async () => {
-  const { createPatternMaze, extractPattern, patternsMatch, comparePatterns } = await modulePromise;
-  for (let level = 1; level <= 6; level += 1) for (let preferred = 0; preferred < level; preferred += 1) {
-    const source = createPatternMaze({ level, seed: `close-source-${level}-${preferred}` });
-    const changed = createPatternMaze({ level, seed: `close-change-${level}-${preferred}`, sourceMaze: source, avoidPattern: source.pattern, nearMiss: true, differenceIndex: preferred });
-    assertMaze(changed); const extracted = extractPattern(changed);
-    assert.equal(patternsMatch(source.pattern, extracted), false);
-    const actual = comparePatterns(source.pattern, extracted).map(difference => difference.id);
-    assert.deepEqual(changed.generation.actualDifferences, actual);
-    assert.equal(extracted.features.length, level);
+test('Level 12 Pure Isomorphism matches identical Constraint-Symmetry Classes across swapped surface physics', async () => {
+  const { createPatternMaze, extractPattern, patternsMatch } = await relationalPromise;
+  let swappedPhysicsObserved = false;
+  for (let i = 0; i < 8; i += 1) {
+    const first = createPatternMaze({ level: 12, seed: `iso-a-${i}` });
+    const pat = extractPattern(first);
+    const second = createPatternMaze({ level: 12, seed: `iso-b-${i}`, sourceMaze: first, matchPattern: pat });
+    assert.equal(patternsMatch(pat, extractPattern(second)), true);
+    if (first.surfaceVariant !== second.surfaceVariant) {
+      swappedPhysicsObserved = true;
+    }
   }
-});
-
-test('the exact maze stream replays and comparison does not trust a supplied signature or source label', async () => {
-  const { createPatternMaze, extractPattern, patternsMatch, patternDistance, getLevelRule, describePattern } = await modulePromise;
-  for (let level = 1; level <= 6; level += 1) {
-    const first = createPatternMaze({ level, seed: `replay-${level}` });
-    assert.deepEqual(createPatternMaze({ level, seed: `replay-${level}` }), first);
-    assert.deepEqual(extractPattern({ ...first, pattern: { signature: 'invented', level: 1 }, generation: { intendedMatch: true } }), first.pattern);
-    const changed = structuredClone(first.pattern); changed.features[0].value += 'L'; changed.signature = first.pattern.signature;
-    assert.equal(patternsMatch(first.pattern, changed), false); assert.equal(patternDistance(first.pattern, changed), 1);
-    assert.equal(/fork/i.test(JSON.stringify(getLevelRule(level)) + describePattern(first.pattern).join(' ')), false);
-    assert.throws(() => createPatternMaze({ level, sourceMaze: first, matchPattern: changed }), /matching source/);
-  }
-  assert.throws(() => getLevelRule(0), /1 to 6/); assert.throws(() => createPatternMaze({ level: 7 }), /1 to 6/);
-  assert.equal(patternsMatch(null, null), false); assert.equal(patternDistance(null, null), Infinity);
+  assert.equal(swappedPhysicsObserved, true, 'Level 12 matching trials must swap physical surface mechanics');
 });
