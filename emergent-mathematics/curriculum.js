@@ -103,5 +103,92 @@
     const mapped=new Set(families.flatMap(t=>variantsFor(content,t,section.course,section.course==='further'?'further-all':'math-all',section.id).flatMap(v=>t.variantObjectives?.[v]||t.objectives||[])));
     return {families,objectives:section.objectives||[],mapped:(section.objectives||[]).filter(o=>mapped.has(o.id)).length,variants:families.reduce((n,t)=>n+variantsFor(content,t,section.course,section.course==='further'?'further-all':'math-all',section.id).length,0)};
   }
-  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage};
+
+  // Honest calendar-day spaced-review scheduler: expands intervals only across
+  // separate calendar days with clean/self-checked practice; resets to 1 day
+  // when a scenario needed hints, review, or was marked for revisit.
+  const REVIEW_INTERVALS=[1,3,7,14,30];
+  function parseDayStamp(day){
+    if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return NaN;
+    const [y,m,d]=day.split('-').map(Number);
+    return Date.UTC(y,m-1,d)/86400000;
+  }
+  function addDays(day,days){
+    const stamp=parseDayStamp(day);
+    if(!Number.isFinite(stamp))return '';
+    const dt=new Date((stamp+days)*86400000);
+    return dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0')+'-'+String(dt.getUTCDate()).padStart(2,'0');
+  }
+  function reviewStatusFor(topic,stats,today=calendarDay()){
+    const records=Array.isArray(stats?.records)?stats.records.filter(r=>r.outcome!=='skipped'):[];
+    if(!records.length)return null;
+    // Collapse per-day outcomes to evaluate honest separate-day retention
+    const byDay=new Map();
+    for(const r of records){
+      const day=r.day||calendarDay(r.date);
+      if(!day)continue;
+      const strong=(r.outcome==='clean'&&r.methodReview!=='revisit')||(r.outcome==='written'&&r.methodReview==='checked');
+      const struggled=r.outcome==='reviewed'||r.outcome==='assisted'||r.methodReview==='revisit';
+      const prev=byDay.get(day)||{strong:false,struggled:false,lastVariant:r.variant,lastMode:r.mode};
+      byDay.set(day,{strong:prev.strong||strong,struggled:prev.struggled||struggled,lastVariant:r.variant,lastMode:r.mode});
+    }
+    const days=[...byDay.keys()].sort();
+    if(!days.length)return null;
+    let stage=0;
+    for(const day of days){
+      const entry=byDay.get(day);
+      if(entry.struggled)stage=0;
+      else if(entry.strong)stage=Math.min(REVIEW_INTERVALS.length-1,stage+1);
+    }
+    const lastDay=days[days.length-1];
+    const lastEntry=byDay.get(lastDay);
+    const intervalDays=lastEntry.struggled?1:REVIEW_INTERVALS[Math.max(0,stage-1)];
+    const dueDay=addDays(lastDay,intervalDays);
+    const todayStamp=parseDayStamp(today),dueStamp=parseDayStamp(dueDay),lastStamp=parseDayStamp(lastDay);
+    const daysOverdue=Number.isFinite(todayStamp)&&Number.isFinite(dueStamp)?todayStamp-dueStamp:0;
+    const reason=lastEntry.struggled?'Needs another independent look':daysOverdue>0?`Delayed revisit (${intervalDays}-day spacing)`:`Scheduled in ${Math.max(0,-daysOverdue)} day${-daysOverdue===1?'':'s'}`;
+    return {topicId:topic.id,label:topic.label,section:topic.section,course:topic.course,lastDay,dueDay,intervalDays,daysSince:Number.isFinite(todayStamp)&&Number.isFinite(lastStamp)?Math.max(0,todayStamp-lastStamp):0,daysOverdue,due:Number.isFinite(todayStamp)&&Number.isFinite(dueStamp)&&todayStamp>=dueStamp,needsRevisit:lastEntry.struggled,lastVariant:lastEntry.lastVariant,reason};
+  }
+  function dueReviewsFor(content,statsByTopic,course,routeId,today=calendarDay()){
+    const topics=topicsFor(content,course,routeId,'all');
+    return topics.map(t=>reviewStatusFor(t,statsByTopic?.[t.id],today)).filter(item=>item&&item.due).sort((a,b)=>Number(b.needsRevisit)-Number(a.needsRevisit)||b.daysOverdue-a.daysOverdue);
+  }
+  function safeNotebookEntry(entry){
+    if(!entry||typeof entry!=='object'||typeof entry.topicId!=='string'||!entry.topicId)return null;
+    const date=typeof entry.date==='string'?entry.date.slice(0,40):new Date().toISOString();
+    const day=typeof entry.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.day)?entry.day:calendarDay(date);
+    return {
+      id:typeof entry.id==='string'&&entry.id?entry.id.slice(0,64):`${entry.topicId}-${Date.now()}`,
+      topicId:entry.topicId.slice(0,80),
+      sectionId:typeof entry.sectionId==='string'?entry.sectionId.slice(0,40):'',
+      course:entry.course==='further'?'further':'mathematics',
+      title:String(entry.title||'Mathematical note').slice(0,140),
+      question:String(entry.question||'').slice(0,400),
+      givens:Array.isArray(entry.givens)?entry.givens.filter(x=>typeof x==='string').slice(0,8).map(x=>x.slice(0,220)):[],
+      working:String(entry.working||'').slice(0,4000),
+      reflection:String(entry.reflection||'').slice(0,1200),
+      insight:String(entry.insight||'').slice(0,500),
+      mode:['arrange','select','complete','solve'].includes(entry.mode)?entry.mode:'solve',
+      outcome:['clean','assisted','reviewed','skipped','written'].includes(entry.outcome)?entry.outcome:'reviewed',
+      methodReview:['checked','revisit'].includes(entry.methodReview)?entry.methodReview:null,
+      date,day
+    };
+  }
+  function formatNotebookMarkdown(entries){
+    const header='# Emergent Mathematics — Written Portfolio & Insights\n\nExported '+calendarDay()+'\n\n';
+    if(!Array.isArray(entries)||!entries.length)return header+'_No notebook entries saved yet._\n';
+    return header+entries.map(e=>[
+      `## ${e.title} (${e.day})`,
+      e.sectionId?`- **Syllabus section:** ${e.sectionId}`:'',
+      `- **Mode & outcome:** ${e.mode} · ${e.outcome}${e.methodReview?' · written work '+e.methodReview:''}`,
+      e.question?`\n**Question:** ${e.question}`:'',
+      e.givens.length?`\n**Model givens:**\n${e.givens.map(g=>'- '+g).join('\n')}`:'',
+      e.working?`\n**My working:**\n\n${e.working}`:'',
+      e.reflection?`\n**What-if & personal takeaway:**\n\n${e.reflection}`:'',
+      e.insight?`\n**Key connection:** ${e.insight}`:'',
+      '\n---\n'
+    ].filter(Boolean).join('\n')).join('\n');
+  }
+
+  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeNotebookEntry,formatNotebookMarkdown};
 });

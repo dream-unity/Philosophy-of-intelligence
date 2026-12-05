@@ -45,6 +45,7 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas rendering is unavailable.');
     let problem = null;
+    let comparison = null;
     let progress = 0;
     let playing = false;
     let speed = 1;
@@ -58,6 +59,8 @@
     let dirty = true;
     let readouts = [];
     let resizeObserver;
+    let lastPlotBox = null;
+    let scrubbing = false;
 
     function text(value, x, y, options = {}) {
       ctx.save();
@@ -129,10 +132,16 @@
         : {};
     }
     function bounds(scene) {
-      const xMin = finite(scene.xMin, finite(scene.tMin));
-      const xMax = Math.max(xMin + 1e-6, finite(scene.xMax, finite(scene.tMax, 1)));
-      const yMin = finite(scene.yMin, 0);
-      const yMax = Math.max(yMin + 1e-6, finite(scene.yMax, 1));
+      let xMin = finite(scene.xMin, finite(scene.tMin));
+      let xMax = Math.max(xMin + 1e-6, finite(scene.xMax, finite(scene.tMax, 1)));
+      let yMin = finite(scene.yMin, 0);
+      let yMax = Math.max(yMin + 1e-6, finite(scene.yMax, 1));
+      if (comparison) {
+        if (Number.isFinite(comparison.xMin)) xMin = Math.min(xMin, comparison.xMin);
+        if (Number.isFinite(comparison.xMax)) xMax = Math.max(xMax, comparison.xMax);
+        if (Number.isFinite(comparison.yMin)) yMin = Math.min(yMin, comparison.yMin);
+        if (Number.isFinite(comparison.yMax)) yMax = Math.max(yMax, comparison.yMax);
+      }
       return { xMin, xMax, yMin, yMax };
     }
     function getReadouts(s, t) {
@@ -176,6 +185,7 @@
       const inset = { left: compact ? 47 : 57, right: 20, top: 52, bottom: 48 };
       const x = rect.x + inset.left, y = rect.y + inset.top;
       const w = Math.max(40, rect.w - inset.left - inset.right), h = Math.max(40, rect.h - inset.top - inset.bottom);
+      lastPlotBox = { x, y, w, h };
       const displayXMin = discrete ? b.xMin - .5 : b.xMin;
       const displayXMax = discrete ? b.xMax + .5 : b.xMax;
       const mapX = v => x + (v - displayXMin) / (displayXMax - displayXMin) * w;
@@ -183,8 +193,20 @@
       const currentX = currentGraphX();
       const curves = s.curves || [];
       const paths = surveyPaths(s, t);
-      text('MODEL TRACE', x, rect.y + 18, { size: 11, weight: 600, color: COLORS.dim });
-      if (curves.length <= 2) {
+      text(comparison ? 'MODEL TRACE · WHAT-IF COMPARISON' : 'MODEL TRACE', x, rect.y + 18, { size: 11, weight: 600, color: comparison ? COLORS.gold : COLORS.dim });
+      if (comparison && Array.isArray(comparison.curves) && comparison.curves.length) {
+        const legendEntries = [
+          { label: (curves[0]?.label || 'Original') + ' (base)', color: COLORS.mint, dash: true },
+          { label: comparison.curves[comparison.curves.length - 1]?.label || 'Perturbed', color: COLORS.gold, dash: false }
+        ];
+        let lx = x;
+        for (const entry of legendEntries) {
+          line(lx, rect.y + 37, lx + 16, rect.y + 37, entry.color, 2, entry.dash ? [3, 3] : []);
+          const maxWidth = Math.min(160, w / 2 - 28);
+          text(entry.label, lx + 22, rect.y + 37, { size: 12, color: COLORS.muted, maxWidth });
+          lx += Math.min(190, w / 2);
+        }
+      } else if (curves.length <= 2) {
         let lx = x;
         for (const c of curves) {
           const color = COLORS[c.color] || COLORS.mint;
@@ -216,50 +238,116 @@
       ctx.beginPath(); ctx.rect(x - 2, y - 2, w + 4, h + 4); ctx.clip();
       if (s.kind === 'distribution' && Number.isFinite(p.threshold)) {
         const threshold = clamp(p.threshold, b.xMin, b.xMax);
-        if (!discrete && curves[0]) {
+        const densityFn = comparison?.curves?.[0]?.fn || curves[0]?.fn;
+        if (!discrete && densityFn) {
           ctx.beginPath(); ctx.moveTo(mapX(threshold), mapY(0));
           for (let i = 0; i <= 100; i++) {
             const xx = threshold + (b.xMax - threshold) * i / 100;
-            ctx.lineTo(mapX(xx), mapY(call(curves[0].fn, xx)));
+            ctx.lineTo(mapX(xx), mapY(call(densityFn, xx)));
           }
-          ctx.lineTo(mapX(b.xMax), mapY(0)); ctx.closePath(); ctx.fillStyle = COLORS.gold + '13'; ctx.fill();
+          ctx.lineTo(mapX(b.xMax), mapY(0)); ctx.closePath(); ctx.fillStyle = COLORS.gold + '18'; ctx.fill();
         }
         line(mapX(threshold), y, mapX(threshold), y + h, COLORS.gold + '90', 1, [4, 5]);
+      }
+      // Subtle settled equilibrium asymptote or shaded integral region (never shown before reveal)
+      if (reveal && Number.isFinite(p.asymptote) && p.asymptote >= b.yMin && p.asymptote <= b.yMax) {
+        const ay = mapY(p.asymptote);
+        line(x, ay, x + w, ay, COLORS.gold + '70', 1, [5, 5]);
+        text(`L = ${format(p.asymptote, 1)}`, x + w - 6, ay - 9, { align: 'right', size: 11, mono: true, color: COLORS.gold });
       }
       if (discrete) {
         const nLo = Math.ceil(b.xMin), nHi = Math.floor(b.xMax);
         const barW = Math.min(38, w / (nHi - nLo + 1) * .65);
         const active = Math.round(currentX);
+        const compCurve = comparison?.curves?.[0];
         for (let n = nLo; n <= nHi && n < nLo + 200; n++) {
           const value = call(p.probability, n, call(curves[0]?.fn, n));
           const xx = mapX(n), yy = mapY(value), zero = mapY(0);
-          rounded(xx - barW / 2, Math.min(yy, zero), barW, Math.max(1, Math.abs(zero - yy)), 3,
-            n === active ? COLORS.mint + 'a8' : COLORS.mint + '27', n === active ? COLORS.mint : COLORS.mint + '55');
+          if (compCurve) {
+            const halfW = Math.max(4, barW * 0.46);
+            rounded(xx - halfW - 1, Math.min(yy, zero), halfW, Math.max(1, Math.abs(zero - yy)), 2, COLORS.mint + '32', COLORS.mint + '85');
+            const cv = call(compCurve.fn, n, 0), cyy = mapY(cv);
+            rounded(xx + 1, Math.min(cyy, zero), halfW, Math.max(1, Math.abs(zero - cyy)), 2, COLORS.gold + '90', COLORS.gold);
+          } else {
+            rounded(xx - barW / 2, Math.min(yy, zero), barW, Math.max(1, Math.abs(zero - yy)), 3,
+              n === active ? COLORS.mint + 'a8' : COLORS.mint + '27', n === active ? COLORS.mint : COLORS.mint + '55');
+          }
         }
       } else {
-        for (const [index, curve] of curves.entries()) {
-          const color = COLORS[curve.color] || COLORS.mint;
-          function drawCurve(from, to, alpha, lineWidth) {
-            const samples = Math.max(50, Math.ceil(w / 2));
-            ctx.beginPath(); let pen = false, lastX = null, lastY = null;
-            for (let i = 0; i <= samples; i++) {
-              const xx = from + (to - from) * i / samples;
-              let yy;
-              try { yy = curve.fn(xx); } catch (_) { yy = NaN; }
-              const cut=(s.breaks||[]).some(cut=>lastX!==null&&((lastX<cut&&xx>=cut)||(lastX>cut&&xx<=cut)||xx===cut));
-              if (!Number.isFinite(yy)) { pen = false; lastX=xx;lastY=null;continue; }
-              const px = mapX(xx), py = mapY(yy);
-              if(cut||(lastY!==null&&Math.abs(py-lastY)>h*2))pen=false;
-              if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
-              lastX=xx;lastY=py;
-            }
-            ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lineWidth; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); ctx.globalAlpha = 1;
+        const drawPathCurve = (curveObj, from, to, alpha, lineWidth, dash = []) => {
+          const color = COLORS[curveObj.color] || COLORS.mint;
+          const samples = Math.max(50, Math.ceil(w / 2));
+          ctx.save();
+          ctx.setLineDash(dash);
+          ctx.beginPath(); let pen = false, lastX = null, lastY = null;
+          for (let i = 0; i <= samples; i++) {
+            const xx = from + (to - from) * i / samples;
+            let yy;
+            try { yy = curveObj.fn(xx); } catch (_) { yy = NaN; }
+            const cut=(s.breaks||[]).some(cut=>lastX!==null&&((lastX<cut&&xx>=cut)||(lastX>cut&&xx<=cut)||xx===cut));
+            if (!Number.isFinite(yy)) { pen = false; lastX=xx;lastY=null;continue; }
+            const px = mapX(xx), py = mapY(yy);
+            if(cut||(lastY!==null&&Math.abs(py-lastY)>h*2))pen=false;
+            if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+            lastX=xx;lastY=py;
           }
-          drawCurve(b.xMin, b.xMax, .18, 1.6);
-          // Survey paths use independent parameters. Their moving markers can
-          // have different x-coordinates at the same replay position.
-          const path = paths && paths[index];
-          drawCurve(path ? path.origin[0] : b.xMin, path ? path.point[0] : currentX, .95, 2.4);
+          ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lineWidth; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+          ctx.restore();
+        };
+        for (const [index, curve] of curves.entries()) {
+          if (comparison) {
+            drawPathCurve(curve, b.xMin, b.xMax, .42, 1.8, [5, 4]);
+          } else {
+            drawPathCurve(curve, b.xMin, b.xMax, .18, 1.6);
+            // Survey paths use independent parameters. Their moving markers can
+            // have different x-coordinates at the same replay position.
+            const path = paths && paths[index];
+            drawPathCurve(curve, path ? path.origin[0] : b.xMin, path ? path.point[0] : currentX, .95, 2.4);
+          }
+        }
+        if (comparison && Array.isArray(comparison.curves)) {
+          for (const compCurve of comparison.curves) {
+            drawPathCurve(compCurve, b.xMin, b.xMax, .95, 2.5);
+          }
+        }
+      }
+      // Settled geometric landmarks (peak tangent or intersection markers)
+      if (reveal && !comparison) {
+        if (s.kind === 'arc' && Number.isFinite(p.peakTime)) {
+          const py = call(p.height, p.peakTime, call(curves[0]?.fn, p.peakTime));
+          if (Number.isFinite(py)) {
+            const px = mapX(p.peakTime), qy = mapY(py);
+            line(px - 34, qy, px + 34, qy, COLORS.gold + 'cc', 1.5, [4, 3]);
+            circle(px, qy, 3.5, COLORS.gold, COLORS.bg, 1.5);
+            text('h′(t) = 0', px, Math.max(y + 12, qy - 12), { align: 'center', size: 11, mono: true, color: COLORS.gold });
+          }
+        }
+        if (Array.isArray(p.intersections)) {
+          for (const pt of p.intersections) {
+            if (!Array.isArray(pt) || pt.length < 2) continue;
+            const [ix, iy] = pt;
+            if (ix >= b.xMin && ix <= b.xMax && iy >= b.yMin && iy <= b.yMax) {
+              const px = mapX(ix), py = mapY(iy);
+              line(px - 8, py, px + 8, py, COLORS.gold + '99', 1.2);
+              line(px, py - 8, px, py + 8, COLORS.gold + '99', 1.2);
+              circle(px, py, 3.5, COLORS.gold, COLORS.bg, 1.5);
+            }
+          }
+        }
+      }
+      // Highlight markers for active comparison perturbation
+      if (comparison && Array.isArray(comparison.highlights)) {
+        for (const hl of comparison.highlights) {
+          if (!hl || !Number.isFinite(hl.x) || !Number.isFinite(hl.y)) continue;
+          if (hl.x < b.xMin || hl.x > b.xMax || hl.y < b.yMin || hl.y > b.yMax) continue;
+          const px = mapX(hl.x), py = mapY(hl.y);
+          dot(px, py, COLORS.gold, 4.5);
+          if (hl.label) {
+            const labelX = clamp(px, x + 52, x + w - 52);
+            const labelY = py - 16 < y + 12 ? py + 18 : py - 16;
+            rounded(labelX - 48, labelY - 10, 96, 20, 5, '#12221ce8', COLORS.gold + '80');
+            text(hl.label, labelX, labelY, { align: 'center', size: 10.5, mono: true, color: COLORS.gold, maxWidth: 90 });
+          }
         }
       }
       if (!paths) {
@@ -560,6 +648,45 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       dirty = true;
     }
+    function scrubFromClientX(clientX, clientY) {
+      if (!lastPlotBox || !problem) return false;
+      const box = canvas.getBoundingClientRect();
+      if (!(box.width > 0 && box.height > 0)) return false;
+      const localX = (clientX - box.left) * (width / box.width);
+      const localY = (clientY - box.top) * (height / box.height);
+      const hitX = localX >= lastPlotBox.x - 10 && localX <= lastPlotBox.x + lastPlotBox.w + 10;
+      const hitY = localY >= lastPlotBox.y - 12 && localY <= lastPlotBox.y + lastPlotBox.h + 18;
+      if (!scrubbing && (!hitX || !hitY)) return false;
+      const next = clamp((localX - lastPlotBox.x) / Math.max(1, lastPlotBox.w), 0, 1);
+      playing = false;
+      progress = next;
+      previous = 0;
+      dirty = true;
+      draw();
+      notify(performance.now(), true);
+      return true;
+    }
+    function onPointerDown(e) {
+      if (e.button && e.button !== 0) return;
+      if (scrubFromClientX(e.clientX, e.clientY)) {
+        scrubbing = true;
+        canvas.setPointerCapture?.(e.pointerId);
+      }
+    }
+    function onPointerMove(e) {
+      if (scrubbing) scrubFromClientX(e.clientX, e.clientY);
+    }
+    function onPointerUp(e) {
+      if (!scrubbing) return;
+      scrubbing = false;
+      canvas.releasePointerCapture?.(e.pointerId);
+    }
+    if (typeof canvas.addEventListener === 'function') {
+      canvas.addEventListener('pointerdown', onPointerDown);
+      canvas.addEventListener('pointermove', onPointerMove);
+      canvas.addEventListener('pointerup', onPointerUp);
+      canvas.addEventListener('pointercancel', onPointerUp);
+    }
     function visibility() {
       if (document.hidden && playing) { playing = false; previous = 0; dirty = true; notify(performance.now(), true); }
     }
@@ -569,13 +696,23 @@
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visibility);
     resize(); frame = requestAnimationFrame(loop);
     return {
-      setProblem(next) { problem = next; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
+      setProblem(next) { problem = next; comparison = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
+      setComparison(next) { comparison = next || null; dirty = true; draw(); notify(performance.now(), true); },
       seek(value) { progress = clamp(finite(Number(value)), 0, 1); previous = 0; dirty = true; draw(); notify(performance.now(), true); },
       setPlaying(value) { if (!problem) return; playing = !!value; if (playing && progress >= 1) progress = 0; previous = 0; dirty = true; notify(performance.now(), true); },
       setSpeed(value) { speed = clamp(finite(Number(value), 1), .1, 4); },
-      setReveal(value) { reveal = !!value; dirty = true; },
-      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
-      destroy() { destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility); }
+      setReveal(value) { reveal = !!value; dirty = true; draw(); },
+      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
+      destroy() {
+        destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize);
+        if (typeof canvas.removeEventListener === 'function') {
+          canvas.removeEventListener('pointerdown', onPointerDown);
+          canvas.removeEventListener('pointermove', onPointerMove);
+          canvas.removeEventListener('pointerup', onPointerUp);
+          canvas.removeEventListener('pointercancel', onPointerUp);
+        }
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility);
+      }
     };
   }
   return { create, format, niceTicks };

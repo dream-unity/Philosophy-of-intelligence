@@ -8,7 +8,7 @@
   }
   const Content = window.EMContent, Engine = window.EMEngine, Curriculum = window.EMCurriculum;
   const KEY = 'poi.emergent-mathematics.v1';
-  const CONTENT_REVISION = '2026-12-05.3';
+  const CONTENT_REVISION = '2026-12-05.4';
   const MODES = ['arrange', 'select', 'complete', 'solve'];
   const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', solve: 'Solve without cards' };
   const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', solve: 'Independent' };
@@ -21,7 +21,7 @@
   const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const topic = id => Content.TOPICS.find(t => t.id === id);
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const defaults = () => ({ version: 1, settings: { course:'mathematics',route:'math-all',section:'9709-1.1',variant:'auto',mixedReview:false,topic: 'quadratic', support: 'auto', level: 2, length: 6, autoplay: !reducedMotion, readouts: true, speed: 1 }, stats: {}, recent: [], session: [], active: null });
+  const defaults = () => ({ version: 1, settings: { course:'mathematics',route:'math-all',section:'9709-1.1',variant:'auto',mixedReview:false,topic: 'quadratic', support: 'auto', level: 2, length: 6, autoplay: !reducedMotion, readouts: true, speed: 1 }, stats: {}, recent: [], session: [], notebook: [], active: null });
   let storageAvailable = true;
   let state = load();
   let current = null;
@@ -36,6 +36,11 @@
   let saveTimer = null;
   let summaryVisible = false;
   let lastFocus = null;
+  let solutionTab = 'steps';
+  let selectedDagNode = null;
+  let activeVariation = null;
+  let variationOptions = [];
+  let variationState = { selected: null, committed: false, value: null, active: false };
 
   function load() {
     const blank = defaults();
@@ -73,6 +78,7 @@
       }
       if (Array.isArray(saved.session)) blank.session = saved.session.filter(x => x && topic(x.topicId) && ['clean','assisted','reviewed','skipped','written'].includes(x.outcome)).slice(-100);
       if (Array.isArray(saved.recent)) blank.recent = saved.recent.filter(x => typeof x === 'string').slice(-60);
+      if (Array.isArray(saved.notebook)) blank.notebook = saved.notebook.map(Curriculum.safeNotebookEntry).filter(Boolean).slice(0, 120);
       if (saved.active && saved.active.contentRevision === CONTENT_REVISION && topic(saved.active.topicId) && Number.isFinite(saved.active.seed) && MODES.includes(saved.active.mode) && [1,2,3].includes(saved.active.level)) blank.active = saved.active;
       return blank;
     } catch (_) {
@@ -185,6 +191,22 @@
     $('variant-select').value=state.settings.variant;
     $('variant-select').disabled=!variants.length;
     $('course-context').textContent=(state.settings.mixedReview?'Independent mixed review · ':'')+Curriculum.route(state.settings.route).label+' · '+sections.length+' syllabus subjects · Cambridge '+Curriculum.COURSES[state.settings.course].code+' (2026–2027)';
+    updateNotebookBadge();
+    updateDueShortcut();
+  }
+  function updateNotebookBadge(){
+    const count = state.notebook.length;
+    const badge = $('notebook-count');
+    if(!badge) return;
+    badge.textContent = String(count);
+    badge.hidden = !count;
+  }
+  function updateDueShortcut(){
+    const btn = $('due-revisit-btn');
+    if(!btn) return;
+    const due = Curriculum.dueReviewsFor(Content, state.stats, state.settings.course, state.settings.route);
+    btn.hidden = !due.length;
+    if(due.length) btn.textContent = 'Due for revisit (' + due.length + ')';
   }
   function prettyVariant(value){return String(value).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ').replace(/^./,s=>s.toUpperCase());}
   function renderPrerequisites(){
@@ -198,6 +220,11 @@
   function renderScenario(play = true) {
     summaryVisible = false;
     invalidStep = null;
+    solutionTab = 'steps';
+    selectedDagNode = null;
+    activeVariation = null;
+    variationOptions = [];
+    variationState = { selected: null, committed: false, value: null, active: false };
     $('game-grid').hidden = false;
     $('session-summary').hidden = true;
     const meta = topic(current.topicId);
@@ -217,11 +244,15 @@
     $('cards-workspace').hidden = current.mode === 'solve';
     $('independent-workspace').hidden = current.mode !== 'solve';
     $('worked-solution').hidden = !current.settled;
+    $('variation-lab').hidden = true;
+    $('variation-reflection').value = '';
+    $('notebook-save-status').textContent = '';
+    setSolutionTab('steps', false);
     $('support-notice').hidden = true;
     $('feedback').hidden = true;
     $('feedback').className = 'feedback';
     $('scene').setAttribute('aria-label', (current.mixedReview&&!current.settled?'Mathematical investigation':problem.title) + '. ' + problem.story + ' Graph: ' + problem.scene.xLabel + ' against ' + problem.scene.yLabel + '. Read the model above for all required quantities.');
-    $('scene-legend').innerHTML = (problem.scene.curves || []).map(c => '<span class="legend-item" style="--legend-color:' + ({mint:'#9cdec3',gold:'#e7bb74',blue:'#91c6ef'}[c.color] || '#9cdec3') + '">' + esc(c.label) + '</span>').join('');
+    renderSceneLegend(false);
     $('live-readouts').hidden = !state.settings.readouts||!!(problem.scene.concealReadouts&&!current.settled);
     renderPrerequisites();
     if (current.mode === 'solve') renderAnswerFields();
@@ -239,6 +270,11 @@
       scene.setPlaying(play && state.settings.autoplay && !current.settled);
     }
     save();
+  }
+  function renderSceneLegend(withPerturbed){
+    const baseItems = (problem.scene.curves || []).map(c => '<span class="legend-item" style="--legend-color:' + ({mint:'#9cdec3',gold:'#e7bb74',blue:'#91c6ef'}[c.color] || '#9cdec3') + '">' + esc(c.label) + '</span>');
+    if (withPerturbed) baseItems.push('<span class="legend-item" style="--legend-color:#e7bb74">Perturbed model</span>');
+    $('scene-legend').innerHTML = baseItems.join('');
   }
   function allCards() {
     return Engine.shuffleSteps(problem, current.seed + 9481, current.mode !== 'arrange');
@@ -394,9 +430,235 @@
     $('transfer').textContent=problem.transfer;
     const answerBlock = document.createElement('div');answerBlock.className='solution-answer';
     answerBlock.innerHTML='<strong>Answer</strong><p>'+problem.answers.map(a=>esc(a.label)+': '+esc(formatAnswer(a.value,a.precision))+' '+esc(a.unit)).join('<br>')+'</p>';
-    const old=$('worked-solution').querySelector('.solution-answer');if(old)old.remove();
+    const old=$('solution-steps-panel').querySelector('.solution-answer');if(old)old.remove();
     $('solution-steps').after(answerBlock);
+    renderDependencyMap();
     renderMethodReview();
+    renderVariationLab();
+  }
+  function setSolutionTab(tab, redraw = true){
+    solutionTab = tab === 'dag' ? 'dag' : 'steps';
+    const isDag = solutionTab === 'dag';
+    $('tab-steps').classList.toggle('active', !isDag);
+    $('tab-steps').setAttribute('aria-selected', String(!isDag));
+    $('tab-dag').classList.toggle('active', isDag);
+    $('tab-dag').setAttribute('aria-selected', String(isDag));
+    $('solution-steps-panel').hidden = isDag;
+    $('solution-dag-panel').hidden = !isDag;
+    if (isDag && redraw && problem) renderDependencyMap();
+  }
+  function collectLineage(nodes, startId, key){
+    const map = new Map(nodes.map(n => [n.id, n]));
+    const visited = new Set();
+    const stack = [...(map.get(startId)?.[key] || [])];
+    while(stack.length){
+      const id = stack.pop();
+      if(visited.has(id)) continue;
+      visited.add(id);
+      for(const nextId of (map.get(id)?.[key] || [])) stack.push(nextId);
+    }
+    return visited;
+  }
+  function renderDependencyMap(){
+    if(!problem) return;
+    const graph = Engine.buildDependencyGraph(problem);
+    $('dag-intro').textContent = graph.hasParallelBranches
+      ? 'Arrows show which earlier results each step requires. This reasoning has parallel branches — steps in the same row are independent and valid in either order.'
+      : 'Arrows show how each step builds on the previous result in a strict logical chain. Select any step to inspect its prerequisites and consequences.';
+    const maxCols = Math.max(1, ...graph.layers.map(l => l.length));
+    const nodeW = maxCols === 1 ? 340 : Math.max(168, Math.min(232, Math.floor(540 / maxCols)));
+    const gapX = 22, nodeH = 52, gapY = 36, padX = 18, padY = 16;
+    const svgW = Math.max(380, maxCols * nodeW + (maxCols - 1) * gapX + padX * 2);
+    const svgH = Math.max(110, graph.layers.length * nodeH + Math.max(0, graph.layers.length - 1) * gapY + padY * 2);
+    const pos = new Map();
+    graph.layers.forEach((layer, rowIdx) => {
+      const rowW = layer.length * nodeW + Math.max(0, layer.length - 1) * gapX;
+      const startX = (svgW - rowW) / 2;
+      const y = padY + rowIdx * (nodeH + gapY);
+      layer.forEach((node, colIdx) => {
+        pos.set(node.id, { x: startX + colIdx * (nodeW + gapX), y });
+      });
+    });
+    const upSet = selectedDagNode ? collectLineage(graph.nodes, selectedDagNode, 'requires') : new Set();
+    const downSet = selectedDagNode ? collectLineage(graph.nodes, selectedDagNode, 'dependents') : new Set();
+    const activeSet = selectedDagNode ? new Set([selectedDagNode, ...upSet, ...downSet]) : null;
+    const edgesSvg = graph.edges.map(edge => {
+      const a = pos.get(edge.from), b = pos.get(edge.to);
+      if (!a || !b) return '';
+      const x1 = a.x + nodeW / 2, y1 = a.y + nodeH;
+      const x2 = b.x + nodeW / 2, y2 = b.y - 2;
+      const midY = (y1 + y2) / 2;
+      let cls = 'dag-edge';
+      let marker = 'url(#dag-arrow)';
+      if (selectedDagNode) {
+        if ((edge.to === selectedDagNode || upSet.has(edge.to)) && upSet.has(edge.from)) { cls += ' upstream'; marker = 'url(#dag-arrow-up)'; }
+        else if ((edge.from === selectedDagNode || downSet.has(edge.from)) && downSet.has(edge.to)) { cls += ' downstream'; marker = 'url(#dag-arrow-down)'; }
+        else cls += ' dim';
+      }
+      return '<path class="' + cls + '" d="M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' C' + x1.toFixed(1) + ' ' + midY.toFixed(1) + ' ' + x2.toFixed(1) + ' ' + midY.toFixed(1) + ' ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '" marker-end="' + marker + '"/>';
+    }).join('');
+    const maxChars = Math.max(18, Math.floor((nodeW - 24) / 7.2));
+    const nodesSvg = graph.nodes.map(node => {
+      const p = pos.get(node.id);
+      let cls = 'dag-node';
+      if (selectedDagNode) {
+        if (node.id === selectedDagNode) cls += ' selected';
+        else if (upSet.has(node.id)) cls += ' upstream';
+        else if (downSet.has(node.id)) cls += ' downstream';
+        else if (!activeSet.has(node.id)) cls += ' dim';
+      }
+      const label = node.math.length > maxChars ? node.math.slice(0, maxChars - 1) + '…' : node.math;
+      return '<g class="' + cls + '" data-dag-node="' + esc(node.id) + '" role="button" tabindex="0" aria-label="Step ' + (node.index + 1) + ': ' + esc(node.math) + '"><rect x="' + p.x.toFixed(1) + '" y="' + p.y.toFixed(1) + '" width="' + nodeW + '" height="' + nodeH + '"/><text class="dag-badge" x="' + (p.x + 11).toFixed(1) + '" y="' + (p.y + 18).toFixed(1) + '">STEP ' + (node.index + 1) + '</text><text x="' + (p.x + 11).toFixed(1) + '" y="' + (p.y + 38).toFixed(1) + '">' + esc(label) + '</text></g>';
+    }).join('');
+    $('dag-canvas').innerHTML = '<svg class="dag-svg" viewBox="0 0 ' + svgW + ' ' + svgH + '" role="img" aria-label="Dependency graph of mathematical steps"><defs><marker id="dag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#6b8a6f"/></marker><marker id="dag-arrow-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#9cdec3"/></marker><marker id="dag-arrow-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#e7bb74"/></marker></defs>' + edgesSvg + nodesSvg + '</svg>';
+    const detail = $('dag-detail');
+    const chosen = selectedDagNode ? graph.nodes.find(n => n.id === selectedDagNode) : null;
+    if (!chosen) {
+      detail.textContent = 'Select any step in the map to highlight its prerequisites (mint) and consequences (gold).';
+    } else {
+      const byId = new Map(graph.nodes.map(n => [n.id, n]));
+      const reqText = chosen.requires.length ? chosen.requires.map(id => 'Step ' + (byId.get(id).index + 1)).join(', ') : 'None (independent starting step)';
+      const depText = chosen.dependents.length ? chosen.dependents.map(id => 'Step ' + (byId.get(id).index + 1)).join(', ') : 'Final conclusion';
+      detail.innerHTML = '<strong>Step ' + (chosen.index + 1) + ': ' + esc(chosen.math) + '</strong><span>' + esc(chosen.explanation) + '</span><div class="dag-relations">Requires: ' + esc(reqText) + ' · Feeds into: ' + esc(depText) + '</div>';
+    }
+  }
+  function formatParamValue(val, unit){
+    const num = Number(val);
+    const text = Number.isInteger(num) ? String(num) : Number(num.toFixed(2)).toString();
+    return text.replace(/-/g, '−') + (unit ? ' ' + unit : '');
+  }
+  function renderVariationLab(){
+    const lab = $('variation-lab');
+    activeVariation = problem?.variation || Engine.buildFallbackVariation(problem);
+    if (!activeVariation) { lab.hidden = true; return; }
+    lab.hidden = false;
+    $('variation-title').textContent = activeVariation.title;
+    $('variation-prompt').textContent = activeVariation.prompt;
+    if (!variationOptions.length) {
+      variationOptions = Engine.shuffle(activeVariation.predictionOptions || [], current.seed + 313);
+    }
+    $('prediction-choices').innerHTML = variationOptions.map(opt => {
+      const sel = variationState.selected === opt.id;
+      let cls = 'prediction-option';
+      if (sel) cls += ' selected';
+      if (variationState.committed) {
+        if (opt.id === activeVariation.correctPrediction) cls += ' correct';
+        else if (sel) cls += ' wrong';
+      }
+      return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + String(sel) + '" data-predict="' + esc(opt.id) + '"' + (variationState.committed ? ' disabled' : '') + '><span class="prediction-radio" aria-hidden="true"></span><span>' + esc(opt.label) + '</span></button>';
+    }).join('');
+    $('commit-prediction').disabled = !variationState.selected || variationState.committed;
+    $('commit-prediction').hidden = variationState.committed;
+    $('variation-result').hidden = !variationState.committed;
+    $('variation-reset').hidden = !variationState.active;
+    if (variationState.committed) {
+      const p = activeVariation.parameter;
+      const slider = $('variation-slider');
+      slider.min = String(p.min);
+      slider.max = String(p.max);
+      slider.step = String(p.step);
+      if (variationState.value === null) variationState.value = p.test;
+      slider.value = String(variationState.value);
+      $('variation-param-label').textContent = p.label;
+      $('variation-param-value').textContent = formatParamValue(variationState.value, p.unit);
+    }
+  }
+  function commitPrediction(){
+    if (!activeVariation || !variationState.selected || variationState.committed) return;
+    variationState.committed = true;
+    variationState.active = true;
+    variationState.value = activeVariation.parameter.test;
+    const matched = variationState.selected === activeVariation.correctPrediction;
+    const verdict = $('prediction-verdict');
+    verdict.className = 'prediction-verdict' + (matched ? '' : ' mismatch');
+    verdict.textContent = matched
+      ? 'Your prediction matched the mathematics. Drag the parameter slider to test other values directly on the graph.'
+      : 'A useful surprise — compare the dashed original model with the gold perturbed curve on the graph, then adjust the slider to feel why.';
+    renderVariationLab();
+    applyVariation(variationState.value);
+    announce(matched ? 'Prediction matched. Perturbed model overlaid on graph.' : 'Model updated on graph. Compare the gold curve with the original.');
+  }
+  function applyVariation(val){
+    if (!activeVariation) return;
+    variationState.value = val;
+    variationState.active = Math.abs(val - activeVariation.parameter.base) > 1e-9;
+    $('variation-param-value').textContent = formatParamValue(val, activeVariation.parameter.unit);
+    $('variation-reset').hidden = !variationState.active;
+    const res = activeVariation.evaluate(val);
+    if (scene) {
+      scene.setPlaying(false);
+      if (scene.getState().progress < 0.08) scene.seek(1);
+      scene.setComparison(variationState.active ? res : null);
+    }
+    renderSceneLegend(variationState.active);
+    const metrics = Array.isArray(res?.metrics) ? res.metrics : [];
+    $('variation-metrics').innerHTML = metrics.map(m => '<div class="metric-card"><span>' + esc(m.label) + '</span><div class="metric-values"><span class="metric-base">' + esc(m.base) + '</span><span class="metric-arrow" aria-hidden="true">→</span><span class="metric-new">' + esc(m.perturbed) + '</span></div></div>').join('');
+    $('variation-explain').textContent = typeof activeVariation.explain === 'function' ? activeVariation.explain(val) : '';
+  }
+  function resetVariation(){
+    if (!activeVariation) return;
+    const baseVal = activeVariation.parameter.base;
+    $('variation-slider').value = String(baseVal);
+    variationState.value = baseVal;
+    variationState.active = false;
+    $('variation-param-value').textContent = formatParamValue(baseVal, activeVariation.parameter.unit);
+    $('variation-reset').hidden = true;
+    scene?.setComparison(null);
+    renderSceneLegend(false);
+    applyVariation(baseVal);
+    announce('Graph restored to the original model.');
+  }
+  function saveToNotebook(){
+    if (!problem || !current) return;
+    const reflection = ($('variation-reflection')?.value || '').trim();
+    const id = 'nb-' + current.topicId + '-' + current.seed;
+    const entry = Curriculum.safeNotebookEntry({
+      id,
+      topicId: current.topicId,
+      sectionId: current.sectionId || problem.sectionId || '',
+      course: problem.course || state.settings.course,
+      title: problem.title,
+      question: problem.question,
+      givens: problem.givens,
+      working: current.notes || '',
+      reflection,
+      insight: problem.insight,
+      mode: current.mode,
+      outcome: current.outcome || 'reviewed',
+      methodReview: current.methodReview,
+      date: new Date().toISOString()
+    });
+    if (!entry) return;
+    state.notebook = [entry, ...state.notebook.filter(x => x.id !== id)].slice(0, 120);
+    updateNotebookBadge();
+    save();
+    $('notebook-save-status').textContent = 'Saved to your Notebook (' + state.notebook.length + ' ' + (state.notebook.length === 1 ? 'entry' : 'entries') + '). Open Notebook in the top bar anytime to review or export.';
+    announce('Scenario saved to your solution notebook.');
+  }
+  function renderNotebook(){
+    const q = ($('notebook-search')?.value || '').trim().toLowerCase();
+    const items = state.notebook.filter(e => {
+      if (!q) return true;
+      return [e.title, e.question, e.working, e.reflection, e.insight, topic(e.topicId)?.label || ''].join(' ').toLowerCase().includes(q);
+    });
+    $('export-notebook-md').disabled = !state.notebook.length;
+    if (!items.length) {
+      $('notebook-list').innerHTML = '<p class="catalogue-empty">' + (state.notebook.length ? 'No notebook entries match that search.' : 'No entries saved yet. After solving or reviewing any scenario, click “Save to notebook” to preserve your working, what-if reflection, and key insight.') + '</p>';
+      return;
+    }
+    const outcomes = { clean: 'First try · no hints', assisted: 'Solved with practice', reviewed: 'Solution reviewed', skipped: 'Skipped', written: 'Written work' };
+    $('notebook-list').innerHTML = items.map(e => '<article class="notebook-entry"><div class="notebook-entry-head"><div><h3>' + esc(e.title) + '</h3><div class="notebook-meta">' + esc(e.day) + ' · ' + esc(topic(e.topicId)?.label || e.topicId) + ' · ' + esc(SHORT[e.mode] || e.mode) + ' · ' + esc(outcomes[e.outcome] || e.outcome) + '</div></div></div><p class="notebook-question">' + esc(e.question) + '</p>' + (e.working ? '<div class="notebook-block"><strong>Your working:</strong>\n' + esc(e.working) + '</div>' : '') + (e.reflection ? '<div class="notebook-block reflection"><strong>What-if reflection:</strong> ' + esc(e.reflection) + '</div>' : '') + (e.insight ? '<div class="notebook-block"><strong>The connection:</strong> ' + esc(e.insight) + '</div>' : '') + '<div class="notebook-entry-actions"><button type="button" class="secondary-button" data-nb-practice="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Practise a fresh case</button><button type="button" class="text-button" data-nb-delete="' + esc(e.id) + '">Delete entry</button></div></article>').join('');
+  }
+  function exportNotebookMarkdown(){
+    const md = Curriculum.formatNotebookMarkdown(state.notebook);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'emergent-mathematics-notebook-' + new Date().toISOString().slice(0, 10) + '.md';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    announce('Your Markdown notebook portfolio is ready.');
   }
   function renderMethodReview(){
     const box=$('method-review');box.hidden=current.mode!=='solve'&&!(problem.rubric?.length);
@@ -429,6 +691,7 @@
     $('session-label').innerHTML=(total?'Scenario '+Math.min(n,total)+' <span>/ '+total+'</span>':'Open practice <span>· '+state.session.length+' explored</span>');
     $('session-dots').innerHTML=total?Array.from({length:total},(_,i)=>'<span class="'+(state.session[i]?(state.session[i].outcome==='clean'||state.session[i].outcome==='assisted'?'solved':'reviewed'):(i===state.session.length?'current':''))+'"></span>').join(''):'';
     $('session-dots').setAttribute('aria-label',state.session.length+' scenarios explored'+(total?' of '+total:''));
+    updateDueShortcut();
   }
   function next(skip=false){
     if(skip&&!current.settled)settle('skipped');
@@ -494,6 +757,12 @@
   function renderProgress(){
     const topics=Content.TOPICS.filter(t=>t.course===catalogueCourse),stats=topics.map(t=>statsFor(t.id));
     const sections=Curriculum.sectionsFor(Content,catalogueCourse,catalogueCourse==='further'?'further-all':'math-all');
+    const due=Curriculum.dueReviewsFor(Content,state.stats,catalogueCourse,catalogueCourse==='further'?'further-all':'math-all');
+    const duePanel=$('due-review-panel');
+    duePanel.hidden=!due.length;
+    if(due.length){
+      $('due-review-list').innerHTML=due.slice(0,8).map(item=>'<div class="due-review-item"><div><strong>'+esc(item.label)+'</strong><span>'+esc(item.reason)+' · last practised '+esc(item.lastDay)+'</span></div><button type="button" data-due-topic="'+esc(item.topicId)+'" data-due-section="'+esc(item.section)+'">Revisit now</button></div>').join('');
+    }
     const attempted=stats.reduce((a,s)=>a+s.attempted,0),independent=stats.reduce((a,s)=>a+s.cleanByMode.solve,0);
     const totalObjectives=sections.reduce((n,s)=>n+s.objectives.length,0),mapped=sections.reduce((n,s)=>n+Curriculum.coverage(Content,s).mapped,0);
     $('progress-overview').innerHTML='<div><strong>'+attempted+'</strong><span>'+esc(Curriculum.COURSES[catalogueCourse].name)+' scenarios explored</span></div><div><strong>'+independent+'</strong><span>Independent numerical successes, first try</span></div><div><strong>'+mapped+' / '+totalObjectives+'</strong><span>Mapped learning objectives with practice</span></div>';
@@ -517,7 +786,7 @@
     }).join('')||'<p class="catalogue-empty">No subjects match this search. Try a broader term or select All topics.</p>';
   }
   function exportProgress(){
-    const data={format:'Emergent Mathematics practice record',version:2,contentRevision:CONTENT_REVISION,exportedAt:new Date().toISOString(),settings:state.settings,sources:Content.SOURCES,topics:Content.TOPICS.map(t=>({id:t.id,topic:t.label,course:t.course,group:t.group,section:t.section,alsoSections:t.alsoSections||[],syllabus:t.syllabus,...statsFor(t.id)})),session:state.session};
+    const data={format:'Emergent Mathematics practice record',version:2,contentRevision:CONTENT_REVISION,exportedAt:new Date().toISOString(),settings:state.settings,sources:Content.SOURCES,topics:Content.TOPICS.map(t=>({id:t.id,topic:t.label,course:t.course,group:t.group,section:t.section,alsoSections:t.alsoSections||[],syllabus:t.syllabus,...statsFor(t.id)})),session:state.session,notebook:state.notebook};
     const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download='emergent-mathematics-progress-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     announce('Your progress download is ready.');
@@ -585,6 +854,63 @@
   $('replay').addEventListener('click',()=>{scene?.seek(0);scene?.setPlaying(true);});
   $('timeline').addEventListener('input',e=>{scene?.setPlaying(false);scene?.seek(Number(e.target.value)/1000);queueSave();});
   $('help-open').addEventListener('click',()=>openDialog('help-dialog'));
+  $('notebook-open').addEventListener('click',()=>{renderNotebook();openDialog('notebook-dialog');});
+  $('notebook-search').addEventListener('input',renderNotebook);
+  $('export-notebook-md').addEventListener('click',exportNotebookMarkdown);
+  $('notebook-list').addEventListener('click',e=>{
+    const del=e.target.closest('[data-nb-delete]');
+    if(del){
+      state.notebook=state.notebook.filter(x=>x.id!==del.dataset.nbDelete);
+      updateNotebookBadge();renderNotebook();save();announce('Notebook entry removed.');return;
+    }
+    const prac=e.target.closest('[data-nb-practice]');
+    if(prac){
+      closeDialog($('notebook-dialog'));
+      chooseSection(prac.dataset.nbSection||topic(prac.dataset.nbPractice)?.section,prac.dataset.nbPractice);
+      $('scenario-title').scrollIntoView({block:'start'});
+    }
+  });
+  $('due-revisit-btn').addEventListener('click',openProgress);
+  $('due-review-list').addEventListener('click',e=>{
+    const btn=e.target.closest('[data-due-topic]');if(!btn)return;
+    closeDialog($('progress-dialog'));
+    chooseSection(btn.dataset.dueSection,btn.dataset.dueTopic);
+    $('scenario-title').scrollIntoView({block:'start'});
+  });
+  $('tab-steps').addEventListener('click',()=>setSolutionTab('steps'));
+  $('tab-dag').addEventListener('click',()=>setSolutionTab('dag'));
+  $('dag-canvas').addEventListener('click',e=>{
+    const node=e.target.closest('[data-dag-node]');if(!node)return;
+    selectedDagNode=selectedDagNode===node.dataset.dagNode?null:node.dataset.dagNode;
+    renderDependencyMap();
+  });
+  $('dag-canvas').addEventListener('keydown',e=>{
+    if(e.key!=='Enter'&&e.key!==' ')return;
+    const node=e.target.closest('[data-dag-node]');if(!node)return;
+    e.preventDefault();
+    selectedDagNode=selectedDagNode===node.dataset.dagNode?null:node.dataset.dagNode;
+    renderDependencyMap();
+  });
+  $('prediction-choices').addEventListener('click',e=>{
+    const btn=e.target.closest('[data-predict]');if(!btn||variationState.committed)return;
+    variationState.selected=btn.dataset.predict;
+    renderVariationLab();
+  });
+  $('commit-prediction').addEventListener('click',commitPrediction);
+  $('variation-slider').addEventListener('input',e=>applyVariation(Number(e.target.value)));
+  $('variation-reset').addEventListener('click',resetVariation);
+  $('save-notebook-btn').addEventListener('click',saveToNotebook);
+  $('transfer-solve-btn').addEventListener('click',()=>{
+    if(!current)return;
+    state.settings.section=current.sectionId||topic(current.topicId)?.section||state.settings.section;
+    state.settings.topic=current.topicId;
+    state.settings.support='solve';
+    state.settings.variant='auto';
+    state.settings.mixedReview=false;
+    setupSelectors();createScenario();renderScenario();
+    $('scenario-title').scrollIntoView({block:'start'});
+    announce('Fresh related problem ready in independent mode. Apply what you noticed.');
+  });
   $('settings-open').addEventListener('click',()=>openDialog('settings-dialog'));
   $('course-settings').addEventListener('click',()=>openDialog('settings-dialog'));
   $('mixed-review').addEventListener('click',()=>{state.settings.section='all';state.settings.topic='mix';state.settings.support='solve';state.settings.variant='auto';state.settings.mixedReview=true;changePractice();announce('Independent mixed review. Choose your own method; subject labels appear after checking.');});
@@ -619,6 +945,7 @@
   $('reset-progress').addEventListener('click',()=>openDialog('confirm-dialog'));
   $('confirm-reset').addEventListener('click',()=>{
     state.stats={};state.session=[];state.recent=[];storageAvailable=true;$('storage-note').hidden=true;
+    updateDueShortcut();
     closeDialog($('confirm-dialog'));createScenario();renderScenario(false);renderProgress();announce('Emergent Mathematics progress reset.');
   });
   document.addEventListener('keydown',e=>{

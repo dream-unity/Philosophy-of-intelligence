@@ -1,9 +1,8 @@
 import { makeRng } from './engine.mjs?v=cv5';
-import {
-  MIN_LEVEL, MAX_LEVEL,
-  createPatternMaze, extractPattern, patternsMatch, patternKey,
-} from './relational.mjs?v=cv5';
+import { createPatternMaze, extractPattern, patternsMatch } from './relational.mjs?v=cv5';
 
+// A level's complete pattern is one stimulus and one response. Higher levels
+// add relationships between the route and the surrounding maze, not match keys.
 export const DEFAULT_KEYS = Object.freeze(['a']);
 export const DEFAULT_SETTINGS = Object.freeze({
   level: 1,
@@ -13,8 +12,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
   numTrials: 35,
   feedback: 'show',
   keybindings: DEFAULT_KEYS,
-  morphMode: 'living',
-  sound: 'on',
 });
 
 function boundedNumber(value, fallback, minimum, maximum, step = 1) {
@@ -35,21 +32,19 @@ export function sanitizeSettings(raw = {}) {
     used.add(key);
     return key;
   });
-  const morphMode = ['calm', 'living', 'flat'].includes(raw.morphMode) ? raw.morphMode : 'living';
-  const sound = (raw.sound === 'off' || raw.sound === false) ? 'off' : 'on';
   return {
-    level: boundedNumber(raw.level, 1, MIN_LEVEL, MAX_LEVEL),
+    level: boundedNumber(raw.level, 1, 1, 6),
     n: boundedNumber(raw.n, 1, 1, 5),
     trialTime: boundedNumber(raw.trialTime, 20000, 1000, 300000, 100),
     countdownMs: boundedNumber(raw.countdownMs, 3000, 0, 10000, 100),
     numTrials: boundedNumber(raw.numTrials, 35, 10, 999),
     feedback: raw.feedback === 'hide' ? 'hide' : 'show',
     keybindings,
-    morphMode,
-    sound,
   };
 }
 
+// Identical outcome and accuracy rules to N-tropy/engine.mjs. Correct rejections
+// are retained for reporting, but they do not inflate the accuracy denominator.
 export function evaluateResponses(targets, responses = []) {
   return targets.map((isTarget, index) => {
     const pressed = Boolean(responses[index]);
@@ -62,7 +57,7 @@ export function evaluateResponses(targets, responses = []) {
 
 export function computeAccuracy(hits, misses, falseAlarms) {
   const denominator = hits + misses + falseAlarms;
-  return denominator === 0 ? 100 : Math.round((hits / denominator) * 100);
+  return denominator === 0 ? 100 : Math.round(hits / denominator * 100);
 }
 
 function emptyScore() {
@@ -85,6 +80,9 @@ function patternCopy(pattern) {
   return JSON.parse(JSON.stringify(pattern));
 }
 
+// Seeded, shuffled blocks give a useful mix even in short sessions. The first n
+// trials remain warm-up; roughly 30% of the remaining trials repeat a complete
+// earlier pattern. The displayed boards are constructed separately and checked.
 function scheduledMatch(settings, seed, trialIndex) {
   if (trialIndex < settings.n) return false;
   const start = settings.n + Math.floor((trialIndex - settings.n) / 10) * 10;
@@ -97,8 +95,11 @@ function scheduledMatch(settings, seed, trialIndex) {
   return ranked.slice(0, count).some(entry => entry.index === trialIndex);
 }
 
+// Give every learned layer a turn as the misleading difference. Shuffling
+// each cycle avoids a fixed, learnable route/map/relationship rotation, while
+// deriving the ordinal from stimuli keeps the stream independent of responses.
 function scheduledDifference(seed, history, earlierPattern) {
-  const length = Math.max(1, earlierPattern.features.length);
+  const length = earlierPattern.features.length;
   const ordinal = history.filter(result => !result.warmup && !result.targets[0]).length;
   const cycle = Math.floor(ordinal / length);
   const order = Array.from({ length }, (_, index) => ({
@@ -111,31 +112,22 @@ function scheduledDifference(seed, history, earlierPattern) {
 function makeTrial(settings, seed, trialIndex, history) {
   const earlier = trialIndex >= settings.n ? history[trialIndex - settings.n] : null;
   const shouldMatch = Boolean(earlier && scheduledMatch(settings, seed, trialIndex));
-  const excludedPatternKeys = new Set(history.map(item => patternKey(item.pattern)));
-
-  const options = {
-    level: settings.level,
-    seed: `${seed}|maze:${trialIndex}`,
-    excludedPatternKeys,
-  };
-
+  const options = { level: settings.level, seed: `${seed}|maze:${trialIndex}` };
   if (earlier) {
     options.sourceMaze = earlier.maze;
-    if (shouldMatch) {
-      options.matchPattern = earlier.pattern;
-    } else {
+    if (shouldMatch) options.matchPattern = earlier.pattern;
+    else {
       options.avoidPattern = earlier.pattern;
-      options.nearMiss = settings.level >= 2;
+      options.nearMiss = true;
       options.differenceIndex = scheduledDifference(seed, history, earlier.pattern);
     }
   }
-
   const generated = createPatternMaze(options);
+  // Re-extract from the actual displayed maze. A requested target or shared
+  // seed is never itself evidence that the route and maze relationships agree.
   const maze = { ...generated, pattern: extractPattern(generated) };
   const isTarget = Boolean(earlier && patternsMatch(maze.pattern, earlier.pattern));
-  if (earlier && isTarget !== shouldMatch) {
-    throw new Error('Maze pattern does not satisfy its n-back comparison.');
-  }
+  if (earlier && isTarget !== shouldMatch) throw new Error('Maze pattern does not satisfy its n-back comparison.');
   return {
     maze,
     targetTrialIndex: earlier ? earlier.trialIndex : null,
@@ -149,7 +141,7 @@ export function createSession({ settings: raw = {}, seed = `${Date.now().toStrin
   const settings = sanitizeSettings(raw);
   const sessionSeed = String(seed);
   return {
-    version: 5,
+    version: 4,
     settings,
     seed: sessionSeed,
     trialIndex: 0,
@@ -162,6 +154,7 @@ export function createSession({ settings: raw = {}, seed = `${Date.now().toStrin
   };
 }
 
+/** A click or shortcut immediately records one match response for this channel. */
 export function recordResponse(session, featureIndex, elapsedMs = 0) {
   if (session.complete || !Number.isInteger(featureIndex) || featureIndex < 0
       || featureIndex !== 0 || session.responses[featureIndex]
@@ -173,6 +166,11 @@ export function recordResponse(session, featureIndex, elapsedMs = 0) {
   return { ...session, responses, responseTimes };
 }
 
+/**
+ * Close a presented trial at its deadline, including every non-response.
+ * Solving the maze is recorded separately and never gates the timed stream.
+ * Pass the scheduled trial index to make stale callbacks harmless.
+ */
 export function finishTrial(session, {
   solved = false,
   expectedTrialIndex = session.trialIndex,
@@ -222,6 +220,10 @@ function finiteTime(value, name) {
   return value;
 }
 
+/**
+ * Deadline clock with explicit timestamps. Use performance.now() consistently
+ * in the UI. A clock does not close trials; that remains a single UI transition.
+ */
 export function createClock(durationMs, now) {
   finiteTime(durationMs, 'Duration');
   finiteTime(now, 'Timestamp');

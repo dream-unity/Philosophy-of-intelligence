@@ -221,6 +221,41 @@
     return Math.abs(received - expected) <= tolerance + roundoff;
   }
 
+  function diagnoseNumericError(received, expected, answer = {}) {
+    if (!Number.isFinite(received) || !Number.isFinite(expected)) return '';
+    const tol = toleranceFor(answer);
+    const diff = Math.abs(received - expected);
+    if (diff <= tol) return '';
+    // Sign error: right magnitude, opposite sign
+    if (Math.abs(expected) > Math.max(tol * 2, 1e-6) && closeEnough(received, -expected, Math.max(tol * 2, Math.abs(expected) * 0.02))) {
+      return 'Check the sign — your magnitude is close, but the sign is reversed.';
+    }
+    // Probability complement error: 1 - p instead of p
+    const isProb = (answer.unit === '' || !answer.unit) && expected > 0.001 && expected < 0.999 && /probab|tail|chance|p\(/i.test(answer.label || '');
+    if (isProb && Math.abs(expected - 0.5) > 0.03 && closeEnough(received, 1 - expected, Math.max(tol * 2, 0.005))) {
+      return 'Check which event or tail you computed — your value is close to the complement (1 − p).';
+    }
+    // Degrees vs radians mismatch
+    if (Math.abs(expected) > 1e-4) {
+      const degToRad = received * Math.PI / 180;
+      const radToDeg = received * 180 / Math.PI;
+      if (closeEnough(degToRad, expected, Math.max(tol * 2, Math.abs(expected) * 0.015)) || closeEnough(radToDeg, expected, Math.max(tol * 2, Math.abs(expected) * 0.015))) {
+        return 'Check angle units — this is close to a degrees/radians conversion difference.';
+      }
+    }
+    // Factor of 2 or 1/2 (classic missing factor in ½r²θ, 2t, ½mv², etc.)
+    if (Math.abs(expected) > Math.max(tol * 4, 1e-5)) {
+      if (closeEnough(received, expected * 2, Math.max(tol * 2, Math.abs(expected) * 0.015)) || closeEnough(received, expected / 2, Math.max(tol * 2, Math.abs(expected) * 0.015))) {
+        return 'Check for a factor of 2 in the formula or derivative.';
+      }
+    }
+    // Near miss: likely premature rounding
+    if (diff <= Math.max(tol * 8, Math.abs(expected) * 0.015)) {
+      return 'Very close — retain extra intermediate digits before final rounding.';
+    }
+    return '';
+  }
+
   function checkAnswers(problem, valuesArray) {
     const answers = problem && problem.answers;
     if (!Array.isArray(answers) || !answers.length || answers.some(answer => !answer || !Number.isFinite(answer.value))) {
@@ -233,9 +268,13 @@
       const label = answer.label || 'this answer';
       const ok = received !== null && closeEnough(received, expected, toleranceFor(answer));
       let message = 'Correct.';
+      let diagnosis = '';
       if (received === null) message = `Enter a number or mathematical expression for ${label}. Leave the unit outside the answer box.`;
-      else if (!ok) message = `Check ${label}. Your answer is outside the accepted rounding tolerance.`;
-      return { ok, message, expected, received };
+      else if (!ok) {
+        diagnosis = diagnoseNumericError(received, expected, answer);
+        message = diagnosis ? `Check ${label}. ${diagnosis}` : `Check ${label}. Your answer is outside the accepted rounding tolerance.`;
+      }
+      return { ok, message, diagnosis, expected, received };
     });
     return { ok: results.every(result => result.ok), results };
   }
@@ -334,12 +373,121 @@
           message: 'The order works. Fill in the missing value with a number or mathematical expression.' };
       }
       if (!closeEnough(received, step.gap.value, toleranceFor(step.gap))) {
+        const diagnosis = diagnoseNumericError(received, step.gap.value, step.gap);
         return { ok: false, kind: 'gap', stepId: gapStepId, correctCount: Math.max(0, steps.size - 1),
-          message: 'The order works. Recalculate the missing value using the preceding steps.' };
+          message: diagnosis ? `The order works. ${diagnosis}` : 'The order works. Recalculate the missing value using the preceding steps.' };
       }
     }
     return { ok: true, kind: 'correct', correctCount: steps.size, message: 'Your steps form a valid mathematical explanation.' };
   }
 
-  return Object.freeze({ parseNumber, hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers, gapOperationText, LIMITS });
+  // Compute topological layers and directed prerequisite edges so learners can
+  // inspect parallel independent branches versus strict prerequisite chains.
+  function buildDependencyGraph(problem) {
+    const steps = Array.isArray(problem?.steps) ? problem.steps : [];
+    const byId = new Map(steps.map((s, idx) => [s.id, { ...s, index: idx }]));
+    const depth = new Map();
+    const resolveDepth = (id, visiting = new Set()) => {
+      if (depth.has(id)) return depth.get(id);
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      const step = byId.get(id);
+      const reqs = Array.isArray(step?.requires) ? step.requires.filter(r => byId.has(r)) : [];
+      const d = reqs.length ? 1 + Math.max(...reqs.map(r => resolveDepth(r, visiting))) : 0;
+      visiting.delete(id);
+      depth.set(id, d);
+      return d;
+    };
+    const nodes = steps.map((s, idx) => ({
+      id: s.id,
+      index: idx,
+      math: s.math,
+      explanation: s.explanation || '',
+      requires: Array.isArray(s.requires) ? s.requires.filter(r => byId.has(r)) : [],
+      dependents: [],
+      layer: resolveDepth(s.id)
+    }));
+    const nodeById = new Map(nodes.map(n => [n.id, n]));
+    const edges = [];
+    for (const node of nodes) {
+      for (const req of node.requires) {
+        const parent = nodeById.get(req);
+        if (parent) {
+          parent.dependents.push(node.id);
+          edges.push({ from: req, to: node.id });
+        }
+      }
+    }
+    const maxLayer = nodes.reduce((m, n) => Math.max(m, n.layer), 0);
+    const layers = Array.from({ length: maxLayer + 1 }, (_, layer) => nodes.filter(n => n.layer === layer));
+    const hasParallelBranches = layers.some(layer => layer.length > 1);
+    return { nodes, edges, layers, hasParallelBranches };
+  }
+
+  // Synthesise a mathematically sound curve perturbation lab for any scenario
+  // that does not declare a custom domain-specific variation.
+  function buildFallbackVariation(problem) {
+    const s = problem && problem.scene;
+    if (!s || !Array.isArray(s.curves) || !s.curves.length) return null;
+    const primary = s.curves[0];
+    const xMin = Number.isFinite(s.xMin) ? s.xMin : 0;
+    const xMax = Number.isFinite(s.xMax) ? s.xMax : 1;
+    const yMin = Number.isFinite(s.yMin) ? s.yMin : 0;
+    const yMax = Number.isFinite(s.yMax) ? s.yMax : 1;
+    const ySpan = Math.max(1e-3, yMax - yMin);
+    const xSpan = Math.max(1e-3, xMax - xMin);
+    const discrete = s.kind === 'distribution' && s.params?.discrete;
+    if (discrete) return null;
+    // Detect if the curve is non-constant and crosses zero or has a clear shift effect
+    const stepSize = Number((ySpan * 0.15).toPrecision(2));
+    const minVal = Number((-stepSize * 2).toPrecision(2));
+    const maxVal = Number((stepSize * 2).toPrecision(2));
+    const midX = (xMin + xMax) / 2;
+    const baseMidY = (() => { try { return primary.fn(midX); } catch (_) { return NaN; } })();
+    const shiftMode = Number.isFinite(baseMidY) && s.curves.length >= 2;
+    if (shiftMode) {
+      const targetCurve = s.curves[1];
+      return {
+        title: 'Shift the second relationship vertically',
+        prompt: `Suppose we shift “${targetCurve.label || 'the second curve'}” upward by +${stepSize}. Before running the model, predict what happens to every y-value on that curve and how its crossing with “${primary.label || 'the first curve'}” behaves.`,
+        parameter: { label: 'Vertical shift Δy', unit: '', min: minVal, max: maxVal, step: Number((stepSize / 5).toPrecision(2)), base: 0, test: stepSize },
+        predictionOptions: [
+          { id: 'shifts-up', label: 'The second curve rises everywhere by Δy, shifting intersection x-values where the curves meet.' },
+          { id: 'stays-fixed', label: 'The intersection points stay at the exact same x-coordinates.' },
+          { id: 'scales-slope', label: 'The slope of the second curve changes while its intercept stays fixed.' }
+        ],
+        correctPrediction: 'shifts-up',
+        explain: (val) => `Adding Δy = ${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(2)} translates every output on “${targetCurve.label || 'the second curve'}” vertically without changing its gradient. Because the first curve does not move by the same amount, the equality condition changes and any intersection x-coordinate moves (or may disappear/appear).`,
+        evaluate: (val) => ({
+          curves: s.curves.map((c, idx) => idx === 1 ? { ...c, label: `${c.label} (${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(2)})`, fn: x => c.fn(x) + val } : c),
+          metrics: [
+            { label: 'Vertical shift Δy', base: '0', perturbed: `${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(2)}` },
+            { label: `${targetCurve.label || 'Curve 2'} at mid-x`, base: Number.isFinite(targetCurve.fn(midX)) ? targetCurve.fn(midX).toFixed(2) : '—', perturbed: Number.isFinite(targetCurve.fn(midX) + val) ? (targetCurve.fn(midX) + val).toFixed(2) : '—' }
+          ]
+        })
+      };
+    }
+    const dxStep = Number((xSpan * 0.15).toPrecision(2));
+    return {
+      title: 'Explore an input translation f(x − δ)',
+      prompt: `Suppose we replace x with (x − δ) using δ = +${dxStep} on “${primary.label || 'the model curve'}”. Before testing it, predict which way the graph moves.`,
+      parameter: { label: 'Horizontal shift δ', unit: '', min: Number((-dxStep * 2).toPrecision(2)), max: Number((dxStep * 2).toPrecision(2)), step: Number((dxStep / 5).toPrecision(2)), base: 0, test: dxStep },
+      predictionOptions: [
+        { id: 'right', label: 'The graph shifts to the right by δ; outputs occur at larger x-values.' },
+        { id: 'left', label: 'The graph shifts to the left by δ because of the minus sign.' },
+        { id: 'vertical', label: 'The graph shifts vertically upward by δ.' }
+      ],
+      correctPrediction: 'right',
+      explain: (val) => `Replacing x by (x − δ) means x must be ${Math.abs(val).toFixed(2)} ${val >= 0 ? 'larger' : 'smaller'} to feed the same original input into the model. That shifts every landmark (roots, turning points, asymptotes) horizontally by ${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(2)} while keeping heights unchanged.`,
+      evaluate: (val) => ({
+        curves: s.curves.map((c, idx) => idx === 0 ? { ...c, label: `${c.label} shifted`, fn: x => c.fn(x - val) } : c),
+        metrics: [
+          { label: 'Horizontal shift δ', base: '0', perturbed: `${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(2)}` },
+          { label: `Value at x = ${midX.toFixed(2)}`, base: Number.isFinite(baseMidY) ? baseMidY.toFixed(2) : '—', perturbed: (() => { try { const v = primary.fn(midX - val); return Number.isFinite(v) ? v.toFixed(2) : '—'; } catch (_) { return '—'; } })() }
+        ]
+      })
+    };
+  }
+
+  return Object.freeze({ parseNumber, hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers, diagnoseNumericError, buildDependencyGraph, buildFallbackVariation, gapOperationText, LIMITS });
 });

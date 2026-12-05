@@ -9,16 +9,16 @@
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.2f88619e43aa.css">
+  <link rel="stylesheet" href="assets/game.1d6bb1119d17.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
-  <script defer src="assets/content.b582af83596b.js"></script>
+  <script defer src="assets/content.950a293beea9.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.043a811d9a35.js"></script>
-  <script defer src="assets/engine.fb932e888a57.js"></script>
-  <script defer src="assets/scenes.95b059ae538b.js"></script>
-  <script defer src="assets/game.0651ec4f9839.js"></script>
+  <script defer src="assets/curriculum.500b2cac1d37.js"></script>
+  <script defer src="assets/engine.90f1384f8c7e.js"></script>
+  <script defer src="assets/scenes.8ac56125a260.js"></script>
+  <script defer src="assets/game.f737d0697d03.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -31,6 +31,7 @@
       </div>
       <nav class="header-actions" aria-label="Practice controls">
         <button type="button" class="quiet-button" id="help-open">How to play</button>
+        <button type="button" class="quiet-button" id="notebook-open">Notebook <span class="nav-count" id="notebook-count" hidden>0</span></button>
         <button type="button" class="quiet-button" id="progress-open">Topics &amp; progress</button>
         <button type="button" class="quiet-button" id="settings-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg>Settings</button>
       </nav>
@@ -44,7 +45,7 @@
         <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="solve">Solve without cards</option></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
-      <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
+      <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="due-revisit-btn" class="text-button revisit-shortcut" hidden>Due for revisit</button><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
       <div class="prerequisite-note" id="prerequisite-note" hidden></div>
 
       <nav class="mobile-navigation" aria-label="Move around this scenario"><a href="#scenario-title">View scene</a><a href="#question">Build reasoning</a></nav>
@@ -73,8 +74,7 @@
             <label class="speed-label"><span class="sr-only">Animation speed</span><select id="animation-speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
           </div>
           <div id="live-readouts" class="live-readouts" aria-hidden="true"></div>
-
-
+          <p class="scene-scrub-hint">Tip: drag across the graph or press Space to pause and inspect any instant.</p>
         </section>
 
         <section class="reasoning-panel" aria-labelledby="reasoning-title">
@@ -92,8 +92,12 @@
           </div>
 
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
-            <label class="working-label" for="working-notes">Work out your own method</label><textarea id="working-notes" rows="5" placeholder="Write your reasoning here, or work on paper. Which relationship do you need first?"></textarea>
-            <p class="microcopy">Your written method is for comparison with the worked solution; it is not automatically marked.</p>
+            <div class="plan-prompt" aria-label="Planning checklist before calculating">
+              <span class="eyebrow">Plan before calculating</span>
+              <ul><li>Identify the target quantity</li><li>Choose the linking relationship</li><li>Check domain, units &amp; sign</li></ul>
+            </div>
+            <label class="working-label" for="working-notes">Work out your own method</label><textarea id="working-notes" rows="5" placeholder="Write your reasoning here, or work on paper. Which relationship connects the givens?"></textarea>
+            <p class="microcopy">Your written method is for comparison with the worked solution and can be saved to your Notebook; it is not automatically marked.</p>
             <div id="answer-fields" class="answer-fields"></div>
             <p class="microcopy">You can enter a number or an expression, such as 3/4, sqrt(5), cbrt(8), or 2*pi. Trigonometric functions and inverse functions such as asin use radians. Put units only in your working.</p>
           </form>
@@ -102,10 +106,58 @@
           <div class="primary-actions"><button type="button" class="primary-button" id="check-answer">Check reasoning</button><button type="button" class="primary-button next-button" id="next-scenario" hidden>Next scenario</button><button type="button" class="secondary-button" id="hint-button">Give me a hint</button></div>
           <div class="secondary-actions"><button type="button" class="text-button" id="reveal-button">Show worked solution</button><button type="button" class="text-button" id="skip-button">Skip this scenario</button></div>
           <section class="worked-solution" id="worked-solution" aria-labelledby="solution-title" hidden>
-            <div class="solution-heading"><span class="eyebrow">Understand the relationship</span><h3 id="solution-title">One valid way to reason.</h3></div>
-            <ol id="solution-steps"></ol>
+            <div class="solution-header-row">
+              <div class="solution-heading"><span class="eyebrow">Understand the relationship</span><h3 id="solution-title">One valid way to reason.</h3></div>
+              <div class="solution-view-tabs" role="tablist" aria-label="Solution view">
+                <button type="button" role="tab" id="tab-steps" class="view-tab active" aria-selected="true">Steps</button>
+                <button type="button" role="tab" id="tab-dag" class="view-tab" aria-selected="false">Dependency map</button>
+              </div>
+            </div>
+            <div id="solution-steps-panel">
+              <ol id="solution-steps"></ol>
+            </div>
+            <div id="solution-dag-panel" class="dag-panel" hidden>
+              <p class="dag-intro" id="dag-intro">Arrows show which earlier results each step requires. Steps in the same row are mathematically independent and may be carried out in either order.</p>
+              <div id="dag-canvas" class="dag-canvas" role="region" aria-label="Reasoning dependency diagram"></div>
+              <div id="dag-detail" class="dag-detail" aria-live="polite">Select any step in the map to highlight its prerequisites and consequences.</div>
+            </div>
             <section class="method-review" id="method-review" hidden aria-labelledby="method-review-title"><h4 id="method-review-title">Check your written reasoning</h4><p id="method-review-intro"></p><ul id="method-rubric"></ul><div class="review-actions"><button type="button" class="secondary-button" id="method-checked">I checked my method</button><button type="button" class="quiet-button" id="method-revisit">I need to revisit this</button></div><p id="method-review-status" role="status"></p></section>
             <div class="insight-box"><strong>The connection</strong><p id="insight"></p></div>
+
+            <section class="variation-lab" id="variation-lab" aria-labelledby="variation-title" hidden>
+              <div class="variation-head">
+                <span class="eyebrow"><span class="section-index">03</span>Predict &amp; test a change</span>
+                <button type="button" class="text-button" id="variation-reset" hidden>Reset graph</button>
+              </div>
+              <h4 id="variation-title">Test a meaningful change</h4>
+              <p class="variation-prompt" id="variation-prompt"></p>
+              <div class="prediction-choices" id="prediction-choices" role="radiogroup" aria-label="Commit to a prediction before running the change"></div>
+              <div class="variation-actions">
+                <button type="button" class="secondary-button" id="commit-prediction" disabled>Commit prediction &amp; test on graph</button>
+              </div>
+              <div id="variation-result" class="variation-result" hidden>
+                <div id="prediction-verdict" class="prediction-verdict" role="status"></div>
+                <div class="variation-slider-wrap">
+                  <div class="variation-slider-header">
+                    <label for="variation-slider" id="variation-param-label">Parameter</label>
+                    <output id="variation-param-value" for="variation-slider"></output>
+                  </div>
+                  <input type="range" id="variation-slider" min="0" max="10" step="1" value="0">
+                </div>
+                <div class="variation-metrics" id="variation-metrics"></div>
+                <p class="variation-explain" id="variation-explain"></p>
+                <label class="reflection-field">
+                  <span>In one sentence, note what changed and why (optional — saves with your notebook entry)</span>
+                  <input type="text" id="variation-reflection" maxlength="300" placeholder="For example: doubling u quadrupled the rise above h₀ while h₀ stayed fixed.">
+                </label>
+              </div>
+              <div class="transfer-bar">
+                <button type="button" class="secondary-button" id="transfer-solve-btn">Solve a fresh related problem independently</button>
+                <button type="button" class="quiet-button" id="save-notebook-btn">Save to notebook</button>
+              </div>
+              <p id="notebook-save-status" class="microcopy" role="status"></p>
+            </section>
+
             <details class="inner-practice"><summary>Take it into your imagination</summary><p id="transfer"></p><p class="microcopy">Then check the mathematics on paper. Mental practice complements written A-level practice.</p></details>
           </section>
         </section>
@@ -120,7 +172,7 @@
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-top"><span class="eyebrow">A small game. Real mathematics.</span><button type="button" class="close-button" data-close aria-label="Close instructions">×</button></div>
     <h2 id="help-title">How to play</h2><p class="dialog-intro">Watch a changing world, then build the mathematics that explains it. Take as long as you need.</p>
-    <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene. Read its model and the question in the reasoning panel; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand.</strong><p>Check your reasoning. Feedback tells you which relationship needs attention. The worked solution explains why each operation is needed.</p></li></ol>
+    <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene — you can drag directly across the graph. Read its model and the question in the reasoning panel; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand &amp; perturb.</strong><p>Inspect the worked steps or their Dependency Map, then commit to a prediction and vary a model parameter live on the graph before solving a fresh case independently.</p></li></ol>
     <div class="example-box"><strong>A tiny example</strong><p>A lift moves at 3 metres per second for 4 seconds.</p><p class="example-math">Distance = speed × time<br>Distance = 3 × 4<br>Distance = 12 m</p><p>Multiplying needs the speed and time. An answer that uses a result must come after the step that establishes it. Independent steps can appear in either order.</p></div>
     <h3>Four levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Solve without cards</dt><dd>Develop your own method, enter the answers, and compare your working.</dd></dl>
     <p>“Adapt to my progress” reduces support after three first-attempt successes without hints at the selected numerical level or higher. Where an exercise has different question types, at least two types must be represented. You can choose any support mode yourself.</p><p>New scenarios rotate through different question types, as well as different values. In missing-value practice, worked calculations stay hidden while you reconstruct the operations and calculate the blank.</p><p>Independent mixed review draws from your selected course route, removes the cards and hides the subject and question-type labels until you finish. Decide which mathematics fits the model. It has no time limit.</p><p>Further Mathematics is an optional separate course. Prerequisite links help you revisit the Mathematics it builds on. Dynamic graphs and changing abstract structures are mathematical scenarios too.</p><p class="microcopy">Numerical answers can be checked automatically. Proofs, explanations and written methods require comparison with the review criteria. Practice records do not certify syllabus mastery or an examination grade.</p>
@@ -141,9 +193,26 @@
     <button type="button" class="primary-button dialog-done" data-close>Return to practice</button>
   </dialog>
 
+  <dialog id="notebook-dialog" class="wide-dialog" aria-labelledby="notebook-title">
+    <div class="dialog-top"><span class="eyebrow">Your written mathematical portfolio</span><button type="button" class="close-button" data-close aria-label="Close notebook">×</button></div>
+    <h2 id="notebook-title">Solution &amp; insight notebook</h2>
+    <p class="dialog-intro">Dated working notes, what-if reflections, and key connections you saved from your practice on this device. Export them anytime as a Markdown study portfolio.</p>
+    <div class="catalogue-controls">
+      <label class="select-field"><span>Search your notes</span><input id="notebook-search" type="search" placeholder="Search by topic, equation, or insight" autocomplete="off"></label>
+      <div class="notebook-export-wrap"><button type="button" class="secondary-button" id="export-notebook-md">Download Markdown portfolio</button></div>
+    </div>
+    <div id="notebook-list" class="notebook-list"></div>
+    <button type="button" class="primary-button dialog-done" data-close>Return to practice</button>
+  </dialog>
+
   <dialog id="progress-dialog" class="wide-dialog" aria-labelledby="progress-title">
     <div class="dialog-top"><span class="eyebrow">Your mathematical landscape</span><button type="button" class="close-button" data-close aria-label="Close progress">×</button></div>
     <h2 id="progress-title">Curriculum &amp; progress</h2><p class="dialog-intro">Explore each syllabus subject, inspect its learning objectives, and choose what to practise. Mathematics and Further Mathematics have separate records.</p>
+    <section id="due-review-panel" class="due-review-panel" hidden aria-labelledby="due-review-title">
+      <h3 id="due-review-title">Due for delayed revisit</h3>
+      <p class="microcopy">Scheduled across separate days using honest spacing intervals (1, 3, 7, 14, 30 days). Topics needing hints or another look return sooner.</p>
+      <div id="due-review-list" class="due-review-list"></div>
+    </section>
     <div class="catalogue-controls"><label class="select-field"><span>Show course</span><select id="catalogue-course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics</option></select></label><label class="select-field"><span>Find a subject or skill</span><input id="catalogue-search" type="search" placeholder="For example: integration, matrices, sampling" autocomplete="off"></label></div>
     <div class="progress-overview" id="progress-overview"></div>
     <div class="topic-filters" role="group" aria-label="Filter topics"><button type="button" class="filter-button active" data-filter="All" aria-pressed="true">All topics</button><button type="button" class="filter-button" data-filter="Pure" aria-pressed="false">Pure</button><button type="button" class="filter-button" data-filter="Mechanics" aria-pressed="false">Mechanics</button><button type="button" class="filter-button" data-filter="Statistics" aria-pressed="false">Statistics</button></div>
