@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {TOPICS, generate} = require('../emergent-mathematics/content.js');
+const {TOPICS:ALL_TOPICS, generate} = require('../emergent-mathematics/content.js');
+// Retain the original mathematical regression checks. Expanded packs have
+// separate objective and invariant tests, including discontinuous domains.
+const TOPICS=ALL_TOPICS.filter(t=>t.variants.length===1&&t.variants[0]==='original');
 
 function close(actual, expected, tolerance=1e-8) {
   assert.ok(Number.isFinite(actual) && Number.isFinite(expected), 'Nonfinite numerical result');

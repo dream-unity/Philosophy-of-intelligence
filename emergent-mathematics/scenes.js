@@ -136,6 +136,7 @@
       return { xMin, xMax, yMin, yMax };
     }
     function getReadouts(s, t) {
+      if (s.concealReadouts && !reveal) return [];
       const p = s.params || {};
       const paths = surveyPaths(s, t);
       if (paths) return paths.map(path => ({ label: `${path.label} (x, y)`, value: `(${format(path.point[0])}, ${format(path.point[1])})`, unit: '' }));
@@ -166,7 +167,7 @@
         return [{ label: 'Value', value, unit: '' }, { label: p.discrete ? 'Probability' : 'Density', value: call(p.probability, value, call(s.curves?.[0]?.fn, value)), unit: '' }];
       }
       const graphX = currentGraphX();
-      return (s.curves || []).slice(0, 2).map(curve => ({ label: curve.label || 'Value', value: call(curve.fn, graphX), unit: '' }));
+      return (s.curves || []).slice(0, 2).map(curve => ({ label: curve.label || 'Value', value: call(curve.fn, graphX, NaN), unit: '' }));
     }
     function plot(s, rect, t) {
       const b = bounds(s), p = s.params || {};
@@ -240,14 +241,17 @@
           const color = COLORS[curve.color] || COLORS.mint;
           function drawCurve(from, to, alpha, lineWidth) {
             const samples = Math.max(50, Math.ceil(w / 2));
-            ctx.beginPath(); let pen = false;
+            ctx.beginPath(); let pen = false, lastX = null, lastY = null;
             for (let i = 0; i <= samples; i++) {
               const xx = from + (to - from) * i / samples;
               let yy;
               try { yy = curve.fn(xx); } catch (_) { yy = NaN; }
-              if (!Number.isFinite(yy)) { pen = false; continue; }
+              const cut=(s.breaks||[]).some(cut=>lastX!==null&&((lastX<cut&&xx>=cut)||(lastX>cut&&xx<=cut)||xx===cut));
+              if (!Number.isFinite(yy)) { pen = false; lastX=xx;lastY=null;continue; }
               const px = mapX(xx), py = mapY(yy);
+              if(cut||(lastY!==null&&Math.abs(py-lastY)>h*2))pen=false;
               if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+              lastX=xx;lastY=py;
             }
             ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lineWidth; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); ctx.globalAlpha = 1;
           }
@@ -507,6 +511,11 @@
         return;
       }
       const s = problem.scene, t = currentTime();
+      if(s.fullPlot){
+        plot(s,{x:10,y:12,w:width-20,h:height-24},t);
+        readouts=getReadouts(s,t);
+        return;
+      }
       const sideBySide = width >= 600;
       let art, chart;
       if (sideBySide) {

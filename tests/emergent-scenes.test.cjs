@@ -6,20 +6,22 @@ const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const vm = require('node:vm');
 const { generate } = require('../emergent-mathematics/content.js');
+const K = require('../emergent-mathematics/content-kit.js');
 
 function renderer(width, height) {
   const drawn = { arcs: [], rectangles: [], strokes: [], text: [] };
   const state = { lineWidth: 1, globalAlpha: 1, strokeStyle: '', dash: [] };
   const stack = [];
   let path = [];
+  let commands = [];
   const methods = {
     clearRect() { for (const items of Object.values(drawn)) items.length = 0; },
     save() { stack.push({ ...state, dash: state.dash.slice() }); },
     restore() { Object.assign(state, stack.pop()); },
-    beginPath() { path = []; },
-    moveTo(x, y) { path.push([x, y]); },
-    lineTo(x, y) { path.push([x, y]); },
-    stroke() { drawn.strokes.push({ ...state, points: path.map(point => point.slice()) }); },
+    beginPath() { path = []; commands = []; },
+    moveTo(x, y) { path.push([x, y]); commands.push({ op:'move', x, y }); },
+    lineTo(x, y) { path.push([x, y]); commands.push({ op:'line', x, y }); },
+    stroke() { drawn.strokes.push({ ...state, points: path.map(point => point.slice()), commands:commands.slice() }); },
     arc(x, y, radius) { drawn.arcs.push({ x, y, radius }); },
     rect(x, y, w, h) { drawn.rectangles.push({ x, y, w, h }); },
     setLineDash(dash) { state.dash = dash.slice(); },
@@ -129,4 +131,43 @@ test('switching from survey paths to complex multiplication restores the transfo
   frame.readouts.forEach((readout, index) => close(readout.value, expected[index], 'Complex component readout'));
   assert.ok(view.drawn.text.some(item => item.value === 'THE MOVING SYSTEM'));
   view.scene.destroy();
+});
+
+test('a declared discontinuity is not joined by a fictitious line segment', () => {
+  for(const dimensions of [[800,500],[320,420]]){
+    const view=renderer(...dimensions);
+    const model=K.graph(x=>x<.37?-1:1,0,1,{breaks:[.37],yMin:-2,yMax:2});
+    view.scene.setProblem({scene:model});view.scene.seek(1);
+    const trace=view.drawn.strokes.find(stroke=>stroke.lineWidth===2.4&&stroke.globalAlpha===.95);
+    assert.ok(trace);
+    let previous=null,parts=0;
+    for(const command of trace.commands){
+      const point=chartCoordinates(view.drawn,model,[command.x,command.y]);
+      if(command.op==='move')parts++;
+      else if(previous)assert.ok(!(previous[0]<.37&&point[0]>=.37),'No interpolated segment may bridge the jump.');
+      previous=point;
+    }
+    assert.equal(parts,2);
+    const clip=view.drawn.rectangles.at(-1);
+    assert.ok(clip.h>dimensions[1]*.7,'A full mathematical graph uses the available canvas height.');
+    view.scene.destroy();
+  }
+});
+
+test('restricted-domain readouts stay concealed before review and undefined outside the domain',()=>{
+  const view=renderer(800,500);
+  const model=K.graph([K.curve('Inverse',x=>x>=1?Math.sqrt(x-1):NaN)],0,4);
+  view.scene.setProblem({scene:model});view.scene.seek(0);
+  assert.equal(view.frame().readouts.length,0);
+  view.scene.setReveal(true);view.scene.seek(0);
+  assert.ok(Number.isNaN(view.frame().readouts[0].value),'An undefined inverse is never silently replaced by zero.');
+  view.scene.seek(.5);
+  assert.equal(view.frame().readouts[0].value,1);
+  view.scene.destroy();
+});
+
+test('discrete plot bounds include probability peaks missed by a continuous sampling grid',()=>{
+  const model=K.distribution(x=>x===7?1:0,0,12);
+  assert.ok(model.yMax>=1);
+  assert.equal(model.params.probability(7),1);
 });

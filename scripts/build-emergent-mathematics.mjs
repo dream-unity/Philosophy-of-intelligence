@@ -6,9 +6,9 @@ import { Script } from 'node:vm';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const defaultDirectory = resolve(projectRoot, 'emergent-mathematics');
-const sources = ['game.css', 'content.js', 'engine.js', 'scenes.js', 'game.js'];
+const sources = ['game.css', 'content-kit.js', 'content.js', 'content-pure.js', 'content-applied.js', 'content-further.js', 'curriculum.js', 'engine.js', 'scenes.js', 'game.js'];
 const markerPattern = /<!-- emergent-mathematics:assets:start -->[\s\S]*?<!-- emergent-mathematics:assets:end -->/g;
-const generatedName = /^(?:game\.[a-f0-9]{12}\.css|(?:content|engine|scenes|game)\.[a-f0-9]{12}\.js)$/;
+const generatedName = /^(?:game\.[a-f0-9]{12}\.css|(?:content(?:-(?:kit|pure|applied|further))?|curriculum|engine|scenes|game)\.[a-f0-9]{12}\.js)$/;
 
 // A content hash in the pathname survives caches that ignore query strings.
 // Source files stay in place for editing, mathematical tests, and review.
