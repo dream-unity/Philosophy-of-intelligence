@@ -168,3 +168,19 @@ test('the exact maze stream replays and comparison does not trust a supplied sig
   assert.throws(() => getLevelRule(0), /1 to 6/); assert.throws(() => createPatternMaze({ level: 7 }), /1 to 6/);
   assert.equal(patternsMatch(null, null), false); assert.equal(patternDistance(null, null), Infinity);
 });
+
+test('Levels 2–12 matching trials always rotate or reflect away from identical source layouts', async () => {
+  const { createPatternMaze, extractPattern, patternsMatch } = await relationalPromise;
+  for (let level = 2; level <= 12; level += 1) {
+    for (let i = 0; i < 12; i += 1) {
+      const first = createPatternMaze({ level, seed: `match-diff-a-${level}-${i}` });
+      const pat = extractPattern(first);
+      const second = createPatternMaze({ level, seed: `match-diff-b-${level}-${i}`, sourceMaze: first, matchPattern: pat });
+      assert.equal(patternsMatch(pat, extractPattern(second)), true);
+      const identicalLayout = first.start === second.start
+        && first.end === second.end
+        && JSON.stringify(first.cells) === JSON.stringify(second.cells);
+      assert.equal(identicalLayout, false, `Level ${level} trial ${i} matched with identical cell layout`);
+    }
+  }
+});

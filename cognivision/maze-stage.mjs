@@ -50,7 +50,7 @@ export class MazeStage {
     this.route = [];
     this.partnerRoute = [];
     this.phase = 'ready';
-    this.morphMode = 'full';
+    this.morphMode = 'living';
     this.level = 1;
 
     this.width = 480;
@@ -113,13 +113,13 @@ export class MazeStage {
     this.canvas.height = Math.round(cssH * dpr);
   }
 
-  setState({ maze = null, playState = null, route = [], partnerRoute = [], phase = 'ready', morphMode = 'full', level = 1 } = {}) {
+  setState({ maze = null, playState = null, route = [], partnerRoute = [], phase = 'ready', morphMode = 'living', level = 1 } = {}) {
     this.maze = maze;
     this.playState = playState;
     this.route = route || [];
     this.partnerRoute = partnerRoute || [];
     this.phase = phase;
-    this.morphMode = morphMode || 'full';
+    this.morphMode = morphMode || 'living';
     this.level = level || maze?.level || 1;
 
     if (maze !== this.lastMazeRef) {
@@ -721,7 +721,9 @@ export class MazeStage {
       ctx.stroke();
       ctx.setLineDash([]);
       // Coupling symbol medallion at midpoint
-      const glyph = m.partner.coupling === 'parallel' ? '∥' : m.partner.coupling === 'inverse' ? '⟲' : '⇄';
+      const glyph = m.partner.coupling === 'parallel' ? '∥'
+        : m.partner.coupling === 'inverse' ? '⟲'
+          : m.partner.coupling === 'mirrorY' ? '⇅' : '⇄';
       ctx.beginPath();
       ctx.arc(midX, midY, 13, 0, TAU);
       ctx.fillStyle = 'rgba(13, 18, 34, 0.88)';
@@ -882,19 +884,27 @@ export class MazeStage {
           ctx.textBaseline = 'middle';
           ctx.fillText(nextBlocked ? 'HOT' : 'OPEN', 0, 1);
         } else {
-          // Glowing Ember Hazard
-          const flicker = 1 + Math.sin(t * 7 + i * 2) * 0.11;
-          const eg = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 1.25 * flicker);
-          eg.addColorStop(0, '#fde047');
-          eg.addColorStop(0.45, '#f97316');
+          // Fiery Ember Hazard with crisp (!) warning badge (distinct from golden ★ Star Shortcut)
+          const flicker = 1 + Math.sin(t * 7 + i * 2) * 0.1;
+          const eg = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 1.28 * flicker);
+          eg.addColorStop(0, '#fb923c');
+          eg.addColorStop(0.5, '#ef4444');
           eg.addColorStop(1, 'rgba(239, 68, 68, 0)');
           ctx.fillStyle = eg;
           ctx.beginPath();
-          ctx.arc(0, 0, r * 1.25 * flicker, 0, TAU);
+          ctx.arc(0, 0, r * 1.28 * flicker, 0, TAU);
           ctx.fill();
-          drawStar(ctx, 0, 0, r * 0.72 * flicker, r * 0.34, 6, t * 1.4);
-          ctx.fillStyle = '#ffedd5';
+          drawStar(ctx, 0, 0, r * 0.88 * flicker, r * 0.62, 8, t * 1.2);
+          ctx.fillStyle = '#ea580c';
+          ctx.strokeStyle = '#fed7aa';
+          ctx.lineWidth = 1.6;
           ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `900 ${Math.round(r * 0.92)}px ui-sans-serif, system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('!', 0, 1);
         }
         ctx.restore();
       }
@@ -1090,17 +1100,34 @@ export class MazeStage {
   }
 
   drawTrail(ctx, route, cellCenterMap, c1, c2, t, isPartner) {
-    if (!route || route.length < 2) return;
+    if (!route || route.length < 2 || !this.maze) return;
+    const size = this.maze.size;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    let started = false;
+    let prevCell = null;
+    let prevPt = null;
     for (let i = 0; i < route.length; i += 1) {
-      const pt = cellCenterMap.get(route[i]);
+      const cell = route[i];
+      const pt = cellCenterMap.get(cell);
       if (!pt) continue;
-      if (!started) { ctx.moveTo(pt.x, pt.y); started = true; }
-      else ctx.lineTo(pt.x, pt.y);
+      if (prevPt === null) {
+        ctx.moveTo(pt.x, pt.y);
+      } else {
+        const dist = Math.abs((cell % size) - (prevCell % size))
+          + Math.abs(Math.floor(cell / size) - Math.floor(prevCell / size));
+        if (dist > 1) {
+          // Portal warp jump: trace elevated 3D Bezier arch matching portal curve
+          const span = Math.hypot(pt.x - prevPt.x, pt.y - prevPt.y);
+          const archLift = Math.max(44, span * 0.36) + Math.sin(t * 2.6) * 6;
+          ctx.quadraticCurveTo((prevPt.x + pt.x) * 0.5, (prevPt.y + pt.y) * 0.5 - archLift, pt.x, pt.y);
+        } else if (dist === 1) {
+          ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      prevCell = cell;
+      prevPt = pt;
     }
     ctx.strokeStyle = `${c1}44`;
     ctx.lineWidth = isPartner ? 8 : 11;
