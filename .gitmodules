@@ -6,3 +6,7 @@
 	path = emergent-mathematics
 	url = https://github.com/dream-unity/Emergent-mathematics
 	branch = web-release
+[submodule "cognivision"]
+	path = cognivision
+	url = https://github.com/dream-unity/cogni-vision
+	branch = web-release
