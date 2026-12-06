@@ -9,16 +9,16 @@
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.cecd96227fbe.css">
+  <link rel="stylesheet" href="assets/game.a8e7a795b4bc.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
   <script defer src="assets/content.950a293beea9.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.64810db726d4.js"></script>
-  <script defer src="assets/engine.13543ebebb4e.js"></script>
-  <script defer src="assets/scenes.b1d17e9a7f28.js"></script>
-  <script defer src="assets/game.7c0af3ddcebe.js"></script>
+  <script defer src="assets/curriculum.8490a1caa0d1.js"></script>
+  <script defer src="assets/engine.1df223724099.js"></script>
+  <script defer src="assets/scenes.77ebbe98e4d0.js"></script>
+  <script defer src="assets/game.61f287ed9e5b.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -42,7 +42,7 @@
         <label class="select-field"><span>Course</span><select id="course-select" aria-label="Course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics · optional</option></select></label>
         <label class="select-field"><span>Subject</span><select id="section-select" aria-label="Syllabus subject"></select></label>
         <label class="select-field"><span>Exercise</span><select id="topic-select" aria-label="Mathematical exercise"><option value="quadratic">Quadratic maxima</option></select></label>
-        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="synthesize">Shape a model to fit</option><option value="proof">Construct a proof</option><option value="solve">Solve without cards</option></select></label>
+        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="synthesize">Shape a model to fit</option><option value="proof">Construct a proof</option><option value="synoptic">Multi-part investigation</option><option value="mindseye">Visualise in your mind’s eye</option><option value="solve">Solve without cards</option></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
       <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="due-revisit-btn" class="text-button revisit-shortcut" hidden>Due for revisit</button><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
@@ -162,6 +162,40 @@
             <div id="proof-qed" class="critique-repair" hidden></div>
           </section>
 
+          <section id="synoptic-workspace" class="synoptic-workspace" hidden aria-label="Linked multi-part investigation with Error-Carried-Forward awareness">
+            <div class="synoptic-header-box">
+              <span class="eyebrow" id="syn-domain">Linked multi-part investigation · ECF aware</span>
+              <h4 id="syn-title">Linked investigation</h4>
+              <p id="syn-context" class="syn-context"></p>
+            </div>
+            <div id="syn-parts" class="syn-parts"></div>
+            <div id="syn-insight" class="critique-repair" hidden></div>
+          </section>
+
+          <section id="mindseye-workspace" class="mindseye-workspace" hidden aria-label="Visualise the mathematical model in your mind's eye">
+            <div class="me-header-box">
+              <span class="eyebrow">Mental visualisation · Graph veiled</span>
+              <h4 id="me-title">Visualise in your mind’s eye</h4>
+              <p id="me-prompt" class="me-prompt">Study the model equations on the left while the graph is veiled. Commit your three mental predictions, then lift the veil to test them against the live curve.</p>
+            </div>
+            <div class="me-card">
+              <span class="eyebrow">1 · Global curve shape</span>
+              <div id="me-shapes" class="prediction-choices" role="radiogroup" aria-label="Predicted global curve shape"></div>
+            </div>
+            <div class="me-card">
+              <div class="me-slider-head">
+                <label for="me-landmark-slider" id="me-landmark-prompt">2 · Where does the key landmark occur?</label>
+                <output id="me-landmark-val" for="me-landmark-slider"></output>
+              </div>
+              <input id="me-landmark-slider" type="range" min="0" max="100" step="1" value="50" aria-label="Predicted landmark position across domain">
+            </div>
+            <div class="me-card">
+              <span class="eyebrow" id="me-mid-label">3 · Direction of change at the midpoint</span>
+              <div id="me-mid-signs" class="prediction-choices" role="radiogroup" aria-label="Predicted rate of change at midpoint"></div>
+            </div>
+            <div id="me-summary" class="critique-repair" hidden></div>
+          </section>
+
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
             <div class="plan-prompt" aria-label="Planning checklist before calculating">
               <span class="eyebrow">Plan before calculating</span>
@@ -171,10 +205,23 @@
             <p class="microcopy">Your written method is for comparison with the worked solution and can be saved to your Notebook; it is not automatically marked.</p>
             <div class="symbolic-checker" id="symbolic-checker">
               <label for="symbolic-input" class="symbolic-label">Verify an algebra line or multi-step derivation <span>(optional · checks equivalence, differentiation, lost roots &amp; extraneous roots line by line)</span></label>
+              <div class="math-keypad" id="math-keypad" role="group" aria-label="Mathematical expression keypad">
+                <button type="button" class="math-key-btn" data-insert="^2" data-back="0" title="Square">x²</button>
+                <button type="button" class="math-key-btn" data-insert="^" data-back="0" title="Power">^</button>
+                <button type="button" class="math-key-btn" data-insert="sqrt()" data-back="1" title="Square root">√( )</button>
+                <button type="button" class="math-key-btn" data-insert="/" data-back="0" title="Fraction">a/b</button>
+                <button type="button" class="math-key-btn" data-insert="pi" data-back="0" title="Pi">π</button>
+                <button type="button" class="math-key-btn" data-insert="sin()" data-back="1" title="Sine">sin</button>
+                <button type="button" class="math-key-btn" data-insert="cos()" data-back="1" title="Cosine">cos</button>
+                <button type="button" class="math-key-btn" data-insert="ln()" data-back="1" title="Natural logarithm">ln</button>
+                <button type="button" class="math-key-btn" data-insert="e^()" data-back="1" title="Exponential">eˣ</button>
+                <button type="button" class="math-key-btn" data-insert=" = " data-back="0" title="Equals">=</button>
+              </div>
               <div class="symbolic-chain-wrap">
                 <textarea id="symbolic-input" rows="3" autocomplete="off" spellcheck="false" placeholder="One expression per line, e.g.&#10;h(t) = 20t - 2t^2 + 5&#10;20 - 4t = 0&#10;t = 5"></textarea>
                 <button type="button" class="secondary-button symbolic-btn" id="symbolic-check-btn">Verify lines</button>
               </div>
+              <div id="symbolic-preview" class="symbolic-preview" aria-live="off" hidden></div>
               <p id="symbolic-result" class="symbolic-result" role="status" hidden></p>
               <ol id="derivation-audit" class="derivation-audit" hidden></ol>
             </div>
@@ -264,7 +311,7 @@
     <h2 id="help-title">How to play</h2><p class="dialog-intro">Watch a changing world, then build the mathematics that explains it. Take as long as you need.</p>
     <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene — you can drag directly across the graph. Read its model and the question in the reasoning panel; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand &amp; perturb.</strong><p>Inspect the worked steps or their Dependency Map, then commit to a prediction and vary a model parameter live on the graph before solving a fresh case independently.</p></li></ol>
     <div class="example-box"><strong>A tiny example</strong><p>A lift moves at 3 metres per second for 4 seconds.</p><p class="example-math">Distance = speed × time<br>Distance = 3 × 4<br>Distance = 12 m</p><p>Multiplying needs the speed and time. An answer that uses a result must come after the step that establishes it. Independent steps can appear in either order.</p></div>
-    <h3>Eight levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Spot the flaw</dt><dd>Audit a proposed solution, locate the broken line, and diagnose why it fails.</dd><dt>Disprove by counterexample</dt><dd>Construct concrete numbers that satisfy a false conjecture’s premise while breaking its conclusion.</dd><dt>Shape a model to fit</dt><dd>Synthesise a live equation, force polygon, density, or matrix to satisfy multiple geometric and physical constraints simultaneously.</dd><dt>Construct a proof</dt><dd>Assemble a rigorous induction, contradiction, or direct proof while avoiding circular reasoning and skipped base cases.</dd><dt>Solve without cards</dt><dd>Develop your own method, verify multi-step algebraic derivations line by line, enter the answers, and compare your working.</dd></dl>
+    <h3>Ten levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Spot the flaw</dt><dd>Audit a proposed solution, locate the broken line, and diagnose why it fails.</dd><dt>Disprove by counterexample</dt><dd>Construct concrete numbers that satisfy a false conjecture’s premise while breaking its conclusion.</dd><dt>Shape a model to fit</dt><dd>Synthesise a live equation, force polygon, density, or matrix to satisfy multiple geometric and physical constraints simultaneously.</dd><dt>Construct a proof</dt><dd>Assemble a rigorous induction, contradiction, or direct proof while avoiding circular reasoning and skipped base cases.</dd><dt>Multi-part investigation</dt><dd>Solve linked (a) → (b) → (c) synoptic stages with real Error-Carried-Forward (ECF) method-mark awareness.</dd><dt>Visualise in your mind’s eye</dt><dd>Predict the curve’s shape, landmark position, and midpoint slope while the graph is veiled, then lift the veil to test your intuition.</dd><dt>Solve without cards</dt><dd>Develop your own method with the math keypad and live typeset preview, verify derivations line by line, enter the answers, and compare your working.</dd></dl>
     <p>“Adapt to my progress” reduces support after three first-attempt successes without hints at the selected numerical level or higher. Where an exercise has different question types, at least two types must be represented. You can choose any support mode yourself.</p><p>New scenarios rotate through different question types, as well as different values. In missing-value practice, worked calculations stay hidden while you reconstruct the operations and calculate the blank.</p><p>Independent mixed review draws from your selected course route, removes the cards and hides the subject and question-type labels until you finish. Decide which mathematics fits the model. It has no time limit.</p><p>Further Mathematics is an optional separate course. Prerequisite links help you revisit the Mathematics it builds on. Dynamic graphs and changing abstract structures are mathematical scenarios too.</p><p class="microcopy">Numerical answers can be checked automatically. Proofs, explanations and written methods require comparison with the review criteria. Practice records do not certify syllabus mastery or an examination grade.</p>
     <button type="button" class="primary-button dialog-done" data-close>Let’s explore</button>
   </dialog>

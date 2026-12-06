@@ -2506,13 +2506,204 @@
     }
   ];
 
+  function parameteriseProof(base, seed) {
+    const h = hashSeed(seed);
+    const variant = h % 3;
+    // Variant 0 preserves the canonical proof verbatim; variants 1 & 2 generate fresh parameterised proofs
+    if (variant === 0) return base;
+
+    if (base.id === 'proof-induction-sum' && variant === 1) {
+      const c = [2, 3, 4][h % 3];
+      return {
+        ...base,
+        title: `Sum of the first n multiples of ${c}`,
+        claim: `Prove by mathematical induction that for every integer n ≥ 1, ${c} + ${2 * c} + ${3 * c} + … + ${c}n = (${c}/2)·n(n + 1).`,
+        slots: [
+          {
+            id: 'base',
+            role: '1. Base Case (n = 1)',
+            options: [
+              { id: 'ok', text: `When n = 1, LHS = ${c}(1) = ${c} and RHS = (${c}/2)(1)(2) = ${c}, so the statement holds for n = 1.` },
+              { id: 'err-skip', text: 'The pattern holds intuitively, so we can skip n = 1 and begin directly at n = k.', errorCode: 'base-case-skip', feedback: 'Without verifying n = 1 explicitly, the inductive chain has no starting anchor!' },
+              { id: 'err-wrong', text: `When n = 0, LHS = ${c} and RHS = 0, which begins the induction.`, errorCode: 'base-case-skip', feedback: 'The claim starts at n = 1 (and LHS ≠ RHS at n = 0).' }
+            ]
+          },
+          {
+            id: 'hyp',
+            role: '2. Inductive Hypothesis',
+            options: [
+              { id: 'ok', text: `Assume true for some integer n = k ≥ 1: ${c} + ${2 * c} + … + ${c}k = (${c}/2)·k(k + 1).` },
+              { id: 'err-circ', text: 'Assume true for all integers n ≥ 1 including n = k + 1.', errorCode: 'circular-proof', feedback: 'Circular reasoning! You may only assume the formula holds for one arbitrary integer k, never for k + 1.' },
+              { id: 'err-gap', text: `Assume the single term ${c}(k + 1) equals (${c}/2)·k(k + 1).`, errorCode: 'logic-gap', feedback: 'The hypothesis describes the cumulative sum of the first k multiples, not one term.' }
+            ]
+          },
+          {
+            id: 'step',
+            role: '3. Inductive Step (n = k + 1)',
+            options: [
+              { id: 'ok', text: `Add the (k + 1)th term ${c}(k + 1): (${c}/2)·k(k + 1) + ${c}(k + 1) = (${c}/2)(k + 1)(k + 2).` },
+              { id: 'err-circ2', text: `Replace k with k + 1 on both sides directly to obtain (${c}/2)(k + 1)(k + 2).`, errorCode: 'circular-proof', feedback: 'Substituting k + 1 into the RHS assumes the target formula! Start from the LHS and factor out (k + 1).' },
+              { id: 'err-gap2', text: `Add ${c}k instead of ${c}(k + 1) to obtain (${c}/2)(k + 1)(k + 2).`, errorCode: 'logic-gap', feedback: `The (k + 1)th multiple of ${c} is ${c}(k + 1), not ${c}k.` }
+            ]
+          },
+          {
+            id: 'close',
+            role: '4. Formal Conclusion',
+            options: [
+              { id: 'ok', text: 'Since the base case n = 1 holds and truth for n = k implies truth for n = k + 1, by mathematical induction the identity holds for all integers n ≥ 1. Q.E.D.' },
+              { id: 'err-weak', text: 'Checking n = 1 and factoring k + 1 suggests the pattern probably continues.', errorCode: 'logic-gap', feedback: 'Mathematical induction establishes certainty for ALL integers n ≥ 1, not probability.' }
+            ]
+          }
+        ],
+        qedSummary: `Factoring (${c}/2)(k + 1) out of (${c}/2)·k(k + 1) + ${c}(k + 1) cleanly produces (${c}/2)(k + 1)(k + 2).`
+      };
+    }
+
+    if (base.id === 'proof-contradiction-sqrt2' && variant === 2) {
+      const p = [3, 5][h % 2];
+      return {
+        ...base,
+        title: `Irrationality of √${p}`,
+        claim: `Prove by contradiction that √${p} cannot be written as a fraction a/b of integers.`,
+        slots: [
+          {
+            id: 'assume',
+            role: '1. Assumption for Contradiction',
+            options: [
+              { id: 'ok', text: `Suppose for contradiction that √${p} = a/b where a, b are positive integers in lowest terms (gcd(a, b) = 1).` },
+              { id: 'err-circ', text: `Suppose √${p} is already irrational and has no fraction form.`, errorCode: 'circular-proof', feedback: 'Proof by contradiction starts by negating the conclusion — assume √' + p + ' IS rational.' },
+              { id: 'err-gap', text: `Suppose √${p} = a/b without reducing a/b to lowest terms.`, errorCode: 'logic-gap', feedback: 'Reducing a/b to lowest terms is essential so that a shared factor of ' + p + ' produces a contradiction.' }
+            ]
+          },
+          {
+            id: 'deduce1',
+            role: `2. Divisibility of a by ${p}`,
+            options: [
+              { id: 'ok', text: `Squaring gives ${p}b² = a², so ${p} divides a². Since ${p} is prime, ${p} must divide a: write a = ${p}m.` },
+              { id: 'err-gap2', text: `Squaring gives ${p}b = a², so a is divisible by ${p}.`, errorCode: 'logic-gap', feedback: `Don’t drop the square on b: (a/b)² = ${p} gives a² = ${p}b².` }
+            ]
+          },
+          {
+            id: 'deduce2',
+            role: `3. Divisibility of b by ${p} & Contradiction`,
+            options: [
+              { id: 'ok', text: `Substituting a = ${p}m gives ${p}b² = ${p * p}m², hence b² = ${p}m², so ${p} also divides b — contradicting gcd(a, b) = 1.` },
+              { id: 'err-circ2', text: `Because a = ${p}m, the fraction immediately proves √${p} is irrational.`, errorCode: 'circular-proof', feedback: `You still need to show b is also divisible by ${p} to contradict lowest terms.` }
+            ]
+          },
+          {
+            id: 'close',
+            role: '4. Formal Conclusion',
+            options: [
+              { id: 'ok', text: `The contradiction shows no such fraction exists; therefore √${p} is irrational. Q.E.D.` },
+              { id: 'err-weak', text: `Therefore √${p} only fails to be rational when a is a multiple of ${p}.`, errorCode: 'logic-gap', feedback: 'Every rational number has a lowest-terms form, so ruling out reduced fractions rules out ALL rationals.' }
+            ]
+          }
+        ],
+        qedSummary: `Because ${p} is prime, ${p} | a² implies ${p} | a, forcing both numerator and denominator to share factor ${p}.`
+      };
+    }
+
+    if (base.id === 'proof-calculus-first-principles' && variant !== 0) {
+      const k = variant === 1 ? 2 : 3;
+      return {
+        ...base,
+        title: `Differentiation of f(x) = ${k}x² from first principles`,
+        claim: `Prove directly from the limit definition of the derivative that d/dx(${k}x²) = ${2 * k}x.`,
+        slots: [
+          {
+            id: 'def',
+            role: '1. Difference Quotient Setup',
+            options: [
+              { id: 'ok', text: `Form the secant slope: [f(x + h) − f(x)] / h = [${k}(x + h)² − ${k}x²] / h for h ≠ 0.` },
+              { id: 'err-gap', text: `Set h = 0 immediately into [${k}(x + h)² − ${k}x²] / h to evaluate 0/0.`, errorCode: 'logic-gap', feedback: 'You must expand and cancel h while h ≠ 0 before taking the limit h → 0.' }
+            ]
+          },
+          {
+            id: 'expand',
+            role: '2. Exact Algebraic Expansion',
+            options: [
+              { id: 'ok', text: `Expand ${k}(x + h)² − ${k}x² = ${k}(x² + 2xh + h²) − ${k}x² = ${2 * k}xh + ${k}h².` },
+              { id: 'err-miss', text: `Expand ${k}(x + h)² − ${k}x² = ${k}h² by dropping the cross term.`, errorCode: 'logic-gap', feedback: `Don’t omit the ${2 * k}xh cross term when expanding ${k}(x + h)²!` }
+            ]
+          },
+          {
+            id: 'cancel',
+            role: '3. Cancel h (valid while h ≠ 0)',
+            options: [
+              { id: 'ok', text: `Divide numerator and denominator by h ≠ 0: h(${2 * k}x + ${k}h) / h = ${2 * k}x + ${k}h.` },
+              { id: 'err-circ', text: `Use the power rule d/dx(${k}x²) = ${2 * k}x directly here.`, errorCode: 'circular-proof', feedback: 'Circular reasoning! You cannot invoke the power rule while proving it from first principles.' }
+            ]
+          },
+          {
+            id: 'limit',
+            role: '4. Take the Limit h → 0',
+            options: [
+              { id: 'ok', text: `As h → 0, ${2 * k}x + ${k}h → ${2 * k}x; hence f′(x) = lim_{h→0}(${2 * k}x + ${k}h) = ${2 * k}x. Q.E.D.` },
+              { id: 'err-weak', text: `Approximate ${2 * k}x + ${k}h ≈ ${2 * k}x because h is tiny.`, errorCode: 'logic-gap', feedback: 'Taking the limit makes the result exact, not an approximation.' }
+            ]
+          }
+        ],
+        qedSummary: `Expanding ${k}(x + h)² − ${k}x² cancels h cleanly, leaving lim_{h→0}(${2 * k}x + ${k}h) = ${2 * k}x.`
+      };
+    }
+
+    if (base.id === 'proof-stats-variance' && variant === 2) {
+      const a = [2, 3][h % 2];
+      const b = 5;
+      return {
+        ...base,
+        title: `Linear Scaling of Variance: Var(${a}X + ${b}) = ${a * a}Var(X)`,
+        claim: `Prove from the definition of variance that for constants a = ${a}, b = ${b}, Var(${a}X + ${b}) = ${a * a}·Var(X).`,
+        slots: [
+          {
+            id: 'def',
+            role: '1. Mean of the Transformed Variable',
+            options: [
+              { id: 'ok', text: `Let Y = ${a}X + ${b} and μ = E(X). By linearity, E(Y) = ${a}μ + ${b}.` },
+              { id: 'err-gap', text: `Let E(Y) = ${a}μ because adding constant ${b} does not affect expectation.`, errorCode: 'logic-gap', feedback: `Adding a constant shifts the mean by +${b}: E(${a}X + ${b}) = ${a}μ + ${b}.` }
+            ]
+          },
+          {
+            id: 'lin',
+            role: '2. Deviation from the Mean',
+            options: [
+              { id: 'ok', text: `Subtract the mean: Y − E(Y) = (${a}X + ${b}) − (${a}μ + ${b}) = ${a}(X − μ).` },
+              { id: 'err-circ', text: `Assume Var(${a}X + ${b}) = ${a * a}Var(X) and expand both sides.`, errorCode: 'circular-proof', feedback: 'Never assume the identity you are proving — compute Y − E(Y) directly.' }
+            ]
+          },
+          {
+            id: 'sub',
+            role: '3. Square and Take Expectation',
+            options: [
+              { id: 'ok', text: `Var(Y) = E[(Y − E(Y))²] = E[${a * a}(X − μ)²] = ${a * a}·E[(X − μ)²] = ${a * a}·Var(X).` },
+              { id: 'err-gap2', text: `Var(Y) = E[${a}(X − μ)²] = ${a}·Var(X).`, errorCode: 'logic-gap', feedback: `Squaring ${a}(X − μ) squares the scale factor to ${a * a}, not ${a}!` }
+            ]
+          },
+          {
+            id: 'close',
+            role: '4. Formal Conclusion',
+            options: [
+              { id: 'ok', text: `Adding constant ${b} cancels completely in deviations while scaling by ${a} multiplies variance by ${a}² = ${a * a}. Q.E.D.` },
+              { id: 'err-weak', text: `Therefore adding ${b} adds ${b * b} to the variance.`, errorCode: 'logic-gap', feedback: `Shifting every data value by +${b} moves the centre without changing spread at all.` }
+            ]
+          }
+        ],
+        qedSummary: `Translation +${b} cancels in Y − E(Y), while squaring scales the spread factor ${a} into ${a * a}.`
+      };
+    }
+
+    return base;
+  }
+
   function buildProofChallenge(problem, seed = 1) {
     const sec = String(problem?.sectionId || problem?.section || '');
     const group = String(problem?.group || (problem?.scene?.kind === 'distribution' ? 'Statistics' : problem?.scene?.kind === 'force' ? 'Mechanics' : 'Pure'));
     let pool = PROOF_BANK.filter(item => item.sections.includes(sec));
     if (!pool.length) pool = PROOF_BANK.filter(item => item.groups.includes(group));
     if (!pool.length) pool = PROOF_BANK;
-    const chosen = pool[hashSeed(seed) % pool.length];
+    const base = pool[hashSeed(seed) % pool.length];
+    const chosen = parameteriseProof(base, seed);
     return {
       ...chosen,
       slots: chosen.slots.map((slot, idx) => ({
@@ -2691,6 +2882,492 @@
     return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Pillar D: Linked Multi-Part (a) -> (b) -> (c) Synoptic Investigations
+  // with genuine Error-Carried-Forward (ECF) method-mark evaluation.
+  // ---------------------------------------------------------------------------
+  function buildSynopticInvestigation(problem, seed = 1) {
+    const rand = rng(hashSeed(seed) ^ 0x4a7b2c);
+    const pick = arr => arr[Math.floor(rand() * arr.length)];
+    const sec = String(problem?.sectionId || problem?.section || '');
+    const group = String(problem?.group || (problem?.scene?.kind === 'distribution' ? 'Statistics' : problem?.scene?.kind === 'force' ? 'Mechanics' : 'Pure'));
+
+    // 1. Mechanics: Linked Kinematics + Work-Energy Chain
+    if (group === 'Mechanics' || problem?.scene?.kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
+      const m = pick([2, 4, 5]);
+      const u = pick([12, 16, 20]);
+      const decel = pick([2, 4]);
+      const tStop = u / decel;
+      const dist = 0.5 * u * tStop;
+      const brakeF = m * decel;
+      const workDone = brakeF * dist;
+      return {
+        id: 'syn-mechanics',
+        title: 'Linked braking & energy investigation',
+        context: `A ${m} kg trolley enters a braking zone at u = ${u} m/s under a constant opposing force of F = ${brakeF} N (deceleration a = −${decel} m/s²).`,
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: 'Find the time t* required for the trolley to come instantaneously to rest (v = 0).',
+            unit: 's',
+            precision: 2,
+            exactValue: tStop,
+            hint: `Use v = u + at with v = 0, u = ${u}, and a = −${decel}.`,
+            explanation: `0 = ${u} − ${decel}t* ⇒ t* = ${u}/${decel} = ${tStop} s.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: 'Using your stopping time t* from Part (a), calculate the braking distance s covered before stopping.',
+            unit: 'm',
+            precision: 2,
+            exactValue: dist,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? 0.5 * u * prev.a : NaN,
+            hint: `Use s = ½(u + v)·t* = ½(${u} + 0)·t* with your Part (a) value.`,
+            explanation: `s = ½(${u})(${tStop}) = ${dist} m (or from v² = u² + 2as).`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            prompt: `Using your braking distance s from Part (b), calculate the work done against the ${brakeF} N braking force (W = F·s).`,
+            unit: 'J',
+            precision: 1,
+            exactValue: workDone,
+            ecfEvaluate: prev => Number.isFinite(prev.b) ? brakeF * prev.b : NaN,
+            hint: `Multiply the braking force ${brakeF} N by your Part (b) distance s — notice it also equals the initial kinetic energy ½mu²!`,
+            explanation: `W = ${brakeF} × ${dist} = ${workDone} J = ½(${m})(${u}²) (Work–Energy Theorem).`
+          }
+        ]
+      };
+    }
+
+    // 2. Statistics: Linked Standardisation -> Probability -> Expected Count
+    if (group === 'Statistics' || problem?.scene?.kind === 'distribution' || /^9709-[56]\.|^9231-4\./.test(sec)) {
+      const mu = pick([50, 60, 80]);
+      const sig = pick([4, 5, 8]);
+      const zExact = pick([1.0, 1.5, 2.0]);
+      const xCut = mu + zExact * sig;
+      const tailProb = Number((1 - normalCdfApprox(zExact)).toFixed(4));
+      const nBatch = pick([200, 400, 500]);
+      const expected = Number((nBatch * tailProb).toFixed(1));
+      return {
+        id: 'syn-stats',
+        title: 'Linked Normal standardisation & batch forecast',
+        context: `Component lifetimes follow X ~ N(${mu}, ${sig}²). Quality control inspects a threshold at x = ${xCut}.`,
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Standardise x = ${xCut} to find the z-score z = (x − μ) / σ.`,
+            unit: '',
+            precision: 2,
+            exactValue: zExact,
+            hint: `Compute (${xCut} − ${mu}) / ${sig}.`,
+            explanation: `z = (${xCut} − ${mu}) / ${sig} = ${zExact.toFixed(2)}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your z-score from Part (a), find the upper-tail probability P(X > ${xCut}) = 1 − Φ(z) (use the Standard normal reference on the left).`,
+            unit: '',
+            precision: 3,
+            exactValue: tailProb,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? 1 - normalCdfApprox(prev.a) : NaN,
+            hint: 'Look up Right-tail probability 1 − Φ(z) in the Standard normal reference.',
+            explanation: `P(Z > ${zExact.toFixed(2)}) = 1 − Φ(${zExact.toFixed(2)}) ≈ ${tailProb.toFixed(4)}.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            prompt: `In an independent batch of N = ${nBatch} components, use your probability from Part (b) to find the expected number exceeding ${xCut}.`,
+            unit: 'items',
+            precision: 1,
+            exactValue: expected,
+            ecfEvaluate: prev => Number.isFinite(prev.b) ? nBatch * prev.b : NaN,
+            hint: `Expected count for Binomial(${nBatch}, p) is E = N·p.`,
+            explanation: `E = ${nBatch} × ${tailProb.toFixed(4)} ≈ ${expected} components.`
+          }
+        ]
+      };
+    }
+
+    // 3. Vectors (3D): Dot Product -> Angle -> Scalar Projection
+    if (problem?.scene?.kind === 'vectors' || /(?:9709-3\.7|9231-1\.2)/.test(sec)) {
+      const aVec = pick([[2, 1, 2], [2, 2, 1], [1, 2, 2]]);
+      const bVec = pick([[0, 3, 4], [3, 0, 4], [4, 3, 0]]);
+      const dot = aVec[0] * bVec[0] + aVec[1] * bVec[1] + aVec[2] * bVec[2];
+      const magA = Math.hypot(...aVec); // 3
+      const magB = Math.hypot(...bVec); // 5
+      const angleDeg = Number((Math.acos(dot / (magA * magB)) * 180 / Math.PI).toFixed(2));
+      const proj = Number((dot / magB).toFixed(3));
+      return {
+        id: 'syn-vectors',
+        title: 'Linked 3D vector geometry investigation',
+        context: `Two displacement vectors in 3D space are a = (${aVec.join(', ')}) (|a| = ${magA}) and b = (${bVec.join(', ')}) (|b| = ${magB}).`,
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: 'Compute the scalar dot product a · b.',
+            unit: '',
+            precision: 2,
+            exactValue: dot,
+            hint: `Sum the component products: (${aVec[0]})(${bVec[0]}) + (${aVec[1]})(${bVec[1]}) + (${aVec[2]})(${bVec[2]}).`,
+            explanation: `a · b = ${aVec[0]}·${bVec[0]} + ${aVec[1]}·${bVec[1]} + ${aVec[2]}·${bVec[2]} = ${dot}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: 'Using your dot product from Part (a), find the angle θ between a and b in degrees.',
+            unit: '°',
+            precision: 1,
+            exactValue: angleDeg,
+            ecfEvaluate: prev => {
+              if (!Number.isFinite(prev.a)) return NaN;
+              const c = prev.a / (magA * magB);
+              return Math.abs(c) <= 1 ? Math.acos(c) * 180 / Math.PI : NaN;
+            },
+            hint: `Use cos θ = (a · b) / (|a|·|b|) = (a · b) / ${magA * magB}, then convert radians to degrees.`,
+            explanation: `cos θ = ${dot} / ${magA * magB} ⇒ θ = ${angleDeg.toFixed(1)}°.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            prompt: 'Using your dot product from Part (a), find the scalar projection of a onto b: (a · b) / |b|.',
+            unit: '',
+            precision: 2,
+            exactValue: proj,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? prev.a / magB : NaN,
+            hint: `Divide your Part (a) dot product by |b| = ${magB}.`,
+            explanation: `Projection = ${dot} / ${magB} = ${proj.toFixed(2)}.`
+          }
+        ]
+      };
+    }
+
+    // 4. Default Pure / Calculus / Quadratics: Stationary Point -> Peak Value -> Definite Area
+    const aCoeff = pick([1, 2]);
+    const xStar = pick([2, 3, 4]);
+    const bCoeff = 2 * aCoeff * xStar;
+    const cCoeff = pick([3, 5, 6]);
+    const yStar = -aCoeff * xStar * xStar + bCoeff * xStar + cCoeff;
+    const areaExact = Number(((-aCoeff / 3) * xStar ** 3 + (bCoeff / 2) * xStar ** 2 + cCoeff * xStar).toFixed(3));
+    return {
+      id: 'syn-calculus',
+      title: 'Linked calculus optimisation & accumulation investigation',
+      context: `A curved profile follows f(x) = −${aCoeff}x² + ${bCoeff}x + ${cCoeff} for x ≥ 0.`,
+      parts: [
+        {
+          id: 'a',
+          label: 'Part (a)',
+          prompt: 'Differentiate f(x) and solve f′(x*) = 0 to locate the stationary point x*.',
+          unit: '',
+          precision: 2,
+          exactValue: xStar,
+          hint: `f′(x) = −${2 * aCoeff}x + ${bCoeff}. Set f′(x*) = 0.`,
+          explanation: `−${2 * aCoeff}x* + ${bCoeff} = 0 ⇒ x* = ${xStar}.`
+        },
+        {
+          id: 'b',
+          label: 'Part (b)',
+          prompt: 'Substitute your x* from Part (a) into f(x) to calculate the maximum height y* = f(x*).',
+          unit: '',
+          precision: 2,
+          exactValue: yStar,
+          ecfEvaluate: prev => Number.isFinite(prev.a) ? (-aCoeff * prev.a * prev.a + bCoeff * prev.a + cCoeff) : NaN,
+          hint: `Evaluate f(x*) = −${aCoeff}(x*)² + ${bCoeff}(x*) + ${cCoeff} using your Part (a) value.`,
+          explanation: `f(${xStar}) = −${aCoeff}(${xStar}²) + ${bCoeff}(${xStar}) + ${cCoeff} = ${yStar}.`
+        },
+        {
+          id: 'c',
+          label: 'Part (c)',
+          prompt: 'Integrate f(x) from x = 0 to your x* from Part (a) to find the exact area ∫₀^{x*} f(x) dx.',
+          unit: '',
+          precision: 2,
+          exactValue: areaExact,
+          ecfEvaluate: prev => Number.isFinite(prev.a) ? ((-aCoeff / 3) * prev.a ** 3 + (bCoeff / 2) * prev.a ** 2 + cCoeff * prev.a) : NaN,
+          hint: `Antiderivative is F(x) = −(${aCoeff}/3)x³ + ${bCoeff / 2}x² + ${cCoeff}x. Evaluate F(x*) − F(0).`,
+          explanation: `∫₀^${xStar} f(x) dx = −(${aCoeff}/3)(${xStar}³) + ${bCoeff / 2}(${xStar}²) + ${cCoeff}(${xStar}) = ${areaExact.toFixed(2)}.`
+        }
+      ]
+    };
+  }
+
+  function verifySynopticInvestigation(investigation, submittedRaw) {
+    if (!investigation || !Array.isArray(investigation.parts)) {
+      return { ok: false, kind: 'invalid', parts: [], exactCount: 0, ecfCount: 0, total: 0, message: 'No synoptic investigation is active.' };
+    }
+    const parsedNums = {};
+    for (const part of investigation.parts) {
+      const val = parseNumber(submittedRaw?.[part.id] ?? '');
+      if (val === null) {
+        return {
+          ok: false,
+          kind: 'incomplete',
+          parts: [],
+          exactCount: 0,
+          ecfCount: 0,
+          total: investigation.parts.length,
+          message: `Enter a number or mathematical expression for ${part.label} before checking.`
+        };
+      }
+      parsedNums[part.id] = val;
+    }
+
+    const parts = [];
+    let anyEarlierWrong = false;
+    for (const part of investigation.parts) {
+      const val = parsedNums[part.id];
+      const tol = Math.max(0.5 * Math.pow(10, -(part.precision ?? 2)), Math.abs(part.exactValue) * 0.004, 1e-4);
+      if (closeEnough(val, part.exactValue, tol)) {
+        parts.push({
+          id: part.id,
+          label: part.label,
+          status: 'exact',
+          submitted: val,
+          expected: part.exactValue,
+          errorCode: null,
+          message: `Exact! ${part.explanation}`
+        });
+      } else {
+        let isEcf = false;
+        let ecfExpected = NaN;
+        if (anyEarlierWrong && typeof part.ecfEvaluate === 'function') {
+          ecfExpected = part.ecfEvaluate(parsedNums);
+          if (Number.isFinite(ecfExpected)) {
+            const ecfTol = Math.max(0.5 * Math.pow(10, -(part.precision ?? 2)), Math.abs(ecfExpected) * 0.006, 1e-3);
+            isEcf = closeEnough(val, ecfExpected, ecfTol);
+          }
+        }
+        if (isEcf) {
+          parts.push({
+            id: part.id,
+            label: part.label,
+            status: 'ecf',
+            submitted: val,
+            expected: part.exactValue,
+            ecfExpected,
+            errorCode: 'ecf-cascade',
+            message: `Method mark (Error Carried Forward)! Your formula in ${part.label} is mathematically sound for your earlier answer — repair the earlier part to unlock the exact value.`
+          });
+        } else {
+          anyEarlierWrong = true;
+          const diag = classifyNumericError(val, part.exactValue);
+          parts.push({
+            id: part.id,
+            label: part.label,
+            status: 'wrong',
+            submitted: val,
+            expected: part.exactValue,
+            errorCode: diag?.code || 'calculation',
+            message: diag ? `${part.label}: ${diag.message}` : `${part.label} does not match yet. ${part.hint}`
+          });
+        }
+      }
+    }
+
+    const exactCount = parts.filter(p => p.status === 'exact').length;
+    const ecfCount = parts.filter(p => p.status === 'ecf').length;
+    const total = parts.length;
+    const ok = exactCount === total;
+    const firstWrong = parts.find(p => p.status === 'wrong');
+    const summary = ok
+      ? `All ${total} linked parts exact! Your reasoning carried cleanly across every stage.`
+      : ecfCount > 0
+        ? `${exactCount}/${total} exact · ${ecfCount} Error-Carried-Forward method mark${ecfCount > 1 ? 's' : ''} awarded! Fix ${firstWrong ? firstWrong.label : 'the earlier slip'} and re-evaluate downstream parts.`
+        : `${exactCount}/${total} exact. Revisit ${firstWrong ? firstWrong.label : 'your first slip'} before propagating into later parts.`;
+    return {
+      ok,
+      kind: ok ? 'exact' : ecfCount > 0 ? 'ecf' : 'wrong',
+      exactCount,
+      ecfCount,
+      total,
+      parts,
+      errorCode: ok ? null : (ecfCount > 0 ? 'ecf-cascade' : (firstWrong?.errorCode || 'calculation')),
+      message: summary
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar E: Interactive "Mind's Eye" Mental Visualisation Challenge
+  // Veils the animated graph so the learner predicts global shape, key landmark
+  // position, and midpoint rate of change purely from the model equations.
+  // ---------------------------------------------------------------------------
+  function buildMindsEyeChallenge(problem, seed = 1) {
+    const s = problem?.scene;
+    const fn = s?.curves?.[0]?.fn;
+    const xMin = Number.isFinite(s?.xMin) ? s.xMin : 0;
+    const xMax = Number.isFinite(s?.xMax) && s.xMax > xMin ? s.xMax : xMin + 1;
+    const xSpan = xMax - xMin;
+    const safeEval = x => { try { const v = fn(x); return Number.isFinite(v) ? v : NaN; } catch (_) { return NaN; } };
+
+    const N = 60;
+    const pts = [];
+    if (typeof fn === 'function') {
+      for (let i = 0; i <= N; i++) {
+        const u = i / N;
+        const x = xMin + u * xSpan;
+        const y = safeEval(x);
+        if (Number.isFinite(y)) pts.push({ u, x, y });
+      }
+    }
+
+    let maxPt = pts[0] || { u: 0.5, x: (xMin + xMax) / 2, y: 0 };
+    let minPt = maxPt;
+    for (const p of pts) {
+      if (p.y > maxPt.y) maxPt = p;
+      if (p.y < minPt.y) minPt = p;
+    }
+    const ySpan = Math.max(1e-6, maxPt.y - minPt.y);
+
+    // Count interior sign changes of slope to classify global shape accurately
+    let posSteps = 0, negSteps = 0, turns = 0, prevSign = 0;
+    let firstTurnPt = null;
+    for (let i = 1; i < pts.length; i++) {
+      const dy = pts[i].y - pts[i - 1].y;
+      if (Math.abs(dy) < ySpan * 0.004) continue;
+      const sg = dy > 0 ? 1 : -1;
+      if (sg > 0) posSteps++; else negSteps++;
+      if (prevSign !== 0 && sg !== prevSign) {
+        turns++;
+        if (!firstTurnPt) firstTurnPt = pts[i - 1];
+      }
+      prevSign = sg;
+    }
+
+    let trueShape = 'rising';
+    let landmarkPt = maxPt;
+    let landmarkDesc = 'the highest point (maximum)';
+    if (turns >= 2) {
+      trueShape = 'oscillating';
+      landmarkPt = firstTurnPt || maxPt;
+      landmarkDesc = 'the first turning peak/trough';
+    } else if (turns === 1) {
+      const interiorMax = maxPt.u > 0.06 && maxPt.u < 0.94;
+      const interiorMin = minPt.u > 0.06 && minPt.u < 0.94;
+      if (interiorMax && (!interiorMin || (maxPt.y - pts[0].y) >= (pts[0].y - minPt.y))) {
+        trueShape = 'arch-peak';
+        landmarkPt = maxPt;
+        landmarkDesc = 'the peak (maximum)';
+      } else {
+        trueShape = 'valley-trough';
+        landmarkPt = minPt;
+        landmarkDesc = 'the trough (minimum)';
+      }
+    } else if (negSteps > posSteps * 1.4) {
+      trueShape = 'falling';
+      landmarkPt = minPt;
+      landmarkDesc = 'the lowest value (endpoint minimum)';
+    } else {
+      trueShape = 'rising';
+      landmarkPt = maxPt;
+      landmarkDesc = 'the highest value (endpoint maximum)';
+    }
+
+    // Midpoint derivative sign
+    const midX = xMin + 0.5 * xSpan;
+    const eps = Math.max(1e-4, xSpan * 0.015);
+    const yL = typeof fn === 'function' ? safeEval(Math.max(xMin, midX - eps)) : 0;
+    const yR = typeof fn === 'function' ? safeEval(Math.min(xMax, midX + eps)) : 0;
+    const midSlope = (Number.isFinite(yL) && Number.isFinite(yR)) ? (yR - yL) / (2 * eps) : 0;
+    const scaledMidSlope = midSlope * (xSpan / ySpan);
+    const trueMidSign = Math.abs(scaledMidSlope) < 0.18 ? 'flat' : scaledMidSlope > 0 ? 'rising' : 'falling';
+
+    const shapeOptions = shuffle([
+      { id: 'arch-peak', label: 'Rises to an interior peak (maximum), then falls' },
+      { id: 'valley-trough', label: 'Falls to an interior trough (minimum), then rises' },
+      { id: 'rising', label: 'Increases steadily across the domain' },
+      { id: 'falling', label: 'Decreases steadily across the domain' },
+      { id: 'oscillating', label: 'Oscillates through multiple turning points' }
+    ].filter(o => o.id === trueShape || o.id !== 'oscillating' || turns >= 1).slice(0, 4), hashSeed(seed) + 401);
+    if (!shapeOptions.some(o => o.id === trueShape)) {
+      shapeOptions[0] = { id: trueShape, label: trueShape === 'oscillating' ? 'Oscillates through multiple turning points' : 'Rises to an interior peak (maximum), then falls' };
+    }
+
+    return {
+      xMin,
+      xMax,
+      xLabel: s?.xLabel || 'x',
+      trueShape,
+      shapeOptions,
+      landmarkDesc,
+      trueLandmarkU: Number(landmarkPt.u.toFixed(3)),
+      trueLandmarkX: Number(landmarkPt.x.toFixed(2)),
+      trueLandmarkY: Number(landmarkPt.y.toFixed(2)),
+      midX: Number(midX.toFixed(2)),
+      trueMidSign,
+      midSlope: Number(midSlope.toFixed(2))
+    };
+  }
+
+  function verifyMindsEye(challenge, answers) {
+    if (!challenge) return { ok: false, kind: 'invalid', score: 0, total: 3, message: 'No Mind’s Eye challenge active.' };
+    if (!answers?.shape || !answers?.midSign || !Number.isFinite(Number(answers?.landmarkU))) {
+      return { ok: false, kind: 'incomplete', score: 0, total: 3, message: 'Commit to all three mental predictions (shape, landmark position, and midpoint direction) before lifting the veil.' };
+    }
+    const shapeOk = answers.shape === challenge.trueShape;
+    const predU = Math.max(0, Math.min(1, Number(answers.landmarkU)));
+    const landmarkErr = Math.abs(predU - challenge.trueLandmarkU);
+    const landmarkOk = landmarkErr <= 0.16;
+    const midOk = answers.midSign === challenge.trueMidSign;
+    const score = Number(shapeOk) + Number(landmarkOk) + Number(midOk);
+    const ok = score >= 2;
+    const predX = Number((challenge.xMin + predU * (challenge.xMax - challenge.xMin)).toFixed(2));
+    return {
+      ok,
+      kind: ok ? 'confirmed' : 'surprise',
+      score,
+      total: 3,
+      shapeOk,
+      landmarkOk,
+      midOk,
+      predX,
+      trueX: challenge.trueLandmarkX,
+      trueY: challenge.trueLandmarkY,
+      errorCode: ok ? null : 'mental-model-gap',
+      message: score === 3
+        ? `Sharp Mind’s Eye (3/3)! Your mental image matched the shape, landmark (${challenge.trueLandmarkX}), and midpoint slope cleanly.`
+        : ok
+          ? `Strong mental forecast (${score}/3)! The veil is lifted — compare your predicted landmark (${predX}) against the true landmark (${challenge.trueLandmarkX}) on the live graph.`
+          : `Useful surprise (${score}/3) — watch the unveiled graph closely! The true landmark sits at ${challenge.trueLandmarkX} and the midpoint slope is ${challenge.trueMidSign} (${challenge.midSlope}).`
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar F: Crisp XSS-Safe Semantic Math Typesetter
+  // Escapes HTML first, then formats superscripts, subscripts, square roots,
+  // clean inline fractions, and Greek / calculus operators.
+  // ---------------------------------------------------------------------------
+  function formatMathHTML(input) {
+    const raw = String(input ?? '');
+    let out = raw.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    // Wrap unambiguous derivative and simple numeric/symbolic fractions
+    out = out.replace(/\b(d[²2]?[a-zA-Z]?)\s*\/\s*(d[a-zA-Z][²2]?)\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
+    out = out.replace(/\[([^\[\]]+)\]\s*\/\s*([a-zA-Z0-9]+)\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
+    out = out.replace(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
+    // Square roots: sqrt(expr) or √(expr) or √2
+    out = out.replace(/(?:sqrt|√)\(([^()]+)\)/g, '<span class="m-sqrt"><span class="m-rad">√</span><span class="m-radicand">$1</span></span>');
+    out = out.replace(/√([a-zA-Z0-9]+)/g, '<span class="m-sqrt"><span class="m-rad">√</span><span class="m-radicand">$1</span></span>');
+    // Braced superscripts & subscripts: e^{-0.5t}, lim_{h->0}, x^{n+1}
+    out = out.replace(/\^\{([^}]+)\}/g, '<sup class="m-sup">$1</sup>');
+    out = out.replace(/_\{([^}]+)\}/g, '<sub class="m-sub">$1</sub>');
+    // Simple caret powers: x^2, (x+1)^3, 10^-2
+    out = out.replace(/\^(-?[a-zA-Z0-9]+)/g, '<sup class="m-sup">$1</sup>');
+    // Simple subscripts: u_1, h_0, x_n (avoid snake_case words longer than 2 chars)
+    out = out.replace(/\b([a-zA-ZΦσμ])_([a-zA-Z0-9]{1,3})\b/g, '$1<sub class="m-sub">$2</sub>');
+    // Unicode superscripts -> semantic <sup> for crisp baseline alignment
+    out = out.replace(/([a-zA-Z0-9\)\]])([²³⁴⁵⁶⁷⁸⁹⁰¹]+)/g, (_, base, sup) => {
+      const map = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
+      return base + '<sup class="m-sup">' + sup.split('').map(ch => map[ch] || ch).join('') + '</sup>';
+    });
+    // Clean standalone Greek words only when typed as math tokens
+    out = out.replace(/\bpi\b/g, 'π').replace(/\btheta\b/g, 'θ').replace(/\blambda\b/g, 'λ').replace(/\bsigma\b/g, 'σ');
+    // Clean arrows & inequalities inside math expressions (matching HTML-escaped tokens)
+    out = out.replace(/-&gt;/g, '→').replace(/=&gt;/g, '⇒').replace(/&lt;=/g, '≤').replace(/&gt;=/g, '≥').replace(/!=/g, '≠');
+    return out;
+  }
+
   return Object.freeze({
     parseNumber, parseSymbolic, expressionsEquivalent, verifyWorkingLine,
     gradeDerivativeSketch, verifyDerivationChain,
@@ -2698,6 +3375,9 @@
     buildRepresentationBridge,
     buildInverseChallenge, verifyInverseModel,
     buildProofChallenge, verifyProofBuilder,
+    buildSynopticInvestigation, verifySynopticInvestigation,
+    buildMindsEyeChallenge, verifyMindsEye,
+    formatMathHTML,
     extractStepVisualCue,
     hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers,
     classifyNumericError, diagnoseNumericError,

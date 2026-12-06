@@ -120,6 +120,60 @@
     return presets[hash % presets.length];
   }
 
+  function parseScenarioVectors3D(problem) {
+    const texts = [
+      ...(Array.isArray(problem?.givens) ? problem.givens : []),
+      problem?.question || '',
+      problem?.scene?.caption || ''
+    ].map(t => String(t || '').replace(/[−–]/g, '-'));
+    const found = [];
+    const seen = new Set();
+    const re = /\(\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*\)/g;
+    for (const txt of texts) {
+      let m;
+      while ((m = re.exec(txt)) !== null) {
+        const vec = [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
+        if (vec.every(Number.isFinite) && Math.hypot(...vec) > 1e-6) {
+          const key = vec.map(v => Number(v.toFixed(3))).join(',');
+          if (!seen.has(key)) {
+            seen.add(key);
+            found.push(vec);
+          }
+        }
+        if (found.length >= 2) break;
+      }
+      if (found.length >= 2) break;
+    }
+    return found.length >= 2 ? { a: found[0], b: found[1], bound: true } : null;
+  }
+
+  function parseScenarioComplex(problem) {
+    const texts = [
+      ...(Array.isArray(problem?.givens) ? problem.givens : []),
+      problem?.question || ''
+    ].map(t => String(t || '')
+      .replace(/[−–]/g, '-')
+      .replace(/\+\s*\(\s*-\s*(\d+(?:\.\d+)?)\s*\)\s*i/gi, '- $1i')
+      .replace(/-\s*\(\s*-\s*(\d+(?:\.\d+)?)\s*\)\s*i/gi, '+ $1i')
+      .replace(/\+\s*\(\s*\+?\s*(\d+(?:\.\d+)?)\s*\)\s*i/gi, '+ $1i'));
+    const re = /([+-]?\d+(?:\.\d+)?)\s*([+-])\s*(\d+(?:\.\d+)?)?\s*i\b/i;
+    for (const txt of texts) {
+      const m = txt.match(re);
+      if (m) {
+        const rePart = parseFloat(m[1]);
+        const sign = m[2] === '-' ? -1 : 1;
+        const imMag = m[3] !== undefined && m[3] !== '' ? parseFloat(m[3]) : 1;
+        const imPart = sign * imMag;
+        if (Number.isFinite(rePart) && Number.isFinite(imPart)) {
+          const maxCoord = Math.max(Math.abs(rePart), Math.abs(imPart));
+          const scale = maxCoord > 2.4 ? Math.ceil(maxCoord / 2.2) : 1;
+          return { re: rePart, im: imPart, scale, bound: true };
+        }
+      }
+    }
+    return null;
+  }
+
   function create(canvas, onFrame) {
     if (!canvas || typeof canvas.getContext !== 'function') throw new TypeError('A canvas is required.');
     const ctx = canvas.getContext('2d');
@@ -148,11 +202,15 @@
     let lastForceGeo = null;
     let customMatrix = null;
     let space3dView = { yaw: 0.64, pitch: 0.42 };
+    let space3dScenario = null;
     let argandZ = { re: 1.4, im: 1.1 };
+    let argandScenario = null;
+    let argandScale = 1;
     let dragStartPt = null;
     let dragStartView = null;
     let stepFocus = null;
     let synthesisOverlay = null;
+    let veil = null;
     let sketchPoints = [];
     let sketchRevealed = false;
     let sketchResult = null;
@@ -666,22 +724,30 @@
           text(ax.label, ax.tip.x + 7, ax.tip.y, { size: 11, mono: true, color: COLORS.muted });
         }
 
-        // Two 3D vectors a (mint) and b (gold, tilted by slider param) + cross product a x b (blue)
-        const elev = (param - 0.5) * 1.4;
-        const va = [1.7, 0.5, 0.6];
-        const vb = [-0.4, 1.5, Number((0.4 + elev).toFixed(2))];
-        const vsum = [va[0] + vb[0], va[1] + vb[1], va[2] + vb[2]];
+        // Two 3D vectors a (mint) and b (gold) + cross product a x b (blue)
+        // Bind to real scenario 3D vectors from givens when present!
+        const tilt = Math.abs(param - 0.5) < 0.015 ? 0 : (param - 0.5) * 2.0;
+        const bound3d = Boolean(space3dScenario && space3dScenario.bound);
+        const rawA = bound3d ? [...space3dScenario.a] : [1.7, 0.5, 0.6];
+        const rawB = bound3d
+          ? [space3dScenario.b[0], space3dScenario.b[1], Number((space3dScenario.b[2] + tilt).toFixed(2))]
+          : [-0.4, 1.5, Number((0.4 + (param - 0.5) * 1.4).toFixed(2))];
+        const dotAB = rawA[0] * rawB[0] + rawA[1] * rawB[1] + rawA[2] * rawB[2];
         const vcrossRaw = [
-          va[1] * vb[2] - va[2] * vb[1],
-          va[2] * vb[0] - va[0] * vb[2],
-          va[0] * vb[1] - va[1] * vb[0]
+          rawA[1] * rawB[2] - rawA[2] * rawB[1],
+          rawA[2] * rawB[0] - rawA[0] * rawB[2],
+          rawA[0] * rawB[1] - rawA[1] * rawB[0]
         ];
         const crossMag = Math.hypot(...vcrossRaw);
-        const crossScale = crossMag > 1e-6 ? Math.min(2.1, crossMag) / crossMag : 0;
-        const vcross = vcrossRaw.map(c => c * crossScale);
-        const dotAB = va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2];
-        const magA = Math.hypot(...va), magB = Math.hypot(...vb);
+        const magA = Math.hypot(...rawA), magB = Math.hypot(...rawB);
         const angleDeg = Math.acos(clamp(dotAB / Math.max(1e-6, magA * magB), -1, 1)) * 180 / Math.PI;
+
+        const visScale = bound3d ? 1.85 / Math.max(1.85, magA, magB) : 1;
+        const va = rawA.map(c => c * visScale);
+        const vb = rawB.map(c => c * visScale);
+        const vsum = [va[0] + vb[0], va[1] + vb[1], va[2] + vb[2]];
+        const crossScale = crossMag > 1e-6 ? Math.min(2.05, crossMag * visScale) / crossMag : 0;
+        const vcross = vcrossRaw.map(c => c * crossScale);
 
         const pa = project(...va), pb = project(...vb), psum = project(...vsum), pcross = project(...vcross);
         // Parallelogram spanned by a and b
@@ -695,40 +761,46 @@
         ctx.stroke();
 
         // Depth-ordered vector arrows
+        const fmtVec = v => `(${v.map(c => format(c, Math.abs(c - Math.round(c)) < 1e-4 ? 0 : 1)).join(', ')})`;
         const vecs = [
-          { tip: pa, label: 'a', color: COLORS.mint, depth: pa.depth },
-          { tip: pb, label: 'b', color: COLORS.gold, depth: pb.depth },
+          { tip: pa, label: bound3d ? `a ${fmtVec(rawA)}` : 'a', color: COLORS.mint, depth: pa.depth },
+          { tip: pb, label: bound3d ? `b ${fmtVec(rawB)}` : 'b', color: COLORS.gold, depth: pb.depth },
           { tip: pcross, label: 'a × b', color: COLORS.blue, depth: pcross.depth }
         ].sort((u, v) => u.depth - v.depth);
         for (const vec of vecs) {
           arrow(o.x, o.y, vec.tip.x, vec.tip.y, vec.color, 2.3);
-          text(vec.label, vec.tip.x + 10, vec.tip.y - 4, { size: 11, mono: true, weight: 600, color: vec.color });
+          const dyOff = vec.label === 'a × b' ? 11 : -4;
+          text(vec.label, vec.tip.x + 11, vec.tip.y + dyOff, { size: 10.5, mono: true, weight: 600, color: vec.color });
         }
         circle(o.x, o.y, 3.2, COLORS.white);
-        text('Drag to orbit 3D view', bx + 10, by + 16, { size: 10.5, color: COLORS.dim });
+        text(bound3d ? 'Scenario 3D vectors · drag to orbit' : 'Drag to orbit 3D view', bx + 10, by + 16, { size: 10.5, color: bound3d ? COLORS.mint : COLORS.dim });
         text(`θ = ${format(angleDeg, 1)}°`, bx + bw - 10, by + 16, { align: 'right', size: 11.5, mono: true, color: COLORS.white });
         return {
           mode: 'space3d',
           paramText: `yaw ${Math.round(yaw * 180 / Math.PI)}° · pitch ${Math.round(pitch * 180 / Math.PI)}°`,
-          summary: `a·b = ${format(dotAB, 2)}  ·  |a × b| (plane area) = ${format(crossMag, 2)}  ·  angle θ = ${format(angleDeg, 1)}°`,
-          metrics: { yaw, pitch, dot: dotAB, crossMag, angleDeg }
+          summary: bound3d
+            ? `a = ${fmtVec(rawA)}, b = ${fmtVec(rawB)}  ·  a·b = ${format(dotAB, 2)}  ·  |a × b| = ${format(crossMag, 2)}  ·  θ = ${format(angleDeg, 1)}°`
+            : `a·b = ${format(dotAB, 2)}  ·  |a × b| (plane area) = ${format(crossMag, 2)}  ·  angle θ = ${format(angleDeg, 1)}°`,
+          metrics: { yaw, pitch, dot: dotAB, crossMag, angleDeg, bound: bound3d, a: rawA, b: rawB, cross: vcrossRaw }
         };
       }
 
       if (mode === 'argand') {
         const bx = x + 8, by = y + 8, bw = w - 16, bh = h - 16;
         const cx = bx + bw / 2, cy = by + bh / 2;
-        const unit = Math.min(bw, bh) / 6.2;
+        const sc = argandScale || 1;
+        const unit = Math.min(bw, bh) / (6.2 * sc);
         rounded(bx, by, bw, bh, 9, '#0d1a17ee', COLORS.grid);
         const toPx = (re, im) => [cx + re * unit, cy - im * unit];
 
-        // Argand grid + unit circle
+        // Argand grid + reference circle
         for (let k = -3; k <= 3; k++) {
-          const [gx] = toPx(k, 0), [, gy] = toPx(0, k);
+          const val = k * sc;
+          const [gx] = toPx(val, 0), [, gy] = toPx(0, val);
           if (gx >= bx + 6 && gx <= bx + bw - 6) line(gx, by + 6, gx, by + bh - 6, COLORS.grid + (k === 0 ? 'cc' : '45'), k === 0 ? 1.3 : 0.9);
           if (gy >= by + 6 && gy <= by + bh - 6) line(bx + 6, gy, bx + bw - 6, gy, COLORS.grid + (k === 0 ? 'cc' : '45'), k === 0 ? 1.3 : 0.9);
         }
-        circle(cx, cy, unit, null, COLORS.dim + '50', 1);
+        circle(cx, cy, unit * sc, null, COLORS.dim + '50', 1);
         text('Re(z)', bx + bw - 8, cy - 10, { align: 'right', size: 10.5, mono: true, color: COLORS.dim });
         text('Im(z)', cx + 8, by + 16, { size: 10.5, mono: true, color: COLORS.dim });
 
@@ -738,38 +810,39 @@
         let locusText = '';
         let onLocus = false;
         if (locusKind === 'circle') {
-          const c0 = { re: 0.6, im: 0.4 }, rad = 1.4;
+          const c0 = { re: Number((0.6 * sc).toFixed(2)), im: Number((0.4 * sc).toFixed(2)) }, rad = Number((1.4 * sc).toFixed(2));
           const [lx, ly] = toPx(c0.re, c0.im);
           const dist = Math.hypot(zr - c0.re, zi - c0.im);
-          onLocus = Math.abs(dist - rad) <= 0.16;
+          onLocus = Math.abs(dist - rad) <= 0.16 * sc;
           circle(lx, ly, rad * unit, COLORS.mint + '12', onLocus ? COLORS.mint : COLORS.mint + '88', onLocus ? 2.2 : 1.5);
           circle(lx, ly, 3, COLORS.mint);
-          locusText = `Circle |z − (0.6+0.4i)| = 1.4 (dist = ${format(dist, 2)}${onLocus ? ' · ON LOCUS' : ''})`;
+          locusText = `Circle |z − (${format(c0.re, 1)}+${format(c0.im, 1)}i)| = ${format(rad, 1)} (dist = ${format(dist, 2)}${onLocus ? ' · ON LOCUS' : ''})`;
         } else if (locusKind === 'bisector') {
-          const aPt = { re: -1.2, im: 0 }, bPt = { re: 1.2, im: 0 };
+          const span = Number((1.2 * sc).toFixed(2));
+          const aPt = { re: -span, im: 0 }, bPt = { re: span, im: 0 };
           const [ax, ay] = toPx(aPt.re, aPt.im), [bxx, byy] = toPx(bPt.re, bPt.im);
           const dA = Math.hypot(zr - aPt.re, zi - aPt.im), dB = Math.hypot(zr - bPt.re, zi - bPt.im);
-          onLocus = Math.abs(dA - dB) <= 0.18;
+          onLocus = Math.abs(dA - dB) <= 0.18 * sc;
           line(cx, by + 10, cx, by + bh - 10, onLocus ? COLORS.mint : COLORS.mint + '88', onLocus ? 2.4 : 1.6, [5, 4]);
           circle(ax, ay, 3.5, COLORS.blue); circle(bxx, byy, 3.5, COLORS.blue);
-          text('−1.2', ax, ay + 12, { align: 'center', size: 10, mono: true, color: COLORS.blue });
-          text('+1.2', bxx, byy + 12, { align: 'center', size: 10, mono: true, color: COLORS.blue });
-          locusText = `Bisector |z + 1.2| = |z − 1.2| (|d₁−d₂| = ${format(Math.abs(dA - dB), 2)}${onLocus ? ' · ON LOCUS' : ''})`;
+          text(`−${format(span, 1)}`, ax, ay + 12, { align: 'center', size: 10, mono: true, color: COLORS.blue });
+          text(`+${format(span, 1)}`, bxx, byy + 12, { align: 'center', size: 10, mono: true, color: COLORS.blue });
+          locusText = `Bisector |z + ${format(span, 1)}| = |z − ${format(span, 1)}| (|d₁−d₂| = ${format(Math.abs(dA - dB), 2)}${onLocus ? ' · ON LOCUS' : ''})`;
         } else {
-          const oPt = { re: -0.5, im: -0.5 }, ang = Math.PI / 4;
-          const [ox, oy] = toPx(oPt.re, oPt.im), [rx, ry] = toPx(oPt.re + 3.2 * Math.cos(ang), oPt.im + 3.2 * Math.sin(ang));
+          const oPt = { re: Number((-0.5 * sc).toFixed(2)), im: Number((-0.5 * sc).toFixed(2)) }, ang = Math.PI / 4;
+          const [ox, oy] = toPx(oPt.re, oPt.im), [rx, ry] = toPx(oPt.re + 3.2 * sc * Math.cos(ang), oPt.im + 3.2 * sc * Math.sin(ang));
           const curAng = Math.atan2(zi - oPt.im, zr - oPt.re);
-          onLocus = Math.hypot(zr - oPt.re, zi - oPt.im) > 0.15 && Math.abs(curAng - ang) <= 0.12;
+          onLocus = Math.hypot(zr - oPt.re, zi - oPt.im) > 0.15 * sc && Math.abs(curAng - ang) <= 0.12;
           line(ox, oy, rx, ry, onLocus ? COLORS.mint : COLORS.mint + '88', onLocus ? 2.4 : 1.6);
           circle(ox, oy, 3.5, COLORS.bg, COLORS.mint, 1.5);
-          locusText = `Half-line arg(z − (−0.5−0.5i)) = π/4 (arg = ${format(curAng, 2)} rad${onLocus ? ' · ON LOCUS' : ''})`;
+          locusText = `Half-line arg(z − (${format(oPt.re, 1)}${format(oPt.im, 1)}i)) = π/4 (arg = ${format(curAng, 2)} rad${onLocus ? ' · ON LOCUS' : ''})`;
         }
 
         // z, conjugate z*, and z^2
         const zPx = toPx(zr, zi);
         const conjPx = toPx(zr, -zi);
         const sqRe = zr * zr - zi * zi, sqIm = 2 * zr * zi;
-        const sqPx = toPx(clamp(sqRe, -3.1, 3.1), clamp(sqIm, -2.9, 2.9));
+        const sqPx = toPx(clamp(sqRe, -3.1 * sc, 3.1 * sc), clamp(sqIm, -2.9 * sc, 2.9 * sc));
         const modZ = Math.hypot(zr, zi);
         const argZ = Math.atan2(zi, zr);
 
@@ -784,13 +857,14 @@
         circle(zPx[0], zPx[1], 11, COLORS.gold + '26', COLORS.gold, 1.3);
         text('z', zPx[0] + 13, zPx[1] - 4, { size: 11.5, mono: true, weight: 600, color: COLORS.gold });
 
-        text('Drag z on Argand plane', bx + 10, by + 16, { size: 10.5, color: COLORS.dim });
-        lastArgandGeo = { cx, cy, unit, zPx, bx, by, bw, bh };
+        const boundArgand = Boolean(argandScenario && argandScenario.bound);
+        text(boundArgand ? 'Scenario z loaded · drag on Argand plane' : 'Drag z on Argand plane', bx + 10, by + 16, { size: 10.5, color: boundArgand ? COLORS.mint : COLORS.dim });
+        lastArgandGeo = { cx, cy, unit, zPx, bx, by, bw, bh, scale: sc };
         return {
           mode: 'argand',
           paramText: locusKind === 'circle' ? 'Circle locus' : locusKind === 'bisector' ? 'Perp. bisector' : 'Half-line ray',
           summary: `z = ${format(zr, 2)} ${zi >= 0 ? '+' : '−'} ${format(Math.abs(zi), 2)}i  ·  |z| = ${format(modZ, 2)}, arg = ${format(argZ, 2)} rad  ·  ${locusText}`,
-          metrics: { re: zr, im: zi, mod: modZ, arg: argZ, locusKind, onLocus }
+          metrics: { re: zr, im: zi, mod: modZ, arg: argZ, locusKind, onLocus, bound: boundArgand }
         };
       }
       return null;
@@ -835,6 +909,17 @@
           line(x, py, px, py, COLORS.gold + '66', 1.1, [3, 4]);
           circle(px, py, 11, COLORS.gold + '26', COLORS.gold, 1.8);
           circle(px, py, 4, COLORS.gold, COLORS.bg, 1.5);
+          if (Number.isFinite(cue.compareX)) {
+            const cpx = mapX(clamp(cue.compareX, b.xMin, b.xMax));
+            line(cpx, y + 6, cpx, y + h, COLORS.blue + 'cc', 1.6, [5, 4]);
+            const cyVal = fn ? call(fn, cue.compareX, cue.y) : cue.y;
+            const cpy = mapY(clamp(cyVal, b.yMin, b.yMax));
+            circle(cpx, cpy, 7, COLORS.bg, COLORS.blue, 2);
+            const clx = clamp(cpx, x + 64, x + w - 64);
+            const cly = Math.abs(cpx - px) < 95 ? y + h - 18 : y + 18;
+            rounded(clx - 58, cly - 10, 116, 20, 5, '#0f201af0', COLORS.blue + 'aa');
+            text('Your mental mark', clx, cly, { align: 'center', size: 10, mono: true, color: COLORS.blue, maxWidth: 108 });
+          }
           if (cue.label) {
             const lx = clamp(px, x + 72, x + w - 72);
             const ly = py - 22 < y + 14 ? py + 24 : py - 22;
@@ -1388,6 +1473,41 @@
         text('Watch the relationship change', bx, rect.y + rect.h - 27, { align: 'center', size: 12, color: COLORS.dim, maxWidth: body.w });
       }
     }
+    function drawMindsEyeVeil(s) {
+      if (!veil || !veil.active) return;
+      const pad = 6, vx = pad, vy = pad, vw = width - pad * 2, vh = height - pad * 2;
+      rounded(vx, vy, vw, vh, 12, '#0b1814', COLORS.grid);
+      const cx = vx + vw / 2, cy = vy + vh * 0.44;
+      const maxR = Math.min(vw, vh) * 0.34;
+      for (let k = 1; k <= 3; k++) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, maxR * (k / 3), 0, Math.PI * 2);
+        ctx.strokeStyle = k === 2 ? COLORS.gold + '30' : COLORS.mint + '22';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash(k === 2 ? [5, 5] : [2, 6]);
+        ctx.stroke();
+        ctx.restore();
+      }
+      text('MIND’S EYE  ·  VISUALISATION VEIL', cx, vy + Math.max(44, vh * 0.16), { align: 'center', size: 11, mono: true, weight: 600, color: COLORS.gold });
+      text('Build the graph in your mind first', cx, cy - 12, { align: 'center', size: width < 520 ? 18 : 22, weight: 600, color: COLORS.white, maxWidth: vw - 48 });
+      text(veil.prompt || 'Read the givens and equations, commit your mental forecast, then lift the veil.', cx, cy + 20, { align: 'center', size: 13, color: COLORS.muted, maxWidth: vw - 60 });
+
+      // Interactive mental landmark domain ruler
+      const b = bounds(s);
+      const rx1 = vx + Math.max(36, vw * 0.14), rx2 = vx + vw - Math.max(36, vw * 0.14);
+      const ry = vy + vh - Math.max(58, vh * 0.18);
+      line(rx1, ry, rx2, ry, COLORS.grid, 2);
+      line(rx1, ry - 6, rx1, ry + 6, COLORS.dim, 1.5);
+      line(rx2, ry - 6, rx2, ry + 6, COLORS.dim, 1.5);
+      text(`${s.xLabel || 'x'} = ${format(b.xMin, 2)}`, rx1, ry + 18, { align: 'left', size: 11, mono: true, color: COLORS.dim });
+      text(`${s.xLabel || 'x'} = ${format(b.xMax, 2)}`, rx2, ry + 18, { align: 'right', size: 11, mono: true, color: COLORS.dim });
+      const u = clamp(finite(veil.predU, 0.5), 0, 1);
+      const mx = rx1 + (rx2 - rx1) * u;
+      line(rx1, ry, mx, ry, COLORS.gold + '99', 2.4);
+      circle(mx, ry, 7, COLORS.gold, COLORS.bg, 2);
+      text(veil.predText || `Mental landmark: ${format(b.xMin + (b.xMax - b.xMin) * u, 2)}`, mx, ry - 18, { align: 'center', size: 11.5, mono: true, color: COLORS.gold, maxWidth: vw - 48 });
+    }
     function draw() {
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, width, height);
@@ -1399,6 +1519,7 @@
       if(s.fullPlot){
         plot(s,{x:10,y:12,w:width-20,h:height-24},t);
         readouts=getReadouts(s,t);
+        drawMindsEyeVeil(s);
         return;
       }
       const sideBySide = width >= 600;
@@ -1417,6 +1538,7 @@
       physical(s, art, t);
       plot(s, chart, t);
       readouts = getReadouts(s, t);
+      drawMindsEyeVeil(s);
     }
     function notify(now = performance.now(), force = false) {
       if (typeof onFrame !== 'function' || (!force && now - lastNotify < 100)) return;
@@ -1432,6 +1554,7 @@
         sketchCount: sketchPoints.length,
         sketchRevealed,
         hasCustomMatrix: !!customMatrix,
+        hasVeil: Boolean(veil && veil.active),
         ...parameterReadout()
       });
     }
@@ -1466,7 +1589,7 @@
       };
     }
     function handleDirectDrag(clientX, clientY, isStart) {
-      if (!lastPlotBox || !problem) return false;
+      if (!lastPlotBox || !problem || (veil && veil.active)) return false;
       const pt = canvasCoords(clientX, clientY);
       if (!pt) return false;
       const inPlot = pt.x >= lastPlotBox.x - 10 && pt.x <= lastPlotBox.x + lastPlotBox.w + 10
@@ -1536,8 +1659,9 @@
         return true;
       }
       if (dragMode === 'argand-z' && lastArgandGeo) {
-        const re = clamp((pt.x - lastArgandGeo.cx) / Math.max(10, lastArgandGeo.unit), -2.8, 2.8);
-        const im = clamp((lastArgandGeo.cy - pt.y) / Math.max(10, lastArgandGeo.unit), -2.5, 2.5);
+        const sc = lastArgandGeo.scale || 1;
+        const re = clamp((pt.x - lastArgandGeo.cx) / Math.max(10, lastArgandGeo.unit), -2.8 * sc, 2.8 * sc);
+        const im = clamp((lastArgandGeo.cy - pt.y) / Math.max(10, lastArgandGeo.unit), -2.5 * sc, 2.5 * sc);
         const snap = v => Math.abs(v - Math.round(v * 5) / 5) < 0.05 ? Math.round(v * 5) / 5 : Number(v.toFixed(2));
         argandZ = { re: snap(re), im: snap(im) };
         playing = false; dirty = true; draw(); notify(performance.now(), true);
@@ -1612,6 +1736,7 @@
       canvas.style.cursor = inPlot ? 'ew-resize' : '';
     }
     function onKeyDown(e) {
+      if (veil && veil.active) return;
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
       const dx = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       const dy = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
@@ -1621,7 +1746,8 @@
         dirty = true; draw(); notify(performance.now(), true);
       } else if (instrument.mode === 'argand') {
         e.preventDefault();
-        argandZ = { re: clamp(Number((argandZ.re + dx * 0.2).toFixed(2)), -2.8, 2.8), im: clamp(Number((argandZ.im + dy * 0.2).toFixed(2)), -2.5, 2.5) };
+        const sc = argandScale || 1;
+        argandZ = { re: clamp(Number((argandZ.re + dx * 0.2 * sc).toFixed(2)), -2.8 * sc, 2.8 * sc), im: clamp(Number((argandZ.im + dy * 0.2 * sc).toFixed(2)), -2.5 * sc, 2.5 * sc) };
         dirty = true; draw(); notify(performance.now(), true);
       } else if (instrument.mode === 'matrix' && lastMatrixGeo) {
         e.preventDefault();
@@ -1673,10 +1799,18 @@
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visibility);
     resize(); frame = requestAnimationFrame(loop);
     return {
-      setProblem(next) { problem = next; comparison = null; stepFocus = null; synthesisOverlay = null; instrument = { mode: 'none', param: 0.5 }; instrumentReadout = null; customMatrix = null; sketchPoints = []; sketchRevealed = false; sketchResult = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
+      setProblem(next) {
+        problem = next; comparison = null; stepFocus = null; synthesisOverlay = null; veil = null;
+        space3dScenario = parseScenarioVectors3D(next);
+        argandScenario = parseScenarioComplex(next);
+        argandScale = argandScenario ? argandScenario.scale : 1;
+        argandZ = argandScenario ? { re: argandScenario.re, im: argandScenario.im } : { re: 1.4, im: 1.1 };
+        instrument = { mode: 'none', param: 0.5 }; instrumentReadout = null; customMatrix = null; sketchPoints = []; sketchRevealed = false; sketchResult = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true);
+      },
       setComparison(next) { comparison = next || null; dirty = true; draw(); notify(performance.now(), true); },
       setStepFocus(cue) { stepFocus = cue || null; dirty = true; draw(); notify(performance.now(), true); },
       setSynthesisOverlay(overlay) { synthesisOverlay = overlay || null; dirty = true; draw(); notify(performance.now(), true); },
+      setVeil(next) { veil = next && next.active ? { ...next, active: true } : null; dirty = true; draw(); notify(performance.now(), true); },
       setSpace3dView(yaw, pitch) {
         if (Number.isFinite(yaw)) space3dView.yaw = yaw;
         if (Number.isFinite(pitch)) space3dView.pitch = clamp(pitch, -1.15, 1.15);
@@ -1684,7 +1818,8 @@
       },
       setArgandZ(re, im) {
         if (Number.isFinite(re) && Number.isFinite(im)) {
-          argandZ = { re: clamp(re, -2.8, 2.8), im: clamp(im, -2.5, 2.5) };
+          const sc = argandScale || 1;
+          argandZ = { re: clamp(re, -2.8 * sc, 2.8 * sc), im: clamp(im, -2.5 * sc, 2.5 * sc) };
           dirty = true; draw(); notify(performance.now(), true);
         }
       },
@@ -1724,7 +1859,7 @@
       setPlaying(value) { if (!problem) return; playing = !!value; if (playing && progress >= 1) progress = 0; previous = 0; dirty = true; notify(performance.now(), true); },
       setSpeed(value) { speed = clamp(finite(Number(value), 1), .1, 4); },
       setReveal(value) { reveal = !!value; dirty = true; draw(); notify(performance.now(), true); },
-      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, hasStepFocus: !!stepFocus, hasSynthesis: !!synthesisOverlay, space3dView: { ...space3dView }, argandZ: { ...argandZ }, instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, sketchCount: sketchPoints.length, sketchRevealed, hasCustomMatrix: !!customMatrix, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
+      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, hasStepFocus: !!stepFocus, hasSynthesis: !!synthesisOverlay, hasVeil: Boolean(veil && veil.active), space3dView: { ...space3dView }, space3dBound: Boolean(space3dScenario && space3dScenario.bound), argandZ: { ...argandZ }, argandBound: Boolean(argandScenario && argandScenario.bound), instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, sketchCount: sketchPoints.length, sketchRevealed, hasCustomMatrix: !!customMatrix, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
       destroy() {
         destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize);
         if (typeof canvas.removeEventListener === 'function') {

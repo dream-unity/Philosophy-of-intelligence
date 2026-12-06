@@ -39,7 +39,7 @@
   }
   function emptyEvidence(){return {attempted:0,clean:0,assisted:0,reviewed:0,skipped:0,written:0,cleanByMode:{arrange:0,select:0,complete:0,solve:0},records:[]};}
   function safeRecord(record){
-    if(!record||typeof record!=='object'||!['arrange','select','complete','critique','counterexample','synthesize','proof','solve'].includes(record.mode)||!['clean','assisted','reviewed','skipped','written'].includes(record.outcome))return null;
+    if(!record||typeof record!=='object'||!['arrange','select','complete','critique','counterexample','synthesize','proof','synoptic','mindseye','solve'].includes(record.mode)||!['clean','assisted','reviewed','skipped','written'].includes(record.outcome))return null;
     const date=typeof record.date==='string'?record.date.slice(0,40):'';
     return {variant:String(record.variant||'original').slice(0,100),seed:Number.isFinite(record.seed)?record.seed:0,level:[1,2,3].includes(record.level)?record.level:2,mode:record.mode,outcome:record.outcome,date,day:typeof record.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(record.day)?record.day:calendarDay(date),objectives:Array.isArray(record.objectives)?record.objectives.filter(x=>typeof x==='string').slice(0,30):[],methodReview:['checked','revisit'].includes(record.methodReview)?record.methodReview:null,mixedReview:record.mixedReview===true};
   }
@@ -168,6 +168,8 @@
     'circular-proof':{label:'Circular proof assumption',guidance:'Never assume the statement for k + 1 (or the conclusion itself) inside the step that is supposed to prove it.'},
     'base-case-skip':{label:'Invalid or missing base case',guidance:'Mathematical induction requires explicitly verifying the smallest starting value n₀ before the inductive step.'},
     'logic-gap':{label:'Unjustified proof transition',guidance:'Each deductive line must invoke either an explicit hypothesis, a definition, or a previously established step.'},
+    'ecf-cascade':{label:'Carried-forward dependency slip',guidance:'In multi-part questions, verify Part (a) before substituting it forward — an early slip cascades into every downstream part.'},
+    'mental-model-gap':{label:'Mental visualisation mismatch',guidance:'Before peeking at the graph, test f(0), end behaviour as x grows, and the sign of f′(x) in your head to anchor the shape.'},
     calculation:{label:'Numerical evaluation slip',guidance:'Substitute your final value back into the original model equation as a sanity check.'}
   };
   function safeDiagnosticEntry(entry){
@@ -180,7 +182,7 @@
       topicId:entry.topicId.slice(0,80),
       sectionId:typeof entry.sectionId==='string'?entry.sectionId.slice(0,40):'',
       course:entry.course==='further'?'further':'mathematics',
-      mode:['arrange','select','complete','critique','counterexample','synthesize','proof','solve'].includes(entry.mode)?entry.mode:'solve',
+      mode:['arrange','select','complete','critique','counterexample','synthesize','proof','synoptic','mindseye','solve'].includes(entry.mode)?entry.mode:'solve',
       date,day
     };
   }
@@ -333,7 +335,7 @@
       working:String(entry.working||'').slice(0,4000),
       reflection:String(entry.reflection||'').slice(0,1200),
       insight:String(entry.insight||'').slice(0,500),
-      mode:['arrange','select','complete','critique','counterexample','synthesize','proof','solve'].includes(entry.mode)?entry.mode:'solve',
+      mode:['arrange','select','complete','critique','counterexample','synthesize','proof','synoptic','mindseye','solve'].includes(entry.mode)?entry.mode:'solve',
       outcome:['clean','assisted','reviewed','skipped','written'].includes(entry.outcome)?entry.outcome:'reviewed',
       methodReview:['checked','revisit'].includes(entry.methodReview)?entry.methodReview:null,
       date,day

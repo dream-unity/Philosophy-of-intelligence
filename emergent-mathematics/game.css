@@ -347,4 +347,65 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 .audit-step.step-focusable{cursor:pointer}
 .audit-step.step-focusable:hover{border-color:var(--gold)}
 
-@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}.synth-constraint{flex-direction:column;gap:4px}.synth-constraint-vals{white-space:normal}}
+/* Semantic Mathematical Typesetting */
+.m-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .16em;line-height:1.05;font-size:.88em}
+.m-num{display:block;padding:0 .22em .1em;border-bottom:1px solid currentColor;text-align:center}
+.m-den{display:block;padding:.1em .22em 0;text-align:center}
+.m-sqrt{display:inline-flex;align-items:baseline;white-space:nowrap}
+.m-rad{font-size:1.05em;line-height:1;margin-right:.04em}
+.m-radicand{border-top:1px solid currentColor;padding:0 .16em 0 .12em;line-height:1.15}
+.m-sup{font-size:.73em;line-height:0;position:relative;vertical-align:baseline;top:-.46em}
+.m-sub{font-size:.73em;line-height:0;position:relative;vertical-align:baseline;bottom:-.24em}
+
+/* Linked Multi-Part Synoptic Investigation Workspace */
+.synoptic-workspace{display:grid;gap:14px}
+.synoptic-header-box{padding:15px 16px;background:#102119;border:1px solid #59724e;border-radius:10px}
+.synoptic-header-box h4{margin:6px 0 8px;font-family:var(--serif);font-size:1.18rem;font-weight:400;color:var(--lime)}
+.syn-context{margin:0;font-size:.94rem;color:var(--ink);line-height:1.58}
+.syn-parts{display:grid;gap:12px}
+.syn-part{padding:13px 14px;background:#0f1f18;border:1px solid #3d5642;border-radius:10px;display:grid;gap:9px;transition:border-color .15s,background .15s}
+.syn-part.part-exact{border-color:#619065;background:#132a1f}
+.syn-part.part-ecf{border-color:#b8924f;background:#262315}
+.syn-part.part-wrong{border-color:#a56955;background:#2f1f1a}
+.syn-part-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.syn-part-label{font-size:.86rem;font-weight:600;color:var(--mint);letter-spacing:.01em}
+.syn-part-badge{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.77rem;color:var(--dim)}
+.syn-part.part-exact .syn-part-badge{color:var(--lime)}
+.syn-part.part-ecf .syn-part-badge{color:var(--gold)}
+.syn-part.part-wrong .syn-part-badge{color:var(--error)}
+.syn-part-prompt{margin:0;font-size:.9rem;color:var(--ink);line-height:1.52}
+.syn-input-row{display:flex;align-items:center;gap:8px}
+.syn-input-row input{flex:1;min-width:0;padding:9px 11px;border-radius:7px;border:1px solid #47634d;background:#0b1712;color:var(--ink);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.93rem}
+.syn-input-row input:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:var(--gold)}
+.syn-unit{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.86rem;color:var(--muted)}
+.syn-part-feedback{margin:0;padding:8px 10px;border-radius:6px;font-size:.83rem;line-height:1.5;border:1px solid #48634d;background:#11231b;color:var(--ink)}
+.syn-part.part-exact .syn-part-feedback{background:#12291e;border-color:#4b7652;color:var(--mint)}
+.syn-part.part-ecf .syn-part-feedback{background:#232013;border-color:#8f723c;color:#f3d8a3}
+.syn-part.part-wrong .syn-part-feedback{background:#1f1613;border-color:#7f5143;color:#f0cbb9}
+
+/* Interactive Mind's Eye Visualisation Workspace */
+.mindseye-workspace{display:grid;gap:14px}
+.me-header-box{padding:15px 16px;background:#102119;border:1px solid #59724e;border-radius:10px}
+.me-header-box h4{margin:6px 0 8px;font-family:var(--serif);font-size:1.18rem;font-weight:400;color:var(--lime)}
+.me-prompt{margin:0;font-size:.9rem;color:var(--muted);line-height:1.55}
+.me-card{padding:13px 14px;background:#0f1f18;border:1px solid #3d5642;border-radius:10px;display:grid;gap:10px}
+.me-slider-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.me-slider-head label{font-size:.87rem;color:var(--ink);font-weight:500}
+.me-slider-head output{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88rem;color:var(--gold);font-variant-numeric:tabular-nums}
+.me-card input[type="range"]{width:100%;accent-color:var(--gold);cursor:pointer}
+.me-result-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:.86rem}
+.me-result-row{display:flex;align-items:baseline;gap:8px;line-height:1.45}
+.me-result-row.hit{color:var(--mint)}
+.me-result-row.miss{color:#f0cbb9}
+
+/* Tactile Math Keypad & Live Typeset Preview */
+.math-keypad{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.math-key-btn{padding:6px 10px;min-width:38px;border-radius:6px;border:1px solid #415c47;background:#13251d;color:var(--ink);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.84rem;cursor:pointer;transition:border-color .14s,background .14s,color .14s}
+.math-key-btn:hover{border-color:var(--gold);background:#1b3226;color:var(--gold)}
+.math-key-btn:active{background:#233d2e}
+.symbolic-preview{margin-top:8px;padding:9px 12px;border-radius:7px;background:#0c1914;border:1px solid #385240;display:grid;gap:5px}
+.symbolic-preview-label{font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.symbolic-preview-lines{display:grid;gap:4px;font:1rem/1.5 Cambria,Georgia,serif;color:var(--lime);overflow-wrap:anywhere}
+
+@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}.synth-constraint{flex-direction:column;gap:4px}.synth-constraint-vals{white-space:normal}.math-key-btn{flex:1 1 auto;text-align:center}}
+

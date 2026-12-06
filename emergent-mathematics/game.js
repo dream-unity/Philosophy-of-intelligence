@@ -8,11 +8,11 @@
   }
   const Content = window.EMContent, Engine = window.EMEngine, Curriculum = window.EMCurriculum;
   const KEY = 'poi.emergent-mathematics.v1';
-  const CONTENT_REVISION = '2026-12-05.7';
+  const CONTENT_REVISION = '2026-12-05.8';
   const MODES = ['arrange', 'select', 'complete', 'solve'];
-  const ALL_MODES = ['arrange', 'select', 'complete', 'critique', 'counterexample', 'synthesize', 'proof', 'solve'];
-  const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', critique: 'Spot the flaw', counterexample: 'Disprove by counterexample', synthesize: 'Shape a model to fit', proof: 'Construct a proof', solve: 'Solve without cards' };
-  const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', critique: 'Critique', counterexample: 'Disprove', synthesize: 'Synthesise', proof: 'Proof', solve: 'Independent' };
+  const ALL_MODES = ['arrange', 'select', 'complete', 'critique', 'counterexample', 'synthesize', 'proof', 'synoptic', 'mindseye', 'solve'];
+  const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', critique: 'Spot the flaw', counterexample: 'Disprove by counterexample', synthesize: 'Shape a model to fit', proof: 'Construct a proof', synoptic: 'Multi-part investigation', mindseye: 'Visualise in your mind’s eye', solve: 'Solve without cards' };
+  const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', critique: 'Critique', counterexample: 'Disprove', synthesize: 'Synthesise', proof: 'Proof', synoptic: 'Multi-part', mindseye: 'Mind’s eye', solve: 'Independent' };
   const COPY = {
     arrange: 'Use every card. Tap the steps in a valid order: a step must follow the information it needs.',
     select: 'Some cards contain mistakes. Choose only the correct steps and arrange them into a valid explanation.',
@@ -21,9 +21,12 @@
     counterexample: 'Test the false mathematical conjecture below by constructing concrete numbers that obey its premise yet break its conclusion.',
     synthesize: 'Tune the parameters (or drag force vectors directly on the canvas) until your live model satisfies every constraint simultaneously.',
     proof: 'Select a mathematically airtight statement for each logical stage of the proof. Watch out for circular reasoning and skipped base cases.',
+    synoptic: 'Work through linked stages (a) → (b) → (c). Later parts recognise Error-Carried-Forward (ECF) method marks if your formula is sound for your earlier answer.',
+    mindseye: 'The animated graph is veiled. Read the model equations, form a clear picture in your mind, commit your three predictions, and lift the veil to test them.',
     solve: 'Build your own solution on paper or below. Verify your algebraic derivation chain if you wish, enter your answers, then compare your method.'
   };
   const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const mathHTML = text => Engine.formatMathHTML ? Engine.formatMathHTML(text) : esc(text);
   const topic = id => Content.TOPICS.find(t => t.id === id);
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const defaults = () => ({ version: 1, settings: { course:'mathematics',route:'math-all',section:'9709-1.1',variant:'auto',mixedReview:false,topic: 'quadratic', support: 'auto', level: 2, length: 6, autoplay: !reducedMotion, readouts: true, speed: 1 }, stats: {}, recent: [], session: [], notebook: [], diagnostics: [], active: null });
@@ -57,6 +60,12 @@
   let proofChallenge = null;
   let proofSelections = {};
   let proofAudit = null;
+  let synopticInvestigation = null;
+  let synopticInputs = {};
+  let synopticAudit = null;
+  let mindsEyeChallenge = null;
+  let mindsEyeAnswers = { shape: null, landmarkU: 0.5, midSign: null };
+  let mindsEyeResult = null;
   let pinnedStepFocus = null;
   let activeBridge = null;
   let bridgeChoice = null;
@@ -267,7 +276,7 @@
   function renderInstrumentBar(){
     const bar = $('instrument-bar');
     if(!bar || !problem) return;
-    if(current?.mode === 'synthesize' && !current?.settled){ bar.hidden = true; return; }
+    if((current?.mode === 'synthesize' || current?.mode === 'mindseye') && !current?.settled){ bar.hidden = true; return; }
     const list = window.EMScene.availableInstruments ? window.EMScene.availableInstruments(problem) : [];
     bar.hidden = !list.length;
     if(!list.length) return;
@@ -384,7 +393,7 @@
   function updateSynthesizeLive(){
     if(!inverseChallenge) return;
     const evalRes = Engine.verifyInverseModel(inverseChallenge, inverseValues);
-    $('synth-formula').textContent = evalRes.formula || '';
+    $('synth-formula').innerHTML = mathHTML(evalRes.formula || '');
     for(const p of inverseChallenge.params){
       const val = inverseValues[p.id];
       const inp = $('synth-slider-' + p.id);
@@ -424,7 +433,7 @@
     if(!proofChallenge) return;
     $('proof-arch').textContent = proofChallenge.architecture;
     $('proof-title').textContent = proofChallenge.title;
-    $('proof-claim').textContent = proofChallenge.claim;
+    $('proof-claim').innerHTML = mathHTML(proofChallenge.claim);
     const auditMap = new Map((proofAudit?.results || []).map(r => [r.slotId, r]));
     $('proof-slots').innerHTML = proofChallenge.slots.map(slot => {
       const chosenId = proofSelections[slot.id] || null;
@@ -443,7 +452,7 @@
         } else if(a && sel){
           cls += a.ok ? ' correct' : ' wrong';
         }
-        return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + String(sel) + '" data-proof-slot="' + esc(slot.id) + '" data-proof-opt="' + esc(opt.id) + '"' + (current.settled ? ' disabled' : '') + '><span class="prediction-radio" aria-hidden="true"></span><span>' + esc(opt.text) + '</span></button>';
+        return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + String(sel) + '" data-proof-slot="' + esc(slot.id) + '" data-proof-opt="' + esc(opt.id) + '"' + (current.settled ? ' disabled' : '') + '><span class="prediction-radio" aria-hidden="true"></span><span>' + mathHTML(opt.text) + '</span></button>';
       }).join('');
       const fbHtml = (!current.settled && a && !a.ok) ? '<p class="proof-slot-feedback">' + esc(a.feedback) + '</p>' : '';
       return '<div class="' + slotCls + '"><div class="proof-slot-head"><span class="proof-slot-role">' + esc(slot.role) + '</span><span class="proof-slot-badge">' + esc(badge) + '</span></div><div class="proof-opt-list" role="radiogroup" aria-label="' + esc(slot.role) + '">' + optsHtml + '</div>' + fbHtml + '</div>';
@@ -451,11 +460,134 @@
     const qed = $('proof-qed');
     if(current.settled){
       qed.hidden = false;
-      qed.innerHTML = '<strong>Q.E.D. · Proof summary</strong><p>' + esc(proofChallenge.qedSummary) + '</p>';
+      qed.innerHTML = '<strong>Q.E.D. · Proof summary</strong><p>' + mathHTML(proofChallenge.qedSummary) + '</p>';
     } else {
       qed.hidden = true;
       qed.innerHTML = '';
     }
+  }
+  function renderSynoptic(){
+    if(!problem) return;
+    if(!synopticInvestigation){
+      synopticInvestigation = Engine.buildSynopticInvestigation(problem, current.seed);
+      synopticInputs = {};
+      synopticAudit = null;
+    }
+    if(!synopticInvestigation) return;
+    $('syn-title').textContent = synopticInvestigation.title;
+    $('syn-context').innerHTML = mathHTML(synopticInvestigation.context);
+    const auditMap = new Map((synopticAudit?.parts || []).map(p => [p.id, p]));
+    $('syn-parts').innerHTML = synopticInvestigation.parts.map(part => {
+      const a = auditMap.get(part.id) || null;
+      let cls = 'syn-part';
+      let badge = 'Enter value';
+      if(current.settled && (!a || a.status === 'exact')){ cls += ' part-exact'; badge = '✓ Exact'; }
+      else if(a){
+        if(a.status === 'exact'){ cls += ' part-exact'; badge = '✓ Exact'; }
+        else if(a.status === 'ecf'){ cls += ' part-ecf'; badge = '◐ Method mark (ECF)'; }
+        else { cls += ' part-wrong'; badge = '✕ Check'; }
+      }
+      const fbHtml = a ? '<p class="syn-part-feedback">' + mathHTML(a.message) + '</p>' : (current.settled ? '<p class="syn-part-feedback">' + mathHTML(part.explanation) + '</p>' : '');
+      return '<div class="' + cls + '"><div class="syn-part-head"><span class="syn-part-label">' + esc(part.label) + '</span><span class="syn-part-badge">' + esc(badge) + '</span></div><p class="syn-part-prompt">' + mathHTML(part.prompt) + '</p><div class="syn-input-row"><input type="text" autocomplete="off" spellcheck="false" data-syn-part="' + esc(part.id) + '" aria-label="' + esc(part.label) + ' answer" placeholder="Number or expression" value="' + esc(synopticInputs[part.id] || '') + '"' + (current.settled ? ' readonly' : '') + '>' + (part.unit ? '<span class="syn-unit">' + esc(part.unit) + '</span>' : '') + '</div>' + fbHtml + '</div>';
+    }).join('');
+    const ins = $('syn-insight');
+    if(current.settled){
+      ins.hidden = false;
+      ins.innerHTML = '<strong>Linked chain summary</strong><p>' + synopticInvestigation.parts.map(p => '<strong>' + esc(p.label) + ':</strong> ' + mathHTML(p.explanation)).join('<br>') + '</p>';
+    } else {
+      ins.hidden = true;
+      ins.innerHTML = '';
+    }
+  }
+  function syncMindsEyeVeil(){
+    if(!scene || current?.mode !== 'mindseye' || !mindsEyeChallenge) return;
+    if(current.settled){
+      scene.setVeil(null);
+      return;
+    }
+    const ch = mindsEyeChallenge;
+    const u = Number.isFinite(mindsEyeAnswers.landmarkU) ? mindsEyeAnswers.landmarkU : 0.5;
+    const predX = ch.xMin + u * (ch.xMax - ch.xMin);
+    const xShort = (ch.xLabel || 'x').split(' ')[0];
+    scene.setVeil({
+      active: true,
+      predU: u,
+      prompt: 'Read the model equations on the left, form a mental image, and commit your 3 forecasts.',
+      predText: 'Mental mark: ' + xShort + ' ≈ ' + predX.toFixed(2)
+    });
+  }
+  function renderMindsEye(){
+    if(!problem) return;
+    if(!mindsEyeChallenge){
+      mindsEyeChallenge = Engine.buildMindsEyeChallenge(problem, current.seed);
+      mindsEyeAnswers = { shape: null, landmarkU: 0.5, midSign: null };
+      mindsEyeResult = null;
+    }
+    const ch = mindsEyeChallenge;
+    const xShort = (ch.xLabel || 'x').split(' ')[0];
+    $('me-landmark-prompt').textContent = '2 · Where does ' + ch.landmarkDesc + ' occur along ' + (ch.xLabel || 'x') + '?';
+    const u = Number.isFinite(mindsEyeAnswers.landmarkU) ? mindsEyeAnswers.landmarkU : 0.5;
+    const predX = ch.xMin + u * (ch.xMax - ch.xMin);
+    $('me-landmark-slider').value = String(Math.round(u * 100));
+    $('me-landmark-slider').disabled = !!current.settled;
+    $('me-landmark-val').textContent = xShort + ' = ' + predX.toFixed(2) + ' (range ' + ch.xMin.toFixed(1) + ' to ' + ch.xMax.toFixed(1) + ')';
+    $('me-mid-label').textContent = '3 · Direction of change at midpoint ' + xShort + ' = ' + ch.midX;
+
+    $('me-shapes').innerHTML = ch.shapeOptions.map(opt => {
+      const sel = mindsEyeAnswers.shape === opt.id;
+      let cls = 'prediction-option';
+      if(sel) cls += ' selected';
+      if(current.settled){
+        if(opt.id === ch.trueShape) cls += ' correct';
+        else if(sel) cls += ' wrong';
+      }
+      return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + String(sel) + '" data-me-shape="' + esc(opt.id) + '"' + (current.settled ? ' disabled' : '') + '><span class="prediction-radio" aria-hidden="true"></span><span>' + esc(opt.label) + '</span></button>';
+    }).join('');
+
+    const midOpts = [
+      { id: 'rising', label: 'Rising (positive gradient f′ > 0)' },
+      { id: 'flat', label: 'Momentarily flat (turning / stationary, f′ ≈ 0)' },
+      { id: 'falling', label: 'Falling (negative gradient f′ < 0)' }
+    ];
+    $('me-mid-signs').innerHTML = midOpts.map(opt => {
+      const sel = mindsEyeAnswers.midSign === opt.id;
+      let cls = 'prediction-option';
+      if(sel) cls += ' selected';
+      if(current.settled){
+        if(opt.id === ch.trueMidSign) cls += ' correct';
+        else if(sel) cls += ' wrong';
+      }
+      return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + String(sel) + '" data-me-mid="' + esc(opt.id) + '"' + (current.settled ? ' disabled' : '') + '><span class="prediction-radio" aria-hidden="true"></span><span>' + esc(opt.label) + '</span></button>';
+    }).join('');
+
+    const sum = $('me-summary');
+    if(current.settled){
+      const r = mindsEyeResult;
+      sum.hidden = false;
+      sum.innerHTML = '<strong>Veil lifted · Mental model vs. reality</strong>'
+        + (r ? '<ul class="me-result-list">'
+          + '<li class="me-result-row ' + (r.shapeOk ? 'hit' : 'miss') + '">' + (r.shapeOk ? '✓' : '✕') + ' Global shape: ' + esc(ch.shapeOptions.find(o => o.id === ch.trueShape)?.label || ch.trueShape) + '</li>'
+          + '<li class="me-result-row ' + (r.landmarkOk ? 'hit' : 'miss') + '">' + (r.landmarkOk ? '✓' : '✕') + ' Landmark location: your mental mark ' + esc(String(r.predX)) + ' vs true ' + esc(String(r.trueX)) + '</li>'
+          + '<li class="me-result-row ' + (r.midOk ? 'hit' : 'miss') + '">' + (r.midOk ? '✓' : '✕') + ' Midpoint slope at ' + esc(String(ch.midX)) + ': ' + esc(ch.trueMidSign) + ' (f′ ≈ ' + esc(String(ch.midSlope)) + ')</li>'
+          + '</ul>' : '<p>True landmark sits at ' + esc(String(ch.trueLandmarkX)) + ' with midpoint gradient ' + esc(ch.trueMidSign) + ' (' + esc(String(ch.midSlope)) + ').</p>');
+    } else {
+      sum.hidden = true;
+      sum.innerHTML = '';
+    }
+    syncMindsEyeVeil();
+  }
+  function updateSymbolicPreview(){
+    const input = $('symbolic-input');
+    const box = $('symbolic-preview');
+    if(!input || !box) return;
+    const lines = input.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if(!lines.length){
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = '<span class="symbolic-preview-label">Live typeset preview</span><div class="symbolic-preview-lines">' + lines.map(l => '<div>' + mathHTML(l) + '</div>').join('') + '</div>';
   }
   function focusStepOnCanvas(step, pin = false){
     if(!scene || !problem || !step || current?.mode === 'synthesize') return null;
@@ -538,6 +670,12 @@
     proofChallenge = null;
     proofSelections = {};
     proofAudit = null;
+    synopticInvestigation = null;
+    synopticInputs = {};
+    synopticAudit = null;
+    mindsEyeChallenge = null;
+    mindsEyeAnswers = { shape: null, landmarkU: 0.5, midSign: null };
+    mindsEyeResult = null;
     pinnedStepFocus = null;
     activeBridge = null;
     bridgeChoice = null;
@@ -547,24 +685,27 @@
     $('scenario-title').textContent = current.mixedReview&&!current.settled?'A mathematical investigation':problem.title;
     $('scenario-story').textContent = problem.story;
     $('topic-tag').textContent = current.mixedReview&&!current.settled?'Independent review':(meta.course==='further'?'Further · ':'')+meta.group + ' · ' + (Content.SECTIONS.find(s=>s.id===problem.sectionId)?.component||meta.component);
-    $('givens').innerHTML = problem.givens.map(x => '<li>' + esc(x) + '</li>').join('');
+    $('givens').innerHTML = problem.givens.map(x => '<li>' + mathHTML(x) + '</li>').join('');
     $('assumptions').textContent = problem.assumptions;
     syncEquationsVisibility();
     $('normal-reference').hidden=meta.group!=='Statistics';$('normal-reference-input').value='';$('normal-reference-output').textContent='';
     $('question').textContent = problem.question;
     $('question-type').textContent=prettyVariant(problem.variantId)+' · '+(Content.SECTIONS.find(s=>s.id===problem.sectionId)?.label||meta.label);
     $('question-type').hidden=current.mixedReview&&!current.settled;
-    $('answer-instruction').textContent = current.mode === 'solve' ? 'Calculate the answers and compare your method after checking.' : current.mode === 'critique' ? 'Inspect each proposed step carefully, locate the flaw, and identify why it fails.' : current.mode === 'counterexample' ? 'Construct a concrete counterexample that obeys the premise yet falsifies the claim.' : current.mode === 'synthesize' ? 'Adjust the parameters until every constraint turns green on the live canvas.' : current.mode === 'proof' ? 'Assemble each logical link of the proof from premise to Q.E.D.' : 'Build a valid chain of reasoning. Take as long as you need.';
+    $('answer-instruction').textContent = current.mode === 'solve' ? 'Calculate the answers and compare your method after checking.' : current.mode === 'critique' ? 'Inspect each proposed step carefully, locate the flaw, and identify why it fails.' : current.mode === 'counterexample' ? 'Construct a concrete counterexample that obeys the premise yet falsifies the claim.' : current.mode === 'synthesize' ? 'Adjust the parameters until every constraint turns green on the live canvas.' : current.mode === 'proof' ? 'Assemble each logical link of the proof from premise to Q.E.D.' : current.mode === 'synoptic' ? 'Solve parts (a), (b), and (c) in sequence. Downstream formulas receive Error-Carried-Forward credit.' : current.mode === 'mindseye' ? 'Predict shape, landmark position, and midpoint slope while the graph is veiled, then unveil.' : 'Build a valid chain of reasoning. Take as long as you need.';
     $('mode-tag').textContent = SHORT[current.mode];
     $('mode-instructions').textContent = COPY[current.mode]+(current.mode==='complete'&&problem.concealWorkedValues?' Worked numerical calculations are hidden; use the model and the operation descriptions to calculate the blank.':'');
-    $('reasoning-title').textContent = current.mode === 'solve' ? 'Let your own method emerge.' : current.mode === 'critique' ? 'Audit the mathematical reasoning.' : current.mode === 'counterexample' ? 'Disprove the false conjecture.' : current.mode === 'synthesize' ? 'Shape a mathematical model to fit.' : current.mode === 'proof' ? 'Construct a formal proof.' : 'Make the reasoning emerge.';
-    $('cards-workspace').hidden = ['solve', 'critique', 'counterexample', 'synthesize', 'proof'].includes(current.mode);
+    $('reasoning-title').textContent = current.mode === 'solve' ? 'Let your own method emerge.' : current.mode === 'critique' ? 'Audit the mathematical reasoning.' : current.mode === 'counterexample' ? 'Disprove the false conjecture.' : current.mode === 'synthesize' ? 'Shape a mathematical model to fit.' : current.mode === 'proof' ? 'Construct a formal proof.' : current.mode === 'synoptic' ? 'Follow a linked multi-part investigation.' : current.mode === 'mindseye' ? 'Visualise in your mind’s eye.' : 'Make the reasoning emerge.';
+    $('cards-workspace').hidden = ['solve', 'critique', 'counterexample', 'synthesize', 'proof', 'synoptic', 'mindseye'].includes(current.mode);
     $('critique-workspace').hidden = current.mode !== 'critique';
     $('counterexample-workspace').hidden = current.mode !== 'counterexample';
     $('synthesize-workspace').hidden = current.mode !== 'synthesize';
     $('proof-workspace').hidden = current.mode !== 'proof';
+    $('synoptic-workspace').hidden = current.mode !== 'synoptic';
+    $('mindseye-workspace').hidden = current.mode !== 'mindseye';
     $('independent-workspace').hidden = current.mode !== 'solve';
     $('symbolic-input').value = '';
+    updateSymbolicPreview();
     $('symbolic-result').hidden = true;
     $('derivation-audit').hidden = true;
     $('derivation-audit').innerHTML = '';
@@ -578,13 +719,15 @@
     $('feedback').className = 'feedback';
     $('scene').setAttribute('aria-label', (current.mixedReview&&!current.settled?'Mathematical investigation':problem.title) + '. ' + problem.story + ' Graph: ' + problem.scene.xLabel + ' against ' + problem.scene.yLabel + '. Read the model above for all required quantities.');
     renderSceneLegend(false);
-    $('live-readouts').hidden = !state.settings.readouts||!!(problem.scene.concealReadouts&&!current.settled);
+    $('live-readouts').hidden = !state.settings.readouts||!!(problem.scene.concealReadouts&&!current.settled)||(current.mode==='mindseye'&&!current.settled);
     renderPrerequisites();
     if (current.mode === 'solve') renderAnswerFields();
     else if (current.mode === 'critique') renderCritique();
     else if (current.mode === 'counterexample') renderCounterexample();
     else if (current.mode === 'synthesize') renderSynthesize();
     else if (current.mode === 'proof') renderProof();
+    else if (current.mode === 'synoptic') renderSynoptic();
+    else if (current.mode === 'mindseye') renderMindsEye();
     else renderCards();
     if (current.settled) { renderSolution(); restoreFeedback(); }
     else if (current.feedback) restoreFeedback();
@@ -596,8 +739,9 @@
       scene.setReveal(current.settled);
       scene.setSpeed(state.settings.speed);
       scene.seek(savedPosition);
-      scene.setPlaying(play && state.settings.autoplay && !current.settled && current.mode !== 'synthesize');
+      scene.setPlaying(play && state.settings.autoplay && !current.settled && current.mode !== 'synthesize' && current.mode !== 'mindseye');
       if (current.mode === 'synthesize') syncSynthesisCanvas();
+      if (current.mode === 'mindseye') syncMindsEyeVeil();
     }
     renderInstrumentBar();
     save();
@@ -631,9 +775,9 @@
   }
   function displayedStepText(step, hidden) { return hidden.has(step.id) ? problem.concealWorkedValues?Engine.gapOperationText(step,problem.steps.find(s=>s.id===current.gapStepId)?.gap):step.explanation : step.math; }
   function cardMath(step, inSequence, hidden) {
-    if (!isGap(step)) return '<span class="' + (hidden.has(step.id) ? 'operation-text' : 'math') + '">' + esc(displayedStepText(step, hidden)) + '</span>';
+    if (!isGap(step)) return '<span class="' + (hidden.has(step.id) ? 'operation-text' : 'math') + '">' + (hidden.has(step.id) ? esc(displayedStepText(step, hidden)) : mathHTML(displayedStepText(step, hidden))) + '</span>';
     const g = step.gap;
-    return '<span class="math">' + esc(g.before) + (inSequence ? '<input class="gap-input" data-gap="' + esc(step.id) + '" aria-label="Missing value for ' + esc(g.before + g.after) + '" type="text" autocomplete="off" spellcheck="false" placeholder="?" value="' + esc(current.gapValues[step.id] || '') + '"' + (current.settled ? ' disabled' : '') + '>' : '<span class="gap-placeholder">?</span>') + esc(g.after) + '</span>';
+    return '<span class="math">' + mathHTML(g.before) + (inSequence ? '<input class="gap-input" data-gap="' + esc(step.id) + '" aria-label="Missing value for ' + esc(g.before + g.after) + '" type="text" autocomplete="off" spellcheck="false" placeholder="?" value="' + esc(current.gapValues[step.id] || '') + '"' + (current.settled ? ' disabled' : '') + '>' : '<span class="gap-placeholder">?</span>') + mathHTML(g.after) + '</span>';
   }
   function renderCards(focusKey) {
     const hidden = concealedCalculations();
@@ -674,9 +818,17 @@
       const counterex=current.mode==='counterexample';
       const synth=current.mode==='synthesize';
       const proofMode=current.mode==='proof';
+      const synMode=current.mode==='synoptic';
+      const meMode=current.mode==='mindseye';
       const skipped=current.outcome==='skipped';
-      const title=skipped?'Scenario skipped.':current.outcome==='reviewed'?'Worked solution revealed.':current.outcome==='written'?'Numerical checks correct. Review your argument.':independent?'Your numerical answers are correct.':critique?'You spotted and diagnosed the flaw.':counterex?'Counterexample verified — conjecture disproved.':synth?'Model synthesised — all constraints locked in.':proofMode?'Q.E.D. — proof verified.':'Your reasoning holds together.';
-      const body=skipped?'This scenario was recorded as skipped. You can review the worked reasoning below before trying fresh values.':current.outcome==='reviewed'?'Follow each operation and connect it back to the moving model. This scenario is recorded as reviewed.':current.outcome==='written'?'This proof or interpretation is not automatically marked. Compare your written argument with every review criterion below; this is recorded separately from independent numerical success.':independent?'Now compare your written method with the solution below. A correct number alone does not verify every step.':critique?'Compare the repaired step with the full worked reasoning below, then test a perturbation on the graph.':counterex?'A single concrete contradiction refutes a universal claim. Read the repaired principle above and explore the worked model below.':synth?'Every geometric and physical constraint is met simultaneously. Read why the parameters decouple above, then inspect the worked model below.':proofMode?'Every logical stage from premise to conclusion holds without circularity or gaps. Review the proof summary above and explore the worked steps below.':'Each step follows the information it needs. Other orders can also be valid when the steps are independent.';
+      if(meMode && mindsEyeResult){
+        const kind = mindsEyeResult.ok ? 'success' : 'hint';
+        const title = mindsEyeResult.score === 3 ? 'Sharp Mind’s Eye (3/3) — veil lifted!' : mindsEyeResult.ok ? 'Strong mental forecast (' + mindsEyeResult.score + '/3) — veil lifted.' : 'Useful surprise (' + mindsEyeResult.score + '/3) — compare with the live graph.';
+        showFeedback(kind, title, mindsEyeResult.message, '<p class="microcopy">The blue dashed marker shows your mental landmark alongside the true gold landmark.</p>');
+        return;
+      }
+      const title=skipped?'Scenario skipped.':current.outcome==='reviewed'?'Worked solution revealed.':current.outcome==='written'?'Numerical checks correct. Review your argument.':independent?'Your numerical answers are correct.':critique?'You spotted and diagnosed the flaw.':counterex?'Counterexample verified — conjecture disproved.':synth?'Model synthesised — all constraints locked in.':proofMode?'Q.E.D. — proof verified.':synMode?'All linked parts exact!':'Your reasoning holds together.';
+      const body=skipped?'This scenario was recorded as skipped. You can review the worked reasoning below before trying fresh values.':current.outcome==='reviewed'?'Follow each operation and connect it back to the moving model. This scenario is recorded as reviewed.':current.outcome==='written'?'This proof or interpretation is not automatically marked. Compare your written argument with every review criterion below; this is recorded separately from independent numerical success.':independent?'Now compare your written method with the solution below. A correct number alone does not verify every step.':critique?'Compare the repaired step with the full worked reasoning below, then test a perturbation on the graph.':counterex?'A single concrete contradiction refutes a universal claim. Read the repaired principle above and explore the worked model below.':synth?'Every geometric and physical constraint is met simultaneously. Read why the parameters decouple above, then inspect the worked model below.':proofMode?'Every logical stage from premise to conclusion holds without circularity or gaps. Review the proof summary above and explore the worked steps below.':synMode?'Every linked stage carried cleanly without error propagation. Explore the worked model and perturbation lab below.':'Each step follows the information it needs. Other orders can also be valid when the steps are independent.';
       showFeedback(skipped?'hint':'success',title,body,'<p class="microcopy">'+esc(current.outcome==='clean'?'First attempt, no hints.':current.outcome==='assisted'?'Solved after practice or a hint.':'You can try the same topic with fresh values next.')+'</p>');
     } else if(current.feedback) showFeedback(current.feedback.kind,current.feedback.title,current.feedback.body);
   }
@@ -699,6 +851,14 @@
       text = nextUnfilled
         ? 'Focus on ' + nextUnfilled.role + ': make sure it uses only the stated premise or previous verified lines — never assume the conclusion.'
         : 'Every slot looks strong! Click Check proof to verify your full logical chain.';
+    } else if(current.mode === 'synoptic' && synopticInvestigation){
+      const firstUnsolved = synopticInvestigation.parts.find(p => {
+        const audited = synopticAudit?.parts?.find(a => a.id === p.id);
+        return !audited || audited.status !== 'exact';
+      }) || synopticInvestigation.parts[0];
+      text = firstUnsolved.label + ': ' + firstUnsolved.hint;
+    } else if(current.mode === 'mindseye' && mindsEyeChallenge){
+      text = 'Check the leading sign and derivative of the equations on the left: evaluate mentally at the start, midpoint (' + mindsEyeChallenge.midX + '), and end of the domain to locate ' + mindsEyeChallenge.landmarkDesc + '.';
     } else {
       const selected = new Set(current.order);
       const next = problem.steps.find(s=>!selected.has(s.id) && s.requires.every(id=>selected.has(id)));
@@ -712,6 +872,7 @@
     for(const el of document.querySelectorAll('[data-answer]')) current.inputs[Number(el.dataset.answer)] = el.value;
     for(const el of document.querySelectorAll('[data-gap]')) current.gapValues[el.dataset.gap] = el.value;
     for(const el of document.querySelectorAll('[data-ce-field]')) counterexampleInputs[el.dataset.ceField] = el.value;
+    for(const el of document.querySelectorAll('[data-syn-part]')) synopticInputs[el.dataset.synPart] = el.value;
     if(current.mode==='solve') current.notes=$('working-notes').value;
   }
   function check() {
@@ -751,6 +912,38 @@
         save(); return;
       }
       proofAudit = result;
+    }else if(current.mode==='synoptic'){
+      result = Engine.verifySynopticInvestigation(synopticInvestigation, synopticInputs);
+      if(result.kind === 'incomplete'){
+        showFeedback('hint','Complete every linked part.',result.message);
+        const empty = [...document.querySelectorAll('[data-syn-part]')].find(e=>Engine.parseNumber(e.value)===null); if(empty) empty.focus();
+        save(); return;
+      }
+      synopticAudit = result;
+    }else if(current.mode==='mindseye'){
+      result = Engine.verifyMindsEye(mindsEyeChallenge, mindsEyeAnswers);
+      if(result.kind === 'incomplete'){
+        showFeedback('hint','Commit all three predictions first.',result.message);
+        save(); return;
+      }
+      mindsEyeResult = result;
+      current.attempts++;
+      if(!result.ok && result.errorCode) logDiagnostic(result.errorCode);
+      settle(result.ok ? (current.attempts===1&&!current.hinted&&!current.revealed?'clean':'assisted') : 'reviewed');
+      scene?.setVeil(null);
+      scene?.setReveal(true);
+      scene?.setStepFocus({ kind: 'point', x: result.trueX, y: result.trueY, compareX: result.predX, label: 'True landmark (' + result.trueX + ')' });
+      scene?.setPlaying(true);
+      $('live-readouts').hidden = !state.settings.readouts;
+      renderMindsEye();
+      renderSolution();
+      restoreFeedback();
+      syncActions();
+      renderInstrumentBar();
+      announce(result.message);
+      $('next-scenario').focus({preventScroll:true});
+      save();
+      return;
     }else{
       if(current.order.length < problem.steps.length){
         showFeedback('hint','Your explanation needs more steps.','Build a sequence using '+problem.steps.length+' correct cards, then check the relationships between them.');save();return;
@@ -770,9 +963,10 @@
       else if(current.mode==='counterexample')renderCounterexample();
       else if(current.mode==='synthesize')renderSynthesize();
       else if(current.mode==='proof')renderProof();
+      else if(current.mode==='synoptic')renderSynoptic();
       else renderCards();
       scene?.setReveal(true);$('live-readouts').hidden=!state.settings.readouts;
-      announce(current.mode==='solve'?'The numerical answers are correct. Compare your working below.':current.mode==='critique'?'Flaw identified and diagnosed. Compare the repaired reasoning below.':current.mode==='counterexample'?'Counterexample verified and conjecture disproved.':current.mode==='synthesize'?'Model synthesised! Every constraint is satisfied.':current.mode==='proof'?'Q.E.D. Your proof is logically airtight.':'Correct. Your reasoning holds together.');
+      announce(current.mode==='solve'?'The numerical answers are correct. Compare your working below.':current.mode==='critique'?'Flaw identified and diagnosed. Compare the repaired reasoning below.':current.mode==='counterexample'?'Counterexample verified and conjecture disproved.':current.mode==='synthesize'?'Model synthesised! Every constraint is satisfied.':current.mode==='proof'?'Q.E.D. Your proof is logically airtight.':current.mode==='synoptic'?'All linked parts exact!':'Correct. Your reasoning holds together.');
       const next=$('next-scenario');next.focus({preventScroll:true});
     }else{
       invalidStep=result.stepId||null;
@@ -782,11 +976,13 @@
         logDiagnostic(result.errorCode);
       }
       const body=current.mode==='solve'?result.results.filter(r=>!r.ok).map((r)=>r.message).join(' '):result.message;
-      current.feedback={kind:'error',title:current.mode==='solve'?'Revisit your calculation.':current.mode==='critique'?'Re-examine the proposed steps.':current.mode==='counterexample'?'Not a counterexample yet.':current.mode==='synthesize'?'Keep shaping your model.':current.mode==='proof'?'There is a logical flaw in your proof.':'There is a relationship to revisit.',body};
+      const errTitle = current.mode==='solve'?'Revisit your calculation.':current.mode==='critique'?'Re-examine the proposed steps.':current.mode==='counterexample'?'Not a counterexample yet.':current.mode==='synthesize'?'Keep shaping your model.':current.mode==='proof'?'There is a logical flaw in your proof.':current.mode==='synoptic'?(result.ecfCount>0?'Error-Carried-Forward method marks awarded!':'Revisit your linked parts.'):'There is a relationship to revisit.';
+      current.feedback={kind:current.mode==='synoptic'&&result.ecfCount>0?'hint':'error',title:errTitle,body};
       if(current.mode==='critique')renderCritique();
       else if(current.mode==='counterexample')renderCounterexample();
       else if(current.mode==='synthesize')renderSynthesize();
       else if(current.mode==='proof')renderProof();
+      else if(current.mode==='synoptic')renderSynoptic();
       else if(current.mode!=='solve')renderCards();
       restoreFeedback();announce(body);
     }
@@ -806,13 +1002,20 @@
   }
   function reveal() {
     if(!current.settled){current.revealed=true;settle('reviewed');}
+    if(current.mode==='mindseye'){
+      scene?.setVeil(null);
+      scene?.setPlaying(true);
+    }
     renderSolution();restoreFeedback();syncActions();
     if(current.mode==='solve')renderAnswerFields();
     else if(current.mode==='critique')renderCritique();
     else if(current.mode==='counterexample')renderCounterexample();
     else if(current.mode==='synthesize')renderSynthesize();
     else if(current.mode==='proof')renderProof();
+    else if(current.mode==='synoptic')renderSynoptic();
+    else if(current.mode==='mindseye')renderMindsEye();
     else renderCards();
+    renderInstrumentBar();
     scene?.setReveal(true);$('live-readouts').hidden=!state.settings.readouts;save();announce('Worked solution shown. This is recorded as reviewed.');
   }
   function formatAnswer(value, precision) {
@@ -825,7 +1028,7 @@
     renderPrerequisites();
     $('solution-steps').innerHTML=problem.steps.map(s=>{
       const cue = Engine.extractStepVisualCue(s, problem);
-      return '<li data-step-id="'+esc(s.id)+'"'+(cue?' class="step-focusable" tabindex="0"':'')+'><div class="solution-math">'+esc(s.math)+'</div><p class="solution-explanation">'+esc(s.explanation)+'</p>'+(cue?'<span class="step-cue-tag">↗ '+esc(cue.label)+' · hover or click to focus graph</span>':'')+'</li>';
+      return '<li data-step-id="'+esc(s.id)+'"'+(cue?' class="step-focusable" tabindex="0"':'')+'><div class="solution-math">'+mathHTML(s.math)+'</div><p class="solution-explanation">'+esc(s.explanation)+'</p>'+(cue?'<span class="step-cue-tag">↗ '+esc(cue.label)+' · hover or click to focus graph</span>':'')+'</li>';
     }).join('');
     $('insight').textContent=problem.insight;
     $('transfer').textContent=problem.transfer;
@@ -1120,7 +1323,7 @@
   }
   function syncActions(){
     $('check-answer').hidden=current.settled;
-    $('check-answer').textContent=current.mode==='solve'?'Check my answers':current.mode==='critique'?'Check critique':current.mode==='counterexample'?'Check counterexample':current.mode==='synthesize'?'Check my model':current.mode==='proof'?'Check proof':'Check reasoning';
+    $('check-answer').textContent=current.mode==='solve'?'Check my answers':current.mode==='critique'?'Check critique':current.mode==='counterexample'?'Check counterexample':current.mode==='synthesize'?'Check my model':current.mode==='proof'?'Check proof':current.mode==='synoptic'?'Check parts':current.mode==='mindseye'?'Lift veil & test mind’s eye':'Check reasoning';
     $('next-scenario').hidden=!current.settled;
     $('next-scenario').textContent=state.settings.length&&state.session.length>=state.settings.length?'See session review':'Next scenario';
     $('hint-button').hidden=current.settled;
@@ -1187,7 +1390,10 @@
     $('play-icon').setAttribute('d',frame.playing?'M6 4v12M14 4v12':'M6 3l10 7-10 7z');
     const readouts=Array.isArray(frame.readouts)?frame.readouts:[];
     $('live-readouts').innerHTML=readouts.slice(0,3).map(r=>'<span>'+esc(r.label)+'<strong>'+esc(typeof r.value==='number'?(Number.isFinite(r.value)?Number(r.value.toFixed(2)):'undefined'):r.value)+' '+esc(r.unit||'')+'</strong></span>').join('');
-    $('live-readouts').hidden=!state.settings.readouts||!!(problem.scene.concealReadouts&&!current.settled);
+    const veiled = Boolean(frame.hasVeil || (current.mode === 'mindseye' && !current.settled));
+    $('live-readouts').hidden = veiled || !state.settings.readouts || !!(problem.scene.concealReadouts && !current.settled);
+    const pb = document.querySelector('.playback');
+    if(pb) pb.hidden = veiled;
     if(frame.instrumentReadout && activeInstrument !== 'none'){
       $('instrument-param-value').textContent = frame.instrumentReadout.paramText || '';
       $('instrument-readout').textContent = frame.instrumentReadout.summary || '';
@@ -1507,6 +1713,54 @@
     current.feedback = null; $('feedback').hidden = true;
     renderProof();
   });
+  $('synoptic-workspace').addEventListener('input',e=>{
+    if(e.target.matches('[data-syn-part]')){
+      synopticInputs[e.target.dataset.synPart] = e.target.value;
+    }
+  });
+  $('synoptic-workspace').addEventListener('keydown',e=>{
+    if(e.key==='Enter' && e.target.matches('[data-syn-part]')){e.preventDefault();check();}
+  });
+  $('mindseye-workspace').addEventListener('click',e=>{
+    if(current.settled) return;
+    const shapeBtn = e.target.closest('[data-me-shape]');
+    if(shapeBtn){
+      mindsEyeAnswers.shape = shapeBtn.dataset.meShape;
+      current.feedback = null; $('feedback').hidden = true;
+      renderMindsEye();
+      return;
+    }
+    const midBtn = e.target.closest('[data-me-mid]');
+    if(midBtn){
+      mindsEyeAnswers.midSign = midBtn.dataset.meMid;
+      current.feedback = null; $('feedback').hidden = true;
+      renderMindsEye();
+    }
+  });
+  $('me-landmark-slider').addEventListener('input',e=>{
+    if(current.settled || !mindsEyeChallenge) return;
+    const u = Number(e.target.value) / 100;
+    mindsEyeAnswers.landmarkU = u;
+    const ch = mindsEyeChallenge;
+    const predX = ch.xMin + u * (ch.xMax - ch.xMin);
+    const xShort = (ch.xLabel || 'x').split(' ')[0];
+    $('me-landmark-val').textContent = xShort + ' = ' + predX.toFixed(2) + ' (range ' + ch.xMin.toFixed(1) + ' to ' + ch.xMax.toFixed(1) + ')';
+    syncMindsEyeVeil();
+  });
+  $('math-keypad').addEventListener('click',e=>{
+    const btn = e.target.closest('.math-key-btn'); if(!btn) return;
+    const input = $('symbolic-input'); if(!input) return;
+    const ins = btn.dataset.insert || '';
+    const back = Number(btn.dataset.back || 0);
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    input.value = input.value.slice(0, start) + ins + input.value.slice(end);
+    const pos = Math.max(0, start + ins.length - back);
+    input.focus();
+    input.setSelectionRange(pos, pos);
+    updateSymbolicPreview();
+  });
+  $('symbolic-input').addEventListener('input',updateSymbolicPreview);
   $('solution-steps').addEventListener('mouseover',e=>{
     const li = e.target.closest('li[data-step-id]');if(!li || !problem)return;
     const step = problem.steps.find(s => s.id === li.dataset.stepId);
@@ -1671,7 +1925,7 @@
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape')return;
     if(e.target.matches('input,textarea,select,button')||document.querySelector('dialog[open]'))return;
-    if(e.code==='Space'&&!summaryVisible){e.preventDefault();scene?.setPlaying(!scene.getState().playing);}
+    if(e.code==='Space'&&!summaryVisible&&!(current?.mode==='mindseye'&&!current?.settled)){e.preventDefault();scene?.setPlaying(!scene.getState().playing);}
   });
   document.addEventListener('visibilitychange',()=>{if(document.hidden){scene?.setPlaying(false);save();}});
   window.addEventListener('pagehide',save);

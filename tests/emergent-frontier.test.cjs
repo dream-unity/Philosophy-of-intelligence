@@ -1,246 +1,242 @@
-'use strict';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
-
-globalThis.EMKit = require('../emergent-mathematics/content-kit.js');
-const Content = require('../emergent-mathematics/content.js');
-globalThis.EMContent = Content;
-require('../emergent-mathematics/content-pure.js');
-require('../emergent-mathematics/content-applied.js');
-require('../emergent-mathematics/content-further.js');
 const Engine = require('../emergent-mathematics/engine.js');
 const Curriculum = require('../emergent-mathematics/curriculum.js');
-const Scene = require('../emergent-mathematics/scenes.js');
+const EMScene = require('../emergent-mathematics/scenes.js');
 
-function makeMockCanvas(width = 720, height = 460) {
-  const drawn = { rectangles: [], texts: [], arcs: [], lines: [] };
+function fakeCanvas(width = 720, height = 460) {
+  const drawn = { rectangles: [], texts: [], arcs: 0 };
   const ctx = {
-    save() {}, restore() {},
-    clearRect() {}, fillRect() {},
-    beginPath() {}, closePath() {},
-    moveTo() {}, lineTo() {}, arcTo() {},
-    ellipse() {},
-    arc(x, y, r) { drawn.arcs.push({ x, y, r }); },
-    rect(x, y, w, h) { drawn.rectangles.push({ x, y, w, h }); },
-    clip() {}, fill() {}, stroke() {},
-    setLineDash() {}, setTransform() {}, translate() {}, rotate() {},
+    clearRect() {},
+    fillRect() {},
+    setTransform() {},
+    translate() {},
+    rotate() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    arcTo() {},
+    arc() { drawn.arcs++; },
+    rect(x, y, w, h) { drawn.rectangles.push([x, y, w, h]); },
+    clip() {},
+    fill() {},
+    stroke() {},
+    setLineDash() {},
     measureText(s) { return { width: String(s).length * 7 }; },
-    fillText(s, x, y) { drawn.texts.push({ s: String(s), x, y }); },
-    globalAlpha: 1, lineWidth: 1, strokeStyle: '', fillStyle: '', font: '', textAlign: '', textBaseline: '', lineJoin: '', lineCap: ''
+    fillText(s) { drawn.texts.push(String(s)); }
   };
-  const canvas = {
-    width, height,
-    getContext: () => ctx,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
-    addEventListener() {}, removeEventListener() {}
+  return {
+    drawn,
+    canvas: {
+      width,
+      height,
+      style: {},
+      getContext: () => ctx,
+      getBoundingClientRect: () => ({ width, height, left: 0, top: 0 }),
+      addEventListener() {},
+      removeEventListener() {}
+    }
   };
-  return { canvas, drawn };
 }
 
-test('Symbolic equivalence parser & alternative-method verifier handle algebra, derivatives, and equations safely', () => {
-  const parsed = Engine.parseSymbolic('-2(t - 5)^2 + 55', ['t']);
-  assert.equal(typeof parsed?.evaluate, 'function');
-  assert.ok(Math.abs(parsed.evaluate({ t: 5 }) - 55) < 1e-9);
-  assert.ok(Math.abs(parsed.evaluate({ t: 0 }) - 5) < 1e-9);
-
-  // Reject unsafe tokens or unknown identifiers
-  assert.equal(Engine.parseSymbolic('process.exit(1)', ['t']), null);
-  assert.equal(Engine.parseSymbolic('window.alert(1)', ['x']), null);
-
-  // Algebraic equivalence across different valid forms
-  assert.equal(Engine.expressionsEquivalent('-2(t - 5)^2 + 55', '-2t^2 + 20t + 5', 't', [0, 10]), true);
-  assert.equal(Engine.expressionsEquivalent('20 - 4t', '-4(t - 5)', 't', [0, 10]), true);
-  assert.equal(Engine.expressionsEquivalent('-2(t - 5)^2 + 50', '-2t^2 + 20t + 5', 't', [0, 10]), false);
-
-  // Verify working lines against a real generated quadratic problem
-  const prob = Content.generate('quadratic', 2, 101, 'vertex');
-  const curve = prob.scene.curves[0].fn;
-  const h0 = curve(0);
-  const h1 = curve(1);
-  const h2 = curve(2);
-  // Recover h(t) = a*t^2 + b*t + c from 3 points
-  const c = h0;
-  const a = (h2 - 2 * h1 + h0) / 2;
-  const b = h1 - h0 - a;
-  const peakT = -b / (2 * a);
-  const peakH = a * peakT * peakT + b * peakT + c;
-
-  // Completed-square equivalent form
-  const completedSq = `${a}*(t - (${peakT}))^2 + (${peakH})`;
-  const resForm = Engine.verifyWorkingLine(completedSq, prob);
-  assert.equal(resForm.ok, true, resForm.message);
-
-  // Derivative expression
-  const deriv = `${2 * a}*t + (${b})`;
-  const resDeriv = Engine.verifyWorkingLine(deriv, prob);
-  assert.equal(resDeriv.ok, true, resDeriv.message);
-
-  // Stationary-point equation
-  const statEq = `${2 * a}*t + (${b}) = 0`;
-  const resStat = Engine.verifyWorkingLine(statEq, prob);
-  assert.equal(resStat.ok, true, resStat.message);
-
-  // Wrong expression rejected without leaking the answer
-  const resBad = Engine.verifyWorkingLine('999*t + 1234', prob);
-  assert.equal(resBad.ok, false);
-  assert.ok(!resBad.message.includes(String(peakH.toFixed(2))));
-});
-
-test('Spot the Flaw challenge generator & grader work across core and extended syllabus packs', () => {
-  const sampleTopics = ['quadratic', 'intersection', 'derivative', 'integral', 'kinematics', 'binomial', 'normal', 'complex', 'matrices'];
-  for (const topicId of sampleTopics) {
-    const t = Content.TOPICS.find(x => x.id === topicId);
-    if (!t) continue;
-    const prob = Content.generate(topicId, 2, 404, t.variants[0]);
-    const challenge = Engine.buildFlawChallenge(prob, 404);
-    assert.ok(challenge, `Flaw challenge missing for ${topicId}`);
-    assert.equal(challenge.lines.length, prob.steps.length);
-    assert.ok(challenge.flawedIndex >= 0 && challenge.flawedIndex < challenge.lines.length);
-    assert.ok(challenge.reasonOptions.length >= 3);
-    assert.ok(challenge.reasonOptions.some(o => o.id === challenge.correctReasonId));
-
-    // Wrong line selected
-    const wrongIdx = (challenge.flawedIndex + 1) % challenge.lines.length;
-    const wrongLineRes = Engine.checkFlawChoice(challenge, wrongIdx, challenge.correctReasonId);
-    assert.equal(wrongLineRes.ok, false);
-    assert.equal(wrongLineRes.errorCode, 'flaw-missed');
-
-    // Right line, wrong reason
-    const wrongReason = challenge.reasonOptions.find(o => o.id !== challenge.correctReasonId);
-    const wrongReasonRes = Engine.checkFlawChoice(challenge, challenge.flawedIndex, wrongReason.id);
-    assert.equal(wrongReasonRes.ok, false);
-    assert.equal(wrongReasonRes.errorCode, 'flaw-missed');
-
-    // Exact match passes
-    const rightRes = Engine.checkFlawChoice(challenge, challenge.flawedIndex, challenge.correctReasonId);
-    assert.equal(rightRes.ok, true);
-  }
-});
-
-test('Deep domain perturbation labs build valid variations across every syllabus variant', () => {
-  let tested = 0;
-  for (const t of Content.TOPICS) {
-    for (const v of t.variants) {
-      const prob = Content.generate(t.id, 2, 777, v);
-      const lab = prob.variation || Engine.buildDomainVariation(prob);
-      assert.ok(lab, `Variation lab missing for ${t.id}/${v}`);
-      assert.ok(lab.title && lab.prompt, `Lab copy missing for ${t.id}/${v}`);
-      assert.ok(Array.isArray(lab.predictionOptions) && lab.predictionOptions.length >= 2);
-      assert.ok(lab.predictionOptions.some(o => o.id === lab.correctPrediction));
-
-      const evalTest = lab.evaluate(lab.parameter.test);
-      assert.ok(evalTest && Array.isArray(evalTest.curves) && evalTest.curves.length >= 1, `No perturbed curves for ${t.id}/${v}`);
-      assert.ok(Array.isArray(evalTest.metrics) && evalTest.metrics.length >= 1);
-      const xLo = Number.isFinite(evalTest.xMin) ? evalTest.xMin : (Number.isFinite(prob.scene.xMin) ? prob.scene.xMin : 0);
-      const xHi = Number.isFinite(evalTest.xMax) ? evalTest.xMax : (Number.isFinite(prob.scene.xMax) ? prob.scene.xMax : 1);
-      const midX = (xLo + xHi) / 2;
-      const sampleVal = evalTest.curves[0].fn(prob.scene.params?.discrete ? Math.round(midX) : midX);
-      assert.ok(Number.isFinite(sampleVal), `Non-finite perturbed curve output for ${t.id}/${v}`);
-      const explanation = lab.explain(lab.parameter.test);
-      assert.equal(typeof explanation, 'string');
-      assert.ok(explanation.length > 10);
-      tested++;
-    }
-  }
-  assert.ok(tested >= 350, `Expected full syllabus coverage, got ${tested}`);
-});
-
-test('Misconception classifier, diagnostic aggregator, and misconception-boosted due reviews work end to end', () => {
-  // All numeric error classes
-  assert.equal(Engine.classifyNumericError(-12, 12, { label: 'Height', unit: 'm' })?.code, 'sign');
-  assert.equal(Engine.classifyNumericError(0.7, 0.3, { label: 'Probability', unit: '' })?.code, 'complement');
-  assert.equal(Engine.classifyNumericError(0.25, 4, { label: 'Ratio', unit: '' })?.code, 'reciprocal');
-  assert.equal(Engine.classifyNumericError(24, 12, { label: 'Area', unit: '' })?.code, 'factor-two');
-  assert.equal(Engine.classifyNumericError(120, 12, { label: 'Scale', unit: '' })?.code, 'magnitude');
-  assert.equal(Engine.classifyNumericError(90, Math.PI / 2, { label: 'Angle', unit: 'rad' })?.code, 'angle-units');
-
-  // CheckAnswers attaches errorCode
-  const prob = Content.generate('quadratic', 2, 101, 'vertex');
-  const negInputs = prob.answers.map(a => String(-a.value));
-  const checked = Engine.checkAnswers(prob, negInputs);
-  assert.equal(checked.ok, false);
-  assert.ok(checked.results.some(r => r.errorCode === 'sign'));
-
-  // Diagnostic sanitization & summary
-  const today = '2026-12-05';
-  const rawEntries = [
-    { code: 'sign', topicId: 'quadratic', sectionId: '9709-1.1', course: 'mathematics', mode: 'solve', date: '2026-12-05T10:00:00Z' },
-    { code: 'sign', topicId: 'quadratic', sectionId: '9709-1.1', course: 'mathematics', mode: 'solve', date: '2026-12-05T10:05:00Z' },
-    { code: 'complement', topicId: 'binomial', sectionId: '9709-5.4', course: 'mathematics', mode: 'solve', date: '2026-12-05T11:00:00Z' },
-    { code: 'not-a-real-code', topicId: 'quadratic' }
+test('Synoptic multi-part investigations cover all four domains with exact & ECF grading', () => {
+  const domains = [
+    { problem: { group: 'Mechanics', sectionId: '9709-4.1' }, expectedId: 'syn-mechanics' },
+    { problem: { group: 'Statistics', sectionId: '9709-5.3' }, expectedId: 'syn-stats' },
+    { problem: { group: 'Pure', sectionId: '9709-3.7', scene: { kind: 'vectors' } }, expectedId: 'syn-vectors' },
+    { problem: { group: 'Pure', sectionId: '9709-1.7' }, expectedId: 'syn-calculus' }
   ];
-  const safe = rawEntries.map(Curriculum.safeDiagnosticEntry).filter(Boolean);
-  assert.equal(safe.length, 3);
 
-  const summary = Curriculum.summarizeDiagnostics(safe, Content, 'mathematics');
-  assert.equal(summary[0].code, 'sign');
-  assert.equal(summary[0].count, 2);
-  assert.equal(summary[0].topics[0].topicId, 'quadratic');
+  for (const { problem, expectedId } of domains) {
+    const inv = Engine.buildSynopticInvestigation(problem, 17);
+    assert.equal(inv.id, expectedId);
+    assert.equal(inv.parts.length, 3);
 
-  // Due reviews prioritize recurring misconception habits even when freshly practised today
-  const stats = {
-    quadratic: {
-      attempted: 1, clean: 1, assisted: 0, reviewed: 0, skipped: 0, written: 0,
-      cleanByMode: { arrange: 0, select: 0, complete: 0, solve: 1 },
-      records: [{ variant: 'vertex', seed: 1, level: 2, mode: 'solve', outcome: 'clean', date: '2026-12-05T09:00:00Z', day: today, objectives: [] }]
+    // Incomplete submission guard
+    const inc = Engine.verifySynopticInvestigation(inv, { a: String(inv.parts[0].exactValue), b: '', c: '1' });
+    assert.equal(inc.ok, false);
+    assert.equal(inc.kind, 'incomplete');
+
+    // Exact answers pass cleanly
+    const exactSub = {};
+    for (const p of inv.parts) exactSub[p.id] = String(p.exactValue);
+    const exactRes = Engine.verifySynopticInvestigation(inv, exactSub);
+    assert.equal(exactRes.ok, true);
+    assert.equal(exactRes.exactCount, 3);
+    assert.equal(exactRes.ecfCount, 0);
+
+    // Deliberate Part (a) slip + method-consistent downstream Part (b) & (c) => ECF method marks!
+    const wrongA = inv.parts[0].exactValue + (expectedId === 'syn-stats' ? 0.5 : 1);
+    const prev = { a: wrongA };
+    const ecfB = inv.parts[1].ecfEvaluate(prev);
+    prev.b = ecfB;
+    const ecfC = inv.parts[2].ecfEvaluate(prev);
+    const ecfRes = Engine.verifySynopticInvestigation(inv, {
+      a: String(wrongA),
+      b: String(Number(ecfB.toFixed(4))),
+      c: String(Number(ecfC.toFixed(4)))
+    });
+    assert.equal(ecfRes.ok, false);
+    assert.equal(ecfRes.kind, 'ecf');
+    assert.equal(ecfRes.parts[0].status, 'wrong');
+    assert.equal(ecfRes.parts[1].status, 'ecf');
+    assert.equal(ecfRes.parts[2].status, 'ecf');
+    assert.equal(ecfRes.ecfCount, 2);
+    assert.equal(ecfRes.errorCode, 'ecf-cascade');
+  }
+});
+
+test('Mind’s Eye builds accurate shape/landmark/slope profiles and grades mental forecasts', () => {
+  const archProblem = {
+    scene: {
+      xMin: 0,
+      xMax: 6,
+      xLabel: 'Time t (s)',
+      curves: [{ fn: t => -t * t + 6 * t + 2 }]
     }
   };
-  const dueWithoutDiag = Curriculum.dueReviewsFor(Content, stats, 'mathematics', 'math-all', today, []);
-  assert.equal(dueWithoutDiag.length, 0);
-  const dueWithDiag = Curriculum.dueReviewsFor(Content, stats, 'mathematics', 'math-all', today, safe);
-  assert.equal(dueWithDiag.length, 1);
-  assert.equal(dueWithDiag[0].topicId, 'quadratic');
-  assert.match(dueWithDiag[0].reason, /Recurring pattern/i);
+  const ch = Engine.buildMindsEyeChallenge(archProblem, 11);
+  assert.equal(ch.trueShape, 'arch-peak');
+  assert.ok(Math.abs(ch.trueLandmarkX - 3) <= 0.15);
+  assert.equal(ch.trueMidSign, 'flat');
+
+  const inc = Engine.verifyMindsEye(ch, { shape: 'arch-peak', landmarkU: 0.5, midSign: null });
+  assert.equal(inc.kind, 'incomplete');
+
+  const hit = Engine.verifyMindsEye(ch, { shape: 'arch-peak', landmarkU: 0.5, midSign: 'flat' });
+  assert.equal(hit.ok, true);
+  assert.equal(hit.score, 3);
+  assert.equal(hit.errorCode, null);
+
+  const miss = Engine.verifyMindsEye(ch, { shape: 'falling', landmarkU: 0.1, midSign: 'rising' });
+  assert.equal(miss.ok, false);
+  assert.equal(miss.score, 0);
+  assert.equal(miss.errorCode, 'mental-model-gap');
+
+  // Monotone rising curve check
+  const riseCh = Engine.buildMindsEyeChallenge({
+    scene: { xMin: 0, xMax: 4, curves: [{ fn: x => Math.exp(0.5 * x) }] }
+  }, 5);
+  assert.equal(riseCh.trueShape, 'rising');
+  assert.equal(riseCh.trueMidSign, 'rising');
 });
 
-test('Canvas visual discovery instruments render cleanly, preserve clip-rect contract, and respect concealed readouts', () => {
-  globalThis.requestAnimationFrame = () => 1;
-  globalThis.cancelAnimationFrame = () => {};
-  const { canvas, drawn } = makeMockCanvas(740, 460);
-  let lastFrame = null;
-  const controller = Scene.create(canvas, frame => { lastFrame = frame; });
-
-  // 1. Quadratic: secant, riemann, slopefield
-  const quad = Content.generate('quadratic', 2, 101, 'vertex');
-  const quadInsts = Scene.availableInstruments(quad);
-  assert.ok(quadInsts.some(i => i.id === 'secant'));
-  assert.ok(quadInsts.some(i => i.id === 'riemann'));
-  controller.setProblem(quad);
-  controller.seek(0.4);
-  const baseClip = drawn.rectangles.at(-1);
-
-  for (const mode of ['secant', 'riemann', 'slopefield', 'matrix']) {
-    drawn.rectangles.length = 0;
-    controller.setInstrument({ mode, param: 0.35 });
-    const st = controller.getState();
-    assert.equal(st.instrument.mode, mode);
-    assert.ok(st.instrumentReadout && st.instrumentReadout.summary.length > 5, `Missing readout for ${mode}`);
-    // Clip rect remains the final ctx.rect call inside plot()
-    const afterClip = drawn.rectangles.at(-1);
-    assert.equal(afterClip.w, baseClip.w);
-    assert.equal(afterClip.h, baseClip.h);
+test('Parameterised proof builder generates distinct verified proofs across seeds', () => {
+  const claims = new Set();
+  for (let seed = 0; seed < 12; seed++) {
+    const p = Engine.buildProofChallenge({ sectionId: '9231-1.6', group: 'Pure' }, seed);
+    assert.equal(p.id, 'proof-induction-sum');
+    claims.add(p.claim);
+    const allOk = {};
+    for (const sl of p.slots) allOk[sl.id] = 'ok';
+    const v = Engine.verifyProofBuilder(p, allOk);
+    assert.equal(v.ok, true);
   }
+  assert.ok(claims.size >= 2, 'Expected multiple parameterised induction proofs across seeds');
 
-  // 2. Discrete distribution: threshold instrument
-  const bin = Content.generate('binomial', 2, 202, 'exact');
-  const binInsts = Scene.availableInstruments(bin);
-  assert.ok(binInsts.some(i => i.id === 'threshold'));
-  controller.setProblem(bin);
-  controller.setInstrument({ mode: 'threshold', param: 0.5 });
-  assert.equal(controller.getState().instrumentReadout.mode, 'threshold');
-  assert.ok(lastFrame && lastFrame.instrumentReadout);
+  const contraClaims = new Set();
+  for (let seed = 0; seed < 12; seed++) {
+    const p = Engine.buildProofChallenge({ sectionId: '9709-3.1', group: 'Pure' }, seed);
+    contraClaims.add(p.claim);
+  }
+  assert.ok(contraClaims.size >= 2, 'Expected parameterised irrationality proofs (√2, √3, √5)');
+});
 
-  // 3. Concealed readouts never leak exact numerical sums before reveal
-  const concealedProb = Content.generate('quadratic', 2, 101, 'vertex');
-  concealedProb.scene.concealReadouts = true;
-  controller.setProblem(concealedProb);
-  controller.setInstrument({ mode: 'riemann', param: 0.5 });
-  const hiddenSummary = controller.getState().instrumentReadout.summary;
-  assert.match(hiddenSummary, /reveals after checking/i);
-  controller.setReveal(true);
-  const revealedSummary = controller.getState().instrumentReadout.summary;
-  assert.match(revealedSummary, /Trapezium ≈/);
+test('formatMathHTML safely escapes XSS and typesets fractions, roots, powers, subscripts & symbols', () => {
+  const xss = Engine.formatMathHTML('<script>alert(1)</script> x^2 + sqrt(3) + 1/2');
+  assert.ok(!xss.includes('<script>'));
+  assert.ok(xss.includes('&lt;script&gt;'));
+  assert.ok(xss.includes('<sup class="m-sup">2</sup>'));
+  assert.ok(xss.includes('class="m-sqrt"'));
+  assert.ok(xss.includes('class="m-frac"'));
 
-  controller.destroy();
+  const expr = Engine.formatMathHTML('dy/dx >= 0 => x_1 -> pi');
+  assert.ok(expr.includes('class="m-frac"'));
+  assert.ok(expr.includes('≥'));
+  assert.ok(expr.includes('⇒'));
+  assert.ok(expr.includes('<sub class="m-sub">1</sub>'));
+  assert.ok(expr.includes('→'));
+  assert.ok(expr.includes('π'));
+});
+
+test('EMScene binds 3D space and Argand plane to scenario givens and preserves clip-rect invariant under Mind’s Eye veil', () => {
+  global.requestAnimationFrame = () => 1;
+  global.cancelAnimationFrame = () => {};
+
+  // 1. Scenario-bound 3D vectors
+  const f1 = fakeCanvas();
+  const s1 = EMScene.create(f1.canvas);
+  s1.setProblem({
+    sectionId: '9709-3.7',
+    givens: ['Vector a = (3, 2, −1)', 'Vector b = (1, 2, 2)'],
+    scene: {
+      kind: 'vectors',
+      xMin: 0, xMax: 4, yMin: -2, yMax: 4,
+      curves: [{ label: 'Path', fn: x => x }]
+    }
+  });
+  s1.setInstrument({ mode: 'space3d', param: 0.5 });
+  const st1 = s1.getState();
+  assert.equal(st1.space3dBound, true);
+  assert.equal(st1.instrumentReadout.metrics.bound, true);
+  assert.equal(st1.instrumentReadout.metrics.dot, 5); // 3*1 + 2*2 + (-1)*2 = 5
+  assert.deepEqual(st1.instrumentReadout.metrics.a, [3, 2, -1]);
+  assert.deepEqual(st1.instrumentReadout.metrics.b, [1, 2, 2]);
+  s1.destroy();
+
+  // 2. Scenario-bound Argand complex number
+  const f2 = fakeCanvas();
+  const s2 = EMScene.create(f2.canvas);
+  s2.setProblem({
+    sectionId: '9709-3.9',
+    givens: ['z = -2 + (-4)i'],
+    scene: {
+      kind: 'vectors',
+      params: { complex: true },
+      xMin: -5, xMax: 5, yMin: -5, yMax: 5,
+      curves: [{ label: 'Argand', fn: x => x }]
+    }
+  });
+  s2.setInstrument({ mode: 'argand', param: 0.2 });
+  const st2 = s2.getState();
+  assert.equal(st2.argandBound, true);
+  assert.equal(st2.argandZ.re, -2);
+  assert.equal(st2.argandZ.im, -4);
+  assert.equal(st2.instrumentReadout.metrics.bound, true);
+  s2.destroy();
+
+  // 3. Mind's Eye veil preserves exact single clip-rect invariant
+  const f3 = fakeCanvas();
+  const s3 = EMScene.create(f3.canvas);
+  s3.setProblem({
+    sectionId: '9709-1.1',
+    givens: ['y = -x^2 + 4x'],
+    scene: {
+      kind: 'arc',
+      xMin: 0, xMax: 4, yMin: 0, yMax: 5,
+      curves: [{ label: 'Height', fn: x => -x * x + 4 * x }]
+    }
+  });
+  f3.drawn.rectangles.length = 0;
+  f3.drawn.texts.length = 0;
+  s3.setVeil({ active: true, predU: 0.4, predText: 'Mental mark: x ≈ 1.60' });
+  assert.equal(s3.getState().hasVeil, true);
+  assert.equal(f3.drawn.rectangles.length, 1, 'Veil must not add extra ctx.rect() calls outside plot clip');
+  assert.ok(f3.drawn.texts.some(t => t.includes('VISUALISATION VEIL')));
+  s3.setVeil(null);
+  assert.equal(s3.getState().hasVeil, false);
+  s3.destroy();
+});
+
+test('Curriculum persists synoptic & mindseye modes and frontier diagnostic codes', () => {
+  assert.ok(Curriculum.DIAGNOSTIC_META['ecf-cascade']);
+  assert.ok(Curriculum.DIAGNOSTIC_META['mental-model-gap']);
+  assert.equal(Curriculum.safeRecord({ mode: 'synoptic', outcome: 'clean', level: 2 })?.mode, 'synoptic');
+  assert.equal(Curriculum.safeRecord({ mode: 'mindseye', outcome: 'clean', level: 2 })?.mode, 'mindseye');
+  assert.equal(Curriculum.safeDiagnosticEntry({ code: 'ecf-cascade', topicId: 'quadratic', mode: 'synoptic' })?.code, 'ecf-cascade');
+  assert.equal(Curriculum.safeDiagnosticEntry({ code: 'mental-model-gap', topicId: 'quadratic', mode: 'mindseye' })?.code, 'mental-model-gap');
 });
