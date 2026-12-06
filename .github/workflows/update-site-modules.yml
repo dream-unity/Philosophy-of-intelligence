@@ -3,7 +3,7 @@ name: Update site modules
 on:
   workflow_dispatch:
   schedule:
-    - cron: '8,23,38,53 * * * *'
+    - cron: '7-59/15 * * * *'
   push:
     branches: [main]
     paths:
@@ -34,29 +34,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          declare -A releases
-          keys=$(git config --file .gitmodules --name-only --get-regexp '^submodule\..*\.branch$' '^web-release$')
-          while IFS= read -r key; do
-            module=${key%.branch}
-            path=$(git config --file .gitmodules --get "$module.path")
-            url=$(git config --file .gitmodules --get "$module.url")
-            [[ $url =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-            [[ $(git ls-files --stage -- "$path") == "160000 "* ]]
-            # Resolve a release once so every alias gets the same commit.
-            if [[ -z ${releases[$url]:-} ]]; then
-              result=$(git -c http.https://github.com/.extraheader= ls-remote --exit-code --refs "$url" refs/heads/web-release)
-              read -r sha ref <<< "$result"
-              [[ $sha =~ ^[0-9a-f]{40}$ && $ref == refs/heads/web-release ]]
-              releases[$url]=$sha
-            fi
-            git update-index --cacheinfo "160000,${releases[$url]},$path"
-          done <<< "$keys"
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Advance published site modules'
-          # A concurrent website edit wins. The next run refreshes from main.
-          git push origin HEAD:main
+          # Re-read both release heads against fresh main if a website edit wins the push race.
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 origin refs/heads/main
+            git reset --hard FETCH_HEAD
+            declare -A releases=()
+            keys=$(git config --file .gitmodules --name-only --get-regexp '^submodule\..*\.branch$' '^web-release$')
+            while IFS= read -r key; do
+              module=${key%.branch}
+              path=$(git config --file .gitmodules --get "$module.path")
+              url=$(git config --file .gitmodules --get "$module.url")
+              [[ $url =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+              [[ $(git ls-files --stage -- "$path") == "160000 "* ]]
+              # Resolve a release once so every alias gets the same commit.
+              if [[ -z ${releases[$url]:-} ]]; then
+                result=$(git -c http.https://github.com/.extraheader= ls-remote --exit-code --refs "$url" refs/heads/web-release)
+                read -r sha ref <<< "$result"
+                [[ $sha =~ ^[0-9a-f]{40}$ && $ref == refs/heads/web-release ]]
+                releases[$url]=$sha
+              fi
+              git update-index --cacheinfo "160000,${releases[$url]},$path"
+            done <<< "$keys"
+            if git diff --cached --quiet; then exit 0; fi
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Advance published site modules'
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          echo "::error::Could not advance website module pointers after three attempts."
+          exit 1
 
       - name: Request branch publication or retry an incomplete build
         env:
