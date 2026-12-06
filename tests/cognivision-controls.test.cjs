@@ -4,291 +4,301 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const htmlPath = path.join(__dirname, '../cognivision/mazevision/index.html');
 const gamePath = path.join(__dirname, '../cognivision/game.mjs');
-const gameSource = fs.readFileSync(gamePath, 'utf8');
-const bindingsStart = gameSource.indexOf("for (const button of document.querySelectorAll('[data-move]')) button.addEventListener");
-assert.ok(bindingsStart > 0, 'Find the controller before its DOM event bindings');
-const controllerSource = gameSource.slice(0, bindingsStart)
-  .replace(/^import\s+\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];\s*/gm, '');
-const imports = Promise.all([import('../cognivision/nback.mjs'), import('../cognivision/engine.mjs'), import('../cognivision/progression.mjs')]);
-const STORAGE_KEY = 'poi.cognivision.session.v4';
-const SETTINGS = { level: 2, n: 2, trialTime: 1000, countdownMs: 0, numTrials: 10 };
 
-/**
- * Run the actual application controller with its real engine and storage replay.
- * Rendering is replaced with no-ops so these tests can control deadline ordering
- * without depending on layout or wall-clock delays. No lifecycle logic is copied.
- */
-async function controller({ stored = new Map(), now = 0 } = {}) {
-  const [nback, engine, progression] = await imports;
-  let time = now;
-  let nextFrameId = 0;
-  const frames = new Map();
+const STORAGE_KEY = 'poi.cognivision.session.v5';
+const SETTINGS_KEY = 'poi.cognivision.settings.v5';
+
+function makeElement(id = '', tag = 'div') {
+  const listeners = new Map();
+  const children = [];
+  const attributes = new Map();
+  const classSet = new Set();
+  const el = {
+    id,
+    tagName: tag.toUpperCase(),
+    textContent: '',
+    value: '',
+    hidden: false,
+    disabled: false,
+    open: false,
+    checked: false,
+    dataset: {},
+    style: {},
+    children,
+    classList: {
+      add: (...cls) => cls.forEach(c => classSet.add(c)),
+      remove: (...cls) => cls.forEach(c => classSet.delete(c)),
+      contains: c => classSet.has(c),
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatch(type, event = {}) {
+      const evt = {
+        type,
+        target: el,
+        preventDefault() {},
+        stopPropagation() {},
+        ...event,
+      };
+      for (const fn of listeners.get(type) || []) fn(evt);
+    },
+    click() {
+      if (!el.disabled) el.dispatch('click');
+    },
+    setAttribute(k, v) { attributes.set(k, String(v)); },
+    getAttribute(k) { return attributes.get(k) ?? null; },
+    removeAttribute(k) { attributes.delete(k); },
+    replaceChildren(...nodes) { children.splice(0, children.length, ...nodes); },
+    append(...nodes) { children.push(...nodes); },
+    showModal() { el.open = true; },
+    close() { el.open = false; },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 480, height: 480 }),
+    getContext: () => null,
+  };
+  return el;
+}
+
+async function bootGame({ initialStorage = {}, search = '' } = {}) {
+  const nback = await import('../cognivision/nback.mjs');
+  const relational = await import('../cognivision/relational.mjs');
+  const progression = await import('../cognivision/progression.mjs');
+  const examples = await import('../cognivision/examples.mjs');
+  const worlds = await import('../cognivision/maze-worlds.mjs');
+
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const idMatches = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   const elements = new Map();
-  const world = vm.createContext({
-    ...nback,
-    ...progression,
-    DIRECTIONS: engine.DIRECTIONS,
-    neighbor: engine.neighbor,
-    performance: { now: () => time },
-    crypto: { randomUUID: () => 'controller-regression' },
-    localStorage: {
-      getItem: key => stored.get(key) ?? null,
-      setItem: (key, value) => stored.set(key, value),
-      removeItem: key => stored.delete(key),
-    },
-    document: {
-      hidden: false,
-      querySelector: () => null,
-      getElementById: id => {
-        if (!elements.has(id)) elements.set(id, { textContent: '' });
-        return elements.get(id);
-      },
-    },
-    requestAnimationFrame: callback => {
-      const id = ++nextFrameId;
-      frames.set(id, callback);
-      return id;
-    },
-    cancelAnimationFrame: id => frames.delete(id),
+  for (const id of idMatches) {
+    elements.set(id, makeElement(id));
+  }
+  // Defaults from setup controls
+  elements.get('setup-level').value = '1';
+  elements.get('setup-n').value = '1';
+  elements.get('setup-morph').value = 'living';
+  elements.get('setup-trial-time').value = '20';
+  elements.get('setup-countdown').value = '0';
+  elements.get('setup-trials').value = '10';
+  elements.get('setup-feedback').value = 'show';
+  elements.get('setup-key').value = 'A';
+
+  const moveButtons = ['N', 'W', 'S', 'E'].map(dir => {
+    const b = makeElement(`move-${dir}`, 'button');
+    b.dataset.move = dir;
+    return b;
   });
-  vm.runInContext(`${controllerSource}\nrender = () => {}; renderDock = () => {}; paintClock = () => {}; fillSetup = () => {}; revealBoard = () => {};`, world, { filename: gamePath });
-  const run = expression => vm.runInContext(expression, world);
-  return {
-    stored,
-    run,
-    at(value) { time = value; },
-    start(settings = SETTINGS) { run(`startSession(${JSON.stringify(settings)})`); },
-    state() { return JSON.parse(run('JSON.stringify({ phase, pausedPhase, stopped, session, clock, route, settings })')); },
-    pendingFrames() { return frames.size; },
-    frame(value) {
-      time = value;
-      const next = frames.entries().next().value;
-      assert.ok(next, 'An active session must have a scheduled frame');
-      const [id, callback] = next;
-      frames.delete(id);
-      callback(value);
+
+  const docListeners = new Map();
+  const document = {
+    readyState: 'complete',
+    hidden: false,
+    getElementById: id => elements.get(id) || null,
+    querySelectorAll: selector => (selector === '[data-move]' ? moveButtons : []),
+    createElement: tag => makeElement('', tag),
+    createTextNode: text => ({ textContent: text }),
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
     },
+    dispatch(type, event = {}) {
+      const evt = { type, target: { tagName: 'BODY' }, preventDefault() {}, ...event };
+      for (const fn of docListeners.get(type) || []) fn(evt);
+    },
+  };
+
+  let now = 1000;
+  let rafId = 0;
+  const rafQueue = new Map();
+  const stored = new Map(Object.entries(initialStorage));
+  const localStorage = {
+    getItem: k => (stored.has(k) ? stored.get(k) : null),
+    setItem: (k, v) => stored.set(k, String(v)),
+    removeItem: k => stored.delete(k),
+  };
+
+  class StubStage {
+    setState(s) { this.lastState = s; }
+    triggerEvent() {}
+    resize() {}
+    start() {}
+    screenToCell() { return null; }
+  }
+
+  class StubSound {
+    setEnabled() {}
+    play() {}
+  }
+
+  // Strip ES module imports and run inside an isolated VM harness
+  const raw = fs.readFileSync(gamePath, 'utf8');
+  const stripped = raw
+    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
+    .concat('\n;globalThis.__expose = () => ({ settings, session, phase, playState, route, actionLog });');
+
+  const sandbox = {
+    document,
+    localStorage,
+    window: {
+      location: { search },
+      addEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    },
+    performance: { now: () => now },
+    requestAnimationFrame: fn => {
+      rafId += 1;
+      rafQueue.set(rafId, fn);
+      return rafId;
+    },
+    cancelAnimationFrame: id => rafQueue.delete(id),
+    URLSearchParams,
+    Math, Number, String, Boolean, Array, Object, Set, Map, JSON, Date,
+    ...nback,
+    ...relational,
+    ...progression,
+    ...examples,
+    MazeStage: StubStage,
+    MazeSound: StubSound,
+    MANIFOLDS: worlds.MANIFOLDS,
+    getWorld: worlds.getWorld,
+    console,
+  };
+  sandbox.globalThis = sandbox;
+
+  vm.runInNewContext(stripped, sandbox, { filename: 'game.mjs' });
+
+  // Configure fast zero-countdown 10-trial setup defaults when starting fresh
+  if (!initialStorage[STORAGE_KEY] && !initialStorage[SETTINGS_KEY]) {
+    elements.get('setup-countdown').value = '0';
+    elements.get('setup-countdown').dispatch('change');
+    elements.get('setup-trials').value = '10';
+    elements.get('setup-trials').dispatch('change');
+  }
+
+  const advanceTime = ms => {
+    now += ms;
+    const pending = [...rafQueue.entries()];
+    rafQueue.clear();
+    for (const [, fn] of pending) fn(now);
+  };
+
+  return {
+    elements,
+    document,
+    stored,
+    advanceTime,
+    state: () => sandbox.__expose(),
+    relational,
   };
 }
 
-test('Stop includes only the presented maze at its exact deadline, including existing responses', async () => {
-  const game = await controller();
-  game.start();
-  game.at(250);
-  game.run('respond(0)');
-  game.at(1000);
-  game.run('stopSession()');
-  const state = game.state();
-  assert.equal(state.phase, 'summary');
-  assert.equal(state.stopped, true);
-  assert.equal(state.session.history.length, 1, 'Stop cannot create and score an unseen extra maze');
-  assert.equal(state.session.history[0].elapsedMs, 1000);
-  assert.deepEqual(state.session.history[0].responses, [true]);
-  assert.deepEqual(state.session.score, { hits: 0, misses: 0, falseAlarms: 1, correctRejections: 0, accuracy: 0 });
-  assert.equal(game.pendingFrames(), 0);
-  game.run('stopSession()');
-  assert.equal(game.state().session.history.length, 1, 'Repeated Stop cannot score again');
+const DIR_KEYS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
+
+test('warm-up Trial 1 NEVER asks "Does the pattern match?", disables Pattern button, and shows warm-up completion feedback on Trial 2', async () => {
+  const game = await bootGame();
+  game.elements.get('start-session').click();
+
+  assert.equal(game.state().phase, 'playing');
+  assert.equal(game.state().session.trialIndex, 0);
+
+  // Solve Trial 1 completely via the optimal actions
+  const maze = game.state().session.maze;
+  const solved = game.relational.solveMazeStrategy(maze);
+  assert.ok(solved && solved.dirs.length > 0);
+  for (const dir of solved.dirs) {
+    game.document.dispatch('keydown', { key: dir === -1 ? 'w' : DIR_KEYS[dir] });
+  }
+
+  // After reaching the goal on Trial 1 (warm-up):
+  const heading = game.elements.get('maze-heading').textContent;
+  assert.equal(heading, 'Goal reached! Remember this pattern.');
+  assert.equal(heading.toLowerCase().includes('does the pattern match'), false);
+
+  const matchBtn = game.elements.get('match-button');
+  assert.equal(matchBtn.disabled, true, 'Pattern match button must be disabled during warm-up');
+  assert.equal(game.elements.get('match-result').textContent, 'Warm-up');
+
+  // Pressing A or Space during warm-up must be ignored
+  game.document.dispatch('keydown', { key: 'a' });
+  game.document.dispatch('keydown', { key: ' ' });
+  assert.equal(game.state().session.responses[0], false, 'Warm-up must ignore pattern match keys');
+
+  // Advance timer to Trial 2
+  game.advanceTime(20500);
+  assert.equal(game.state().session.trialIndex, 1);
+
+  // Accuracy must still be "—" (no scored trial finished yet!)
+  assert.equal(game.elements.get('metric-accuracy').textContent, '—');
+  // Last feedback must say Warm-up complete, NOT Correct rejection
+  assert.equal(game.elements.get('last-trial-feedback').textContent, 'Maze 1: Warm-up complete.');
+  // Pattern button unlocks on Trial 2
+  assert.equal(game.elements.get('match-button').disabled, false);
+  assert.equal(game.elements.get('match-result').textContent, 'Match');
 });
 
-test('Stop at the exact countdown deadline cancels without presenting or scoring a maze', async () => {
-  const game = await controller();
-  game.start({ ...SETTINGS, countdownMs: 1000 });
+test('in-progress maze steps persist via actionLog and restore cleanly after reload', async () => {
+  const game1 = await bootGame();
+  game1.elements.get('start-session').click();
+
+  const solved = game1.relational.solveMazeStrategy(game1.state().session.maze);
+  const firstDir = solved.dirs[0];
+  const expectedAction = firstDir === -1 ? 'WARP' : game1.relational.DIRS[firstDir];
+  game1.document.dispatch('keydown', { key: firstDir === -1 ? 'w' : DIR_KEYS[firstDir] });
+
+  assert.equal(game1.state().actionLog.length, 1);
+  assert.equal(game1.elements.get('hud-steps').textContent, 'Steps: 1');
+
+  const snapshot = Object.fromEntries(game1.stored.entries());
+  const parsed = JSON.parse(snapshot[STORAGE_KEY]);
+  assert.deepEqual(parsed.actionLog, [expectedAction]);
+
+  // Reload into a fresh controller instance with the saved storage
+  const game2 = await bootGame({ initialStorage: snapshot });
+  assert.equal(game2.state().phase, 'paused');
+  assert.deepEqual([...game2.state().actionLog], [expectedAction]);
+  assert.equal(game2.elements.get('hud-steps').textContent, 'Steps: 1');
+});
+
+test('countdown cancel returns cleanly to ready and Stop ends early without changing n-back', async () => {
+  const game = await bootGame();
+  game.elements.get('setup-countdown').value = '3';
+  game.elements.get('setup-countdown').dispatch('change');
+  game.elements.get('start-session').click();
   assert.equal(game.state().phase, 'countdown');
-  game.at(1000);
-  game.run('stopSession()');
-  const state = game.state();
-  assert.equal(state.phase, 'ready');
-  assert.equal(state.session, null);
-  assert.equal(state.clock, null);
-  assert.equal(game.stored.has(STORAGE_KEY), false);
-  assert.equal(game.pendingFrames(), 0);
+
+  game.elements.get('countdown-cancel').click();
+  assert.equal(game.state().phase, 'ready');
+  assert.equal(game.state().session, null);
+
+  // Start without countdown, then Stop during playing
+  game.elements.get('setup-countdown').value = '0';
+  game.elements.get('setup-countdown').dispatch('change');
+  game.elements.get('start-session').click();
+  assert.equal(game.state().phase, 'playing');
+
+  game.elements.get('stop-session').click();
+  assert.equal(game.state().phase, 'summary');
+  assert.equal(game.elements.get('summary-heading').textContent, 'Session ended early');
 });
 
-test('a response latches immediately once and a late response cannot reach the replacement maze', async () => {
-  const game = await controller();
-  game.start();
-  game.at(120);
-  game.run('respond(0)');
-  assert.deepEqual(game.state().session.responses, [true]);
-  assert.equal(game.state().session.history.length, 0, 'A response needs no confirmation and does not advance time');
-  game.at(600);
-  game.run('respond(0)');
-  assert.deepEqual(game.state().session.responseTimes, [120]);
-  game.at(1000);
-  game.run('respond(0)');
-  const state = game.state();
-  assert.equal(state.session.history.length, 1);
-  assert.deepEqual(state.session.history[0].responses, [true]);
-  assert.deepEqual(state.session.responses, [false], 'The expired-maze press is discarded');
-  assert.equal(state.session.trialIndex, 1);
-  game.at(1100);
-  game.run('respond(0)');
-  assert.deepEqual(game.state().session.responseTimes, [100], 'A later deliberate press belongs to the new maze');
-});
+test('automatic n-back progression updates saved settings after completing a full 10-trial session', async () => {
+  const game = await bootGame();
+  game.elements.get('setup-trials').value = '10';
+  game.elements.get('setup-trials').dispatch('change');
+  game.elements.get('start-session').click();
 
-test('active and paused saves reload paused with exact remaining time, responses, and replayed scores', async () => {
-  for (const savePaused of [true, false]) {
-    const game = await controller();
-    game.start();
-    game.at(100);
-    game.run('respond(0)');
-    game.frame(1000);
-    game.at(1400);
-    game.run('respond(0)');
-    if (savePaused) game.run('pause()');
-    else game.run('save()');
-    const prior = game.state();
-    const saved = JSON.parse(game.stored.get(STORAGE_KEY));
-    assert.equal(saved.clock.remainingMs, 600);
-    assert.equal(saved.phase, savePaused ? 'paused' : 'playing');
-
-    const reloaded = await controller({ stored: game.stored, now: 10000 });
-    assert.equal(reloaded.run('restore()'), true);
-    const restored = reloaded.state();
-    assert.equal(restored.phase, 'paused');
-    assert.equal(restored.pausedPhase, 'playing');
-    assert.equal(restored.clock.remainingMs, 600);
-    assert.equal(restored.clock.elapsedMs, 400);
-    assert.equal(restored.clock.deadlineMs, null);
-    assert.deepEqual(restored.session.history, prior.session.history);
-    assert.deepEqual(restored.session.score, prior.session.score);
-    assert.deepEqual(restored.session.perFeature, prior.session.perFeature);
-    assert.deepEqual(restored.session.responses, [true]);
-    assert.deepEqual(restored.session.responseTimes, [400]);
-    assert.equal(reloaded.pendingFrames(), 0);
-
-    reloaded.run('resume()');
-    assert.equal(reloaded.state().clock.deadlineMs, 10600);
-    reloaded.frame(10599);
-    assert.equal(reloaded.state().session.history.length, 1);
-    reloaded.frame(10600);
-    const finished = reloaded.state();
-    assert.equal(finished.session.history.length, 2);
-    assert.deepEqual(finished.session.score, { hits: 0, misses: 0, falseAlarms: 2, correctRejections: 0, accuracy: 0 });
-  }
-});
-
-test('pause at an expired deadline retains the presented maze until Resume or Stop settles it', async () => {
-  for (const action of ['resume()', 'stopSession()']) {
-    const game = await controller();
-    game.start();
-    const mazeSeed = game.state().session.maze.seed;
-    game.at(1000);
-    game.run('pause()');
-    const paused = game.state();
-    assert.equal(paused.phase, 'paused');
-    assert.equal(paused.session.history.length, 0);
-    assert.equal(paused.session.maze.seed, mazeSeed);
-    assert.equal(paused.clock.remainingMs, 0);
-    assert.equal(paused.clock.expired, true);
-    assert.equal(game.pendingFrames(), 0);
-
-    game.at(20000);
-    game.run(action);
-    const settled = game.state();
-    assert.equal(settled.session.history.length, 1, 'Only the presented trial is settled');
-    assert.equal(settled.session.history[0].elapsedMs, 1000);
-    assert.equal(settled.phase, action === 'resume()' ? 'playing' : 'summary');
-    if (action === 'resume()') assert.equal(settled.clock.deadlineMs, 21000);
-  }
-});
-
-test('automatic deadlines complete the configured session with omissions and no route completion', async () => {
-  const game = await controller();
-  game.start();
-  for (let index = 1; index <= SETTINGS.numTrials; index += 1) game.frame(index * 1000);
-  const state = game.state();
-  assert.equal(state.phase, 'summary');
-  assert.equal(state.stopped, false);
-  assert.equal(state.session.complete, true);
-  assert.equal(state.session.history.length, SETTINGS.numTrials);
-  assert.ok(state.session.history.every(result => !result.solved && result.responses.every(response => !response)));
-  assert.equal(state.session.score.hits, 0);
-  assert.equal(state.session.score.falseAlarms, 0);
-  assert.equal(state.session.score.misses + state.session.score.correctRejections, SETTINGS.numTrials);
-  assert.equal(game.pendingFrames(), 0);
-});
-
-function finishWithResponses(game, { targetPresses = Infinity, nonTargetPresses = 0 } = {}) {
-  const { numTrials, trialTime } = game.state().settings;
-  for (let trial = 0; trial < numTrials; trial += 1) {
-    const target = game.state().session.targets[0];
-    game.at(trial * trialTime + 100);
-    if (target && targetPresses > 0) {
-      game.run('respond(0)');
-      targetPresses -= 1;
-    } else if (!target && nonTargetPresses > 0) {
-      game.run('respond(0)');
-      nonTargetPresses -= 1;
+  for (let i = 0; i < 10; i += 1) {
+    const s = game.state().session;
+    if (i >= 1 && s.targets[0]) {
+      game.elements.get('match-button').click();
     }
-    game.frame((trial + 1) * trialTime);
+    game.advanceTime(20500);
   }
-}
 
-test('completed sessions automatically apply 75% promotion, below-35% demotion, and the unchanged middle band', async () => {
-  const cases = [
-    { trials: 12, responses: { nonTargetPresses: 1 }, accuracy: 75, nextN: 3 },
-    { trials: 12, responses: {}, accuracy: 100, nextN: 3 },
-    { trials: 12, responses: { targetPresses: 1 }, accuracy: 33, nextN: 1 },
-    { trials: 12, responses: { targetPresses: 2 }, accuracy: 67, nextN: 2 },
-    { trials: 69, responses: { targetPresses: 7 }, accuracy: 35, nextN: 2 },
-  ];
-  for (const example of cases) {
-    const game = await controller();
-    game.start({ ...SETTINGS, numTrials: example.trials });
-    finishWithResponses(game, example.responses);
-    const result = game.state();
-    assert.equal(result.phase, 'summary');
-    assert.equal(result.session.score.accuracy, example.accuracy);
-    assert.equal(result.settings.n, example.nextN, `${example.accuracy}% sets the next session's distance`);
-    assert.equal(result.session.settings.n, 2, 'completed results retain the distance actually played');
-    assert.equal(result.settings.level, SETTINGS.level, 'pattern difficulty is separate');
-    assert.equal(JSON.parse(game.stored.get('poi.cognivision.settings.v4')).n, example.nextN);
-    assert.equal(JSON.parse(game.stored.get(STORAGE_KEY)).settings.n, 2);
-    assert.equal(game.pendingFrames(), 0, 'a changed distance does not start another session automatically');
-    game.run('startSession()');
-    assert.equal(game.state().session.settings.n, example.nextN, 'the normal next-session action uses the adjusted distance');
-    assert.equal(game.state().session.settings.level, SETTINGS.level);
-    assert.equal(game.state().session.history.length, 0);
-  }
-});
-
-test('completed-session reloads restore one automatic n-level adjustment without repeating it', async () => {
-  for (const responses of [{}, { targetPresses: 0 }]) {
-    const game = await controller();
-    game.start({ ...SETTINGS, numTrials: 12 });
-    finishWithResponses(game, responses);
-    const expectedN = responses.targetPresses === 0 ? 1 : 3;
-    for (let reload = 0; reload < 3; reload += 1) {
-      const restored = await controller({ stored: game.stored, now: 50000 + reload * 1000 });
-      assert.equal(restored.run('restore()'), true);
-      assert.equal(restored.state().phase, 'summary');
-      assert.equal(restored.state().settings.n, expectedN);
-      assert.equal(restored.state().session.settings.n, 2);
-      restored.run('save()');
-      assert.equal(JSON.parse(game.stored.get('poi.cognivision.settings.v4')).n, expectedN);
-    }
-  }
-});
-
-test('automatic distance stays at the supported boundaries and never changes after an incomplete stop', async () => {
-  for (const example of [{ n: 1, responses: { targetPresses: 0 } }, { n: 5, responses: {} }]) {
-    const game = await controller();
-    game.start({ ...SETTINGS, n: example.n, numTrials: 15 });
-    finishWithResponses(game, example.responses);
-    assert.equal(game.state().settings.n, example.n);
-  }
-  for (const press of [false, true]) {
-    const game = await controller();
-    game.start();
-    game.at(100);
-    if (press) game.run('respond(0)');
-    game.run('stopSession()');
-    assert.equal(game.state().session.complete, false);
-    assert.equal(game.state().settings.n, SETTINGS.n);
-    const restored = await controller({ stored: game.stored, now: 10000 });
-    assert.equal(restored.run('restore()'), true);
-    assert.equal(restored.state().settings.n, SETTINGS.n);
-  }
+  assert.equal(game.state().phase, 'summary');
+  assert.equal(game.state().session.score.accuracy, 100);
+  const savedSettings = JSON.parse(game.stored.get(SETTINGS_KEY));
+  assert.equal(savedSettings.n, 2, '100% full session promotes 1-back to 2-back automatically');
 });

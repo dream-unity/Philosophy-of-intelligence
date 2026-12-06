@@ -1,764 +1,1171 @@
-import { DIRECTIONS, neighbor } from './engine.mjs?v=cv5';
+/**
+ * MazeVision v5 — Interactive Controller.
+ *
+ * Connects the 60fps Canvas2D MazeStage, 12-level area-free strategic engine,
+ * N-back session scheduler, Web Audio synth, and automatic progression.
+ * Includes full warm-up lockout (never asks "Does the pattern match?" on warm-up),
+ * deferred post-warmup accuracy display, and in-progress actionLog persistence.
+ */
+
 import {
   sanitizeSettings, createSession, recordResponse, finishTrial,
   createClock, clockStep, pauseClock, resumeClock,
 } from './nback.mjs?v=cv5';
 import { renderWorkedExamples } from './examples.mjs?v=cv5';
-import { getLevelRule } from './relational.mjs?v=cv5';
-import { mazeDrawing } from './drawing.mjs?v=cv5';
+import {
+  MIN_LEVEL, MAX_LEVEL, DIRS, getLevelRule,
+  createInitialPlayState, applyPlayStep, isGoalState,
+} from './relational.mjs?v=cv5';
 import { getSessionProgression } from './progression.mjs?v=auto-n1';
+import { MazeStage } from './maze-stage.mjs?v=cv5';
+import { MazeSound, MANIFOLDS, getWorld } from './maze-worlds.mjs?v=cv5';
 
 const $ = id => document.getElementById(id);
-const LABELS = { N: 'Up', E: 'Right', S: 'Down', W: 'Left' };
-const VERDICTS = { hit: 'Hit', miss: 'Miss', falseAlarm: 'False alarm', correctRejection: 'Correct rejection' };
-const STORAGE_KEY = 'poi.cognivision.session.v4';
-const SETTINGS_KEY = 'poi.cognivision.settings.v4';
-const CELL = 44;
-const PAD = 14;
+const STORAGE_KEY = 'poi.cognivision.session.v5';
+const SETTINGS_KEY = 'poi.cognivision.settings.v5';
+const MAX_ACTION_LOG = 200;
+
+const VERDICTS = {
+  hit: 'Hit',
+  miss: 'Miss',
+  falseAlarm: 'False alarm',
+  correctRejection: 'Correct rejection',
+};
+
+const LEVEL_TAGS = [
+  'Foundational', 'Causal Gates', 'Temporal Phase', 'Multi-Step Circuit',
+  'Resource Trade-Off', 'Topological Warp', 'Dynamic Rival', 'Coupled Currents',
+  'Global Inversion', 'Dual-Agent Sync', 'Adversarial Counter', 'Cross-Mechanic Synthesis',
+];
+
+const LEVEL_LEGEND_COPY = {
+  1: 'Star Shortcut (★) · Color Switch (S1) · Ember (!)',
+  2: 'Switch (S1) → Gate (G1) · Optional Bypass',
+  3: '2-Beat Tide Gate (T) · Open / Closed Rhythm',
+  4: 'Master Switch (S1) → Secondary Switch (S2) → Gates',
+  5: 'Energy Wells (+2) · Drain Tiles (−2) · Stamina Budget',
+  6: 'Linked Warp Portals (P1 ⇄ P1) · Press W or Tap Warp',
+  7: 'Rival Pulse (R) · Lock-Out Switch (L) · Tempo Race',
+  8: '3-Beat Tide Gate (T) · Directional Currents (→) · Inverter (I)',
+  9: 'Blue / Amber Polarity Gates · Polarity Prism (◆)',
+  10: 'Alpha (α) & Coupled Beta (β) · Dual Sync Goals',
+  11: 'Patrol Sentinel (S) · Feint Bait (B) · Cut-Off Breaker (C)',
+  12: 'Morphing Synthesis · Cross-Mechanic Structural Isomorphism',
+};
+
 let settings = loadSettings();
 let session = null;
 let phase = 'ready';
 let pausedPhase = 'playing';
 let pauseReason = '';
 let clock = null;
+let playState = null;
 let route = [];
+let partnerRoute = [];
+let actionLog = [];
 let stopped = false;
 let frameRequest = 0;
 let lastCheckpoint = 0;
 let dragPointer = null;
-let lastPointerPosition = null;
 let dockSignature = '';
-let storageAvailable = true;
+let stage = null;
+let sound = new MazeSound(settings.sound !== 'off');
 
 const active = () => phase === 'playing' || phase === 'countdown';
-const isSolved = () => Boolean(session?.maze && route.at(-1) === session.maze.end);
-const seed = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-const setText = (id, value) => { if ($(id).textContent !== String(value)) $(id).textContent = value; };
+const isWarmup = () => Boolean(session && session.trialIndex < session.settings.n);
+const isSolved = () => Boolean(session?.maze && playState && isGoalState(session.maze, playState));
+const makeSeed = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const setText = (id, value) => {
+  const el = $(id);
+  if (el && el.textContent !== String(value)) el.textContent = String(value);
+};
 
 function loadSettings() {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     if (saved) return sanitizeSettings(JSON.parse(saved));
-    // The level rules have changed. Keep the player's pace and controls, start
-    // the new progression at its introductory level, and keep old saves intact.
-    const previous = localStorage.getItem('poi.cognivision.settings.v3');
-    if (previous) return sanitizeSettings({ ...JSON.parse(previous), level: 1 });
-    const timed = localStorage.getItem('poi.cognivision.settings.v2');
-    if (timed) return sanitizeSettings({ ...JSON.parse(timed), level: 1 });
-    const old = JSON.parse(localStorage.getItem('poi.cognivision.session.v1') || 'null');
-    return sanitizeSettings(old ? { level: 1, n: old.n } : {});
-  } catch { return sanitizeSettings(); }
+    for (const legacyKey of ['poi.cognivision.settings.v4', 'poi.cognivision.settings.v3', 'poi.cognivision.settings.v2']) {
+      const legacy = localStorage.getItem(legacyKey);
+      if (legacy) return sanitizeSettings({ ...JSON.parse(legacy), level: 1, morphMode: 'living' });
+    }
+    return sanitizeSettings();
+  } catch {
+    return sanitizeSettings();
+  }
 }
 
 function save() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    if (!session || phase === 'ready') localStorage.removeItem(STORAGE_KEY);
-    else {
-      const snapshotClock = clock && active() ? clockStep(clock, performance.now()) : clock;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 4, settings: session.settings, seed: session.seed, phase, pausedPhase, stopped,
-        history: session.history.map(result => ({
-          responses: result.responses, responseTimes: result.responseTimes,
-          solved: result.solved, elapsedMs: result.elapsedMs,
-        })),
-        responses: session.responses, responseTimes: session.responseTimes, route,
-        clock: snapshotClock && { durationMs: snapshotClock.durationMs, remainingMs: snapshotClock.remainingMs },
-      }));
+    if (!session || phase === 'ready') {
+      localStorage.removeItem(STORAGE_KEY);
+      return;
     }
-    storageAvailable = true;
-    setText('save-status', phase === 'ready' ? 'Settings saved on this device' : 'Progress saved on this device');
+    const snapshotClock = clock && active() ? clockStep(clock, performance.now()) : clock;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      version: 5,
+      settings: session.settings,
+      seed: session.seed,
+      phase,
+      pausedPhase,
+      stopped,
+      remainingMs: snapshotClock ? snapshotClock.remainingMs : 0,
+      durationMs: snapshotClock ? snapshotClock.durationMs : 0,
+      trialIndex: session.trialIndex,
+      responses: session.responses,
+      responseTimes: session.responseTimes,
+      actionLog: actionLog.slice(0, MAX_ACTION_LOG),
+      history: session.history.map(item => ({
+        responses: item.responses,
+        responseTimes: item.responseTimes,
+        solved: item.solved,
+        elapsedMs: item.elapsedMs,
+      })),
+    }));
   } catch {
-    storageAvailable = false;
-    setText('save-status', 'Progress stays in this tab; saving is unavailable');
+    // Ignore storage quota or sandbox errors cleanly
   }
-  lastCheckpoint = performance.now();
 }
 
-function validRoute(candidate, maze) {
-  return Boolean(maze && Array.isArray(candidate) && candidate.length && candidate[0] === maze.start
-    && candidate.length <= maze.cells.length && new Set(candidate).size === candidate.length
-    && candidate.every((cell, index) => Number.isInteger(cell) && cell >= 0 && cell < maze.cells.length
-      && (!index || DIRECTIONS.some(direction => neighbor(maze, candidate[index - 1], direction) === cell))));
+function resetPlayStateForCurrentMaze() {
+  if (!session?.maze) {
+    playState = null;
+    route = [];
+    partnerRoute = [];
+    actionLog = [];
+    return;
+  }
+  playState = createInitialPlayState(session.maze);
+  route = [playState.cell];
+  partnerRoute = Number.isInteger(playState.partnerCell) ? [playState.partnerCell] : [];
+  actionLog = [];
 }
 
-function replayResponses(rebuilt, record) {
-  if (!Array.isArray(record.responses) || record.responses.length !== rebuilt.responses.length
-      || record.responses.some(value => typeof value !== 'boolean')
-      || !Array.isArray(record.responseTimes) || record.responseTimes.length !== rebuilt.responses.length) throw new Error('Invalid responses');
-  for (let index = 0; index < record.responses.length; index += 1) {
-    if (!record.responses[index]) continue;
-    const elapsed = record.responseTimes[index];
-    if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= rebuilt.settings.trialTime) throw new Error('Invalid response time');
-    rebuilt = recordResponse(rebuilt, index, elapsed);
+function syncStage() {
+  if (!stage) return;
+  stage.setState({
+    maze: session?.maze || null,
+    playState,
+    route,
+    partnerRoute,
+    phase,
+    morphMode: settings.morphMode,
+    level: (session?.settings || settings).level,
+  });
+}
+
+function hasPortalAtCurrentCell() {
+  if (!session?.maze || !playState) return false;
+  const portals = session.maze.mechanics?.portals || [];
+  return portals.some(p => p.a === playState.cell || p.b === playState.cell);
+}
+
+function countSetBits(mask) {
+  let n = Number(mask) || 0;
+  let count = 0;
+  while (n > 0) {
+    count += n & 1;
+    n >>= 1;
   }
-  return rebuilt;
+  return count;
+}
+
+function applyAction(maze, state, action) {
+  if (!maze || !state) return null;
+  if (action === 'WARP') return applyPlayStep(maze, state, 0, true);
+  const dirIdx = typeof action === 'number' ? action : DIRS.indexOf(action);
+  if (dirIdx < 0 || dirIdx > 3) return null;
+  return applyPlayStep(maze, state, dirIdx, false);
+}
+
+function detectStepEvent(prevState, nextState, action) {
+  if (action === 'WARP') return 'warp';
+  if (nextState.polarity !== prevState.polarity) return 'prism';
+  if (nextState.switchMask !== prevState.switchMask || nextState.invertedCurrent !== prevState.invertedCurrent) return 'switch';
+  if (nextState.energy > prevState.energy) return 'energy';
+  if (nextState.energy < prevState.energy) return 'drain';
+  return 'step';
+}
+
+function describeLiveMechanicHud(maze, state) {
+  if (!maze || !state) return 'Plan your route';
+  const m = maze.mechanics || {};
+  const lv = maze.level || 1;
+  if (lv === 1) {
+    if (m.switches?.length) {
+      const done = (state.switchMask & (1 << (m.switches[0].id ?? 0))) !== 0;
+      return done ? 'Color Gate Open!' : 'Color Switch (S1) · Avoid Ember';
+    }
+    if (m.starCell != null) return 'Star Shortcut (★) · Avoid Ember';
+    return 'Avoid Ember · Find Goal';
+  }
+  if (lv === 2 || lv === 4) {
+    const total = (m.switches || []).length;
+    const hit = countSetBits(state.switchMask);
+    return `Switches: ${hit}/${total}`;
+  }
+  if (lv === 3) {
+    const tideGate = m.gates?.find(g => g.period === 2);
+    const open = tideGate ? tideGate.openPhases.includes((state.step + 1) % 2) : true;
+    return `2-Beat Tide: ${open ? 'OPEN next' : 'LOCKED next'}`;
+  }
+  if (lv === 5) {
+    return `Energy: ${state.energy ?? 0}⚡`;
+  }
+  if (lv === 6) {
+    return hasPortalAtCurrentCell() ? 'On Portal! Press W to Warp' : 'Portals Active (W to Warp)';
+  }
+  if (lv === 7) {
+    const locked = countSetBits(state.switchMask) > 0;
+    return locked ? 'Rival Bypass Open' : `Rival Step ${state.step}`;
+  }
+  if (lv === 8) {
+    const beat = (state.step % 3) + 1;
+    const inverted = Boolean(state.invertedCurrent);
+    return `3-Beat ${beat}/3 · Currents ${inverted ? 'INVERTED' : 'FLOWING'}`;
+  }
+  if (lv === 9) {
+    return `Polarity: ${state.polarity === 1 ? 'AMBER' : 'BLUE'}`;
+  }
+  if (lv === 10) {
+    const mode = m.partner?.coupling || 'parallel';
+    const label = mode === 'mirrorY'
+      ? 'Mirror V ⇅'
+      : mode === 'mirrorX'
+        ? 'Mirror H ⇄'
+        : mode === 'inverse'
+          ? 'Inverse ⟲'
+          : 'Parallel ⇉';
+    const aDone = state.cell === maze.end ? 'α✓' : 'α';
+    const bDone = state.partnerCell === m.partner?.end ? 'β✓' : 'β';
+    return `${label} · ${aDone} ${bDone}`;
+  }
+  if (lv === 11) {
+    if (state.sentinelDisabled) return 'Sentinel Disabled';
+    if (state.baited) return 'Sentinel Baited';
+    return `Sentinel Step ${state.step}`;
+  }
+  // Level 12 cross-mechanic synthesis
+  const parts = [];
+  if (m.prisms?.length) parts.push(state.polarity === 1 ? 'Amber' : 'Blue');
+  if (m.switches?.length) parts.push(`Sw ${countSetBits(state.switchMask)}/${m.switches.length}`);
+  if (m.energy?.length) parts.push(`${state.energy ?? 0}⚡`);
+  if (m.sentinel) parts.push(state.sentinelDisabled ? 'Sentinel Off' : 'Sentinel Active');
+  return parts.length ? parts.join(' · ') : 'Morphing Synthesis';
+}
+
+function updateMechanicHud() {
+  const maze = session?.maze;
+  const steps = playState ? playState.step : 0;
+  setText('hud-steps', `Steps: ${steps}`);
+  setText('hud-mechanic', describeLiveMechanicHud(maze, playState));
+  const pres = maze?.world || maze?.presentation;
+  if (pres) {
+    const world = getWorld(pres.worldId);
+    const manifold = MANIFOLDS[pres.manifoldId % MANIFOLDS.length];
+    setText('hud-world', `${world.name} · ${manifold.name}`);
+  }
+  const warpBtn = $('warp-action');
+  if (warpBtn) {
+    const canWarp = phase === 'playing' && hasPortalAtCurrentCell();
+    warpBtn.hidden = !canWarp;
+    warpBtn.disabled = !canWarp;
+  }
+  const lv = (session?.settings || settings).level;
+  setText('legend-mechanics', LEVEL_LEGEND_COPY[lv] || LEVEL_LEGEND_COPY[1]);
+}
+
+function renderSetupView() {
+  const rule = getLevelRule(settings.level);
+  if ($('setup-level')) $('setup-level').value = String(settings.level);
+  if ($('setup-n')) $('setup-n').value = String(settings.n);
+  if ($('setup-morph')) $('setup-morph').value = settings.morphMode;
+  if ($('setup-trial-time')) $('setup-trial-time').value = String(settings.trialTime / 1000);
+  if ($('setup-countdown')) $('setup-countdown').value = String(settings.countdownMs / 1000);
+  if ($('setup-trials')) $('setup-trials').value = String(settings.numTrials);
+  if ($('setup-feedback')) $('setup-feedback').value = settings.feedback;
+  if ($('setup-key')) $('setup-key').value = settings.keybindings[0].toUpperCase();
+
+  setText('setup-level-title', `Level ${settings.level} · ${rule.name}`);
+  setText('setup-level-tag', LEVEL_TAGS[settings.level - 1] || 'Strategic');
+  setText('setup-level-description', rule.description);
+  const partsEl = $('setup-level-parts');
+  if (partsEl) {
+    partsEl.replaceChildren(...rule.parts.map(text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
+  }
+  setText('setup-summary', `Level ${settings.level} (${rule.name}) · ${settings.n}-back · ${settings.numTrials} mazes · ${settings.trialTime / 1000}s each`);
+}
+
+function renderSoundButton() {
+  const btn = $('sound-toggle');
+  if (!btn) return;
+  const on = settings.sound !== 'off';
+  btn.textContent = on ? 'Sound On' : 'Sound Off';
+  btn.setAttribute('aria-pressed', String(on));
+}
+
+function renderMetrics() {
+  const shown = session?.settings || settings;
+  const rule = getLevelRule(shown.level);
+  const currentNum = session ? Math.min(session.trialIndex + 1, shown.numTrials) : 1;
+
+  setText('trial-eyebrow', `MAZE ${currentNum} · ${rule.name.toUpperCase()}`);
+  setText('metric-level-btn', `Level ${shown.level}`);
+  setText('metric-n', `${shown.n}-back`);
+  setText('metric-progress', `${currentNum} / ${shown.numTrials}`);
+
+  // Only reveal live accuracy once at least one non-warmup trial has completed (or in summary)
+  const hasScoredTrial = Boolean(session && session.history.some(item => !item.warmup));
+  const showAccuracy = phase === 'summary'
+    || (shown.feedback === 'show' && hasScoredTrial);
+  setText('metric-accuracy', showAccuracy && session ? `${session.score.accuracy}%` : '—');
+
+  const warmup = isWarmup();
+  const warmupPill = $('warmup-pill');
+  if (warmupPill) {
+    warmupPill.hidden = !warmup || phase === 'summary';
+    if (warmup && session) {
+      warmupPill.textContent = `Warm-up ${session.trialIndex + 1} / ${shown.n}`;
+    }
+  }
+
+  // Heading: NEVER ask "Does the pattern match?" during warm-up!
+  if (phase === 'countdown') {
+    setText('maze-heading', 'Prepare for the first maze…');
+  } else if (phase === 'paused') {
+    setText('maze-heading', 'Session paused');
+  } else if (isSolved()) {
+    setText(
+      'maze-heading',
+      warmup ? 'Goal reached! Remember this pattern.' : 'Goal reached! Does the pattern match?',
+    );
+  } else if (warmup) {
+    setText(
+      'maze-heading',
+      shown.level === 1 ? 'Guide the Orb safely to OUT!' : 'Solve and remember this strategy.',
+    );
+  } else {
+    setText(
+      'maze-heading',
+      shown.level === 1 ? 'Guide the Orb to OUT and check the match.' : 'Solve and compare with N mazes ago.',
+    );
+  }
+
+  // Guide card
+  setText('guide-title', `Level ${shown.level} · ${rule.name}`);
+  setText('guide-summary', rule.description);
+  const guideParts = $('guide-parts');
+  if (guideParts) {
+    guideParts.replaceChildren(...rule.parts.map(text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
+  }
+
+  // Comparison card
+  if (warmup && session) {
+    setText('comparison-heading', 'Encode this strategy first.');
+    setText(
+      'position-status',
+      isSolved()
+        ? 'Goal reached! Remember this pattern for upcoming mazes.'
+        : 'Solve the board and remember the required parts. This warm-up maze has no earlier comparison yet.',
+    );
+  } else if (session) {
+    const compareNum = session.trialIndex + 1 - shown.n;
+    setText('comparison-heading', `Compare with Maze ${compareNum}.`);
+    setText(
+      'position-status',
+      isSolved()
+        ? `Goal reached! Decide whether this strategy matches Maze ${compareNum}.`
+        : `Solve the optimal route and decide if it matches Maze ${compareNum}.`,
+    );
+  }
+
+  // Last trial feedback
+  const lastEl = $('last-trial-feedback');
+  if (lastEl) {
+    const last = session?.lastResult;
+    if (!last || (shown.feedback === 'hide' && phase !== 'summary')) {
+      lastEl.hidden = true;
+    } else {
+      lastEl.hidden = false;
+      if (last.warmup && !last.responses[0]) {
+        lastEl.textContent = `Maze ${last.trialIndex + 1}: Warm-up complete.`;
+        lastEl.dataset.verdict = 'warmup';
+      } else {
+        const verdict = last.verdicts[0];
+        lastEl.textContent = `Maze ${last.trialIndex + 1}: ${VERDICTS[verdict] || verdict}.`;
+        lastEl.dataset.verdict = verdict;
+      }
+    }
+  }
+}
+
+function renderDock() {
+  const shown = session?.settings || settings;
+  const key = shown.keybindings[0].toUpperCase();
+  const pressed = Boolean(session?.responses?.[0]);
+  const warmupLocked = phase === 'playing' && isWarmup();
+  const verdict = pressed && session && shown.feedback === 'show'
+    ? (session.targets[0] ? 'hit' : 'falseAlarm')
+    : '';
+  const sig = `${phase}|${key}|${pressed}|${warmupLocked}|${verdict}|${settings.morphMode}`;
+  if (sig === dockSignature) return;
+  dockSignature = sig;
+
+  const button = $('match-button');
+  if (button) {
+    button.disabled = phase !== 'playing' || pressed || warmupLocked;
+    button.dataset.pressed = String(pressed);
+    button.dataset.warmup = String(warmupLocked);
+    button.dataset.verdict = verdict;
+    button.setAttribute(
+      'aria-label',
+      warmupLocked
+        ? 'Pattern match unlocks after warm-up'
+        : `Signal pattern match (${key})`,
+    );
+  }
+  setText('match-key', key);
+
+  let resultText = 'Match';
+  if (warmupLocked) resultText = 'Warm-up';
+  else if (pressed) {
+    if (shown.feedback === 'show' && session) {
+      resultText = session.targets[0] ? 'Hit!' : 'False alarm';
+    } else {
+      resultText = 'Recorded';
+    }
+  }
+  setText('match-result', resultText);
+
+  setText(
+    'dock-status',
+    warmupLocked
+      ? 'Warm-up · Remember this pattern · Next world is automatic'
+      : 'No response means no match · Next world is automatic',
+  );
+
+  if ($('morph-select')) $('morph-select').value = settings.morphMode;
+}
+
+function renderTimer() {
+  const fill = $('timer-fill');
+  if (!clock) {
+    setText('timer-value', `${(settings.trialTime / 1000).toFixed(1)}s`);
+    if (fill) fill.style.width = '100%';
+    return;
+  }
+  const stepped = active() ? clockStep(clock, performance.now()) : clock;
+  const seconds = Math.max(0, stepped.remainingMs / 1000);
+  if (phase === 'countdown') {
+    setText('timer-label', 'Starting in');
+    setText('timer-value', `${seconds.toFixed(1)}s`);
+    setText('countdown-number', String(Math.max(1, Math.ceil(seconds))));
+  } else {
+    setText('timer-label', 'Next maze in');
+    setText('timer-value', `${seconds.toFixed(1)}s`);
+  }
+  if (fill) {
+    const ratio = stepped.durationMs > 0 ? Math.max(0, Math.min(1, stepped.remainingMs / stepped.durationMs)) : 0;
+    fill.style.width = `${(ratio * 100).toFixed(2)}%`;
+  }
+}
+
+function renderSummary() {
+  if (!session) return;
+  const shown = session.settings;
+  const rule = getLevelRule(shown.level);
+  const solvedCount = session.history.filter(item => item.solved).length;
+  const totalFinished = session.history.length;
+  const progression = getSessionProgression(session);
+
+  setText('summary-heading', stopped ? 'Session ended early' : 'Session complete');
+  setText('summary-subtitle', `Level ${shown.level} · ${rule.name} · ${shown.n}-back (${totalFinished} of ${shown.numTrials} mazes)`);
+  setText('summary-accuracy', `${session.score.accuracy}%`);
+  setText('summary-hits', String(session.score.hits));
+  setText('summary-misses', String(session.score.misses));
+  setText('summary-false', String(session.score.falseAlarms));
+  setText('summary-rejects', String(session.score.correctRejections));
+  setText('summary-solved', `${solvedCount} / ${totalFinished}`);
+  setText('progression-title', progression.title);
+  setText('progression-detail', progression.detail);
+  const banner = $('progression-banner');
+  if (banner) banner.dataset.reason = progression.reason;
+}
+
+function renderAll() {
+  const inReady = phase === 'ready';
+  const inSummary = phase === 'summary';
+  if ($('setup-view')) $('setup-view').hidden = !inReady;
+  if ($('play-view')) $('play-view').hidden = inReady || inSummary;
+  if ($('summary-panel')) $('summary-panel').hidden = !inSummary;
+
+  if ($('pause-toggle')) {
+    $('pause-toggle').hidden = inReady || inSummary;
+    $('pause-toggle').textContent = phase === 'paused' ? 'Resume' : 'Pause';
+  }
+  if ($('countdown-overlay')) $('countdown-overlay').hidden = phase !== 'countdown';
+  if ($('pause-overlay')) $('pause-overlay').hidden = phase !== 'paused';
+  if (phase === 'paused' && $('pause-detail')) {
+    $('pause-detail').textContent = pauseReason || 'Your maze progress and clock are frozen safely.';
+  }
+
+  renderSoundButton();
+  if (inReady) {
+    renderSetupView();
+  } else if (inSummary) {
+    renderSummary();
+  } else {
+    renderMetrics();
+    renderDock();
+    renderTimer();
+    updateMechanicHud();
+    syncStage();
+    if (stage) stage.resize();
+  }
+}
+
+function scheduleTick() {
+  if (frameRequest) cancelAnimationFrame(frameRequest);
+  frameRequest = 0;
+  if (!active()) return;
+  const step = now => {
+    frameRequest = 0;
+    if (!active() || !clock) return;
+    clock = clockStep(clock, now);
+    renderTimer();
+    if (now - lastCheckpoint > 2000) {
+      lastCheckpoint = now;
+      save();
+    }
+    if (clock.expired) {
+      if (phase === 'countdown') {
+        beginTrialClock(now);
+      } else if (phase === 'playing') {
+        completeCurrentTrial(now);
+      }
+      return;
+    }
+    frameRequest = requestAnimationFrame(step);
+  };
+  frameRequest = requestAnimationFrame(step);
+}
+
+function beginTrialClock(now = performance.now()) {
+  phase = 'playing';
+  clock = createClock(session.settings.trialTime, now);
+  lastCheckpoint = now;
+  dockSignature = '';
+  resetPlayStateForCurrentMaze();
+  save();
+  renderAll();
+  scheduleTick();
+}
+
+function applyAutomaticProgression() {
+  if (!session) return;
+  const progression = getSessionProgression(session);
+  if (progression.eligible && progression.nextN !== settings.n) {
+    settings = sanitizeSettings({ ...settings, n: progression.nextN });
+  }
+}
+
+function completeCurrentTrial(now = performance.now()) {
+  if (!session || session.complete) return;
+  const elapsed = clock ? clockStep(clock, now).elapsedMs : session.settings.trialTime;
+  session = finishTrial(session, {
+    solved: isSolved(),
+    expectedTrialIndex: session.trialIndex,
+    elapsedMs: elapsed,
+  });
+  if (session.complete) {
+    phase = 'summary';
+    clock = null;
+    stopped = false;
+    applyAutomaticProgression();
+    save();
+    renderAll();
+    return;
+  }
+  beginTrialClock(now);
+}
+
+function startSession(customSettings = null, customSeed = null) {
+  if (customSettings) {
+    settings = sanitizeSettings(customSettings);
+  }
+  stopped = false;
+  pauseReason = '';
+  session = createSession({ settings, seed: customSeed || makeSeed() });
+  resetPlayStateForCurrentMaze();
+  dockSignature = '';
+  const now = performance.now();
+  if (session.settings.countdownMs > 0) {
+    phase = 'countdown';
+    clock = createClock(session.settings.countdownMs, now);
+    lastCheckpoint = now;
+    save();
+    renderAll();
+    scheduleTick();
+  } else {
+    beginTrialClock(now);
+  }
+}
+
+function pauseSession(reason = '') {
+  if (!active()) return;
+  pausedPhase = phase;
+  pauseReason = reason;
+  clock = clock ? pauseClock(clock, performance.now()) : null;
+  phase = 'paused';
+  if (frameRequest) {
+    cancelAnimationFrame(frameRequest);
+    frameRequest = 0;
+  }
+  dockSignature = '';
+  save();
+  renderAll();
+}
+
+function resumeSession() {
+  if (phase !== 'paused') return;
+  const now = performance.now();
+  phase = pausedPhase || 'playing';
+  pauseReason = '';
+  clock = clock ? resumeClock(clock, now) : createClock(settings.trialTime, now);
+  lastCheckpoint = now;
+  dockSignature = '';
+  save();
+  renderAll();
+  scheduleTick();
+}
+
+function stopSession() {
+  if (!session) return;
+  if (frameRequest) {
+    cancelAnimationFrame(frameRequest);
+    frameRequest = 0;
+  }
+  // Never advance trial or score when stopping during countdown
+  if (phase === 'countdown' || (phase === 'paused' && pausedPhase === 'countdown')) {
+    session = null;
+    clock = null;
+    phase = 'ready';
+    stopped = false;
+    actionLog = [];
+    save();
+    renderAll();
+    return;
+  }
+  stopped = true;
+  phase = 'summary';
+  clock = null;
+  save();
+  renderAll();
+}
+
+function handlePlayAction(action) {
+  if (phase !== 'playing' || !session?.maze || !playState) return false;
+  const maze = session.maze;
+  const prevState = playState;
+  const prevSolved = isSolved();
+  const nextState = applyAction(maze, prevState, action);
+  if (!nextState) {
+    sound.play('blocked');
+    return false;
+  }
+  playState = nextState;
+  route.push(playState.cell);
+  if (Number.isInteger(playState.partnerCell)) partnerRoute.push(playState.partnerCell);
+  if (actionLog.length < MAX_ACTION_LOG) actionLog.push(action);
+
+  const eventKind = detectStepEvent(prevState, nextState, action);
+  const nowSolved = isSolved();
+  if (nowSolved && !prevSolved) {
+    sound.play('goal');
+    if (stage) stage.triggerEvent('goal', playState.cell);
+  } else {
+    sound.play(eventKind);
+    if (stage) stage.triggerEvent(eventKind, playState.cell);
+  }
+
+  save();
+  renderMetrics();
+  updateMechanicHud();
+  syncStage();
+  return true;
+}
+
+function move(direction) {
+  return handlePlayAction(direction);
+}
+
+function warp() {
+  return handlePlayAction('WARP');
+}
+
+function undoRoute() {
+  if (phase !== 'playing' || !session?.maze || actionLog.length === 0) return;
+  const remaining = actionLog.slice(0, -1);
+  resetPlayStateForCurrentMaze();
+  for (const act of remaining) {
+    const nextState = applyAction(session.maze, playState, act);
+    if (!nextState) break;
+    playState = nextState;
+    route.push(playState.cell);
+    if (Number.isInteger(playState.partnerCell)) partnerRoute.push(playState.partnerCell);
+    actionLog.push(act);
+  }
+  sound.play('step');
+  save();
+  renderMetrics();
+  updateMechanicHud();
+  syncStage();
+}
+
+function resetRoute() {
+  if (phase !== 'playing' || !session?.maze) return;
+  resetPlayStateForCurrentMaze();
+  sound.play('step');
+  save();
+  renderMetrics();
+  updateMechanicHud();
+  syncStage();
+}
+
+function respond(featureIndex = 0) {
+  if (phase !== 'playing' || !session || session.complete) return false;
+  if (isWarmup()) return false;
+  if (session.responses[featureIndex]) return false;
+  const now = performance.now();
+  const stepped = clock ? clockStep(clock, now) : { elapsedMs: 0, expired: false };
+  if (stepped.expired || stepped.elapsedMs >= session.settings.trialTime) return false;
+  const next = recordResponse(session, featureIndex, stepped.elapsedMs);
+  if (next === session) return false;
+  session = next;
+
+  const isHit = Boolean(session.targets[featureIndex]);
+  if (session.settings.feedback === 'show') {
+    sound.play(isHit ? 'hit' : 'false');
+    if (stage) stage.triggerEvent(isHit ? 'hit' : 'false');
+  } else {
+    sound.play('step');
+  }
+
+  dockSignature = '';
+  save();
+  renderDock();
+  renderMetrics();
+  return true;
+}
+
+function moveTowardCell(targetCell) {
+  if (phase !== 'playing' || !session?.maze || !playState || targetCell === null) return;
+  const size = session.maze.size;
+  const cur = playState.cell;
+  if (targetCell === cur) {
+    if (hasPortalAtCurrentCell()) warp();
+    return;
+  }
+  const dr = Math.floor(targetCell / size) - Math.floor(cur / size);
+  const dc = (targetCell % size) - (cur % size);
+  if (Math.abs(dr) + Math.abs(dc) !== 1) return;
+  const dir = dr === -1 ? 'N' : dr === 1 ? 'S' : dc === 1 ? 'E' : 'W';
+  move(dir);
+}
+
+function openSettingsDialog() {
+  const dialog = $('settings-dialog');
+  if (!dialog) return;
+  if (active()) pauseSession('Adjusting game settings.');
+  const current = settings;
+  if ($('dialog-level')) $('dialog-level').value = String(current.level);
+  if ($('dialog-n')) $('dialog-n').value = String(current.n);
+  if ($('dialog-morph')) $('dialog-morph').value = current.morphMode;
+  if ($('dialog-trial-time')) $('dialog-trial-time').value = String(current.trialTime / 1000);
+  if ($('dialog-countdown')) $('dialog-countdown').value = String(current.countdownMs / 1000);
+  if ($('dialog-trials')) $('dialog-trials').value = String(current.numTrials);
+  if ($('dialog-feedback')) $('dialog-feedback').value = current.feedback;
+  if ($('dialog-key')) $('dialog-key').value = current.keybindings[0].toUpperCase();
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+}
+
+function closeDialog(dialog) {
+  if (!dialog) return;
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+}
+
+function openHelpDialog(targetLevel = null) {
+  const dialog = $('help-dialog');
+  if (!dialog) return;
+  if (active()) pauseSession('Reviewing visual examples.');
+  const lv = Number.isInteger(targetLevel) ? targetLevel : (session?.settings?.level || settings.level);
+  renderWorkedExamples($('examples-gallery'), { level: lv });
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+}
+
+function applySettingsFromForm(values) {
+  const next = sanitizeSettings({
+    ...settings,
+    level: Number(values.level),
+    n: Number(values.n),
+    morphMode: values.morphMode,
+    trialTime: Math.round(Number(values.trialTime) * 1000),
+    countdownMs: Math.round(Number(values.countdownMs) * 1000),
+    numTrials: Number(values.numTrials),
+    feedback: values.feedback,
+    keybindings: [values.key0 || settings.keybindings[0]],
+  });
+  const structuralChange = next.level !== settings.level
+    || next.n !== settings.n
+    || next.numTrials !== settings.numTrials
+    || next.trialTime !== settings.trialTime;
+  settings = next;
+  if (session && !structuralChange) {
+    session = {
+      ...session,
+      settings: sanitizeSettings({
+        ...session.settings,
+        feedback: next.feedback,
+        keybindings: next.keybindings,
+        morphMode: next.morphMode,
+        sound: next.sound,
+      }),
+    };
+  }
+  dockSignature = '';
+  save();
+  if (session && structuralChange && phase !== 'ready') {
+    startSession(settings);
+  } else {
+    renderAll();
+  }
 }
 
 function restore() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw || raw.length > 1500000) return false;
+    if (!raw) return false;
     const saved = JSON.parse(raw);
-    if (saved.version !== 4 || typeof saved.seed !== 'string' || saved.seed.length > 160
-        || !Array.isArray(saved.history) || !['countdown', 'playing', 'paused', 'summary'].includes(saved.phase)) return false;
-    let rebuilt = createSession({ settings: saved.settings, seed: saved.seed });
-    if (saved.history.length > rebuilt.settings.numTrials) return false;
-    for (const record of saved.history) {
-      rebuilt = replayResponses(rebuilt, record);
-      rebuilt = finishTrial(rebuilt, { solved: record.solved === true, elapsedMs: record.elapsedMs });
+    if (!saved || saved.version !== 5 || !saved.seed || !saved.settings) return false;
+
+    const restoredSettings = sanitizeSettings(saved.settings);
+    let rebuilt = createSession({ settings: restoredSettings, seed: saved.seed });
+    const historyEntries = Array.isArray(saved.history) ? saved.history : [];
+    for (const item of historyEntries) {
+      if (rebuilt.complete) break;
+      if (item.responses?.[0]) {
+        rebuilt = recordResponse(rebuilt, 0, item.responseTimes?.[0] ?? 0);
+      }
+      rebuilt = finishTrial(rebuilt, {
+        solved: Boolean(item.solved),
+        expectedTrialIndex: rebuilt.trialIndex,
+        elapsedMs: item.elapsedMs ?? restoredSettings.trialTime,
+      });
     }
-    const mode = saved.phase === 'paused' ? saved.pausedPhase : saved.phase;
-    if (saved.phase === 'summary' || rebuilt.complete) {
-      if (!rebuilt.complete && !saved.stopped) return false;
-      phase = 'summary';
-      stopped = !rebuilt.complete;
-    } else {
-      if (!['playing', 'countdown'].includes(mode) || (mode === 'countdown' && rebuilt.history.length)) return false;
-      rebuilt = replayResponses(rebuilt, saved);
-      const durationMs = mode === 'countdown' ? rebuilt.settings.countdownMs : rebuilt.settings.trialTime;
-      const remainingMs = saved.clock?.remainingMs;
-      if (saved.clock?.durationMs !== durationMs || !Number.isFinite(remainingMs) || remainingMs < 0 || remainingMs > durationMs) return false;
-      clock = { ...createClock(durationMs, 0), remainingMs, elapsedMs: durationMs - remainingMs,
-        deadlineMs: null, paused: true, expired: remainingMs <= 0 };
-      phase = 'paused';
-      pausedPhase = mode;
-      pauseReason = 'Your saved session is paused. Resume with the same time remaining.';
+    if (!rebuilt.complete && saved.responses?.[0]) {
+      rebuilt = recordResponse(rebuilt, 0, saved.responseTimes?.[0] ?? 0);
     }
-    settings = rebuilt.settings;
+
     session = rebuilt;
-    if (session.complete) applySessionProgression();
-    route = session.maze ? validRoute(saved.route, session.maze) ? saved.route : [session.maze.start] : [];
+    stopped = Boolean(saved.stopped);
+
+    if (rebuilt.complete || saved.phase === 'summary') {
+      phase = 'summary';
+      clock = null;
+      resetPlayStateForCurrentMaze();
+      return true;
+    }
+
+    const duration = saved.durationMs || (saved.pausedPhase === 'countdown' || saved.phase === 'countdown'
+      ? restoredSettings.countdownMs
+      : restoredSettings.trialTime);
+    const remaining = Math.min(duration, Math.max(0, Number(saved.remainingMs) || duration));
+    clock = {
+      durationMs: duration,
+      remainingMs: remaining,
+      elapsedMs: duration - remaining,
+      deadlineMs: null,
+      paused: true,
+      expired: remaining <= 0,
+    };
+
+    pausedPhase = saved.phase === 'paused' ? (saved.pausedPhase || 'playing') : saved.phase;
+    phase = 'paused';
+    pauseReason = 'Restored your previous session. Press Resume when ready.';
+
+    // Replay saved in-progress maze actions (N/E/S/W/WARP) safely
+    resetPlayStateForCurrentMaze();
+    if (Array.isArray(saved.actionLog) && session.maze) {
+      for (const act of saved.actionLog.slice(0, MAX_ACTION_LOG)) {
+        const nextState = applyAction(session.maze, playState, act);
+        if (!nextState) break;
+        playState = nextState;
+        route.push(playState.cell);
+        if (Number.isInteger(playState.partnerCell)) partnerRoute.push(playState.partnerCell);
+        actionLog.push(act);
+      }
+    }
     return true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
-function resetRoute() {
-  route = session?.maze ? [session.maze.start] : [];
-  dragPointer = null;
-  lastPointerPosition = null;
-}
-
-function cancelFrame() {
-  if (frameRequest) cancelAnimationFrame(frameRequest);
-  frameRequest = 0;
-}
-
-function revealBoard() {
-  // Active play owns the viewport; changing from the long setup page must not
-  // leave the header or response controls scrolled out of view.
-  window.scrollTo({ top: 0, behavior: 'instant' });
-}
-
-function scheduleFrame() {
-  if (!active() || frameRequest) return;
-  frameRequest = requestAnimationFrame(now => {
-    frameRequest = 0;
-    advanceTime(now);
-    paintClock();
-    if (active() && now - lastCheckpoint >= 500) save();
-    scheduleFrame();
+function readSetupFromDom() {
+  return sanitizeSettings({
+    ...settings,
+    level: Number($('setup-level')?.value ?? settings.level),
+    n: Number($('setup-n')?.value ?? settings.n),
+    morphMode: $('setup-morph')?.value ?? settings.morphMode,
+    trialTime: Math.round(Number($('setup-trial-time')?.value ?? (settings.trialTime / 1000)) * 1000),
+    countdownMs: Math.round(Number($('setup-countdown')?.value ?? (settings.countdownMs / 1000)) * 1000),
+    numTrials: Number($('setup-trials')?.value ?? settings.numTrials),
+    feedback: $('setup-feedback')?.value ?? settings.feedback,
+    keybindings: [$('setup-key')?.value || settings.keybindings[0]],
   });
 }
 
-function beginTrial() {
-  phase = 'playing';
-  resetRoute();
-  // Generation/render preparation never consumes the next response window.
-  clock = createClock(settings.trialTime, performance.now());
-  render();
-  save();
+function applyUrlOverrides() {
+  if (typeof window === 'undefined' || !window.location?.search) return false;
+  const params = new URLSearchParams(window.location.search);
+  let hasOverride = false;
+  const patch = {};
+  if (params.has('level')) {
+    const lv = Number(params.get('level'));
+    if (Number.isInteger(lv) && lv >= MIN_LEVEL && lv <= MAX_LEVEL) { patch.level = lv; hasOverride = true; }
+  }
+  if (params.has('n')) {
+    const n = Number(params.get('n'));
+    if (Number.isInteger(n) && n >= 1 && n <= 5) { patch.n = n; hasOverride = true; }
+  }
+  if (params.has('countdown')) {
+    const cd = Number(params.get('countdown'));
+    if (Number.isFinite(cd) && cd >= 0) { patch.countdownMs = Math.round(cd * 1000); hasOverride = true; }
+  }
+  if (params.has('morph')) {
+    const m = params.get('morph');
+    if (['living', 'calm', 'flat'].includes(m)) { patch.morphMode = m; hasOverride = true; }
+  }
+  if (params.has('trialTime')) {
+    const tt = Number(params.get('trialTime'));
+    if (Number.isFinite(tt) && tt >= 1) { patch.trialTime = Math.round(tt * 1000); hasOverride = true; }
+  }
+  if (hasOverride) {
+    settings = sanitizeSettings({ ...settings, ...patch });
+  }
+  return params.get('autostart') === '1';
 }
 
-function applySessionProgression() {
-  const progression = getSessionProgression(session);
-  if (progression.eligible) settings = sanitizeSettings({ ...settings, n: progression.nextN });
-}
+function bindEvents() {
+  // Setup inputs live preview
+  for (const id of ['setup-level', 'setup-n', 'setup-morph', 'setup-trial-time', 'setup-countdown', 'setup-trials', 'setup-feedback', 'setup-key']) {
+    const el = $(id);
+    if (!el) continue;
+    el.addEventListener('change', () => {
+      settings = readSetupFromDom();
+      save();
+      renderSetupView();
+    });
+  }
 
-function closeTrial(endSession = false) {
-  const trialIndex = session.trialIndex;
-  session = finishTrial(session, { solved: isSolved(), expectedTrialIndex: trialIndex,
-    elapsedMs: clock?.elapsedMs ?? settings.trialTime });
-  resetRoute();
-  if (session.complete || endSession) {
-    stopped = endSession && !session.complete;
-    phase = 'summary';
-    clock = null;
-    cancelFrame();
-    applySessionProgression();
-    render();
+  $('start-session')?.addEventListener('click', () => {
+    settings = readSetupFromDom();
+    startSession(settings);
+  });
+
+  $('setup-examples')?.addEventListener('click', () => openHelpDialog(settings.level));
+  $('help-open')?.addEventListener('click', () => openHelpDialog());
+  $('guide-examples-btn')?.addEventListener('click', () => openHelpDialog(session?.settings?.level || settings.level));
+  $('metric-level-btn')?.addEventListener('click', () => openHelpDialog(session?.settings?.level || settings.level));
+
+  $('settings-open')?.addEventListener('click', openSettingsDialog);
+  $('dock-settings')?.addEventListener('click', openSettingsDialog);
+  $('settings-close')?.addEventListener('click', () => closeDialog($('settings-dialog')));
+  $('settings-cancel')?.addEventListener('click', () => closeDialog($('settings-dialog')));
+  $('help-close')?.addEventListener('click', () => closeDialog($('help-dialog')));
+
+  $('settings-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    applySettingsFromForm({
+      level: $('dialog-level')?.value,
+      n: $('dialog-n')?.value,
+      morphMode: $('dialog-morph')?.value,
+      trialTime: $('dialog-trial-time')?.value,
+      countdownMs: $('dialog-countdown')?.value,
+      numTrials: $('dialog-trials')?.value,
+      feedback: $('dialog-feedback')?.value,
+      key0: $('dialog-key')?.value,
+    });
+    closeDialog($('settings-dialog'));
+  });
+
+  $('sound-toggle')?.addEventListener('click', () => {
+    const nextSound = settings.sound === 'off' ? 'on' : 'off';
+    settings = sanitizeSettings({ ...settings, sound: nextSound });
+    sound.setEnabled(nextSound !== 'off');
+    if (nextSound !== 'off') sound.play('step');
     save();
-  } else beginTrial();
-}
+    renderSoundButton();
+  });
 
-function advanceTime(now = performance.now()) {
-  if (!active() || !clock) return;
-  clock = clockStep(clock, now);
-  if (!clock.expired) return;
-  if (phase === 'countdown') beginTrial();
-  else closeTrial();
-}
-
-// A late event must not land in the maze which replaced the one the player saw.
-function acceptInput() {
-  if (phase !== 'playing') return false;
-  const trialIndex = session.trialIndex;
-  advanceTime();
-  return phase === 'playing' && trialIndex === session.trialIndex;
-}
-
-function startSession(nextSettings = settings) {
-  cancelFrame();
-  settings = sanitizeSettings(nextSettings);
-  session = createSession({ settings, seed: seed() });
-  stopped = false;
-  pauseReason = '';
-  resetRoute();
-  if (settings.countdownMs) {
-    phase = 'countdown';
-    clock = createClock(settings.countdownMs, performance.now());
-    render();
+  $('morph-select')?.addEventListener('change', event => {
+    settings = sanitizeSettings({ ...settings, morphMode: event.target.value });
+    if (session) session = { ...session, settings: { ...session.settings, morphMode: settings.morphMode } };
+    dockSignature = '';
     save();
-  } else beginTrial();
-  revealBoard();
-  scheduleFrame();
-}
+    syncStage();
+  });
 
-function startFromSetup() {
-  if (!$('setup-form').reportValidity()) return;
-  startSession(readSetup());
-}
+  $('pause-toggle')?.addEventListener('click', () => {
+    if (phase === 'paused') resumeSession();
+    else pauseSession('Paused by player.');
+  });
+  $('resume-session')?.addEventListener('click', resumeSession);
+  $('countdown-cancel')?.addEventListener('click', stopSession);
+  $('stop-session')?.addEventListener('click', stopSession);
+  $('pause-stop')?.addEventListener('click', stopSession);
 
-function stopSession() {
-  if (!active() && phase !== 'paused') return;
-  // Stop closes only the maze already presented. Advancing first at a deadline
-  // would create and score an extra maze before the player ever saw it.
-  const mode = phase === 'paused' ? pausedPhase : phase;
-  if (mode === 'countdown') {
-    cancelFrame();
+  $('summary-restart')?.addEventListener('click', () => startSession(settings));
+  $('summary-setup')?.addEventListener('click', () => {
     session = null;
     clock = null;
     phase = 'ready';
-    fillSetup();
-    render();
+    stopped = false;
+    actionLog = [];
     save();
-  } else if (mode === 'playing') {
-    if (!clock.paused) clock = clockStep(clock, performance.now());
-    closeTrial(true);
+    renderAll();
+  });
+
+  // Directional pad & warp
+  for (const btn of document.querySelectorAll('[data-move]')) {
+    btn.addEventListener('click', () => move(btn.dataset.move));
   }
-}
+  $('undo-move')?.addEventListener('click', undoRoute);
+  $('reset-route')?.addEventListener('click', resetRoute);
+  $('warp-action')?.addEventListener('click', warp);
+  $('match-button')?.addEventListener('click', () => respond(0));
 
-function togglePlay() {
-  if (document.querySelector('dialog[open]')) return;
-  if (phase === 'ready') startFromSetup();
-  else if (phase === 'summary') startSession();
-  else stopSession();
-}
-
-function pause(reason = 'Resume when you are ready. Your remaining time is preserved.') {
-  if (!active()) return;
-  // An expired clock remains attached to its current maze while paused. Resume
-  // settles that deadline; Stop can still finish just the presented maze.
-  clock = pauseClock(clock, performance.now());
-  pausedPhase = phase;
-  phase = 'paused';
-  pauseReason = reason;
-  dragPointer = null;
-  lastPointerPosition = null;
-  cancelFrame();
-  render();
-  save();
-}
-
-function resume() {
-  if (phase !== 'paused' || document.querySelector('dialog[open]') || document.hidden) return;
-  phase = pausedPhase;
-  clock = resumeClock(clock, performance.now());
-  advanceTime();
-  render();
-  save();
-  revealBoard();
-  scheduleFrame();
-}
-
-function metric(id, value, detail) {
-  const small = document.createElement('small');
-  small.textContent = detail;
-  $(id).replaceChildren(document.createTextNode(value), small);
-}
-
-function renderMetrics() {
-  const shown = phase === 'summary' ? session.settings : settings;
-  metric('level-label', `Level ${shown.level}`, getLevelRule(shown.level).name);
-  metric('n-label', `${shown.n}-back`, shown.n === 1 ? 'previous maze' : `${shown.n} mazes earlier`);
-  const trial = phase === 'summary' ? session.history.length : session ? session.trialIndex + 1 : 0;
-  metric('round-label', trial ? `${trial} / ${settings.numTrials}` : 'Ready', 'mazes');
-  const showScore = session?.history.length && (settings.feedback === 'show' || phase === 'summary');
-  metric('score-label', showScore ? `${session.score.accuracy}%` : '—',
-    showScore ? `${session.score.hits} hits · ${session.score.misses} misses` : settings.feedback === 'hide' ? 'shown at the end' : 'n-back accuracy');
-}
-
-function renderMaze() {
-  const maze = session?.maze;
-  if (!maze) {
-    $('maze').innerHTML = '<title id="maze-title">Your maze</title><desc id="maze-description">The maze appears when the session starts.</desc>';
-    return;
+  // Canvas pointer tracing
+  const canvas = $('maze-canvas');
+  if (canvas) {
+    canvas.addEventListener('pointerdown', event => {
+      if (phase !== 'playing' || !stage) return;
+      dragPointer = event.pointerId;
+      if (typeof canvas.setPointerCapture === 'function') {
+        try { canvas.setPointerCapture(event.pointerId); } catch {}
+      }
+      const cell = stage.screenToCell(event.clientX, event.clientY);
+      moveTowardCell(cell);
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (dragPointer !== event.pointerId || phase !== 'playing' || !stage) return;
+      const cell = stage.screenToCell(event.clientX, event.clientY);
+      if (cell !== null && playState && cell !== playState.cell) {
+        moveTowardCell(cell);
+      }
+    });
+    const endDrag = event => {
+      if (dragPointer === event.pointerId) dragPointer = null;
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
   }
-  const drawing = mazeDrawing(maze, { route, idPrefix: 'maze', showSolution: false, showRegions: true, explain: false });
-  const svg = $('maze');
-  svg.setAttribute('viewBox', drawing.viewBox);
-  const description = drawing.description.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  svg.innerHTML = `<title id="maze-title">Maze ${session.trialIndex + 1}</title><desc id="maze-description">${description}</desc>${drawing.content}`;
-  const current = route.at(-1);
-  const available = DIRECTIONS.filter(direction => neighbor(maze, current, direction) !== null);
-  setText('position-status', phase === 'playing'
-    ? `Row ${Math.floor(current / maze.size) + 1}, column ${current % maze.size + 1}. ${isSolved() ? 'You reached OUT. Compare the parts of the pattern listed for this level before time runs out.' : `You can move ${available.map(direction => LABELS[direction].toLowerCase()).join(', ')}.`}`
-    : 'Maze controls become available when play resumes.');
-  for (const button of document.querySelectorAll('[data-move]')) button.disabled = phase !== 'playing' || !available.includes(button.dataset.move);
-  $('undo-route').disabled = phase !== 'playing' || route.length <= 1;
-  $('reset-route').disabled = phase !== 'playing' || route.length <= 1;
-}
 
-function paintClock() {
-  const timed = clock && (active() || phase === 'paused');
-  const remaining = timed ? clock.remainingMs : settings.trialTime;
-  const duration = timed ? clock.durationMs : settings.trialTime;
-  const mode = phase === 'paused' ? pausedPhase : phase;
-  setText('timer-label', mode === 'countdown' ? 'Starts in' : phase === 'ready' ? 'Time per maze' : phase === 'paused' ? 'Time remaining · paused' : 'Next maze in');
-  setText('time-left', `${(Math.ceil(remaining / 100) / 10).toFixed(1)}s`);
-  $('time-progress').value = duration ? remaining / duration : 0;
-  $('time-progress').parentElement.classList.toggle('is-urgent', phase === 'playing' && remaining <= Math.min(5000, duration * 0.25));
-  setText('cover-countdown', phase === 'countdown' ? Math.max(1, Math.ceil(remaining / 1000)) : '');
-}
+  // Global keyboard shortcuts
+  document.addEventListener('keydown', event => {
+    const tag = event.target?.tagName?.toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if ($('settings-dialog')?.open || $('help-dialog')?.open) return;
 
-function renderBoardState() {
-  const running = phase === 'playing';
-  $('stage-cover').hidden = running;
-  $('maze').style.visibility = running ? 'visible' : 'hidden';
-  $('cover-resume').hidden = phase !== 'paused';
-  setText('phase-tag', phase === 'paused' ? 'Paused' : phase === 'countdown' ? 'Get ready' : phase === 'ready' ? 'Ready'
-    : session.trialIndex < settings.n ? `Warm-up ${session.trialIndex + 1} / ${settings.n}` : `${settings.n}-back`);
-  setText('maze-kicker', session ? `Maze ${session.trialIndex + 1} · ${getLevelRule(settings.level).name}` : 'Find the way. Remember the pattern.');
-  setText('maze-heading', phase === 'ready' ? 'Find the way from IN to OUT.' : phase === 'paused' ? 'Your place is kept.' : isSolved() ? 'You found OUT. Does the pattern match?' : 'Find the exit.');
-  if (phase === 'ready') {
-    setText('cover-title', 'A route becomes a memory.');
-    setText('cover-detail', 'Choose your Game settings above, then press Start MazeVision. Each maze advances automatically when its timer ends.');
-  } else if (phase === 'countdown') {
-    setText('cover-title', 'Get ready.');
-    setText('cover-detail', `${settings.trialTime / 1000} seconds per maze. Press ${settings.keybindings[0].toUpperCase()} only when all the parts for this level match ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
-  } else if (phase === 'paused') {
-    setText('cover-title', 'Session paused.');
-    setText('cover-detail', pauseReason);
-  }
-  if (session) {
-    const warmup = session.trialIndex < settings.n;
-    setText('match-heading', warmup ? 'Remember this first.' : 'Does the pattern match?');
-    setText('match-instruction', warmup
-      ? `Find the way from IN to OUT and remember the parts listed for this level. ${settings.n === 1 ? 'This first maze has' : `The first ${settings.n} mazes have`} no earlier maze to compare with.`
-      : `Compare with maze ${session.targetTrialIndex + 1}, exactly ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} earlier. All the parts listed for this level must agree.`);
-    setText('match-detail', warmup
-      ? 'Look and remember for now. Leave Pattern untouched until there is an earlier maze to compare. The next maze arrives automatically.'
-      : `Match: tap Pattern or press ${settings.keybindings[0].toUpperCase()} once. Different: leave it untouched. You can trace the route or work it out in your head.`);
-    const result = session.lastResult;
-    setText('last-trial-feedback', result && settings.feedback === 'show'
-      ? `Maze ${result.trialIndex + 1}: ${VERDICTS[result.verdicts[0]]}.` : '');
-  }
-  const ruleKey = document.querySelector('.rule-key');
-  if (ruleKey) ruleKey.textContent = settings.keybindings[0].toUpperCase();
-  paintClock();
-}
+    const key = String(event.key || '').toLowerCase();
 
-function renderDock() {
-  const signature = settings.keybindings[0];
-  if (signature !== dockSignature) {
-    dockSignature = signature;
-    $('dock-left').replaceChildren();
-    $('dock-right').replaceChildren();
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'match-button pattern-button';
-    button.dataset.feature = '0';
-    const label = document.createElement('span');
-    label.className = 'match-label pattern-label';
-    label.textContent = 'Pattern';
-    const key = document.createElement('kbd');
-    key.className = 'key-cap';
-    key.textContent = settings.keybindings[0].toUpperCase();
-    const result = document.createElement('small');
-    result.className = 'match-result';
-    button.append(label, key, result);
-    $('dock-left').append(button);
-  }
-  const button = document.querySelector('[data-feature="0"]');
-  const pressed = Boolean(session?.responses[0] && phase !== 'summary');
-  const feedback = pressed && settings.feedback === 'show';
-  const hit = feedback && session.targets[0];
-  button.disabled = phase !== 'playing' || pressed;
-  button.setAttribute('aria-pressed', String(pressed));
-  button.setAttribute('aria-label', `Whole pattern match (${settings.keybindings[0].toUpperCase()})${pressed ? ' — response recorded' : ''}`);
-  button.classList.toggle('is-pressed', pressed);
-  button.classList.toggle('is-hit', Boolean(hit));
-  button.classList.toggle('is-false', feedback && !hit);
-  button.querySelector('.match-result').textContent = pressed ? feedback ? hit ? 'Hit' : 'False alarm' : 'Recorded' : 'Match';
-  setText('play-toggle', phase === 'ready' || phase === 'summary' ? 'Play' : 'Stop');
-  $('play-toggle').setAttribute('aria-label', phase === 'ready' || phase === 'summary' ? 'Play session' : 'Stop session');
-  const warmup = session && session.trialIndex < settings.n;
-  setText('dock-instruction', phase === 'summary' ? `Session recorded. Your next session uses ${settings.n}-back.`
-    : phase === 'playing' && warmup ? 'Remember this maze. There is no earlier comparison yet.'
-    : `Press Pattern when all parts for this level match ${settings.n} ${settings.n === 1 ? 'maze' : 'mazes'} back.`);
-  setText('dock-status', phase === 'ready' ? 'Choose your Game settings above, then start.'
-    : phase === 'paused' ? 'Paused · Resume above · Space stops the session'
-    : phase === 'countdown' ? 'Get ready · Your first maze appears after the countdown'
-    : phase === 'summary' ? `${session.history.length} ${session.history.length === 1 ? 'trial' : 'trials'} recorded`
-    : pressed ? 'Match response recorded · Next maze is automatic'
-    : 'No response means no match · Next maze is automatic');
-}
+    if (key === 'arrowup') { event.preventDefault(); move('N'); return; }
+    if (key === 'arrowright') { event.preventDefault(); move('E'); return; }
+    if (key === 'arrowdown') { event.preventDefault(); move('S'); return; }
+    if (key === 'arrowleft') { event.preventDefault(); move('W'); return; }
+    if (key === 'backspace') { event.preventDefault(); undoRoute(); return; }
 
-function renderSummary() {
-  const { score } = session;
-  const completedSettings = session.settings;
-  const progression = getSessionProgression(session);
-  const solved = session.history.filter(result => result.solved).length;
-  document.querySelector('#summary-panel > .eyebrow').textContent = stopped ? 'Session stopped' : 'Session complete';
-  setText('summary-heading', stopped ? 'Session stopped. Responses recorded.' : 'A route becomes a memory.');
-  setText('summary-description', `Pattern level ${completedSettings.level}, ${completedSettings.n}-back. ${session.history.length} of ${completedSettings.numTrials} mazes presented. ${stopped ? 'The last presented maze is included in your score.' : 'Every response and non-response is included in your score.'}`);
-  setText('summary-n-title', progression.title);
-  setText('summary-n-detail', progression.detail);
-  $('summary-n-progression').dataset.outcome = progression.reason;
-  setText('play-again', `Start ${settings.n}-back session`);
-  setText('summary-trials', session.history.length);
-  setText('summary-solved', solved);
-  setText('summary-accuracy', `${score.accuracy}%`);
-  setText('summary-hits', score.hits);
-  setText('summary-misses', score.misses);
-  setText('summary-false-alarms', score.falseAlarms);
-  setText('summary-correct-rejections', score.correctRejections);
-  $('feature-results').replaceChildren(...session.perFeature.map((result, index) => {
-    const row = document.createElement('tr');
-    for (const [column, value] of ['Pattern', result.hits, result.misses, result.falseAlarms, result.correctRejections, `${result.accuracy}%`].entries()) {
-      const cell = document.createElement(column ? 'td' : 'th');
-      if (!column) cell.scope = 'row';
-      cell.textContent = String(value);
-      row.append(cell);
+    if (key === 'escape') {
+      if (active()) { event.preventDefault(); pauseSession('Paused with Escape.'); }
+      else if (phase === 'paused') { event.preventDefault(); resumeSession(); }
+      return;
     }
-    return row;
-  }));
-  setText('summary-suggestion', settings.level < 6
-    ? `Pattern difficulty stays at level ${settings.level}. You can separately try pattern level ${settings.level + 1}: ${getLevelRule(settings.level + 1).name}. Learn with pictures before trying it.`
-    : `Pattern difficulty stays at level ${settings.level}. Play again with fresh mazes, or change your settings.`);
-  $('next-level').hidden = settings.level >= 6;
-  setText('next-level', `Try pattern level ${settings.level + 1}`);
-}
 
-function renderSettingsOverview() {
-  $('settings-overview').hidden = phase === 'ready';
-  const shown = phase === 'summary' ? session.settings : settings;
-  const countdown = shown.countdownMs ? `${shown.countdownMs / 1000}s countdown` : 'No countdown';
-  const feedback = shown.feedback === 'show' ? 'Feedback on' : 'Feedback at the end';
-  setText('settings-summary', `Level ${shown.level}: ${getLevelRule(shown.level).name} · ${shown.n}-back · ${shown.trialTime / 1000}s per maze · ${countdown} · ${shown.numTrials} mazes · ${feedback} · Key ${shown.keybindings[0].toUpperCase()}`);
-  setText('settings-overview-note', phase === 'summary'
-    ? `These settings were used for this session. Your next session is set to ${settings.n}-back.`
-    : phase === 'paused' ? 'Your game is paused. Resume to continue, or change settings for a new session.'
-    : 'Open settings at any time; the game pauses while you choose.');
-}
+    const matchKey = (session?.settings || settings).keybindings[0].toLowerCase();
 
-function renderLearningGuide() {
-  const rule = getLevelRule(settings.level);
-  $('area-legend').hidden = settings.level < 2;
-  $('alternate-legend').hidden = settings.level < 6;
-  setText('level-guide-title', rule.name);
-  setText('level-guide-copy', rule.description);
-  setText('setup-level-summary', rule.short);
-  $('level-rule-list').replaceChildren(...rule.parts.map(part => {
-    const item = document.createElement('li');
-    item.textContent = part;
-    return item;
-  }));
-}
-
-function render() {
-  document.body.dataset.phase = phase;
-  document.body.classList.toggle('session-active', ['playing', 'countdown', 'paused'].includes(phase));
-  document.body.dataset.features = 1;
-  $('play-area').hidden = phase === 'summary';
-  $('summary-panel').hidden = phase !== 'summary';
-  $('setup-panel').hidden = phase !== 'ready';
-  $('match-panel').hidden = phase === 'ready';
-  $('pause-toggle').disabled = phase === 'ready' || phase === 'summary';
-  setText('pause-toggle', phase === 'paused' ? 'Resume' : 'Pause');
-  renderSettingsOverview();
-  renderLearningGuide();
-  renderMetrics();
-  if (phase === 'summary') renderSummary();
-  else { renderMaze(); renderBoardState(); }
-  renderDock();
-  if (!storageAvailable) setText('save-status', 'Progress stays in this tab; saving is unavailable');
-}
-
-function respond(index) {
-  if (!acceptInput()) return;
-  const next = recordResponse(session, index, clock.elapsedMs);
-  if (next === session) return;
-  session = next;
-  renderDock();
-  save();
-}
-
-function move(direction, shouldRender = true) {
-  if (!acceptInput()) return false;
-  const next = neighbor(session.maze, route.at(-1), direction);
-  if (next === null) return false;
-  const previous = route.indexOf(next);
-  if (previous >= 0) route = route.slice(0, previous + 1);
-  else route.push(next);
-  if (shouldRender) { renderMaze(); renderBoardState(); save(); }
-  return true;
-}
-
-function undoRoute() {
-  if (!acceptInput() || route.length < 2) return;
-  route.pop();
-  renderMaze(); renderBoardState(); save();
-}
-
-function pointCell(event) {
-  const maze = session?.maze;
-  if (!maze) return null;
-  const box = $('maze').getBoundingClientRect();
-  const extent = maze.size * CELL + PAD * 2;
-  const col = Math.floor(((event.clientX - box.left) / box.width * extent - PAD) / CELL);
-  const row = Math.floor(((event.clientY - box.top) / box.height * extent - PAD) / CELL);
-  if (col < 0 || row < 0 || col >= maze.size || row >= maze.size) return null;
-  const cell = row * maze.size + col;
-  return !maze.activeCells || maze.activeCells.includes(cell) ? cell : null;
-}
-
-function traceTo(cell, continuous = false) {
-  if (!acceptInput() || cell === null || cell === route.at(-1)) return;
-  const maze = session.maze;
-  const trialIndex = session.trialIndex;
-  const last = route.at(-1);
-  const dx = cell % maze.size - last % maze.size;
-  const dy = Math.floor(cell / maze.size) - Math.floor(last / maze.size);
-  if (dx && dy) return;
-  const distance = Math.abs(dx || dy);
-  if (!continuous && distance > 1) return;
-  const direction = dx < 0 ? 'W' : dx > 0 ? 'E' : dy < 0 ? 'N' : 'S';
-  let changed = false;
-  for (let step = 0; step < distance; step += 1) {
-    if (session.trialIndex !== trialIndex || !move(direction, false)) break;
-    changed = true;
-  }
-  if (changed) { renderMaze(); renderBoardState(); save(); }
-}
-
-function readSetup() {
-  return sanitizeSettings({ ...settings, level: $('setup-level').value, n: $('setup-n').value,
-    trialTime: Number($('setup-trial-time').value) * 1000, countdownMs: Number($('setup-countdown').value) * 1000,
-    numTrials: $('setup-trials').value, feedback: $('setup-feedback').value,
-    keybindings: [$('setup-key').value] });
-}
-
-function fillSetup() {
-  $('setup-level').value = settings.level;
-  $('setup-n').value = settings.n;
-  $('setup-trial-time').value = settings.trialTime / 1000;
-  $('setup-countdown').value = settings.countdownMs / 1000;
-  $('setup-trials').value = settings.numTrials;
-  $('setup-feedback').value = settings.feedback;
-  $('setup-key').value = settings.keybindings[0].toUpperCase();
-}
-
-function fillSettings(draft = settings) {
-  $('level-select').value = draft.level;
-  $('n-select').value = draft.n;
-  $('trial-time').value = draft.trialTime / 1000;
-  $('countdown-time').value = draft.countdownMs / 1000;
-  $('num-trials').value = draft.numTrials;
-  $('feedback-select').value = draft.feedback;
-  setText('settings-level-summary', getLevelRule(draft.level).short);
-  $('keybindings').replaceChildren(...draft.keybindings.map((key, index) => {
-    const label = document.createElement('label');
-    label.textContent = 'Whole pattern';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.maxLength = 1;
-    input.pattern = '[A-Za-z0-9]';
-    input.required = true;
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    input.setAttribute('aria-label', 'Pattern response key');
-    input.dataset.keybinding = index;
-    input.dataset.previous = key.toUpperCase();
-    input.value = key.toUpperCase();
-    label.append(input);
-    return label;
-  }));
-}
-
-for (const button of document.querySelectorAll('[data-move]')) button.addEventListener('click', () => move(button.dataset.move));
-$('undo-route').addEventListener('click', undoRoute);
-$('reset-route').addEventListener('click', () => {
-  if (!acceptInput()) return;
-  resetRoute(); renderMaze(); renderBoardState(); save();
-});
-
-const frame = $('maze-frame');
-frame.addEventListener('pointerdown', event => {
-  if (phase !== 'playing' || !event.isPrimary || event.button !== 0) return;
-  event.preventDefault();
-  frame.focus({ preventScroll: true });
-  dragPointer = event.pointerId;
-  lastPointerPosition = { clientX: event.clientX, clientY: event.clientY };
-  frame.setPointerCapture(event.pointerId);
-  traceTo(pointCell(event));
-});
-frame.addEventListener('pointermove', event => {
-  if (event.pointerId !== dragPointer || phase !== 'playing') return;
-  const trialIndex = session.trialIndex;
-  const samples = event.getCoalescedEvents?.() || [];
-  for (const point of [...samples, event]) {
-    const previous = lastPointerPosition || point;
-    const stepSize = $('maze').getBoundingClientRect().width / session.maze.size / 4;
-    const count = Math.max(1, Math.ceil(Math.hypot(point.clientX - previous.clientX, point.clientY - previous.clientY) / stepSize));
-    for (let step = 1; step <= count; step += 1) {
-      if (phase !== 'playing' || session.trialIndex !== trialIndex) return;
-      traceTo(pointCell({
-        clientX: previous.clientX + (point.clientX - previous.clientX) * step / count,
-        clientY: previous.clientY + (point.clientY - previous.clientY) * step / count,
-      }), true);
-    }
-    lastPointerPosition = { clientX: point.clientX, clientY: point.clientY };
-  }
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) frame.addEventListener(type, () => { dragPointer = null; lastPointerPosition = null; });
-
-// Pointerdown records at the actual touch/click time, as in N-tropy. Suppress its
-// later synthetic click so a press held across the deadline cannot answer twice.
-$('response-dock').addEventListener('pointerdown', event => {
-  const button = event.target.closest('[data-feature]');
-  if (!button || !event.isPrimary || event.button !== 0 || button.disabled) return;
-  respond(Number(button.dataset.feature));
-});
-$('response-dock').addEventListener('click', event => {
-  const button = event.target.closest('[data-feature]');
-  if (button && event.detail === 0 && !button.disabled) respond(Number(button.dataset.feature));
-});
-
-document.addEventListener('keydown', event => {
-  if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')
-      || event.target.closest('input,select,textarea,[contenteditable="true"]')) return;
-  const key = event.key.toLowerCase();
-  if (key === ' ' && event.target.closest('button, summary')) {
-    const matchButton = event.target.closest('[data-feature]');
-    if (matchButton) {
+    // Sound mute toggle with M, unless M is bound as the active Pattern Match key during play
+    if (key === 'm' && !(phase === 'playing' && matchKey === 'm')) {
       event.preventDefault();
-      if (!event.repeat) respond(Number(matchButton.dataset.feature));
+      $('sound-toggle')?.click();
+      return;
     }
-    return;
-  }
-  if (key === ' ' || key === 'escape') {
-    event.preventDefault();
-    if (event.repeat) return;
-    if (key === ' ') togglePlay();
-    else stopSession();
-    return;
-  }
-  if (phase !== 'playing') return;
-  const feature = settings.keybindings.indexOf(key);
-  if (feature >= 0) {
-    event.preventDefault();
-    if (!event.repeat) respond(feature);
-    return;
-  }
-  const direction = { ArrowUp: 'N', ArrowRight: 'E', ArrowDown: 'S', ArrowLeft: 'W' }[event.key];
-  if (direction) { event.preventDefault(); move(direction); }
-  if (event.key === 'Backspace') { event.preventDefault(); undoRoute(); }
-});
 
-$('play-toggle').addEventListener('click', togglePlay);
-$('pause-toggle').addEventListener('click', () => phase === 'paused' ? resume() : pause());
-$('cover-resume').addEventListener('click', resume);
-$('setup-form').addEventListener('submit', event => { event.preventDefault(); startFromSetup(); });
-$('setup-form').addEventListener('change', () => {
-  if (phase !== 'ready' || !$('setup-form').checkValidity()) return;
-  settings = readSetup();
-  render(); save();
-});
-$('setup-key').addEventListener('input', event => {
-  if (/^[a-z0-9]$/i.test(event.target.value)) event.target.value = event.target.value.toUpperCase();
-});
-$('setup-beginner').addEventListener('click', () => {
-  if (phase !== 'ready') return;
-  settings = sanitizeSettings();
-  fillSetup();
-  render(); save();
-});
-function openHelp(showExamples = false) {
-  pause('Resume when you are ready. Your remaining time and response are kept.');
-  renderWorkedExamples($('example-mazes'), { level: settings.level });
-  if (!$('help-dialog').open) $('help-dialog').showModal();
-  if (showExamples) $('worked-examples').scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (key === 'w' && phase === 'playing' && hasPortalAtCurrentCell() && matchKey !== 'w') {
+      event.preventDefault();
+      warp();
+      return;
+    }
+
+    if (key === ' ' && phase === 'playing') {
+      const btn = $('match-button');
+      if (btn && !btn.disabled && !isWarmup()) {
+        event.preventDefault();
+        respond(0);
+      }
+      return;
+    }
+
+    if (phase === 'playing' && key === matchKey) {
+      if (!isWarmup()) {
+        event.preventDefault();
+        respond(0);
+      }
+    }
+  });
+
+  // Visibility pause guard
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && active()) {
+      pauseSession('Paused while tab was inactive.');
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (stage) stage.resize();
+  });
 }
-$('help-open').addEventListener('click', () => openHelp());
-for (const button of document.querySelectorAll('[data-open-examples]')) button.addEventListener('click', () => openHelp(true));
-function openSettings() {
-  if (phase === 'ready' && $('setup-form').checkValidity()) settings = readSetup();
-  pause('Settings are closed. Resume to keep this session and its remaining time.');
-  fillSettings();
-  setText('settings-start', phase === 'ready' ? 'Start MazeVision' : 'Start a new session');
-  setText('settings-change-note', phase === 'ready'
-    ? 'Nothing starts until you press Start MazeVision. Close to return to the settings on the main screen.'
-    : phase === 'summary' ? 'Starting begins a fresh session with these settings. Close to keep viewing your results.'
-    : 'Your current game is paused. Starting a new session replaces it with these settings. Close to keep your game and resume with the same time remaining.');
-  $('settings-dialog').showModal();
+
+function init() {
+  const canvas = $('maze-canvas');
+  if (canvas && typeof canvas.getContext === 'function') {
+    stage = new MazeStage(canvas);
+    stage.start();
+  }
+  sound.setEnabled(settings.sound !== 'off');
+  bindEvents();
+
+  const autostart = applyUrlOverrides();
+  if (autostart) {
+    startSession(settings);
+  } else {
+    restore();
+    renderAll();
+  }
 }
-for (const button of document.querySelectorAll('[data-open-settings]')) button.addEventListener('click', openSettings);
-$('settings-beginner').addEventListener('click', () => fillSettings(sanitizeSettings()));
-$('level-select').addEventListener('change', () => setText('settings-level-summary', getLevelRule(Number($('level-select').value)).short));
-for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => $(button.dataset.close).close());
-$('keybindings').addEventListener('input', event => {
-  const input = event.target.closest('[data-keybinding]');
-  if (!input) return;
-  const key = input.value.toUpperCase();
-  if (!/^[A-Z0-9]$/.test(key)) return;
-  const other = [...document.querySelectorAll('[data-keybinding]')].find(field => field !== input && field.value.toUpperCase() === key);
-  if (other) { other.value = input.dataset.previous; other.dataset.previous = other.value; }
-  input.value = key;
-  input.dataset.previous = key;
-});
-$('settings-form').addEventListener('submit', event => {
-  event.preventDefault();
-  if (!$('settings-form').reportValidity()) return;
-  const next = sanitizeSettings({ level: $('level-select').value, n: $('n-select').value,
-    trialTime: Number($('trial-time').value) * 1000, countdownMs: Number($('countdown-time').value) * 1000,
-    numTrials: $('num-trials').value, feedback: $('feedback-select').value,
-    keybindings: [...document.querySelectorAll('[data-keybinding]')].map(field => field.value) });
-  $('settings-dialog').close();
-  startSession(next);
-});
-$('play-again').addEventListener('click', () => startSession());
-$('next-level').addEventListener('click', () => {
-  if (settings.level < 6) startSession({ ...settings, level: settings.level + 1 });
-});
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause('Paused while you were away. Resume with the same time remaining.');
-});
-window.addEventListener('pagehide', () => {
-  pause('Your saved session is paused. Resume with the same time remaining.');
-  save();
-});
-
-if (!restore()) {
-  session = null;
-  clock = null;
-  phase = 'ready';
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init, { once: true });
+} else {
+  init();
 }
-fillSetup();
-render();
-if (phase === 'paused') revealBoard();
-save();
-
-if (window.location.hash === '#examples') openHelp(true);
-window.addEventListener('hashchange', () => { if (window.location.hash === '#examples') openHelp(true); });

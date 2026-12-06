@@ -25,6 +25,12 @@ app.use((req, res, next) => {
     const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
     return res.redirect(301, `/N-tropy${rest}${qs}`);
   }
+  const mazeMatch = req.path.match(/^\/mazevision(\/.*)?$/i);
+  if (mazeMatch) {
+    const rest = mazeMatch[1] || '/';
+    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    return res.redirect(302, `/cognivision/mazevision${rest}${qs}`);
+  }
   next();
 });
 
