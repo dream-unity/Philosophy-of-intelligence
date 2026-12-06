@@ -10,3 +10,7 @@
 	path = cognivision
 	url = https://github.com/dream-unity/cogni-vision
 	branch = web-release
+[submodule "numbervision"]
+	path = numbervision
+	url = https://github.com/dream-unity/cogni-vision
+	branch = legacy-numbervision

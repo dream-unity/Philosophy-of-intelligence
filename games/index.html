@@ -16,18 +16,6 @@ article a:hover,article a:focus-visible{outline:2px solid #c7f476}article .art{w
 p{color:#bbcac5;max-width:32ch}.play{display:inline-block;margin-top:.6em;border-radius:6px;padding:10px 20px;font-weight:700;color:#172313;background:#c7f476}
 @media(max-width:580px){article a{grid-template-columns:1fr}.art{max-height:230px}.copy{padding:22px}}
 article img.art{object-fit:cover;image-rendering:pixelated}
-article.cognivision-card a{border-color:#6c8968;border-radius:16px;background:linear-gradient(135deg,#24382c,#162222 75%)}
-article.cognivision-card a:hover,article.cognivision-card a:focus-visible{outline-color:#d7ec9c;border-color:#d7ec9c}
-article.cognivision-card .art{display:block;min-height:320px;background:#101919}
-article.cognivision-card h2{font-size:clamp(36px,5.2vw,54px);font-weight:650;letter-spacing:-.055em}
-article.cognivision-card h2 span{font-weight:350}
-.cognivision-kicker{max-width:none;margin:0 0 12px;color:#85cdb1;font-size:14px;line-height:1.5;letter-spacing:.06em}
-.cognivision-desc{margin:14px 0;color:#c0cdc1;font-size:16px}
-.cognivision-stages{display:grid;gap:6px;margin:16px 0 20px;padding:0;list-style:none;color:#edf0e6;font-size:16px}
-.cognivision-stages span{display:inline-block;min-width:66px;color:#a6c8ad;font-size:14px}
-.cognivision-stages li:last-child{color:#d7ec9c}
-article.cognivision-card .play{margin-top:0;background:#d7ec9c}
-@media(max-width:580px){article.cognivision-card .art{min-height:200px;max-height:220px}}
 article.ntropy-card a{position:relative;border:1px solid rgba(186,154,96,.42);border-radius:16px;background:linear-gradient(135deg,#fffef9 0%,#f7f2e8 54%,#ede6d8 100%);color:#1c1915;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 22px 54px rgba(0,0,0,.38);transition:border-color 180ms ease,transform 180ms cubic-bezier(.16,1,.3,1),box-shadow 180ms ease}
 article.ntropy-card a:hover,article.ntropy-card a:focus-visible{outline:2px solid #d4af63;border-color:rgba(186,154,96,.75);transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 28px 64px rgba(0,0,0,.46)}
 article.ntropy-card .art{background:#f8f5ee;min-height:282px;display:block}
@@ -45,23 +33,12 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 .ntropy-orbit-ring{transform-origin:210px 140px;animation:nt-card-orbit 110s linear infinite}
 @media(prefers-reduced-motion:reduce){.ntropy-orbit-ring{animation:none}article.ntropy-card a{transition:none}}
 @media(max-width:580px){article.ntropy-card .art{min-height:224px;max-height:244px}article.ntropy-card .ntropy-copy{padding:24px}}
-</style></head>
+</style>
+<link rel="stylesheet" href="/cognivision/catalogue-card.css">
+</head>
 <body><main><nav><a href="/">Philosophy of Intelligence</a></nav><h1>Games</h1>
 <article class="cognivision-card"><a href="/cognivision/" aria-label="Open CogniVision">
-<svg class="art" aria-hidden="true" focusable="false" viewBox="0 0 420 300">
-<defs><radialGradient id="cvg-glow" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="#2d4934"/><stop offset="1" stop-color="#101919"/></radialGradient></defs>
-<rect width="420" height="300" fill="url(#cvg-glow)"/>
-<g fill="none" stroke="#668164" stroke-width="1.5"><path d="M186 37h17v17h-17zM217 37h17v17h-17zM186 68h17v17h-17zM217 68h17v17h-17z"/><path d="M195 46h31v31h-31z" stroke="#d7ec9c"/><path d="M210 92v18M80 123v-13h260v13"/></g>
-<g fill="#85cdb1" stroke="#15241c" stroke-width="2"><circle cx="195" cy="46" r="4"/><circle cx="226" cy="77" r="4"/></g>
-<g fill="#1d3026" stroke="#617d61" stroke-width="1.3"><rect x="28" y="123" width="104" height="130" rx="12"/><rect x="158" y="123" width="104" height="130" rx="12"/></g>
-<rect x="288" y="123" width="104" height="130" rx="12" fill="#253427" stroke="#c4d994" stroke-width="1.5" stroke-dasharray="5 5"/>
-<g fill="none" stroke="#567260" stroke-width="1.5"><path d="M44 155h72v64H44zM68 155v40M92 179v40M44 179h24M68 195h24"/></g>
-<path d="M56 167v40h24v-40h24v40" fill="none" stroke="#85cdb1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="56" cy="167" r="4" fill="#85cdb1"/><rect x="100" y="203" width="8" height="8" rx="2" fill="#d7ec9c"/>
-<g fill="#293e2c" stroke="#698361"><rect x="173" y="151" width="33" height="34" rx="6"/><rect x="214" y="151" width="33" height="34" rx="6"/><rect x="173" y="193" width="33" height="34" rx="6"/><rect x="214" y="193" width="33" height="34" rx="6"/></g>
-<g fill="#d7ec9c" text-anchor="middle" font-family="system-ui,sans-serif" font-size="18"><text x="189.5" y="175">2</text><text x="230.5" y="175">5</text><text x="189.5" y="217">10</text><text x="230.5" y="217">13</text></g>
-<g fill="#c4d994"><circle cx="328" cy="188" r="3"/><circle cx="340" cy="188" r="3"/><circle cx="352" cy="188" r="3"/></g>
-</svg>
+<img class="art" src="/cognivision/catalogue-cover.svg" width="420" height="300" alt="">
 <div class="copy cognivision-copy">
 <p class="cognivision-kicker">Pattern reasoning × working memory</p>
 <h2>Cogni<span>Vision</span></h2>
