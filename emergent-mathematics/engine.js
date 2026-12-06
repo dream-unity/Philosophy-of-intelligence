@@ -1920,11 +1920,785 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // Pillar A: Inverse Modeling ("Shape a model to fit")
+  // Learners actively synthesize equations, force polygons, distributions, or
+  // linear transformations to satisfy concrete geometric/physical constraints.
+  // ---------------------------------------------------------------------------
+  function normalCdfApprox(z) {
+    const sign = z < 0 ? -1 : 1;
+    const x = Math.abs(z) / Math.SQRT2;
+    const t = 1 / (1 + 0.3275911 * x);
+    const poly = (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
+    const erf = 1 - poly * Math.exp(-x * x);
+    return 0.5 * (1 + sign * erf);
+  }
+
+  function buildInverseChallenge(problem, seed = 1) {
+    const s = problem?.scene;
+    const sec = String(problem?.sectionId || problem?.section || '');
+    const group = String(problem?.group || (s?.kind === 'distribution' ? 'Statistics' : s?.kind === 'force' ? 'Mechanics' : 'Pure'));
+    const rand = rng(hashSeed(seed) ^ 0x62a1d7);
+    const pick = arr => arr[Math.floor(rand() * arr.length)];
+
+    // 1. Mechanics: Force-Polygon Equilibrium (direct canvas dragging + sliders)
+    if (group === 'Mechanics' || s?.kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
+      const weight = pick([10, 12, 14, 16]);
+      const targetAngle = pick([30, 45, 60]);
+      const targetF1 = Number((weight / (2 * Math.sin(targetAngle * Math.PI / 180))).toFixed(1));
+      return {
+        id: 'inv-forces',
+        kind: 'force-equilibrium',
+        title: 'Synthesise static force equilibrium',
+        prompt: `A suspended mass pulls downward with weight W = ${weight} N. Tune or drag the two tension cables F₁ and F₂ directly on the diagram until horizontal and vertical forces balance completely (ΣFₓ = 0 and ΣFᵧ = 0).`,
+        weight,
+        params: [
+          { id: 'f1', label: 'Left tension F₁', unit: ' N', min: 2, max: 20, step: 0.5, initial: Number(Math.max(3, (targetF1 * 0.65)).toFixed(1)) },
+          { id: 'a1', label: 'Left angle θ₁ (above horizontal)', unit: '°', min: 15, max: 75, step: 5, initial: 25 },
+          { id: 'f2', label: 'Right tension F₂', unit: ' N', min: 2, max: 20, step: 0.5, initial: Number(Math.min(18, (targetF1 * 1.25)).toFixed(1)) },
+          { id: 'a2', label: 'Right angle θ₂ (above horizontal)', unit: '°', min: 15, max: 75, step: 5, initial: 65 }
+        ],
+        formulaText: v => `ΣFₓ = ${v.f2.toFixed(1)}cos(${v.a2}°) − ${v.f1.toFixed(1)}cos(${v.a1}°)  ·  ΣFᵧ = ${v.f1.toFixed(1)}sin(${v.a1}°) + ${v.f2.toFixed(1)}sin(${v.a2}°) − ${weight}`,
+        evaluateForce: v => {
+          const r1 = v.a1 * Math.PI / 180, r2 = v.a2 * Math.PI / 180;
+          const fx1 = -v.f1 * Math.cos(r1), fy1 = v.f1 * Math.sin(r1);
+          const fx2 = v.f2 * Math.cos(r2), fy2 = v.f2 * Math.sin(r2);
+          const rx = fx1 + fx2, ry = fy1 + fy2 - weight;
+          return { weight, f1: [fx1, fy1], f2: [fx2, fy2], resultant: [rx, ry], mag: Math.hypot(rx, ry) };
+        },
+        constraints: [
+          {
+            id: 'horiz',
+            label: 'Horizontal balance: |ΣFₓ| ≤ 0.6 N',
+            evaluate: v => {
+              const rx = v.f2 * Math.cos(v.a2 * Math.PI / 180) - v.f1 * Math.cos(v.a1 * Math.PI / 180);
+              return { met: Math.abs(rx) <= 0.6, actual: `${rx >= 0 ? '+' : '−'}${Math.abs(rx).toFixed(2)} N`, target: '0.00 N' };
+            }
+          },
+          {
+            id: 'vert',
+            label: `Vertical balance: F₁sin(θ₁) + F₂sin(θ₂) = ${weight} N (±0.6 N)`,
+            evaluate: v => {
+              const up = v.f1 * Math.sin(v.a1 * Math.PI / 180) + v.f2 * Math.sin(v.a2 * Math.PI / 180);
+              return { met: Math.abs(up - weight) <= 0.6, actual: `${up.toFixed(2)} N upward`, target: `${weight}.00 N` };
+            }
+          }
+        ],
+        insight: `Equilibrium is a closed vector polygon: horizontal components must cancel exactly (F₁cos θ₁ = F₂cos θ₂) while vertical lifts sum to the weight (${weight} N). Symmetric angles θ₁ = θ₂ = ${targetAngle}° give F₁ = F₂ ≈ ${targetF1} N, though asymmetric equilibria also exist!`
+      };
+    }
+
+    // 2. Statistics: Normal Density Synthesis
+    if (group === 'Statistics' || s?.kind === 'distribution' || /^9709-[56]\.|^9231-4\./.test(sec)) {
+      const muTarget = pick([4, 5, 6]);
+      const sigTarget = pick([1.0, 1.2, 1.5]);
+      const cutX = Number((muTarget + sigTarget).toFixed(1));
+      const targetTail = 1 - normalCdfApprox(1); // ~0.1587
+      return {
+        id: 'inv-normal',
+        kind: 'curve-fit',
+        title: 'Synthesise a Normal distribution from summary constraints',
+        prompt: `Shape a Normal density N(μ, σ²) whose peak sits at μ = ${muTarget} and whose upper tail P(X > ${cutX}) matches 15.9% (one standard deviation above the mean).`,
+        domain: { xMin: 0, xMax: 10, yMin: 0, yMax: 0.55 },
+        params: [
+          { id: 'mu', label: 'Mean μ', unit: '', min: 2, max: 8, step: 0.2, initial: Number((muTarget > 5 ? 3.2 : 7.2).toFixed(1)) },
+          { id: 'sigma', label: 'Standard deviation σ', unit: '', min: 0.6, max: 2.4, step: 0.1, initial: 2.0 }
+        ],
+        formulaText: v => `X ~ N(${v.mu.toFixed(1)}, ${v.sigma.toFixed(1)}²)  ·  peak f(μ) = ${(1 / (v.sigma * Math.sqrt(2 * Math.PI))).toFixed(3)}`,
+        evaluateCurve: v => x => (1 / (v.sigma * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * ((x - v.mu) / v.sigma) ** 2),
+        targetPins: [
+          { x: muTarget, y: 1 / (sigTarget * Math.sqrt(2 * Math.PI)), label: `Peak μ=${muTarget}` },
+          { x: cutX, y: (1 / (sigTarget * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5), label: `c=${cutX}` }
+        ],
+        constraints: [
+          {
+            id: 'mean',
+            label: `Centre the peak at μ = ${muTarget} (±0.2)`,
+            evaluate: v => ({ met: Math.abs(v.mu - muTarget) <= 0.21, actual: `μ = ${v.mu.toFixed(1)}`, target: `${muTarget}` })
+          },
+          {
+            id: 'tail',
+            label: `Match upper tail P(X > ${cutX}) ≈ 0.159 (±0.025)`,
+            evaluate: v => {
+              const p = 1 - normalCdfApprox((cutX - v.mu) / v.sigma);
+              return { met: Math.abs(p - targetTail) <= 0.025, actual: p.toFixed(3), target: targetTail.toFixed(3) };
+            }
+          }
+        ],
+        insight: `A Normal curve’s peak locates μ, while P(X > μ + 1σ) is always ≈ 15.9% regardless of scale — so knowing one tail probability and the centre uniquely pins down σ = ${sigTarget.toFixed(1)}.`
+      };
+    }
+
+    // 3. Vectors / Matrices / Further Pure 1: Matrix Determinant & Trace Synthesis
+    if (s?.kind === 'vectors' || /(?:9709-3\.7|9231-1\.[2345])/.test(sec)) {
+      const targetDet = pick([-2, 2, 3, -1]);
+      const targetTrace = pick([1, 2, 3]);
+      return {
+        id: 'inv-matrix',
+        kind: 'matrix-fit',
+        title: 'Synthesise a 2×2 transformation from invariants',
+        prompt: `Choose matrix entries M = [[a, b], [1, d]] so that the transformation has determinant det(M) = ${targetDet} (${targetDet < 0 ? 'orientation reversed' : 'orientation preserved'}) and trace tr(M) = a + d = ${targetTrace}.`,
+        params: [
+          { id: 'a', label: 'Entry a (e₁ x-component)', unit: '', min: -3, max: 4, step: 0.5, initial: 1 },
+          { id: 'b', label: 'Entry b (e₂ x-component)', unit: '', min: -4, max: 4, step: 0.5, initial: 0 },
+          { id: 'd', label: 'Entry d (e₂ y-component)', unit: '', min: -3, max: 4, step: 0.5, initial: 1 }
+        ],
+        formulaText: v => `M = [[${v.a}, ${v.b}], [1, ${v.d}]]  ·  det = ${(v.a * v.d - v.b).toFixed(2)}  ·  tr = ${(v.a + v.d).toFixed(2)}`,
+        evaluateMatrix: v => [[v.a, v.b], [1, v.d]],
+        constraints: [
+          {
+            id: 'det',
+            label: `Match area & orientation factor: det(M) = ad − b = ${targetDet}`,
+            evaluate: v => {
+              const det = v.a * v.d - v.b;
+              return { met: Math.abs(det - targetDet) <= 0.15, actual: det.toFixed(2), target: String(targetDet) };
+            }
+          },
+          {
+            id: 'trace',
+            label: `Match trace (sum of eigenvalues): tr(M) = a + d = ${targetTrace}`,
+            evaluate: v => {
+              const tr = v.a + v.d;
+              return { met: Math.abs(tr - targetTrace) <= 0.15, actual: tr.toFixed(2), target: String(targetTrace) };
+            }
+          }
+        ],
+        insight: `The characteristic equation λ² − tr(M)λ + det(M) = 0 depends purely on trace and determinant — so many distinct matrices share the exact same eigenvalues and area scaling (${targetDet}).`
+      };
+    }
+
+    // 4. Trigonometry: Harmonic Wave Synthesis
+    if (/(?:9709-(?:1\.5|2\.3|3\.3)|9231-2\.1)/.test(sec)) {
+      const targetA = pick([2, 3]);
+      const targetB = pick([1, 2]);
+      const targetC = pick([1, 2]);
+      const peakX = Number((Math.PI / (2 * targetB)).toFixed(2));
+      return {
+        id: 'inv-trig',
+        kind: 'curve-fit',
+        title: 'Synthesise a wave from amplitude, midline & frequency',
+        prompt: `Shape y = A·sin(Bx) + C so the wave oscillates around midline y = ${targetC}, reaches peak height y = ${targetC + targetA}, and hits its first peak at x = π/${2 * targetB} (≈ ${peakX}).`,
+        domain: { xMin: 0, xMax: 6.4, yMin: -2, yMax: 7 },
+        params: [
+          { id: 'A', label: 'Amplitude A', unit: '', min: 0.5, max: 4, step: 0.5, initial: 1 },
+          { id: 'B', label: 'Angular frequency B', unit: '', min: 0.5, max: 3, step: 0.5, initial: targetB === 1 ? 2 : 1 },
+          { id: 'C', label: 'Vertical midline C', unit: '', min: -1, max: 4, step: 0.5, initial: 0 }
+        ],
+        formulaText: v => `y = ${v.A}·sin(${v.B}x) ${v.C >= 0 ? '+' : '−'} ${Math.abs(v.C)}`,
+        evaluateCurve: v => x => v.A * Math.sin(v.B * x) + v.C,
+        targetPins: [
+          { x: 0, y: targetC, label: `Midline (0, ${targetC})` },
+          { x: peakX, y: targetC + targetA, label: `Peak (${peakX}, ${targetC + targetA})` }
+        ],
+        constraints: [
+          {
+            id: 'midline',
+            label: `Midline intercept f(0) = ${targetC}`,
+            evaluate: v => ({ met: Math.abs(v.C - targetC) <= 0.15, actual: `C = ${v.C}`, target: String(targetC) })
+          },
+          {
+            id: 'peakY',
+            label: `Maximum height A + C = ${targetC + targetA}`,
+            evaluate: v => ({ met: Math.abs((v.A + v.C) - (targetC + targetA)) <= 0.15, actual: String(v.A + v.C), target: String(targetC + targetA) })
+          },
+          {
+            id: 'peakX',
+            label: `First peak at x = ${peakX} (f(${peakX}) = ${targetC + targetA})`,
+            evaluate: v => {
+              const val = v.A * Math.sin(v.B * peakX) + v.C;
+              return { met: Math.abs(val - (targetC + targetA)) <= 0.25 && Math.abs(v.B - targetB) <= 0.15, actual: `B = ${v.B}`, target: `B = ${targetB}` };
+            }
+          }
+        ],
+        insight: `Each parameter controls one independent geometric feature: C lifts the axis of oscillation, A sets half the peak-to-trough height, and B compresses the period to 2π/B.`
+      };
+    }
+
+    // 5. Calculus (Differentiation / Integration): Slope & Turning-Point Synthesis
+    if (/(?:9709-(?:1\.7|1\.8|2\.4|2\.5|3\.4|3\.5)|9231-(?:2\.3|2\.4))/.test(sec)) {
+      const targetA = pick([-1, 1, 2]);
+      const targetPeakX = pick([2, 3]);
+      const targetB = -2 * targetA * targetPeakX;
+      const targetC = pick([1, 2, 3]);
+      const targetSlopeAt0 = targetB;
+      return {
+        id: 'inv-calculus',
+        kind: 'curve-fit',
+        title: 'Synthesise a curve from derivative & intercept conditions',
+        prompt: `Shape f(x) = ax² + bx + c so that f(0) = ${targetC}, its gradient at x = 0 is f′(0) = ${targetSlopeAt0}, and its stationary point (f′(x) = 0) lies at x = ${targetPeakX}.`,
+        domain: { xMin: 0, xMax: 6, yMin: -6, yMax: 14 },
+        params: [
+          { id: 'a', label: 'Curvature coefficient a', unit: '', min: -2.5, max: 2.5, step: 0.5, initial: targetA > 0 ? -0.5 : 0.5 },
+          { id: 'b', label: 'Initial slope b = f′(0)', unit: '', min: -12, max: 12, step: 1, initial: 0 },
+          { id: 'c', label: 'Intercept c = f(0)', unit: '', min: -2, max: 6, step: 0.5, initial: 0 }
+        ],
+        formulaText: v => `f(x) = ${v.a}x² ${v.b >= 0 ? '+' : '−'} ${Math.abs(v.b)}x ${v.c >= 0 ? '+' : '−'} ${Math.abs(v.c)}   ·   f′(x) = ${2 * v.a}x ${v.b >= 0 ? '+' : '−'} ${Math.abs(v.b)}`,
+        evaluateCurve: v => x => v.a * x * x + v.b * x + v.c,
+        targetPins: [
+          { x: 0, y: targetC, label: `f(0)=${targetC}` },
+          { x: targetPeakX, y: targetA * targetPeakX * targetPeakX + targetB * targetPeakX + targetC, label: `Stationary x=${targetPeakX}` }
+        ],
+        constraints: [
+          {
+            id: 'intercept',
+            label: `Match intercept f(0) = ${targetC}`,
+            evaluate: v => ({ met: Math.abs(v.c - targetC) <= 0.15, actual: `f(0) = ${v.c}`, target: String(targetC) })
+          },
+          {
+            id: 'slope0',
+            label: `Match initial gradient f′(0) = ${targetSlopeAt0}`,
+            evaluate: v => ({ met: Math.abs(v.b - targetSlopeAt0) <= 0.25, actual: `f′(0) = ${v.b}`, target: String(targetSlopeAt0) })
+          },
+          {
+            id: 'stationary',
+            label: `Place stationary point f′(${targetPeakX}) = 0`,
+            evaluate: v => {
+              const d = 2 * v.a * targetPeakX + v.b;
+              return { met: Math.abs(d) <= 0.35 && Math.abs(v.a) >= 0.25, actual: `f′(${targetPeakX}) = ${d.toFixed(1)}`, target: '0.0' };
+            }
+          }
+        ],
+        insight: `A polynomial’s Taylor coefficients at x = 0 separate cleanly: c sets height, b sets initial slope, and setting f′(x*) = 2ax* + b = 0 fixes curvature a = −b/(2x*) = ${targetA}.`
+      };
+    }
+
+    // 6. Default Pure (Quadratics, Functions, Algebra, Series): Completed-Square Arch Synthesis
+    const hTarget = pick([2, 3, 4]);
+    const kTarget = pick([6, 8, 9]);
+    const aTarget = pick([-0.5, -1]);
+    const y0Target = Number((aTarget * hTarget * hTarget + kTarget).toFixed(1));
+    return {
+      id: 'inv-quadratic',
+      kind: 'curve-fit',
+      title: 'Synthesise a quadratic model from geometric landmarks',
+      prompt: `Shape f(x) = a(x − h)² + k so the arch peaks at (${hTarget}, ${kTarget}) and starts at y-intercept f(0) = ${y0Target}. Watch the gold curve align with the mint target pins.`,
+      domain: { xMin: 0, xMax: Math.max(7, hTarget * 2 + 1), yMin: Math.min(-2, y0Target - 2), yMax: kTarget + 3 },
+      params: [
+        { id: 'a', label: 'Curvature a', unit: '', min: -2, max: 1, step: 0.25, initial: -0.25 },
+        { id: 'h', label: 'Vertex x-position h', unit: '', min: 0.5, max: 6, step: 0.5, initial: hTarget === 2 ? 4.5 : 1.5 },
+        { id: 'k', label: 'Peak height k', unit: '', min: 2, max: 12, step: 0.5, initial: 4 }
+      ],
+      formulaText: v => `f(x) = ${v.a}(x − ${v.h})² + ${v.k}`,
+      evaluateCurve: v => x => v.a * (x - v.h) * (x - v.h) + v.k,
+      targetPins: [
+        { x: 0, y: y0Target, label: `f(0) = ${y0Target}` },
+        { x: hTarget, y: kTarget, label: `Peak (${hTarget}, ${kTarget})` }
+      ],
+      constraints: [
+        {
+          id: 'vertexX',
+          label: `Align axis of symmetry at h = ${hTarget}`,
+          evaluate: v => ({ met: Math.abs(v.h - hTarget) <= 0.15, actual: `h = ${v.h}`, target: String(hTarget) })
+        },
+        {
+          id: 'vertexY',
+          label: `Reach peak height k = ${kTarget} (opening downward, a < 0)`,
+          evaluate: v => ({ met: Math.abs(v.k - kTarget) <= 0.2 && v.a < 0, actual: `k = ${v.k}, a = ${v.a}`, target: `k = ${kTarget}, a < 0` })
+        },
+        {
+          id: 'y0',
+          label: `Pass through launch height f(0) = ${y0Target} (±0.35)`,
+          evaluate: v => {
+            const y0 = v.a * v.h * v.h + v.k;
+            return { met: Math.abs(y0 - y0Target) <= 0.35, actual: `f(0) = ${y0.toFixed(2)}`, target: String(y0Target) };
+          }
+        }
+      ],
+      insight: `In completed-square form f(x) = a(x − h)² + k, the vertex fixes (h, k) directly, and one extra point f(0) = ${y0Target} uniquely solves for curvature a = (f(0) − k) / h² = ${aTarget}.`
+    };
+  }
+
+  function verifyInverseModel(challenge, paramValues) {
+    if (!challenge || !Array.isArray(challenge.constraints)) {
+      return { ok: false, metCount: 0, total: 0, results: [], message: 'No inverse synthesis challenge is active.' };
+    }
+    const vals = {};
+    for (const p of challenge.params) {
+      const raw = paramValues?.[p.id];
+      const n = Number(raw);
+      vals[p.id] = Number.isFinite(n) ? n : p.initial;
+    }
+    const results = challenge.constraints.map(c => ({ id: c.id, label: c.label, ...c.evaluate(vals) }));
+    const metCount = results.filter(r => r.met).length;
+    const total = results.length;
+    const ok = metCount === total;
+    const missed = results.find(r => !r.met);
+    return {
+      ok,
+      metCount,
+      total,
+      results,
+      formula: challenge.formulaText ? challenge.formulaText(vals) : '',
+      errorCode: ok ? null : 'constraint-miss',
+      message: ok
+        ? `Model synthesised! All ${total} geometric/physical constraints are satisfied simultaneously.`
+        : `${metCount} of ${total} constraints satisfied. Next focus: ${missed.label} (currently ${missed.actual}, target ${missed.target}).`
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar C: Structured Proof & Mathematical Induction Builder
+  // Builds formal deductive & inductive proofs with realistic fallacy traps
+  // (circular reasoning, skipped base cases, logic gaps).
+  // ---------------------------------------------------------------------------
+  const PROOF_BANK = [
+    {
+      id: 'proof-induction-sum',
+      sections: ['9709-1.6', '9231-1.1', '9231-1.5', '9231-1.6', '9709-1.1', '9709-1.2'],
+      groups: ['Pure'],
+      architecture: 'Proof by Mathematical Induction',
+      title: 'Sum of the first n odd integers',
+      claim: 'Prove by mathematical induction that for every integer n ≥ 1, 1 + 3 + 5 + … + (2n − 1) = n².',
+      slots: [
+        {
+          id: 'base',
+          role: '1. Base Case (n = 1)',
+          options: [
+            { id: 'ok', text: 'When n = 1, LHS = 2(1) − 1 = 1 and RHS = 1² = 1, so the statement holds for n = 1.' },
+            { id: 'err-skip', text: 'The formula clearly looks true for small numbers, so we can start directly at n = k.', errorCode: 'base-case-skip', feedback: 'Induction fails without an explicit anchor! Even a false formula like 1 + 3 + … + (2n − 1) = n² + 1 satisfies the inductive step if you skip checking n = 1.' },
+            { id: 'err-wrong', text: 'When n = 0, LHS = 1 and RHS = 0², which begins the sequence.', errorCode: 'base-case-skip', feedback: 'The domain starts at n = 1, and 1 ≠ 0 anyway. Always test the exact starting value n = 1.' }
+          ]
+        },
+        {
+          id: 'hyp',
+          role: '2. Inductive Hypothesis',
+          options: [
+            { id: 'ok', text: 'Assume true for some integer n = k ≥ 1: 1 + 3 + … + (2k − 1) = k².' },
+            { id: 'err-circ', text: 'Assume true for all integers n ≥ 1, including n = k + 1.', errorCode: 'circular-proof', feedback: 'Circular reasoning! Assuming the statement holds for all n (or for k + 1) assumes the exact conclusion you are trying to prove.' },
+            { id: 'err-gap', text: 'Assume the (k + 1)th odd number equals (k + 1)².', errorCode: 'logic-gap', feedback: 'The inductive hypothesis is about the sum of the first k terms, not a single term.' }
+          ]
+        },
+        {
+          id: 'step',
+          role: '3. Inductive Step (n = k + 1)',
+          options: [
+            { id: 'ok', text: 'Add the next odd term (2k + 1) to the k-term sum: [1 + 3 + … + (2k − 1)] + (2k + 1) = k² + 2k + 1 = (k + 1)².' },
+            { id: 'err-circ2', text: 'Replace k with k + 1 on both sides directly to obtain 1 + 3 + … + (2k + 1) = (k + 1)².', errorCode: 'circular-proof', feedback: 'Replacing k by k + 1 assumes the formula already holds for k + 1! You must start from the LHS for k + 1, substitute the k-hypothesis, and algebraically derive (k + 1)².' },
+            { id: 'err-gap2', text: 'Add 2k to k² to obtain k² + 2k = (k + 1)².', errorCode: 'logic-gap', feedback: 'The (k + 1)th odd integer is 2(k + 1) − 1 = 2k + 1, not 2k (and k² + 2k ≠ (k + 1)²).' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Since the statement holds for n = 1 and truth for n = k implies truth for n = k + 1, by mathematical induction it holds for all integers n ≥ 1. Q.E.D.' },
+            { id: 'err-weak', text: 'Because we checked n = 1 and n = k + 1, the formula works for k = 2 and probably larger n.', errorCode: 'logic-gap', feedback: 'The closing induction principle links the base case and the implication k ⇒ k + 1 to establish the result for ALL integers n ≥ 1 with certainty.' }
+          ]
+        }
+      ],
+      qedSummary: 'Base case n = 1 anchors the chain, and k² + (2k + 1) = (k + 1)² geometrically wraps an L-shaped gnomon of (2k + 1) unit squares around a k × k square.'
+    },
+    {
+      id: 'proof-contradiction-sqrt2',
+      sections: ['9709-2.1', '9709-3.1', '9709-1.3', '9709-1.4', '9709-3.9', '9231-2.2'],
+      groups: ['Pure'],
+      architecture: 'Proof by Contradiction',
+      title: 'Irrationality of √2',
+      claim: 'Prove by contradiction that √2 cannot be written as a fraction p/q of integers.',
+      slots: [
+        {
+          id: 'assume',
+          role: '1. Assumption for Contradiction',
+          options: [
+            { id: 'ok', text: 'Suppose for contradiction that √2 = p/q where p, q are positive integers in lowest terms (no common factor > 1).' },
+            { id: 'err-circ', text: 'Suppose √2 is irrational, so p and q share no common factor.', errorCode: 'circular-proof', feedback: 'In proof by contradiction you negate the claim you want to prove — assume √2 IS rational first.' },
+            { id: 'err-gap', text: 'Suppose √2 = p/q for some integers p and q (without reducing to lowest terms).', errorCode: 'logic-gap', feedback: 'Reducing p/q to lowest terms (gcd(p, q) = 1) is the crucial condition that creates the eventual contradiction.' }
+          ]
+        },
+        {
+          id: 'deduce1',
+          role: '2. Parity of p',
+          options: [
+            { id: 'ok', text: 'Squaring gives 2q² = p², so p² is even; since the square of an odd integer is odd, p must be even: write p = 2m.' },
+            { id: 'err-gap2', text: 'Squaring gives 2q = p², so p is divisible by 2.', errorCode: 'logic-gap', feedback: 'Squaring (p/q)² gives p²/q² = 2, so p² = 2q² — don’t drop the square on q!' }
+          ]
+        },
+        {
+          id: 'deduce2',
+          role: '3. Parity of q & Contradiction',
+          options: [
+            { id: 'ok', text: 'Substituting p = 2m gives 2q² = 4m², hence q² = 2m², so q is also even — contradicting that p/q was in lowest terms.' },
+            { id: 'err-circ2', text: 'Since p = 2m, √2 = 2m/q must already be irrational.', errorCode: 'circular-proof', feedback: 'You haven’t reached a contradiction yet — substitute p = 2m into 2q² = p² to show q is ALSO even.' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'The contradiction proves our assumption is impossible; therefore √2 is irrational. Q.E.D.' },
+            { id: 'err-weak', text: 'Therefore p/q only fails when both p and q are even.', errorCode: 'logic-gap', feedback: 'Every rational number HAS a lowest-terms representation, so ruling out lowest-terms fractions rules out ALL rational representations.' }
+          ]
+        }
+      ],
+      qedSummary: 'Infinite descent on common factors of 2 shows no reduced fraction can ever square to 2.'
+    },
+    {
+      id: 'proof-calculus-first-principles',
+      sections: ['9709-1.7', '9709-1.8', '9709-2.4', '9709-2.5', '9709-3.4', '9709-3.5', '9231-2.3', '9231-2.4'],
+      groups: ['Pure'],
+      architecture: 'Direct Proof from First Principles',
+      title: 'Differentiation of f(x) = x² from first principles',
+      claim: 'Prove directly from the limit definition of the derivative that d/dx(x²) = 2x.',
+      slots: [
+        {
+          id: 'def',
+          role: '1. Difference Quotient Setup',
+          options: [
+            { id: 'ok', text: 'Form the secant slope: [f(x + h) − f(x)] / h = [(x + h)² − x²] / h for h ≠ 0.' },
+            { id: 'err-gap', text: 'Substitute h = 0 immediately into [(x + h)² − x²] / h to get 0/0.', errorCode: 'logic-gap', feedback: 'Setting h = 0 before cancelling the factor of h produces the indeterminate form 0/0.' }
+          ]
+        },
+        {
+          id: 'expand',
+          role: '2. Exact Algebraic Expansion',
+          options: [
+            { id: 'ok', text: 'Expand (x + h)² = x² + 2xh + h², giving (2xh + h²) / h.' },
+            { id: 'err-miss', text: 'Expand (x + h)² = x² + h², giving h² / h = h.', errorCode: 'logic-gap', feedback: 'Don’t forget the cross term 2xh in (x + h)² = x² + 2xh + h²!' }
+          ]
+        },
+        {
+          id: 'cancel',
+          role: '3. Cancel h (valid while h ≠ 0)',
+          options: [
+            { id: 'ok', text: 'Since h ≠ 0 inside the limit, factor and cancel h: h(2x + h) / h = 2x + h.' },
+            { id: 'err-circ', text: 'Apply the power rule d/dx(x²) = 2x to simplify the quotient.', errorCode: 'circular-proof', feedback: 'Circular reasoning! You cannot invoke the power rule inside a first-principles proof of the power rule.' }
+          ]
+        },
+        {
+          id: 'limit',
+          role: '4. Take the Limit h → 0',
+          options: [
+            { id: 'ok', text: 'As h → 0, 2x + h → 2x; hence f′(x) = lim_{h→0} (2x + h) = 2x. Q.E.D.' },
+            { id: 'err-weak', text: 'Drop h because h is small, leaving 2x + h² ≈ 2x.', errorCode: 'logic-gap', feedback: 'After dividing by h, the remaining term is linear h (not h²), and taking the limit makes it vanish exactly, not approximately.' }
+          ]
+        }
+      ],
+      qedSummary: 'Expanding the chord slope before taking h → 0 turns the indeterminate 0/0 into the exact limit 2x + h → 2x.'
+    },
+    {
+      id: 'proof-trig-identity',
+      sections: ['9709-1.5', '9709-2.3', '9709-3.3', '9231-2.1'],
+      groups: ['Pure'],
+      architecture: 'Direct Deductive Identity Proof',
+      title: 'Deriving cos(2θ) = 1 − 2sin²θ',
+      claim: 'Prove rigorously from cos(A + B) and the Pythagorean identity that cos(2θ) = 1 − 2sin²θ for all θ.',
+      slots: [
+        {
+          id: 'start',
+          role: '1. Invoke Addition Formula',
+          options: [
+            { id: 'ok', text: 'Start from LHS = cos(θ + θ) = cos θ cos θ − sin θ sin θ = cos²θ − sin²θ.' },
+            { id: 'err-gap', text: 'Start from cos(θ + θ) = cos²θ + sin²θ.', errorCode: 'logic-gap', feedback: 'Check the sign in cos(A + B) = cos A cos B − sin A sin B (a minus sign, not plus!).' }
+          ]
+        },
+        {
+          id: 'pyth',
+          role: '2. Eliminate cos²θ Using Pythagorean Identity',
+          options: [
+            { id: 'ok', text: 'Since cos²θ + sin²θ = 1, substitute cos²θ = 1 − sin²θ.' },
+            { id: 'err-circ', text: 'Assume 1 − 2sin²θ = cos(2θ) and rearrange both sides.', errorCode: 'circular-proof', feedback: 'Never assume the identity you are proving — transform one side step by step into the other.' }
+          ]
+        },
+        {
+          id: 'combine',
+          role: '3. Combine Like Terms',
+          options: [
+            { id: 'ok', text: 'Then cos(2θ) = (1 − sin²θ) − sin²θ = 1 − 2sin²θ.' },
+            { id: 'err-gap2', text: 'Then cos(2θ) = (1 − sin²θ) − sin²θ = 1 − sin²(2θ).', errorCode: 'logic-gap', feedback: 'Adding two −sin²θ terms doubles the coefficient (−2sin²θ), not the angle inside sine.' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Every step holds for all real θ, so cos(2θ) ≡ 1 − 2sin²θ. Q.E.D.' },
+            { id: 'err-weak', text: 'Checking θ = 0 gives 1 = 1, which proves the identity for all angles.', errorCode: 'logic-gap', feedback: 'One numerical angle can only confirm a single point, never an identity for all θ.' }
+          ]
+        }
+      ],
+      qedSummary: 'Combining cos(θ + θ) = cos²θ − sin²θ with cos²θ = 1 − sin²θ expresses cos(2θ) purely in terms of sin²θ.'
+    },
+    {
+      id: 'proof-mechanics-work-energy',
+      sections: ['9709-4.1', '9709-4.2', '9709-4.3', '9709-4.4', '9709-4.5', '9231-3.1', '9231-3.2', '9231-3.3', '9231-3.4', '9231-3.5', '9231-3.6'],
+      groups: ['Mechanics'],
+      architecture: 'Direct Physical Derivation Proof',
+      title: 'The Work–Energy Theorem from Newton’s Second Law',
+      claim: 'Prove that constant resultant force F acting over displacement s increases kinetic energy by Fs = ½mv² − ½mu².',
+      slots: [
+        {
+          id: 'n2',
+          role: '1. Governing Law (Newton II)',
+          options: [
+            { id: 'ok', text: 'For constant mass m and constant resultant force F, Newton’s second law gives F = ma (so acceleration a is constant).' },
+            { id: 'err-gap', text: 'Assume F = mv directly without acceleration.', errorCode: 'logic-gap', feedback: 'mv is momentum, not force — Newton’s second law links resultant force to mass × acceleration (F = ma).' }
+          ]
+        },
+        {
+          id: 'suvat',
+          role: '2. Constant-Acceleration Kinematics',
+          options: [
+            { id: 'ok', text: 'With constant acceleration a over displacement s, v² = u² + 2as, so as = ½(v² − u²).' },
+            { id: 'err-gap2', text: 'Use s = vt as if velocity remained constant throughout.', errorCode: 'logic-gap', feedback: 'Because a ≠ 0, speed changes continuously from u to v; use v² = u² + 2as.' }
+          ]
+        },
+        {
+          id: 'sub',
+          role: '3. Combine Work Fs with Kinematics',
+          options: [
+            { id: 'ok', text: 'Multiply both sides of as = ½(v² − u²) by mass m: mas = ½mv² − ½mu², hence Fs = ΔKE.' },
+            { id: 'err-circ', text: 'Assume work equals change in kinetic energy, so Fs = ½mv² − ½mu².', errorCode: 'circular-proof', feedback: 'That assumes the exact theorem we are proving from F = ma!' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Therefore net work done by the constant resultant force equals the exact gain in kinetic energy: Fs = ½mv² − ½mu². Q.E.D.' },
+            { id: 'err-weak', text: 'Therefore force always equals kinetic energy.', errorCode: 'logic-gap', feedback: 'Force × displacement (work, in joules) equals the change in kinetic energy, not force alone.' }
+          ]
+        }
+      ],
+      qedSummary: 'Multiplying v² − u² = 2as by ½m directly connects Newton’s second law (F = ma) to the Work–Energy theorem.'
+    },
+    {
+      id: 'proof-stats-variance',
+      sections: ['9709-5.1', '9709-5.2', '9709-5.3', '9709-5.4', '9709-5.5', '9709-6.1', '9709-6.2', '9709-6.3', '9709-6.4', '9709-6.5', '9231-4.1', '9231-4.2', '9231-4.3', '9231-4.4', '9231-4.5'],
+      groups: ['Statistics'],
+      architecture: 'Direct Expectation Proof',
+      title: 'Computational Variance Formula Var(X) = E(X²) − [E(X)]²',
+      claim: 'Prove from Var(X) = E[(X − μ)²] (where μ = E(X)) that Var(X) = E(X²) − μ².',
+      slots: [
+        {
+          id: 'def',
+          role: '1. Expand the Definition',
+          options: [
+            { id: 'ok', text: 'Start from Var(X) = E[(X − μ)²] = E[X² − 2μX + μ²].' },
+            { id: 'err-gap', text: 'Start from E[(X − μ)²] = E[X² − μ²].', errorCode: 'logic-gap', feedback: 'Expanding (X − μ)² produces the cross term −2μX as well as +μ²!' }
+          ]
+        },
+        {
+          id: 'lin',
+          role: '2. Apply Linearity of Expectation',
+          options: [
+            { id: 'ok', text: 'Because μ is a constant and expectation is linear, E[X² − 2μX + μ²] = E(X²) − 2μ·E(X) + μ².' },
+            { id: 'err-circ', text: 'Assume E(X²) − μ² = Var(X) directly.', errorCode: 'circular-proof', feedback: 'Circular reasoning! Use linearity of E[·] on the expanded quadratic instead.' }
+          ]
+        },
+        {
+          id: 'sub',
+          role: '3. Substitute E(X) = μ',
+          options: [
+            { id: 'ok', text: 'Replace E(X) with μ: E(X²) − 2μ(μ) + μ² = E(X²) − 2μ² + μ² = E(X²) − μ².' },
+            { id: 'err-gap2', text: 'Drop the −2μ·E(X) term because mean deviations cancel to zero.', errorCode: 'logic-gap', feedback: 'It is E(X − μ) that equals 0, NOT −2μ·E(X) = −2μ² — keeping it and adding +μ² produces the exact −μ².' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Hence Var(X) = E(X²) − [E(X)]² for any random variable with finite second moment (and ≥ 0 implies E(X²) ≥ [E(X)]²). Q.E.D.' },
+            { id: 'err-weak', text: 'Hence E(X²) always equals [E(X)]².', errorCode: 'logic-gap', feedback: 'They are equal only when Var(X) = 0 (a constant random variable); in general E(X²) = [E(X)]² + Var(X).' }
+          ]
+        }
+      ],
+      qedSummary: 'Linearity of expectation turns E[(X − μ)²] into E(X²) − 2μ² + μ² = E(X²) − μ² cleanly.'
+    }
+  ];
+
+  function buildProofChallenge(problem, seed = 1) {
+    const sec = String(problem?.sectionId || problem?.section || '');
+    const group = String(problem?.group || (problem?.scene?.kind === 'distribution' ? 'Statistics' : problem?.scene?.kind === 'force' ? 'Mechanics' : 'Pure'));
+    let pool = PROOF_BANK.filter(item => item.sections.includes(sec));
+    if (!pool.length) pool = PROOF_BANK.filter(item => item.groups.includes(group));
+    if (!pool.length) pool = PROOF_BANK;
+    const chosen = pool[hashSeed(seed) % pool.length];
+    return {
+      ...chosen,
+      slots: chosen.slots.map((slot, idx) => ({
+        id: slot.id,
+        role: slot.role,
+        options: shuffle(slot.options.map(o => ({ ...o })), hashSeed(seed) + 313 * (idx + 1))
+      }))
+    };
+  }
+
+  function verifyProofBuilder(challenge, selectedBySlot) {
+    if (!challenge || !Array.isArray(challenge.slots)) {
+      return { ok: false, kind: 'invalid', results: [], message: 'No proof challenge is active.' };
+    }
+    const results = [];
+    for (const slot of challenge.slots) {
+      const choiceId = selectedBySlot?.[slot.id];
+      if (!choiceId) {
+        return {
+          ok: false,
+          kind: 'incomplete',
+          results,
+          message: `Complete every logical slot first — “${slot.role}” still needs a statement.`
+        };
+      }
+      const opt = slot.options.find(o => o.id === choiceId);
+      const valid = Boolean(opt && opt.id === 'ok');
+      results.push({
+        slotId: slot.id,
+        role: slot.role,
+        ok: valid,
+        errorCode: valid ? null : (opt?.errorCode || 'logic-gap'),
+        feedback: valid ? 'Logically sound.' : (opt?.feedback || 'This statement breaks the deductive chain.')
+      });
+    }
+    const firstErr = results.find(r => !r.ok);
+    if (firstErr) {
+      return {
+        ok: false,
+        kind: 'flaw',
+        results,
+        errorCode: firstErr.errorCode,
+        message: `Check ${firstErr.role}: ${firstErr.feedback}`
+      };
+    }
+    return {
+      ok: true,
+      kind: 'proved',
+      results,
+      qedSummary: challenge.qedSummary,
+      message: `Q.E.D. — every link in this ${challenge.architecture.toLowerCase()} is logically airtight.`
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar B: Live Step-to-Canvas Geometric Cue Extractor
+  // Maps an algebraic step (math + explanation) to an exact visual highlight on
+  // the active problem's canvas plot (stationary point, tangent, area, root,
+  // intersection, or evaluated coordinate pin).
+  // ---------------------------------------------------------------------------
+  function extractStepVisualCue(step, problem) {
+    const s = problem?.scene;
+    if (!step || !s || !Array.isArray(s.curves) || !s.curves.length) return null;
+    const primary = s.curves[0];
+    if (typeof primary.fn !== 'function') return null;
+    const xMin = Number.isFinite(s.xMin) ? s.xMin : 0;
+    const xMax = Number.isFinite(s.xMax) && s.xMax > xMin ? s.xMax : xMin + 1;
+    const xSpan = xMax - xMin;
+    const safeEval = (fn, x) => { try { const v = fn(x); return Number.isFinite(v) ? v : NaN; } catch (_) { return NaN; } };
+    const math = String(step.math || '');
+    const exp = String(step.explanation || '');
+    const blob = `${math} ${exp}`.toLowerCase();
+    const eps = Math.max(1e-4, xSpan * 1e-3);
+    const slopeAt = x => {
+      const ya = safeEval(primary.fn, Math.max(xMin, x - eps));
+      const yb = safeEval(primary.fn, Math.min(xMax, x + eps));
+      const d = Math.min(xMax, x + eps) - Math.max(xMin, x - eps);
+      return (Number.isFinite(ya) && Number.isFinite(yb) && d > 1e-9) ? (yb - ya) / d : NaN;
+    };
+
+    // Helper: find numeric stationary point on [xMin, xMax]
+    const findExtrema = () => {
+      let bestX = null, bestAbsSlope = Infinity;
+      const N = 80;
+      for (let i = 1; i < N; i++) {
+        const x = xMin + (i / N) * xSpan;
+        const sl = slopeAt(x);
+        if (Number.isFinite(sl) && Math.abs(sl) < bestAbsSlope) {
+          bestAbsSlope = Math.abs(sl);
+          bestX = x;
+        }
+      }
+      if (bestX === null) return null;
+      const y = safeEval(primary.fn, bestX);
+      return Number.isFinite(y) ? { x: bestX, y } : null;
+    };
+
+    // Helper: extract explicit variable assignment like t = 5, x = 3.2, f(2) = 9
+    const extractPinnedX = () => {
+      const fnCall = math.match(/[a-zA-Z]\(\s*(-?\d+(?:\.\d+)?)\s*\)/);
+      if (fnCall) {
+        const val = Number(fnCall[1]);
+        if (Number.isFinite(val) && val >= xMin - 1e-6 && val <= xMax + 1e-6) return val;
+      }
+      const assign = math.match(/\b(?:x|t|u|k|θ)\s*=\s*(-?\d+(?:\.\d+)?)/i);
+      if (assign) {
+        const val = Number(assign[1]);
+        if (Number.isFinite(val) && val >= xMin - 1e-6 && val <= xMax + 1e-6) return val;
+      }
+      return null;
+    };
+
+    // 1. Intersection of two curves
+    if (s.curves.length >= 2 && /intersect|meet|equal|simultaneous|cross/.test(blob)) {
+      const c2 = s.curves[1];
+      let bestX = null, bestDiff = Infinity;
+      for (let i = 0; i <= 100; i++) {
+        const x = xMin + (i / 100) * xSpan;
+        const d = Math.abs(safeEval(primary.fn, x) - safeEval(c2.fn, x));
+        if (Number.isFinite(d) && d < bestDiff) { bestDiff = d; bestX = x; }
+      }
+      if (bestX !== null) {
+        const y = safeEval(primary.fn, bestX);
+        if (Number.isFinite(y)) {
+          return { kind: 'intersection', x: bestX, y, label: `Intersection (${Number(bestX.toFixed(2))}, ${Number(y.toFixed(2))})` };
+        }
+      }
+    }
+
+    // 2. Integral / Area / Probability region
+    if (/∫|integral|area|p\(|probab|tail|cumulat|trapezium|region/.test(blob)) {
+      const pinned = extractPinnedX();
+      const xA = xMin;
+      const xB = pinned !== null && pinned > xMin + xSpan * 0.05 ? pinned : xMin + xSpan * 0.65;
+      return { kind: 'area', x: xA, x2: xB, label: `Shaded region [${Number(xA.toFixed(2))}, ${Number(xB.toFixed(2))}]` };
+    }
+
+    // 3. Stationary point / turning point / vertex / maximum / minimum
+    if (/stationary|turning|maximum|minimum|vertex|peak|trough|″|''|second derivative/.test(blob) || (/['′]\([^)]*\)\s*=\s*0/.test(math))) {
+      const pinned = extractPinnedX();
+      const ext = pinned !== null ? { x: pinned, y: safeEval(primary.fn, pinned) } : findExtrema();
+      if (ext && Number.isFinite(ext.y)) {
+        return { kind: 'stationary', x: ext.x, y: ext.y, slope: 0, label: `Stationary (${Number(ext.x.toFixed(2))}, ${Number(ext.y.toFixed(2))})` };
+      }
+    }
+
+    // 4. Local gradient / derivative / tangent
+    if (/['′]|dy\/dx|dh\/dt|ds\/dt|dv\/dt|gradient|tangent|slope|rate of change|differentiat/.test(blob)) {
+      const pinned = extractPinnedX();
+      const x = pinned !== null ? pinned : (xMin + xSpan * 0.35);
+      const y = safeEval(primary.fn, x);
+      const sl = slopeAt(x);
+      if (Number.isFinite(y) && Number.isFinite(sl)) {
+        return { kind: 'tangent', x, y, slope: sl, label: `Tangent slope ≈ ${Number(sl.toFixed(2))}` };
+      }
+    }
+
+    // 5. Explicit x / t value pin
+    const pinned = extractPinnedX();
+    if (pinned !== null) {
+      const y = safeEval(primary.fn, pinned);
+      if (Number.isFinite(y)) {
+        return { kind: 'point', x: pinned, y, label: `(${Number(pinned.toFixed(2))}, ${Number(y.toFixed(2))})` };
+      }
+    }
+
+    // 6. Root / zero crossing
+    if (/root|zero|ground|x-intercept|f\(x\)\s*=\s*0/.test(blob)) {
+      const roots = findNumericRoots(x => safeEval(primary.fn, x), xMin, xMax, 120);
+      if (roots.length) {
+        const rx = roots[0];
+        return { kind: 'point', x: rx, y: 0, label: `Root x ≈ ${Number(rx.toFixed(2))}` };
+      }
+    }
+
+    return null;
+  }
+
   return Object.freeze({
     parseNumber, parseSymbolic, expressionsEquivalent, verifyWorkingLine,
     gradeDerivativeSketch, verifyDerivationChain,
     buildCounterexampleChallenge, verifyCounterexample,
     buildRepresentationBridge,
+    buildInverseChallenge, verifyInverseModel,
+    buildProofChallenge, verifyProofBuilder,
+    extractStepVisualCue,
     hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers,
     classifyNumericError, diagnoseNumericError,
     buildFlawChallenge, checkFlawChoice,

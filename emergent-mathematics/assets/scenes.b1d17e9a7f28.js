@@ -46,6 +46,8 @@
     riemann: { id: 'riemann', label: 'Area strips', paramLabel: 'Subintervals N', description: 'Refine trapezium strips under the curve to see accumulated signed area converge.' },
     slopefield: { id: 'slopefield', label: 'Slope field', paramLabel: 'Field density', description: 'Inspect the local tangent direction field that guides the trajectory.' },
     matrix: { id: 'matrix', label: 'Matrix grid', paramLabel: 'Transform blend t', description: 'Drag the e₁ (mint) or e₂ (gold) arrowheads directly on the grid — or slide t — to feel determinant area scaling and orientation.' },
+    space3d: { id: 'space3d', label: '3D space', paramLabel: 'Vector elevation', description: 'Drag directly across the 3D coordinate frame (or use arrow keys) to orbit yaw & pitch and inspect cross-product orthogonality a × b.' },
+    argand: { id: 'argand', label: 'Argand locus', paramLabel: 'Locus type', description: 'Drag z = a + bi directly on the Argand plane to see |z|, arg(z), z², and live locus membership update.' },
     threshold: { id: 'threshold', label: 'Threshold split', paramLabel: 'Cutoff c', description: 'Drag directly across the distribution or slide c to partition lower and upper probability.' }
   };
 
@@ -53,7 +55,7 @@
     if (!problem || !problem.scene) return [];
     const s = problem.scene;
     const p = s.params || {};
-    const textBlob = `${problem.id || ''} ${problem.section || ''} ${problem.title || ''}`.toLowerCase();
+    const textBlob = `${problem.id || ''} ${problem.section || ''} ${problem.sectionId || ''} ${problem.title || ''}`.toLowerCase();
     const list = [];
     const push = id => {
       if (INSTRUMENT_META[id] && !list.some(item => item.id === id)) list.push(INSTRUMENT_META[id]);
@@ -66,12 +68,26 @@
       }
       return list;
     }
-    if (s.kind === 'vectors' || /matrix|matrices|eigen|complex|argand|vector|transform|determinant/.test(textBlob)) {
+    if (s.kind === 'complex' || /complex|argand|locus|loci|polar|de moivre|9709-3\.9|9231-2\.2/.test(textBlob)) {
+      push('argand');
+      push('matrix');
+      if (s.curves && s.curves.length) push('sketch-deriv');
+      return list;
+    }
+    if (s.kind === 'vectors' || /matrix|matrices|eigen|vector|transform|determinant|plane|skew|9709-3\.7|9231-1\.[234]/.test(textBlob)) {
+      push('space3d');
       push('matrix');
       if (s.curves && s.curves.length) {
         push('secant');
         push('sketch-deriv');
       }
+      return list;
+    }
+    if (s.kind === 'force' || /force|equilibrium|friction|tension|9709-4\.|9231-3\./.test(textBlob)) {
+      push('sketch-deriv');
+      push('secant');
+      push('space3d');
+      push('riemann');
       return list;
     }
     if (s.kind === 'decay' || s.kind === 'flow' || /differential|exponential|logarithm|cooling|growth|rate/.test(textBlob)) {
@@ -86,6 +102,7 @@
       push('secant');
       push('riemann');
       push('slopefield');
+      if (/trig|sin|cos|quadrat|9709-1\.[15]/.test(textBlob)) push('argand');
     }
     return list;
   }
@@ -127,7 +144,15 @@
     let lastPlotBox = null;
     let lastMatrixGeo = null;
     let lastSecantGeo = null;
+    let lastArgandGeo = null;
+    let lastForceGeo = null;
     let customMatrix = null;
+    let space3dView = { yaw: 0.64, pitch: 0.42 };
+    let argandZ = { re: 1.4, im: 1.1 };
+    let dragStartPt = null;
+    let dragStartView = null;
+    let stepFocus = null;
+    let synthesisOverlay = null;
     let sketchPoints = [];
     let sketchRevealed = false;
     let sketchResult = null;
@@ -603,7 +628,331 @@
           metrics: { cutoff, leftProb, rightProb }
         };
       }
+
+      if (mode === 'space3d') {
+        const bx = x + 8, by = y + 8, bw = w - 16, bh = h - 16;
+        const cx = bx + bw / 2, cy = by + bh / 2 + 6;
+        const scale = Math.min(bw, bh) * 0.24;
+        rounded(bx, by, bw, bh, 9, '#0d1a17ee', COLORS.grid);
+
+        const yaw = space3dView.yaw, pitch = space3dView.pitch;
+        const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+        const cpitch = Math.cos(pitch), spitch = Math.sin(pitch);
+        const project = (vx, vy, vz) => {
+          const rx = vx * cyaw - vy * syaw;
+          const ry = vx * syaw + vy * cyaw;
+          const rz = vz * cpitch - ry * spitch;
+          const depth = ry * cpitch + vz * spitch;
+          const persp = 4.8 / Math.max(1.8, 4.8 - depth * 0.45);
+          return { x: cx + rx * scale * persp, y: cy - rz * scale * persp, depth };
+        };
+
+        const o = project(0, 0, 0);
+        // Subtle XY floor grid
+        for (let g = -2; g <= 2; g++) {
+          const a1 = project(g, -2, 0), a2 = project(g, 2, 0);
+          const b1 = project(-2, g, 0), b2 = project(2, g, 0);
+          line(a1.x, a1.y, a2.x, a2.y, COLORS.grid + '55', 0.9);
+          line(b1.x, b1.y, b2.x, b2.y, COLORS.grid + '55', 0.9);
+        }
+        // XYZ coordinate axes
+        const axes = [
+          { tip: project(2.3, 0, 0), neg: project(-1.6, 0, 0), label: 'x', color: COLORS.dim },
+          { tip: project(0, 2.3, 0), neg: project(0, -1.6, 0), label: 'y', color: COLORS.dim },
+          { tip: project(0, 0, 2.2), neg: project(0, 0, -1.2), label: 'z', color: COLORS.dim }
+        ];
+        for (const ax of axes) {
+          line(ax.neg.x, ax.neg.y, ax.tip.x, ax.tip.y, ax.color + '85', 1.1, [3, 4]);
+          text(ax.label, ax.tip.x + 7, ax.tip.y, { size: 11, mono: true, color: COLORS.muted });
+        }
+
+        // Two 3D vectors a (mint) and b (gold, tilted by slider param) + cross product a x b (blue)
+        const elev = (param - 0.5) * 1.4;
+        const va = [1.7, 0.5, 0.6];
+        const vb = [-0.4, 1.5, Number((0.4 + elev).toFixed(2))];
+        const vsum = [va[0] + vb[0], va[1] + vb[1], va[2] + vb[2]];
+        const vcrossRaw = [
+          va[1] * vb[2] - va[2] * vb[1],
+          va[2] * vb[0] - va[0] * vb[2],
+          va[0] * vb[1] - va[1] * vb[0]
+        ];
+        const crossMag = Math.hypot(...vcrossRaw);
+        const crossScale = crossMag > 1e-6 ? Math.min(2.1, crossMag) / crossMag : 0;
+        const vcross = vcrossRaw.map(c => c * crossScale);
+        const dotAB = va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2];
+        const magA = Math.hypot(...va), magB = Math.hypot(...vb);
+        const angleDeg = Math.acos(clamp(dotAB / Math.max(1e-6, magA * magB), -1, 1)) * 180 / Math.PI;
+
+        const pa = project(...va), pb = project(...vb), psum = project(...vsum), pcross = project(...vcross);
+        // Parallelogram spanned by a and b
+        ctx.beginPath();
+        ctx.moveTo(o.x, o.y); ctx.lineTo(pa.x, pa.y); ctx.lineTo(psum.x, psum.y); ctx.lineTo(pb.x, pb.y);
+        ctx.closePath();
+        ctx.fillStyle = COLORS.mint + '1f';
+        ctx.fill();
+        ctx.strokeStyle = COLORS.mint + '66';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Depth-ordered vector arrows
+        const vecs = [
+          { tip: pa, label: 'a', color: COLORS.mint, depth: pa.depth },
+          { tip: pb, label: 'b', color: COLORS.gold, depth: pb.depth },
+          { tip: pcross, label: 'a × b', color: COLORS.blue, depth: pcross.depth }
+        ].sort((u, v) => u.depth - v.depth);
+        for (const vec of vecs) {
+          arrow(o.x, o.y, vec.tip.x, vec.tip.y, vec.color, 2.3);
+          text(vec.label, vec.tip.x + 10, vec.tip.y - 4, { size: 11, mono: true, weight: 600, color: vec.color });
+        }
+        circle(o.x, o.y, 3.2, COLORS.white);
+        text('Drag to orbit 3D view', bx + 10, by + 16, { size: 10.5, color: COLORS.dim });
+        text(`θ = ${format(angleDeg, 1)}°`, bx + bw - 10, by + 16, { align: 'right', size: 11.5, mono: true, color: COLORS.white });
+        return {
+          mode: 'space3d',
+          paramText: `yaw ${Math.round(yaw * 180 / Math.PI)}° · pitch ${Math.round(pitch * 180 / Math.PI)}°`,
+          summary: `a·b = ${format(dotAB, 2)}  ·  |a × b| (plane area) = ${format(crossMag, 2)}  ·  angle θ = ${format(angleDeg, 1)}°`,
+          metrics: { yaw, pitch, dot: dotAB, crossMag, angleDeg }
+        };
+      }
+
+      if (mode === 'argand') {
+        const bx = x + 8, by = y + 8, bw = w - 16, bh = h - 16;
+        const cx = bx + bw / 2, cy = by + bh / 2;
+        const unit = Math.min(bw, bh) / 6.2;
+        rounded(bx, by, bw, bh, 9, '#0d1a17ee', COLORS.grid);
+        const toPx = (re, im) => [cx + re * unit, cy - im * unit];
+
+        // Argand grid + unit circle
+        for (let k = -3; k <= 3; k++) {
+          const [gx] = toPx(k, 0), [, gy] = toPx(0, k);
+          if (gx >= bx + 6 && gx <= bx + bw - 6) line(gx, by + 6, gx, by + bh - 6, COLORS.grid + (k === 0 ? 'cc' : '45'), k === 0 ? 1.3 : 0.9);
+          if (gy >= by + 6 && gy <= by + bh - 6) line(bx + 6, gy, bx + bw - 6, gy, COLORS.grid + (k === 0 ? 'cc' : '45'), k === 0 ? 1.3 : 0.9);
+        }
+        circle(cx, cy, unit, null, COLORS.dim + '50', 1);
+        text('Re(z)', bx + bw - 8, cy - 10, { align: 'right', size: 10.5, mono: true, color: COLORS.dim });
+        text('Im(z)', cx + 8, by + 16, { size: 10.5, mono: true, color: COLORS.dim });
+
+        // Select locus type via slider param
+        const locusKind = param < 0.34 ? 'circle' : param < 0.67 ? 'bisector' : 'ray';
+        const zr = argandZ.re, zi = argandZ.im;
+        let locusText = '';
+        let onLocus = false;
+        if (locusKind === 'circle') {
+          const c0 = { re: 0.6, im: 0.4 }, rad = 1.4;
+          const [lx, ly] = toPx(c0.re, c0.im);
+          const dist = Math.hypot(zr - c0.re, zi - c0.im);
+          onLocus = Math.abs(dist - rad) <= 0.16;
+          circle(lx, ly, rad * unit, COLORS.mint + '12', onLocus ? COLORS.mint : COLORS.mint + '88', onLocus ? 2.2 : 1.5);
+          circle(lx, ly, 3, COLORS.mint);
+          locusText = `Circle |z − (0.6+0.4i)| = 1.4 (dist = ${format(dist, 2)}${onLocus ? ' · ON LOCUS' : ''})`;
+        } else if (locusKind === 'bisector') {
+          const aPt = { re: -1.2, im: 0 }, bPt = { re: 1.2, im: 0 };
+          const [ax, ay] = toPx(aPt.re, aPt.im), [bxx, byy] = toPx(bPt.re, bPt.im);
+          const dA = Math.hypot(zr - aPt.re, zi - aPt.im), dB = Math.hypot(zr - bPt.re, zi - bPt.im);
+          onLocus = Math.abs(dA - dB) <= 0.18;
+          line(cx, by + 10, cx, by + bh - 10, onLocus ? COLORS.mint : COLORS.mint + '88', onLocus ? 2.4 : 1.6, [5, 4]);
+          circle(ax, ay, 3.5, COLORS.blue); circle(bxx, byy, 3.5, COLORS.blue);
+          text('−1.2', ax, ay + 12, { align: 'center', size: 10, mono: true, color: COLORS.blue });
+          text('+1.2', bxx, byy + 12, { align: 'center', size: 10, mono: true, color: COLORS.blue });
+          locusText = `Bisector |z + 1.2| = |z − 1.2| (|d₁−d₂| = ${format(Math.abs(dA - dB), 2)}${onLocus ? ' · ON LOCUS' : ''})`;
+        } else {
+          const oPt = { re: -0.5, im: -0.5 }, ang = Math.PI / 4;
+          const [ox, oy] = toPx(oPt.re, oPt.im), [rx, ry] = toPx(oPt.re + 3.2 * Math.cos(ang), oPt.im + 3.2 * Math.sin(ang));
+          const curAng = Math.atan2(zi - oPt.im, zr - oPt.re);
+          onLocus = Math.hypot(zr - oPt.re, zi - oPt.im) > 0.15 && Math.abs(curAng - ang) <= 0.12;
+          line(ox, oy, rx, ry, onLocus ? COLORS.mint : COLORS.mint + '88', onLocus ? 2.4 : 1.6);
+          circle(ox, oy, 3.5, COLORS.bg, COLORS.mint, 1.5);
+          locusText = `Half-line arg(z − (−0.5−0.5i)) = π/4 (arg = ${format(curAng, 2)} rad${onLocus ? ' · ON LOCUS' : ''})`;
+        }
+
+        // z, conjugate z*, and z^2
+        const zPx = toPx(zr, zi);
+        const conjPx = toPx(zr, -zi);
+        const sqRe = zr * zr - zi * zi, sqIm = 2 * zr * zi;
+        const sqPx = toPx(clamp(sqRe, -3.1, 3.1), clamp(sqIm, -2.9, 2.9));
+        const modZ = Math.hypot(zr, zi);
+        const argZ = Math.atan2(zi, zr);
+
+        line(cx, cy, conjPx[0], conjPx[1], COLORS.dim + '85', 1.2, [3, 4]);
+        circle(conjPx[0], conjPx[1], 3.5, COLORS.dim);
+        text('z*', conjPx[0] + 9, conjPx[1], { size: 10.5, mono: true, color: COLORS.dim });
+
+        arrow(cx, cy, sqPx[0], sqPx[1], COLORS.blue + 'cc', 1.8);
+        text('z²', sqPx[0] + 9, sqPx[1], { size: 10.5, mono: true, color: COLORS.blue });
+
+        arrow(cx, cy, zPx[0], zPx[1], COLORS.gold, 2.3);
+        circle(zPx[0], zPx[1], 11, COLORS.gold + '26', COLORS.gold, 1.3);
+        text('z', zPx[0] + 13, zPx[1] - 4, { size: 11.5, mono: true, weight: 600, color: COLORS.gold });
+
+        text('Drag z on Argand plane', bx + 10, by + 16, { size: 10.5, color: COLORS.dim });
+        lastArgandGeo = { cx, cy, unit, zPx, bx, by, bw, bh };
+        return {
+          mode: 'argand',
+          paramText: locusKind === 'circle' ? 'Circle locus' : locusKind === 'bisector' ? 'Perp. bisector' : 'Half-line ray',
+          summary: `z = ${format(zr, 2)} ${zi >= 0 ? '+' : '−'} ${format(Math.abs(zi), 2)}i  ·  |z| = ${format(modZ, 2)}, arg = ${format(argZ, 2)} rad  ·  ${locusText}`,
+          metrics: { re: zr, im: zi, mod: modZ, arg: argZ, locusKind, onLocus }
+        };
+      }
       return null;
+    }
+
+    function drawSynthesisAndStepFocus(s, b, x, y, w, h, mapX, mapY) {
+      lastForceGeo = null;
+      // 1. Live Step-to-Canvas Geometric Focus
+      if (stepFocus && !synthesisOverlay && instrument.mode !== 'matrix' && instrument.mode !== 'space3d' && instrument.mode !== 'argand') {
+        const cue = stepFocus;
+        const fn = s.curves?.[0]?.fn;
+        if (cue.kind === 'area' && fn && Number.isFinite(cue.x) && Number.isFinite(cue.x2)) {
+          const xA = clamp(cue.x, b.xMin, b.xMax), xB = clamp(cue.x2, b.xMin, b.xMax);
+          const zeroY = clamp(mapY(0), y, y + h);
+          ctx.beginPath();
+          ctx.moveTo(mapX(xA), zeroY);
+          for (let i = 0; i <= 50; i++) {
+            const xx = xA + (xB - xA) * (i / 50);
+            ctx.lineTo(mapX(xx), clamp(mapY(call(fn, xx, 0)), y, y + h));
+          }
+          ctx.lineTo(mapX(xB), zeroY);
+          ctx.closePath();
+          ctx.fillStyle = COLORS.blue + '33';
+          ctx.fill();
+          line(mapX(xA), y, mapX(xA), y + h, COLORS.blue + 'aa', 1.4, [4, 3]);
+          line(mapX(xB), y, mapX(xB), y + h, COLORS.blue + 'aa', 1.4, [4, 3]);
+          if (cue.label) {
+            const lx = clamp(mapX((xA + xB) / 2), x + 78, x + w - 78);
+            rounded(lx - 74, y + 8, 148, 22, 6, '#0f201ae8', COLORS.blue + '99');
+            text(cue.label, lx, y + 19, { align: 'center', size: 10.5, mono: true, color: COLORS.blue, maxWidth: 140 });
+          }
+        } else if (Number.isFinite(cue.x) && Number.isFinite(cue.y)) {
+          const px = mapX(clamp(cue.x, b.xMin, b.xMax));
+          const py = mapY(clamp(cue.y, b.yMin, b.yMax));
+          if (cue.kind === 'tangent' || cue.kind === 'stationary') {
+            const sl = Number.isFinite(cue.slope) ? cue.slope : 0;
+            const spanX = (b.xMax - b.xMin) * 0.22;
+            const xa = cue.x - spanX, xb = cue.x + spanX;
+            line(mapX(xa), mapY(cue.y + sl * (xa - cue.x)), mapX(xb), mapY(cue.y + sl * (xb - cue.x)), COLORS.gold, 2, cue.kind === 'stationary' ? [5, 3] : []);
+          }
+          line(px, py, px, y + h, COLORS.gold + '66', 1.1, [3, 4]);
+          line(x, py, px, py, COLORS.gold + '66', 1.1, [3, 4]);
+          circle(px, py, 11, COLORS.gold + '26', COLORS.gold, 1.8);
+          circle(px, py, 4, COLORS.gold, COLORS.bg, 1.5);
+          if (cue.label) {
+            const lx = clamp(px, x + 72, x + w - 72);
+            const ly = py - 22 < y + 14 ? py + 24 : py - 22;
+            rounded(lx - 68, ly - 10, 136, 20, 5, '#0f201af0', COLORS.gold + 'b0');
+            text(cue.label, lx, ly, { align: 'center', size: 10.5, mono: true, color: COLORS.gold, maxWidth: 128 });
+          }
+        }
+      }
+
+      // 2. Inverse Synthesis Overlay ("Shape a model to fit")
+      if (!synthesisOverlay) return;
+      const ov = synthesisOverlay;
+      if (ov.kind === 'force-equilibrium' && ov.force) {
+        const bx = x + 6, by = y + 6, bw = w - 12, bh = h - 12;
+        const cx = bx + bw / 2, cy = by + bh * 0.50;
+        const scale = Math.min(bw, bh) / 39;
+        rounded(bx, by, bw, bh, 9, '#0d1b17f2', COLORS.grid);
+        line(bx + 12, cy, bx + bw - 12, cy, COLORS.grid + '80', 1, [3, 4]);
+        line(cx, by + 12, cx, by + bh - 12, COLORS.grid + '80', 1, [3, 4]);
+
+        const f1Tip = [cx + ov.force.f1[0] * scale, cy - ov.force.f1[1] * scale];
+        const f2Tip = [cx + ov.force.f2[0] * scale, cy - ov.force.f2[1] * scale];
+        const wTip = [cx, cy + ov.force.weight * scale];
+        const rTip = [cx + ov.force.resultant[0] * scale, cy - ov.force.resultant[1] * scale];
+
+        arrow(cx, cy, wTip[0], wTip[1], COLORS.blue, 2.4);
+        text(`W = ${ov.force.weight} N`, wTip[0] + 10, wTip[1] - 4, { size: 11, mono: true, color: COLORS.blue });
+
+        arrow(cx, cy, f1Tip[0], f1Tip[1], COLORS.mint, 2.5);
+        circle(f1Tip[0], f1Tip[1], 11, COLORS.mint + '28', COLORS.mint, 1.4);
+        text('F₁', f1Tip[0] - 16, f1Tip[1] - 6, { size: 11.5, mono: true, weight: 600, color: COLORS.mint });
+
+        arrow(cx, cy, f2Tip[0], f2Tip[1], COLORS.gold, 2.5);
+        circle(f2Tip[0], f2Tip[1], 11, COLORS.gold + '28', COLORS.gold, 1.4);
+        text('F₂', f2Tip[0] + 15, f2Tip[1] - 6, { size: 11.5, mono: true, weight: 600, color: COLORS.gold });
+
+        if (ov.force.mag > 0.65) {
+          line(cx, cy, rTip[0], rTip[1], '#e68c6c', 2.2, [5, 4]);
+          circle(rTip[0], rTip[1], 4, '#e68c6c');
+          text(`Resultant |R| = ${format(ov.force.mag, 1)} N`, bx + bw - 10, by + 16, { align: 'right', size: 11, mono: true, color: '#e68c6c' });
+        } else {
+          circle(cx, cy, 18, COLORS.mint + '26', COLORS.mint, 2);
+          text('EQUILIBRIUM  ΣF ≈ 0', bx + bw - 10, by + 16, { align: 'right', size: 11, mono: true, weight: 600, color: COLORS.mint });
+        }
+        circle(cx, cy, 5, COLORS.white, COLORS.bg, 1.5);
+        text('Drag F₁ or F₂ arrowheads to balance W', bx + 10, by + 16, { size: 10.5, color: COLORS.dim });
+        lastForceGeo = { cx, cy, scale, f1Tip, f2Tip };
+        return;
+      }
+
+      if (ov.kind === 'matrix-fit' && Array.isArray(ov.matrix)) {
+        const bx = x + 6, by = y + 6, bw = w - 12, bh = h - 12;
+        const cx = bx + bw / 2, cy = by + bh / 2;
+        const unit = Math.min(bw, bh) / 7.2;
+        rounded(bx, by, bw, bh, 9, '#0d1b17f2', COLORS.grid);
+        const [[m00, m01], [m10, m11]] = ov.matrix;
+        const det = m00 * m11 - m01 * m10;
+        const tr = m00 + m11;
+        const tx = (u, v) => [cx + (m00 * u + m01 * v) * unit, cy - (m10 * u + m11 * v) * unit];
+        for (let k = -2; k <= 2; k++) {
+          const a = tx(k, -2), b2 = tx(k, 2), c = tx(-2, k), d = tx(2, k);
+          line(a[0], a[1], b2[0], b2[1], COLORS.blue + '40', 1);
+          line(c[0], c[1], d[0], d[1], COLORS.blue + '40', 1);
+        }
+        const o = tx(0, 0), e1 = tx(1, 0), e2 = tx(0, 1), e12 = tx(1, 1);
+        ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(e12[0], e12[1]); ctx.lineTo(e2[0], e2[1]); ctx.closePath();
+        ctx.fillStyle = det >= 0 ? COLORS.mint + '2e' : COLORS.gold + '2e'; ctx.fill();
+        ctx.strokeStyle = det >= 0 ? COLORS.mint : COLORS.gold; ctx.lineWidth = 1.4; ctx.stroke();
+        arrow(o[0], o[1], e1[0], e1[1], COLORS.mint, 2.3);
+        arrow(o[0], o[1], e2[0], e2[1], COLORS.gold, 2.3);
+        text(`det = ${format(det, 2)} · tr = ${format(tr, 2)}`, bx + bw - 10, by + 16, { align: 'right', size: 11.5, mono: true, color: COLORS.white });
+        text('Inverse matrix synthesis', bx + 10, by + 16, { size: 10.5, color: COLORS.dim });
+        return;
+      }
+
+      if (ov.kind === 'curve-fit' && typeof ov.fn === 'function') {
+        const bx = x + 6, by = y + 6, bw = w - 12, bh = h - 12;
+        const dom = ov.domain || b;
+        rounded(bx, by, bw, bh, 9, '#0d1b17f2', COLORS.grid);
+        const padL = 34, padR = 14, padT = 26, padB = 22;
+        const px0 = bx + padL, py0 = by + padT, pw = Math.max(40, bw - padL - padR), ph = Math.max(40, bh - padT - padB);
+        const mx = v => px0 + (v - dom.xMin) / Math.max(1e-6, dom.xMax - dom.xMin) * pw;
+        const my = v => py0 + ph - (v - dom.yMin) / Math.max(1e-6, dom.yMax - dom.yMin) * ph;
+        for (const yy of niceTicks(dom.yMin, dom.yMax, 3)) {
+          line(px0, my(yy), px0 + pw, my(yy), COLORS.grid + '66', 1, yy === 0 ? [] : [2, 4]);
+          text(format(yy, 2), px0 - 6, my(yy), { align: 'right', size: 10, color: COLORS.dim });
+        }
+        for (const xx of niceTicks(dom.xMin, dom.xMax, 4)) {
+          line(mx(xx), py0, mx(xx), py0 + ph, COLORS.grid + '55', 1, [2, 4]);
+          text(format(xx, 2), mx(xx), py0 + ph + 11, { align: 'center', size: 10, color: COLORS.dim });
+        }
+        // User's live gold curve
+        ctx.save();
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i <= 120; i++) {
+          const xx = dom.xMin + (dom.xMax - dom.xMin) * (i / 120);
+          const yy = call(ov.fn, xx, NaN);
+          if (!Number.isFinite(yy) || yy < dom.yMin - 20 || yy > dom.yMax + 20) { pen = false; continue; }
+          const cxp = mx(xx), cyp = clamp(my(yy), py0 - 6, py0 + ph + 6);
+          if (!pen) { ctx.moveTo(cxp, cyp); pen = true; } else ctx.lineTo(cxp, cyp);
+        }
+        ctx.strokeStyle = COLORS.gold; ctx.lineWidth = 2.6; ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.restore();
+        // Mint target pins
+        for (const pin of (ov.targetPins || [])) {
+          const px = mx(pin.x), py = my(pin.y);
+          line(px - 8, py, px + 8, py, COLORS.mint + 'cc', 1.3);
+          line(px, py - 8, px, py + 8, COLORS.mint + 'cc', 1.3);
+          circle(px, py, 6, COLORS.mint + '28', COLORS.mint, 1.8);
+          if (pin.label) {
+            const lx = clamp(px, px0 + 48, px0 + pw - 48);
+            const ly = py - 16 < py0 + 8 ? py + 16 : py - 16;
+            text(pin.label, lx, ly, { align: 'center', size: 10.5, mono: true, color: COLORS.mint });
+          }
+        }
+        text('YOUR LIVE MODEL (GOLD) vs TARGET PINS (MINT)', bx + 10, by + 13, { size: 10, weight: 600, color: COLORS.gold });
+      }
     }
 
     function plot(s, rect, t) {
@@ -794,11 +1143,12 @@
           }
         }
       }
-      if (!paths && instrument.mode !== 'matrix') {
+      const overlayOccupiesPlot = Boolean(synthesisOverlay) || instrument.mode === 'matrix' || instrument.mode === 'space3d' || instrument.mode === 'argand';
+      if (!paths && !overlayOccupiesPlot) {
         const mx = mapX(discrete ? Math.round(currentX) : currentX);
         line(mx, y, mx, y + h, COLORS.mint + '75', 1, [3, 5]);
       }
-      if (instrument.mode !== 'matrix') {
+      if (!overlayOccupiesPlot) {
         for (const [index, curve] of curves.entries()) {
           const path = paths && paths[index];
           const xx = path ? path.point[0] : discrete ? Math.round(currentX) : currentX;
@@ -806,6 +1156,7 @@
           if (Number.isFinite(yy) && xx >= b.xMin && xx <= b.xMax && yy >= b.yMin && yy <= b.yMax) dot(mapX(xx), mapY(yy), COLORS[curve.color] || COLORS.mint, 4.5);
         }
       }
+      drawSynthesisAndStepFocus(s, b, x, y, w, h, mapX, mapY);
       ctx.restore();
     }
 
@@ -1122,7 +1473,22 @@
         && pt.y >= lastPlotBox.y - 12 && pt.y <= lastPlotBox.y + lastPlotBox.h + 18;
 
       if (isStart) {
-        if (instrument.mode === 'matrix' && lastMatrixGeo) {
+        if (synthesisOverlay && synthesisOverlay.kind === 'force-equilibrium' && lastForceGeo) {
+          const df1 = Math.hypot(pt.x - lastForceGeo.f1Tip[0], pt.y - lastForceGeo.f1Tip[1]);
+          const df2 = Math.hypot(pt.x - lastForceGeo.f2Tip[0], pt.y - lastForceGeo.f2Tip[1]);
+          if (df1 <= 34 || df2 <= 34) {
+            dragMode = df1 <= df2 ? 'force-f1' : 'force-f2';
+          }
+        }
+        if (!dragMode && instrument.mode === 'space3d' && inPlot) {
+          dragMode = 'space3d';
+          dragStartPt = { ...pt };
+          dragStartView = { ...space3dView };
+        }
+        if (!dragMode && instrument.mode === 'argand' && lastArgandGeo && inPlot) {
+          dragMode = 'argand-z';
+        }
+        if (!dragMode && instrument.mode === 'matrix' && lastMatrixGeo) {
           const d1 = Math.hypot(pt.x - lastMatrixGeo.e1[0], pt.y - lastMatrixGeo.e1[1]);
           const d2 = Math.hypot(pt.x - lastMatrixGeo.e2[0], pt.y - lastMatrixGeo.e2[1]);
           if (d1 <= 32 || d2 <= 32) {
@@ -1150,6 +1516,33 @@
         if (!dragMode) return false;
       }
 
+      if ((dragMode === 'force-f1' || dragMode === 'force-f2') && lastForceGeo && synthesisOverlay?.onForceDrag) {
+        const dx = (pt.x - lastForceGeo.cx) / Math.max(4, lastForceGeo.scale);
+        const dy = (lastForceGeo.cy - pt.y) / Math.max(4, lastForceGeo.scale);
+        const mag = clamp(Math.round(Math.hypot(dx, dy) * 2) / 2, 2, 20);
+        const degRaw = dragMode === 'force-f1'
+          ? Math.atan2(Math.max(0.2, dy), Math.max(0.2, -dx)) * 180 / Math.PI
+          : Math.atan2(Math.max(0.2, dy), Math.max(0.2, dx)) * 180 / Math.PI;
+        const deg = clamp(Math.round(degRaw / 5) * 5, 15, 75);
+        synthesisOverlay.onForceDrag(dragMode === 'force-f1' ? 'f1' : 'f2', mag, deg);
+        return true;
+      }
+      if (dragMode === 'space3d' && dragStartPt && dragStartView) {
+        space3dView = {
+          yaw: dragStartView.yaw + (pt.x - dragStartPt.x) * 0.011,
+          pitch: clamp(dragStartView.pitch + (pt.y - dragStartPt.y) * 0.011, -1.15, 1.15)
+        };
+        playing = false; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
+      if (dragMode === 'argand-z' && lastArgandGeo) {
+        const re = clamp((pt.x - lastArgandGeo.cx) / Math.max(10, lastArgandGeo.unit), -2.8, 2.8);
+        const im = clamp((lastArgandGeo.cy - pt.y) / Math.max(10, lastArgandGeo.unit), -2.5, 2.5);
+        const snap = v => Math.abs(v - Math.round(v * 5) / 5) < 0.05 ? Math.round(v * 5) / 5 : Number(v.toFixed(2));
+        argandZ = { re: snap(re), im: snap(im) };
+        playing = false; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
       if (dragMode === 'matrix-e1' || dragMode === 'matrix-e2') {
         if (!lastMatrixGeo) return false;
         const u = clamp((pt.x - lastMatrixGeo.cx) / Math.max(10, lastMatrixGeo.unit), -2.2, 2.2);
@@ -1201,6 +1594,13 @@
       const pt = canvasCoords(clientX, clientY);
       if (!pt || !lastPlotBox) { canvas.style.cursor = ''; return; }
       const inPlot = pt.x >= lastPlotBox.x - 10 && pt.x <= lastPlotBox.x + lastPlotBox.w + 10 && pt.y >= lastPlotBox.y - 10 && pt.y <= lastPlotBox.y + lastPlotBox.h + 10;
+      if (synthesisOverlay && synthesisOverlay.kind === 'force-equilibrium' && lastForceGeo) {
+        if (Math.hypot(pt.x - lastForceGeo.f1Tip[0], pt.y - lastForceGeo.f1Tip[1]) <= 34 || Math.hypot(pt.x - lastForceGeo.f2Tip[0], pt.y - lastForceGeo.f2Tip[1]) <= 34) {
+          canvas.style.cursor = 'grab'; return;
+        }
+      }
+      if (instrument.mode === 'space3d' && inPlot) { canvas.style.cursor = 'grab'; return; }
+      if (instrument.mode === 'argand' && inPlot) { canvas.style.cursor = 'grab'; return; }
       if (instrument.mode === 'matrix' && lastMatrixGeo) {
         const d1 = Math.hypot(pt.x - lastMatrixGeo.e1[0], pt.y - lastMatrixGeo.e1[1]);
         const d2 = Math.hypot(pt.x - lastMatrixGeo.e2[0], pt.y - lastMatrixGeo.e2[1]);
@@ -1210,6 +1610,30 @@
       if (instrument.mode === 'secant' && lastSecantGeo && Math.hypot(pt.x - lastSecantGeo.x1Px, pt.y - lastSecantGeo.y1Px) <= 28) { canvas.style.cursor = 'grab'; return; }
       if (instrument.mode === 'threshold' && inPlot) { canvas.style.cursor = 'ew-resize'; return; }
       canvas.style.cursor = inPlot ? 'ew-resize' : '';
+    }
+    function onKeyDown(e) {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      const dx = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      const dy = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+      if (instrument.mode === 'space3d') {
+        e.preventDefault();
+        space3dView = { yaw: space3dView.yaw + dx * 0.14, pitch: clamp(space3dView.pitch - dy * 0.12, -1.15, 1.15) };
+        dirty = true; draw(); notify(performance.now(), true);
+      } else if (instrument.mode === 'argand') {
+        e.preventDefault();
+        argandZ = { re: clamp(Number((argandZ.re + dx * 0.2).toFixed(2)), -2.8, 2.8), im: clamp(Number((argandZ.im + dy * 0.2).toFixed(2)), -2.5, 2.5) };
+        dirty = true; draw(); notify(performance.now(), true);
+      } else if (instrument.mode === 'matrix' && lastMatrixGeo) {
+        e.preventDefault();
+        if (!customMatrix) customMatrix = [[lastMatrixGeo.m00, lastMatrixGeo.m01], [lastMatrixGeo.m10, lastMatrixGeo.m11]];
+        customMatrix[0][0] = clamp(Number((customMatrix[0][0] + dx * 0.2).toFixed(2)), -2.2, 2.2);
+        customMatrix[1][0] = clamp(Number((customMatrix[1][0] + dy * 0.2).toFixed(2)), -2.2, 2.2);
+        dirty = true; draw(); notify(performance.now(), true);
+      } else if (dx !== 0) {
+        e.preventDefault();
+        playing = false; progress = clamp(progress + dx * 0.04, 0, 1); previous = 0;
+        dirty = true; draw(); notify(performance.now(), true);
+      }
     }
     function onPointerDown(e) {
       if (e.button && e.button !== 0) return;
@@ -1228,6 +1652,8 @@
       if (!scrubbing) return;
       scrubbing = false;
       dragMode = null;
+      dragStartPt = null;
+      dragStartView = null;
       if (canvas.style) canvas.style.cursor = '';
       canvas.releasePointerCapture?.(e.pointerId);
     }
@@ -1236,6 +1662,7 @@
       canvas.addEventListener('pointermove', onPointerMove);
       canvas.addEventListener('pointerup', onPointerUp);
       canvas.addEventListener('pointercancel', onPointerUp);
+      canvas.addEventListener('keydown', onKeyDown);
     }
     function visibility() {
       if (document.hidden && playing) { playing = false; previous = 0; dirty = true; notify(performance.now(), true); }
@@ -1246,8 +1673,21 @@
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visibility);
     resize(); frame = requestAnimationFrame(loop);
     return {
-      setProblem(next) { problem = next; comparison = null; instrument = { mode: 'none', param: 0.5 }; instrumentReadout = null; customMatrix = null; sketchPoints = []; sketchRevealed = false; sketchResult = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
+      setProblem(next) { problem = next; comparison = null; stepFocus = null; synthesisOverlay = null; instrument = { mode: 'none', param: 0.5 }; instrumentReadout = null; customMatrix = null; sketchPoints = []; sketchRevealed = false; sketchResult = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
       setComparison(next) { comparison = next || null; dirty = true; draw(); notify(performance.now(), true); },
+      setStepFocus(cue) { stepFocus = cue || null; dirty = true; draw(); notify(performance.now(), true); },
+      setSynthesisOverlay(overlay) { synthesisOverlay = overlay || null; dirty = true; draw(); notify(performance.now(), true); },
+      setSpace3dView(yaw, pitch) {
+        if (Number.isFinite(yaw)) space3dView.yaw = yaw;
+        if (Number.isFinite(pitch)) space3dView.pitch = clamp(pitch, -1.15, 1.15);
+        dirty = true; draw(); notify(performance.now(), true);
+      },
+      setArgandZ(re, im) {
+        if (Number.isFinite(re) && Number.isFinite(im)) {
+          argandZ = { re: clamp(re, -2.8, 2.8), im: clamp(im, -2.5, 2.5) };
+          dirty = true; draw(); notify(performance.now(), true);
+        }
+      },
       setInstrument(next) {
         if (!next || next === 'none' || next.mode === 'none') {
           instrument = { mode: 'none', param: 0.5 };
@@ -1284,7 +1724,7 @@
       setPlaying(value) { if (!problem) return; playing = !!value; if (playing && progress >= 1) progress = 0; previous = 0; dirty = true; notify(performance.now(), true); },
       setSpeed(value) { speed = clamp(finite(Number(value), 1), .1, 4); },
       setReveal(value) { reveal = !!value; dirty = true; draw(); notify(performance.now(), true); },
-      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, sketchCount: sketchPoints.length, sketchRevealed, hasCustomMatrix: !!customMatrix, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
+      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, hasStepFocus: !!stepFocus, hasSynthesis: !!synthesisOverlay, space3dView: { ...space3dView }, argandZ: { ...argandZ }, instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, sketchCount: sketchPoints.length, sketchRevealed, hasCustomMatrix: !!customMatrix, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
       destroy() {
         destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize);
         if (typeof canvas.removeEventListener === 'function') {
@@ -1292,6 +1732,7 @@
           canvas.removeEventListener('pointermove', onPointerMove);
           canvas.removeEventListener('pointerup', onPointerUp);
           canvas.removeEventListener('pointercancel', onPointerUp);
+          canvas.removeEventListener('keydown', onKeyDown);
         }
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility);
       }

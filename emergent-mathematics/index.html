@@ -9,16 +9,16 @@
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.d572502a64d6.css">
+  <link rel="stylesheet" href="assets/game.cecd96227fbe.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
   <script defer src="assets/content.950a293beea9.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.96c1cf427db4.js"></script>
-  <script defer src="assets/engine.623f57bf0fd1.js"></script>
-  <script defer src="assets/scenes.76232b857565.js"></script>
-  <script defer src="assets/game.ab864c67179c.js"></script>
+  <script defer src="assets/curriculum.64810db726d4.js"></script>
+  <script defer src="assets/engine.13543ebebb4e.js"></script>
+  <script defer src="assets/scenes.b1d17e9a7f28.js"></script>
+  <script defer src="assets/game.7c0af3ddcebe.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -42,7 +42,7 @@
         <label class="select-field"><span>Course</span><select id="course-select" aria-label="Course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics · optional</option></select></label>
         <label class="select-field"><span>Subject</span><select id="section-select" aria-label="Syllabus subject"></select></label>
         <label class="select-field"><span>Exercise</span><select id="topic-select" aria-label="Mathematical exercise"><option value="quadratic">Quadratic maxima</option></select></label>
-        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="solve">Solve without cards</option></select></label>
+        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="synthesize">Shape a model to fit</option><option value="proof">Construct a proof</option><option value="solve">Solve without cards</option></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
       <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="due-revisit-btn" class="text-button revisit-shortcut" hidden>Due for revisit</button><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
@@ -65,7 +65,7 @@
             <details class="normal-reference" id="normal-reference" hidden><summary>Standard normal reference</summary><p>For Z with mean 0 and variance 1, Φ(z) = P(Z ≤ z). Enter your own standardised value or left-tail probability.</p><form id="normal-reference-form"><label><span>Look up</span><select id="normal-reference-mode"><option value="cdf">Left-tail probability Φ(z)</option><option value="upper">Right-tail probability 1 − Φ(z)</option><option value="inverse">z from a left-tail probability</option></select></label><label><span id="normal-reference-label">Standardised value z</span><input id="normal-reference-input" type="text" autocomplete="off" spellcheck="false" placeholder="Enter a value or expression"></label><button type="submit" class="secondary-button">Look up value</button><output id="normal-reference-output" aria-live="polite"></output></form></details>
           </section>
           <div class="scene-wrap">
-            <canvas id="scene" width="900" height="520" role="img" aria-label="Animated mathematical scenario with a labelled graph">The animation visualises the model stated beneath it. All information needed to solve the question is provided as text.</canvas>
+            <canvas id="scene" width="900" height="520" tabindex="0" role="img" aria-label="Animated mathematical scenario with a labelled graph">The animation visualises the model stated beneath it. All information needed to solve the question is provided as text.</canvas>
             <div class="scene-legend" id="scene-legend" aria-hidden="true"></div>
           </div>
           <div class="playback" aria-label="Animation controls">
@@ -99,7 +99,7 @@
               <p id="instrument-readout" class="instrument-readout" aria-live="off"></p>
             </div>
           </section>
-          <p class="scene-scrub-hint">Tip: drag across the graph or press Space to pause and inspect any instant.</p>
+          <p class="scene-scrub-hint">Tip: drag across the graph, focus it to use arrow keys, or press Space to pause and inspect any instant.</p>
         </section>
 
         <section class="reasoning-panel" aria-labelledby="reasoning-title">
@@ -135,6 +135,31 @@
             </div>
             <div id="counterexample-fields" class="answer-fields"></div>
             <div id="counterexample-theorem" class="critique-repair" hidden></div>
+          </section>
+
+          <section id="synthesize-workspace" class="synth-workspace" hidden aria-label="Synthesise a mathematical model to fit constraints">
+            <div class="synth-header-box">
+              <span class="eyebrow">Inverse mathematical modeling</span>
+              <h4 id="synth-title">Shape a model to fit</h4>
+              <p id="synth-prompt" class="synth-prompt"></p>
+              <div id="synth-formula" class="synth-formula" aria-live="polite"></div>
+            </div>
+            <div id="synth-sliders" class="synth-sliders"></div>
+            <div class="synth-constraints-wrap">
+              <span class="eyebrow">Live constraints</span>
+              <ul id="synth-constraints" class="synth-constraints" aria-live="polite"></ul>
+            </div>
+            <div id="synth-insight" class="critique-repair" hidden></div>
+          </section>
+
+          <section id="proof-workspace" class="proof-workspace" hidden aria-label="Construct a formal mathematical proof">
+            <div class="proof-header-box">
+              <span class="eyebrow" id="proof-arch">Formal proof</span>
+              <h4 id="proof-title">Construct a rigorous proof</h4>
+              <p id="proof-claim" class="proof-claim"></p>
+            </div>
+            <div id="proof-slots" class="proof-slots"></div>
+            <div id="proof-qed" class="critique-repair" hidden></div>
           </section>
 
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
@@ -239,7 +264,7 @@
     <h2 id="help-title">How to play</h2><p class="dialog-intro">Watch a changing world, then build the mathematics that explains it. Take as long as you need.</p>
     <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene — you can drag directly across the graph. Read its model and the question in the reasoning panel; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand &amp; perturb.</strong><p>Inspect the worked steps or their Dependency Map, then commit to a prediction and vary a model parameter live on the graph before solving a fresh case independently.</p></li></ol>
     <div class="example-box"><strong>A tiny example</strong><p>A lift moves at 3 metres per second for 4 seconds.</p><p class="example-math">Distance = speed × time<br>Distance = 3 × 4<br>Distance = 12 m</p><p>Multiplying needs the speed and time. An answer that uses a result must come after the step that establishes it. Independent steps can appear in either order.</p></div>
-    <h3>Six levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Spot the flaw</dt><dd>Audit a proposed solution, locate the broken line, and diagnose why it fails.</dd><dt>Disprove by counterexample</dt><dd>Construct concrete numbers that satisfy a false conjecture’s premise while breaking its conclusion.</dd><dt>Solve without cards</dt><dd>Develop your own method, verify multi-step algebraic derivations line by line, enter the answers, and compare your working.</dd></dl>
+    <h3>Eight levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Spot the flaw</dt><dd>Audit a proposed solution, locate the broken line, and diagnose why it fails.</dd><dt>Disprove by counterexample</dt><dd>Construct concrete numbers that satisfy a false conjecture’s premise while breaking its conclusion.</dd><dt>Shape a model to fit</dt><dd>Synthesise a live equation, force polygon, density, or matrix to satisfy multiple geometric and physical constraints simultaneously.</dd><dt>Construct a proof</dt><dd>Assemble a rigorous induction, contradiction, or direct proof while avoiding circular reasoning and skipped base cases.</dd><dt>Solve without cards</dt><dd>Develop your own method, verify multi-step algebraic derivations line by line, enter the answers, and compare your working.</dd></dl>
     <p>“Adapt to my progress” reduces support after three first-attempt successes without hints at the selected numerical level or higher. Where an exercise has different question types, at least two types must be represented. You can choose any support mode yourself.</p><p>New scenarios rotate through different question types, as well as different values. In missing-value practice, worked calculations stay hidden while you reconstruct the operations and calculate the blank.</p><p>Independent mixed review draws from your selected course route, removes the cards and hides the subject and question-type labels until you finish. Decide which mathematics fits the model. It has no time limit.</p><p>Further Mathematics is an optional separate course. Prerequisite links help you revisit the Mathematics it builds on. Dynamic graphs and changing abstract structures are mathematical scenarios too.</p><p class="microcopy">Numerical answers can be checked automatically. Proofs, explanations and written methods require comparison with the review criteria. Practice records do not certify syllabus mastery or an examination grade.</p>
     <button type="button" class="primary-button dialog-done" data-close>Let’s explore</button>
   </dialog>

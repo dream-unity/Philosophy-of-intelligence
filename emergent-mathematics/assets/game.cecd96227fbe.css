@@ -289,4 +289,62 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 .concept-detail-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 .concept-detail-actions button{min-height:38px;padding:7px 13px;font-size:.84rem}
 
-@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}}
+/* Canvas keyboard focus accessibility */
+#scene:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+
+/* Inverse Modeling ("Shape a model to fit") Workspace */
+.synth-workspace{display:grid;gap:14px}
+.synth-header-box{padding:15px 16px;background:#102119;border:1px solid #53714d;border-radius:10px}
+.synth-header-box h4{margin:6px 0 8px;font-family:var(--serif);font-size:1.18rem;font-weight:400;color:var(--lime)}
+.synth-prompt{margin:0 0 10px;font-size:.92rem;color:var(--muted);line-height:1.55}
+.synth-formula{padding:9px 12px;background:#0a1812;border:1px solid #3c5942;border-radius:7px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.93rem;color:var(--gold);line-height:1.45;overflow-wrap:anywhere}
+.synth-sliders{display:grid;gap:11px;padding:13px 15px;background:#0f1f18;border:1px solid #3c543e;border-radius:10px}
+.synth-slider-row{display:grid;gap:6px}
+.synth-slider-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.synth-slider-head label{font-size:.87rem;color:var(--ink)}
+.synth-slider-head output{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88rem;color:var(--mint);font-variant-numeric:tabular-nums}
+.synth-slider-row input[type="range"]{width:100%;accent-color:var(--gold);cursor:pointer}
+.synth-constraints-wrap{display:grid;gap:8px}
+.synth-constraints{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.synth-constraint{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:8px;background:#101f19;border:1px solid #3a5240;font-size:.86rem;line-height:1.45;transition:border-color .15s,background .15s}
+.synth-constraint.met{background:#153123;border-color:#639368}
+.synth-constraint-main{display:flex;align-items:flex-start;gap:9px;min-width:0;flex:1}
+.synth-constraint-status{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;font-size:.92rem;line-height:1.35;color:var(--dim)}
+.synth-constraint.met .synth-constraint-status{color:var(--mint)}
+.synth-constraint-label{color:var(--ink)}
+.synth-constraint-vals{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.79rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.synth-constraint.met .synth-constraint-vals{color:var(--lime)}
+
+/* Structured Proof & Induction Builder Workspace */
+.proof-workspace{display:grid;gap:14px}
+.proof-header-box{padding:15px 16px;background:#102119;border:1px solid #59724e;border-radius:10px}
+.proof-header-box h4{margin:6px 0 8px;font-family:var(--serif);font-size:1.18rem;font-weight:400;color:var(--lime)}
+.proof-claim{margin:0;font:1.05rem/1.55 Cambria,Georgia,serif;color:var(--ink)}
+.proof-slots{display:grid;gap:12px}
+.proof-slot{padding:13px 14px;background:#0f1f18;border:1px solid #3d5642;border-radius:10px;display:grid;gap:9px;transition:border-color .15s,background .15s}
+.proof-slot.slot-ok{border-color:#619065;background:#132a1f}
+.proof-slot.slot-error{border-color:#a56955;background:#2f1f1a}
+.proof-slot-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.proof-slot-role{font-size:.86rem;font-weight:600;color:var(--mint);letter-spacing:.01em}
+.proof-slot-badge{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.77rem;color:var(--dim)}
+.proof-slot.slot-ok .proof-slot-badge{color:var(--lime)}
+.proof-slot.slot-error .proof-slot-badge{color:var(--error)}
+.proof-opt-list{display:grid;gap:7px}
+.proof-opt-btn{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:8px;background:#14261e;border:1px solid #3d5642;color:var(--ink);font-size:.88rem;line-height:1.5;cursor:pointer;transition:border-color .14s,background .14s}
+.proof-opt-btn:hover:not(:disabled){border-color:#6e9468;background:#1a3126}
+.proof-opt-btn.selected{border-color:var(--gold);background:#252d1e}
+.proof-opt-btn.correct{border-color:var(--mint);background:#183627}
+.proof-opt-btn.wrong{border-color:var(--error);background:#3a241d}
+.proof-slot-feedback{margin:0;padding:8px 10px;border-radius:6px;background:#1f1613;border:1px solid #7f5143;font-size:.82rem;color:#f0cbb9;line-height:1.5}
+.proof-slot.slot-ok .proof-slot-feedback{background:#12291e;border-color:#4b7652;color:var(--mint)}
+
+/* Live Step-to-Canvas Geometric Focus Highlight */
+#solution-steps li.step-focusable{cursor:pointer;padding-left:10px;border-left:2px solid transparent;border-radius:4px;transition:border-color .15s,background .15s}
+#solution-steps li.step-focusable:hover,#solution-steps li.step-focusable:focus-visible{border-left-color:var(--gold);background:#142820}
+#solution-steps li.step-focusable.step-pinned{border-left-color:var(--mint);background:#173126}
+.step-cue-tag{display:inline-block;margin-top:4px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.75rem;color:var(--gold);opacity:.88}
+#solution-steps li.step-pinned .step-cue-tag{color:var(--mint);opacity:1}
+.audit-step.step-focusable{cursor:pointer}
+.audit-step.step-focusable:hover{border-color:var(--gold)}
+
+@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}.synth-constraint{flex-direction:column;gap:4px}.synth-constraint-vals{white-space:normal}}

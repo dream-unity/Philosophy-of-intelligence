@@ -8,17 +8,19 @@
   }
   const Content = window.EMContent, Engine = window.EMEngine, Curriculum = window.EMCurriculum;
   const KEY = 'poi.emergent-mathematics.v1';
-  const CONTENT_REVISION = '2026-12-05.6';
+  const CONTENT_REVISION = '2026-12-05.7';
   const MODES = ['arrange', 'select', 'complete', 'solve'];
-  const ALL_MODES = ['arrange', 'select', 'complete', 'critique', 'counterexample', 'solve'];
-  const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', critique: 'Spot the flaw', counterexample: 'Disprove by counterexample', solve: 'Solve without cards' };
-  const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', critique: 'Critique', counterexample: 'Disprove', solve: 'Independent' };
+  const ALL_MODES = ['arrange', 'select', 'complete', 'critique', 'counterexample', 'synthesize', 'proof', 'solve'];
+  const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', critique: 'Spot the flaw', counterexample: 'Disprove by counterexample', synthesize: 'Shape a model to fit', proof: 'Construct a proof', solve: 'Solve without cards' };
+  const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', critique: 'Critique', counterexample: 'Disprove', synthesize: 'Synthesise', proof: 'Proof', solve: 'Independent' };
   const COPY = {
     arrange: 'Use every card. Tap the steps in a valid order: a step must follow the information it needs.',
     select: 'Some cards contain mistakes. Choose only the correct steps and arrange them into a valid explanation.',
     complete: 'Choose the correct steps, arrange them, and calculate the missing value. Leave the incorrect cards behind. Later calculations show the operation until you finish.',
     critique: 'One step in this proposed solution contains a mathematical flaw. Select the flawed line and diagnose why it fails.',
     counterexample: 'Test the false mathematical conjecture below by constructing concrete numbers that obey its premise yet break its conclusion.',
+    synthesize: 'Tune the parameters (or drag force vectors directly on the canvas) until your live model satisfies every constraint simultaneously.',
+    proof: 'Select a mathematically airtight statement for each logical stage of the proof. Watch out for circular reasoning and skipped base cases.',
     solve: 'Build your own solution on paper or below. Verify your algebraic derivation chain if you wish, enter your answers, then compare your method.'
   };
   const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -50,6 +52,12 @@
   let critiqueChoice = { line: null, reason: null };
   let counterexampleChallenge = null;
   let counterexampleInputs = {};
+  let inverseChallenge = null;
+  let inverseValues = {};
+  let proofChallenge = null;
+  let proofSelections = {};
+  let proofAudit = null;
+  let pinnedStepFocus = null;
   let activeBridge = null;
   let bridgeChoice = null;
   let progressView = 'list';
@@ -259,6 +267,7 @@
   function renderInstrumentBar(){
     const bar = $('instrument-bar');
     if(!bar || !problem) return;
+    if(current?.mode === 'synthesize' && !current?.settled){ bar.hidden = true; return; }
     const list = window.EMScene.availableInstruments ? window.EMScene.availableInstruments(problem) : [];
     bar.hidden = !list.length;
     if(!list.length) return;
@@ -339,6 +348,139 @@
       thm.innerHTML = '';
     }
   }
+  function syncSynthesisCanvas(){
+    if(!scene) return;
+    if(current?.mode !== 'synthesize' || !inverseChallenge){
+      scene.setSynthesisOverlay(null);
+      return;
+    }
+    const ch = inverseChallenge;
+    const v = inverseValues;
+    if(ch.kind === 'force-equilibrium' && ch.evaluateForce){
+      scene.setSynthesisOverlay({
+        kind: 'force-equilibrium',
+        force: ch.evaluateForce(v),
+        onForceDrag: (which, mag, deg) => {
+          if(current.settled) return;
+          if(which === 'f1'){ inverseValues.f1 = mag; inverseValues.a1 = deg; }
+          else { inverseValues.f2 = mag; inverseValues.a2 = deg; }
+          updateSynthesizeLive();
+        }
+      });
+    } else if(ch.kind === 'matrix-fit' && ch.evaluateMatrix){
+      scene.setSynthesisOverlay({
+        kind: 'matrix-fit',
+        matrix: ch.evaluateMatrix(v)
+      });
+    } else if(ch.kind === 'curve-fit' && ch.evaluateCurve){
+      scene.setSynthesisOverlay({
+        kind: 'curve-fit',
+        domain: ch.domain,
+        fn: ch.evaluateCurve(v),
+        targetPins: ch.targetPins || []
+      });
+    }
+  }
+  function updateSynthesizeLive(){
+    if(!inverseChallenge) return;
+    const evalRes = Engine.verifyInverseModel(inverseChallenge, inverseValues);
+    $('synth-formula').textContent = evalRes.formula || '';
+    for(const p of inverseChallenge.params){
+      const val = inverseValues[p.id];
+      const inp = $('synth-slider-' + p.id);
+      const out = $('synth-val-' + p.id);
+      if(inp && Number(inp.value) !== val) inp.value = String(val);
+      if(out) out.textContent = formatParamValue(val, p.unit);
+    }
+    $('synth-constraints').innerHTML = evalRes.results.map(r => '<li class="synth-constraint ' + (r.met ? 'met' : 'unmet') + '"><div class="synth-constraint-main"><span class="synth-constraint-status" aria-hidden="true">' + (r.met ? '✓' : '○') + '</span><span class="synth-constraint-label">' + esc(r.label) + '</span></div><span class="synth-constraint-vals">' + esc(r.actual) + ' / ' + esc(r.target) + '</span></li>').join('');
+    syncSynthesisCanvas();
+  }
+  function renderSynthesize(){
+    if(!problem) return;
+    if(!inverseChallenge){
+      inverseChallenge = Engine.buildInverseChallenge(problem, current.seed);
+      inverseValues = {};
+      if(inverseChallenge){
+        for(const p of inverseChallenge.params) inverseValues[p.id] = p.initial;
+      }
+    }
+    if(!inverseChallenge) return;
+    $('synth-title').textContent = inverseChallenge.title;
+    $('synth-prompt').textContent = inverseChallenge.prompt;
+    $('synth-sliders').innerHTML = inverseChallenge.params.map(p => '<div class="synth-slider-row"><div class="synth-slider-head"><label for="synth-slider-' + esc(p.id) + '">' + esc(p.label) + '</label><output id="synth-val-' + esc(p.id) + '" for="synth-slider-' + esc(p.id) + '">' + esc(formatParamValue(inverseValues[p.id], p.unit)) + '</output></div><input id="synth-slider-' + esc(p.id) + '" data-synth-param="' + esc(p.id) + '" type="range" min="' + esc(p.min) + '" max="' + esc(p.max) + '" step="' + esc(p.step) + '" value="' + esc(inverseValues[p.id]) + '"' + (current.settled ? ' disabled' : '') + '></div>').join('');
+    const ins = $('synth-insight');
+    if(current.settled){
+      ins.hidden = false;
+      ins.innerHTML = '<strong>Why this model works</strong><p>' + esc(inverseChallenge.insight) + '</p>';
+    } else {
+      ins.hidden = true;
+      ins.innerHTML = '';
+    }
+    updateSynthesizeLive();
+  }
+  function renderProof(){
+    if(!problem) return;
+    if(!proofChallenge) proofChallenge = Engine.buildProofChallenge(problem, current.seed);
+    if(!proofChallenge) return;
+    $('proof-arch').textContent = proofChallenge.architecture;
+    $('proof-title').textContent = proofChallenge.title;
+    $('proof-claim').textContent = proofChallenge.claim;
+    const auditMap = new Map((proofAudit?.results || []).map(r => [r.slotId, r]));
+    $('proof-slots').innerHTML = proofChallenge.slots.map(slot => {
+      const chosenId = proofSelections[slot.id] || null;
+      const a = auditMap.get(slot.id) || null;
+      let slotCls = 'proof-slot';
+      let badge = chosenId ? 'Selected' : 'Choose statement';
+      if(current.settled){ slotCls += ' slot-ok'; badge = '✓ Verified'; }
+      else if(a){ slotCls += a.ok ? ' slot-ok' : ' slot-error'; badge = a.ok ? '✓ Sound' : '✕ Flaw detected'; }
+      const optsHtml = slot.options.map(opt => {
+        const sel = chosenId === opt.id;
+        let cls = 'proof-opt-btn';
+        if(sel) cls += ' selected';
+        if(current.settled){
+          if(opt.id === 'ok') cls += ' correct';
+          else if(sel) cls += ' wrong';
+        } else if(a && sel){
+          cls += a.ok ? ' correct' : ' wrong';
+        }
+        return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + String(sel) + '" data-proof-slot="' + esc(slot.id) + '" data-proof-opt="' + esc(opt.id) + '"' + (current.settled ? ' disabled' : '') + '><span class="prediction-radio" aria-hidden="true"></span><span>' + esc(opt.text) + '</span></button>';
+      }).join('');
+      const fbHtml = (!current.settled && a && !a.ok) ? '<p class="proof-slot-feedback">' + esc(a.feedback) + '</p>' : '';
+      return '<div class="' + slotCls + '"><div class="proof-slot-head"><span class="proof-slot-role">' + esc(slot.role) + '</span><span class="proof-slot-badge">' + esc(badge) + '</span></div><div class="proof-opt-list" role="radiogroup" aria-label="' + esc(slot.role) + '">' + optsHtml + '</div>' + fbHtml + '</div>';
+    }).join('');
+    const qed = $('proof-qed');
+    if(current.settled){
+      qed.hidden = false;
+      qed.innerHTML = '<strong>Q.E.D. · Proof summary</strong><p>' + esc(proofChallenge.qedSummary) + '</p>';
+    } else {
+      qed.hidden = true;
+      qed.innerHTML = '';
+    }
+  }
+  function focusStepOnCanvas(step, pin = false){
+    if(!scene || !problem || !step || current?.mode === 'synthesize') return null;
+    const cue = Engine.extractStepVisualCue(step, problem);
+    if(pin){
+      if(pinnedStepFocus && pinnedStepFocus.id === step.id){
+        pinnedStepFocus = null;
+        scene.setStepFocus(null);
+      } else if(cue){
+        pinnedStepFocus = { id: step.id, cue };
+        scene.setPlaying(false);
+        scene.setStepFocus(cue);
+      }
+      document.querySelectorAll('#solution-steps li[data-step-id]').forEach(li => {
+        li.classList.toggle('step-pinned', Boolean(pinnedStepFocus && li.dataset.stepId === pinnedStepFocus.id));
+      });
+    } else if(cue){
+      scene.setStepFocus(cue);
+    }
+    return cue;
+  }
+  function clearTransientStepFocus(){
+    if(!scene || current?.mode === 'synthesize') return;
+    scene.setStepFocus(pinnedStepFocus ? pinnedStepFocus.cue : null);
+  }
   function runSymbolicCheck(){
     if(!problem) return;
     const input = $('symbolic-input');
@@ -370,7 +512,10 @@
     out.textContent = chain.summary;
     const glyph = { ok: '✓', warn: '⚠', error: '✕' };
     audit.hidden = false;
-    audit.innerHTML = chain.steps.map(st => '<li class="audit-step ' + esc(st.status) + '"><div class="audit-step-head"><span class="audit-line-math">' + (st.index + 1) + '. ' + esc(st.line) + '</span><span class="audit-status">' + (glyph[st.status] || '·') + ' ' + esc(st.badge) + '</span></div><p>' + esc(st.message) + '</p></li>').join('');
+    audit.innerHTML = chain.steps.map(st => {
+      const cue = Engine.extractStepVisualCue({ math: st.line, explanation: st.message }, problem);
+      return '<li class="audit-step ' + esc(st.status) + (cue ? ' step-focusable' : '') + '" data-audit-line="' + esc(st.line) + '"><div class="audit-step-head"><span class="audit-line-math">' + (st.index + 1) + '. ' + esc(st.line) + '</span><span class="audit-status">' + (glyph[st.status] || '·') + ' ' + esc(st.badge) + '</span></div><p>' + esc(st.message) + '</p></li>';
+    }).join('');
     for(const st of chain.steps) if(st.errorCode) logDiagnostic(st.errorCode);
     announce(chain.summary);
   }
@@ -388,6 +533,12 @@
     critiqueChoice = { line: null, reason: null };
     counterexampleChallenge = null;
     counterexampleInputs = {};
+    inverseChallenge = null;
+    inverseValues = {};
+    proofChallenge = null;
+    proofSelections = {};
+    proofAudit = null;
+    pinnedStepFocus = null;
     activeBridge = null;
     bridgeChoice = null;
     $('game-grid').hidden = false;
@@ -403,13 +554,15 @@
     $('question').textContent = problem.question;
     $('question-type').textContent=prettyVariant(problem.variantId)+' · '+(Content.SECTIONS.find(s=>s.id===problem.sectionId)?.label||meta.label);
     $('question-type').hidden=current.mixedReview&&!current.settled;
-    $('answer-instruction').textContent = current.mode === 'solve' ? 'Calculate the answers and compare your method after checking.' : current.mode === 'critique' ? 'Inspect each proposed step carefully, locate the flaw, and identify why it fails.' : current.mode === 'counterexample' ? 'Construct a concrete counterexample that obeys the premise yet falsifies the claim.' : 'Build a valid chain of reasoning. Take as long as you need.';
+    $('answer-instruction').textContent = current.mode === 'solve' ? 'Calculate the answers and compare your method after checking.' : current.mode === 'critique' ? 'Inspect each proposed step carefully, locate the flaw, and identify why it fails.' : current.mode === 'counterexample' ? 'Construct a concrete counterexample that obeys the premise yet falsifies the claim.' : current.mode === 'synthesize' ? 'Adjust the parameters until every constraint turns green on the live canvas.' : current.mode === 'proof' ? 'Assemble each logical link of the proof from premise to Q.E.D.' : 'Build a valid chain of reasoning. Take as long as you need.';
     $('mode-tag').textContent = SHORT[current.mode];
     $('mode-instructions').textContent = COPY[current.mode]+(current.mode==='complete'&&problem.concealWorkedValues?' Worked numerical calculations are hidden; use the model and the operation descriptions to calculate the blank.':'');
-    $('reasoning-title').textContent = current.mode === 'solve' ? 'Let your own method emerge.' : current.mode === 'critique' ? 'Audit the mathematical reasoning.' : current.mode === 'counterexample' ? 'Disprove the false conjecture.' : 'Make the reasoning emerge.';
-    $('cards-workspace').hidden = current.mode === 'solve' || current.mode === 'critique' || current.mode === 'counterexample';
+    $('reasoning-title').textContent = current.mode === 'solve' ? 'Let your own method emerge.' : current.mode === 'critique' ? 'Audit the mathematical reasoning.' : current.mode === 'counterexample' ? 'Disprove the false conjecture.' : current.mode === 'synthesize' ? 'Shape a mathematical model to fit.' : current.mode === 'proof' ? 'Construct a formal proof.' : 'Make the reasoning emerge.';
+    $('cards-workspace').hidden = ['solve', 'critique', 'counterexample', 'synthesize', 'proof'].includes(current.mode);
     $('critique-workspace').hidden = current.mode !== 'critique';
     $('counterexample-workspace').hidden = current.mode !== 'counterexample';
+    $('synthesize-workspace').hidden = current.mode !== 'synthesize';
+    $('proof-workspace').hidden = current.mode !== 'proof';
     $('independent-workspace').hidden = current.mode !== 'solve';
     $('symbolic-input').value = '';
     $('symbolic-result').hidden = true;
@@ -430,6 +583,8 @@
     if (current.mode === 'solve') renderAnswerFields();
     else if (current.mode === 'critique') renderCritique();
     else if (current.mode === 'counterexample') renderCounterexample();
+    else if (current.mode === 'synthesize') renderSynthesize();
+    else if (current.mode === 'proof') renderProof();
     else renderCards();
     if (current.settled) { renderSolution(); restoreFeedback(); }
     else if (current.feedback) restoreFeedback();
@@ -441,7 +596,8 @@
       scene.setReveal(current.settled);
       scene.setSpeed(state.settings.speed);
       scene.seek(savedPosition);
-      scene.setPlaying(play && state.settings.autoplay && !current.settled);
+      scene.setPlaying(play && state.settings.autoplay && !current.settled && current.mode !== 'synthesize');
+      if (current.mode === 'synthesize') syncSynthesisCanvas();
     }
     renderInstrumentBar();
     save();
@@ -516,9 +672,11 @@
       const independent=current.mode==='solve';
       const critique=current.mode==='critique';
       const counterex=current.mode==='counterexample';
+      const synth=current.mode==='synthesize';
+      const proofMode=current.mode==='proof';
       const skipped=current.outcome==='skipped';
-      const title=skipped?'Scenario skipped.':current.outcome==='reviewed'?'Worked solution revealed.':current.outcome==='written'?'Numerical checks correct. Review your argument.':independent?'Your numerical answers are correct.':critique?'You spotted and diagnosed the flaw.':counterex?'Counterexample verified — conjecture disproved.':'Your reasoning holds together.';
-      const body=skipped?'This scenario was recorded as skipped. You can review the worked reasoning below before trying fresh values.':current.outcome==='reviewed'?'Follow each operation and connect it back to the moving model. This scenario is recorded as reviewed.':current.outcome==='written'?'This proof or interpretation is not automatically marked. Compare your written argument with every review criterion below; this is recorded separately from independent numerical success.':independent?'Now compare your written method with the solution below. A correct number alone does not verify every step.':critique?'Compare the repaired step with the full worked reasoning below, then test a perturbation on the graph.':counterex?'A single concrete contradiction refutes a universal claim. Read the repaired principle above and explore the worked model below.':'Each step follows the information it needs. Other orders can also be valid when the steps are independent.';
+      const title=skipped?'Scenario skipped.':current.outcome==='reviewed'?'Worked solution revealed.':current.outcome==='written'?'Numerical checks correct. Review your argument.':independent?'Your numerical answers are correct.':critique?'You spotted and diagnosed the flaw.':counterex?'Counterexample verified — conjecture disproved.':synth?'Model synthesised — all constraints locked in.':proofMode?'Q.E.D. — proof verified.':'Your reasoning holds together.';
+      const body=skipped?'This scenario was recorded as skipped. You can review the worked reasoning below before trying fresh values.':current.outcome==='reviewed'?'Follow each operation and connect it back to the moving model. This scenario is recorded as reviewed.':current.outcome==='written'?'This proof or interpretation is not automatically marked. Compare your written argument with every review criterion below; this is recorded separately from independent numerical success.':independent?'Now compare your written method with the solution below. A correct number alone does not verify every step.':critique?'Compare the repaired step with the full worked reasoning below, then test a perturbation on the graph.':counterex?'A single concrete contradiction refutes a universal claim. Read the repaired principle above and explore the worked model below.':synth?'Every geometric and physical constraint is met simultaneously. Read why the parameters decouple above, then inspect the worked model below.':proofMode?'Every logical stage from premise to conclusion holds without circularity or gaps. Review the proof summary above and explore the worked steps below.':'Each step follows the information it needs. Other orders can also be valid when the steps are independent.';
       showFeedback(skipped?'hint':'success',title,body,'<p class="microcopy">'+esc(current.outcome==='clean'?'First attempt, no hints.':current.outcome==='assisted'?'Solved after practice or a hint.':'You can try the same topic with fresh values next.')+'</p>');
     } else if(current.feedback) showFeedback(current.feedback.kind,current.feedback.title,current.feedback.body);
   }
@@ -532,6 +690,15 @@
         : 'Check whether every algebraic operation, sign, and formula matches the model givens. Only one step breaks the chain.';
     } else if(current.mode === 'counterexample' && counterexampleChallenge){
       text = counterexampleChallenge.coincidenceHint || 'Avoid 0, 1, or symmetric boundary values where false formulas often agree by coincidence.';
+    } else if(current.mode === 'synthesize' && inverseChallenge){
+      const res = Engine.verifyInverseModel(inverseChallenge, inverseValues);
+      const miss = res.results.find(r => !r.met);
+      text = miss ? 'Lock one independent feature first: ' + miss.label + ' (currently ' + miss.actual + ', target ' + miss.target + ').' : inverseChallenge.insight;
+    } else if(current.mode === 'proof' && proofChallenge){
+      const nextUnfilled = proofChallenge.slots.find(sl => proofSelections[sl.id] !== 'ok');
+      text = nextUnfilled
+        ? 'Focus on ' + nextUnfilled.role + ': make sure it uses only the stated premise or previous verified lines — never assume the conclusion.'
+        : 'Every slot looks strong! Click Check proof to verify your full logical chain.';
     } else {
       const selected = new Set(current.order);
       const next = problem.steps.find(s=>!selected.has(s.id) && s.requires.every(id=>selected.has(id)));
@@ -575,6 +742,15 @@
         const empty = [...document.querySelectorAll('[data-ce-field]')].find(e=>Engine.parseNumber(e.value)===null); if(empty) empty.focus();
         save(); return;
       }
+    }else if(current.mode==='synthesize'){
+      result = Engine.verifyInverseModel(inverseChallenge, inverseValues);
+    }else if(current.mode==='proof'){
+      result = Engine.verifyProofBuilder(proofChallenge, proofSelections);
+      if(result.kind === 'incomplete'){
+        showFeedback('hint','Complete every stage of the proof.',result.message);
+        save(); return;
+      }
+      proofAudit = result;
     }else{
       if(current.order.length < problem.steps.length){
         showFeedback('hint','Your explanation needs more steps.','Build a sequence using '+problem.steps.length+' correct cards, then check the relationships between them.');save();return;
@@ -592,9 +768,11 @@
       if(current.mode==='solve')renderAnswerFields();
       else if(current.mode==='critique')renderCritique();
       else if(current.mode==='counterexample')renderCounterexample();
+      else if(current.mode==='synthesize')renderSynthesize();
+      else if(current.mode==='proof')renderProof();
       else renderCards();
       scene?.setReveal(true);$('live-readouts').hidden=!state.settings.readouts;
-      announce(current.mode==='solve'?'The numerical answers are correct. Compare your working below.':current.mode==='critique'?'Flaw identified and diagnosed. Compare the repaired reasoning below.':current.mode==='counterexample'?'Counterexample verified and conjecture disproved.':'Correct. Your reasoning holds together.');
+      announce(current.mode==='solve'?'The numerical answers are correct. Compare your working below.':current.mode==='critique'?'Flaw identified and diagnosed. Compare the repaired reasoning below.':current.mode==='counterexample'?'Counterexample verified and conjecture disproved.':current.mode==='synthesize'?'Model synthesised! Every constraint is satisfied.':current.mode==='proof'?'Q.E.D. Your proof is logically airtight.':'Correct. Your reasoning holds together.');
       const next=$('next-scenario');next.focus({preventScroll:true});
     }else{
       invalidStep=result.stepId||null;
@@ -604,9 +782,11 @@
         logDiagnostic(result.errorCode);
       }
       const body=current.mode==='solve'?result.results.filter(r=>!r.ok).map((r)=>r.message).join(' '):result.message;
-      current.feedback={kind:'error',title:current.mode==='solve'?'Revisit your calculation.':current.mode==='critique'?'Re-examine the proposed steps.':current.mode==='counterexample'?'Not a counterexample yet.':'There is a relationship to revisit.',body};
+      current.feedback={kind:'error',title:current.mode==='solve'?'Revisit your calculation.':current.mode==='critique'?'Re-examine the proposed steps.':current.mode==='counterexample'?'Not a counterexample yet.':current.mode==='synthesize'?'Keep shaping your model.':current.mode==='proof'?'There is a logical flaw in your proof.':'There is a relationship to revisit.',body};
       if(current.mode==='critique')renderCritique();
       else if(current.mode==='counterexample')renderCounterexample();
+      else if(current.mode==='synthesize')renderSynthesize();
+      else if(current.mode==='proof')renderProof();
       else if(current.mode!=='solve')renderCards();
       restoreFeedback();announce(body);
     }
@@ -630,6 +810,8 @@
     if(current.mode==='solve')renderAnswerFields();
     else if(current.mode==='critique')renderCritique();
     else if(current.mode==='counterexample')renderCounterexample();
+    else if(current.mode==='synthesize')renderSynthesize();
+    else if(current.mode==='proof')renderProof();
     else renderCards();
     scene?.setReveal(true);$('live-readouts').hidden=!state.settings.readouts;save();announce('Worked solution shown. This is recorded as reviewed.');
   }
@@ -641,7 +823,10 @@
     $('scenario-title').textContent=problem.title;$('question-type').hidden=false;
     const meta=topic(current.topicId);$('topic-tag').textContent=(meta.course==='further'?'Further · ':'')+meta.group+' · '+(Content.SECTIONS.find(s=>s.id===problem.sectionId)?.component||meta.component);
     renderPrerequisites();
-    $('solution-steps').innerHTML=problem.steps.map(s=>'<li><div class="solution-math">'+esc(s.math)+'</div><p class="solution-explanation">'+esc(s.explanation)+'</p></li>').join('');
+    $('solution-steps').innerHTML=problem.steps.map(s=>{
+      const cue = Engine.extractStepVisualCue(s, problem);
+      return '<li data-step-id="'+esc(s.id)+'"'+(cue?' class="step-focusable" tabindex="0"':'')+'><div class="solution-math">'+esc(s.math)+'</div><p class="solution-explanation">'+esc(s.explanation)+'</p>'+(cue?'<span class="step-cue-tag">↗ '+esc(cue.label)+' · hover or click to focus graph</span>':'')+'</li>';
+    }).join('');
     $('insight').textContent=problem.insight;
     $('transfer').textContent=problem.transfer;
     const answerBlock = document.createElement('div');answerBlock.className='solution-answer';
@@ -841,6 +1026,7 @@
     $('variation-reset').hidden = !variationState.active;
     const res = activeVariation.evaluate(val);
     if (scene) {
+      scene.setSynthesisOverlay(null);
       scene.setPlaying(false);
       if (scene.getState().progress < 0.08) scene.seek(1);
       scene.setComparison(variationState.active ? res : null);
@@ -934,7 +1120,7 @@
   }
   function syncActions(){
     $('check-answer').hidden=current.settled;
-    $('check-answer').textContent=current.mode==='solve'?'Check my answers':current.mode==='critique'?'Check critique':current.mode==='counterexample'?'Check counterexample':'Check reasoning';
+    $('check-answer').textContent=current.mode==='solve'?'Check my answers':current.mode==='critique'?'Check critique':current.mode==='counterexample'?'Check counterexample':current.mode==='synthesize'?'Check my model':current.mode==='proof'?'Check proof':'Check reasoning';
     $('next-scenario').hidden=!current.settled;
     $('next-scenario').textContent=state.settings.length&&state.session.length>=state.settings.length?'See session review':'Next scenario';
     $('hint-button').hidden=current.settled;
@@ -1307,6 +1493,55 @@
   $('counterexample-workspace').addEventListener('keydown',e=>{
     if(e.key==='Enter' && e.target.matches('[data-ce-field]')){e.preventDefault();check();}
   });
+  $('synthesize-workspace').addEventListener('input',e=>{
+    if(e.target.matches('[data-synth-param]') && !current.settled){
+      inverseValues[e.target.dataset.synthParam] = Number(e.target.value);
+      current.feedback = null; $('feedback').hidden = true;
+      updateSynthesizeLive();
+    }
+  });
+  $('proof-workspace').addEventListener('click',e=>{
+    const btn = e.target.closest('[data-proof-slot]');if(!btn || current.settled)return;
+    proofSelections[btn.dataset.proofSlot] = btn.dataset.proofOpt;
+    proofAudit = null;
+    current.feedback = null; $('feedback').hidden = true;
+    renderProof();
+  });
+  $('solution-steps').addEventListener('mouseover',e=>{
+    const li = e.target.closest('li[data-step-id]');if(!li || !problem)return;
+    const step = problem.steps.find(s => s.id === li.dataset.stepId);
+    if(step) focusStepOnCanvas(step, false);
+  });
+  $('solution-steps').addEventListener('focusin',e=>{
+    const li = e.target.closest('li[data-step-id]');if(!li || !problem)return;
+    const step = problem.steps.find(s => s.id === li.dataset.stepId);
+    if(step) focusStepOnCanvas(step, false);
+  });
+  $('solution-steps').addEventListener('mouseleave',clearTransientStepFocus);
+  $('solution-steps').addEventListener('focusout',clearTransientStepFocus);
+  $('solution-steps').addEventListener('click',e=>{
+    const li = e.target.closest('li[data-step-id]');if(!li || !problem)return;
+    const step = problem.steps.find(s => s.id === li.dataset.stepId);
+    if(step) focusStepOnCanvas(step, true);
+  });
+  $('solution-steps').addEventListener('keydown',e=>{
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    const li = e.target.closest('li[data-step-id]');if(!li || !problem)return;
+    e.preventDefault();
+    const step = problem.steps.find(s => s.id === li.dataset.stepId);
+    if(step) focusStepOnCanvas(step, true);
+  });
+  $('step-sequence').addEventListener('mouseover',e=>{
+    const li = e.target.closest('li[data-step]');if(!li || !problem)return;
+    const step = problem.steps.find(s => s.id === li.dataset.step);
+    if(step) focusStepOnCanvas(step, false);
+  });
+  $('step-sequence').addEventListener('mouseleave',clearTransientStepFocus);
+  $('derivation-audit').addEventListener('mouseover',e=>{
+    const li = e.target.closest('li[data-audit-line]');if(!li || !problem)return;
+    focusStepOnCanvas({ id: 'audit-' + li.dataset.auditLine, math: li.dataset.auditLine, explanation: '' }, false);
+  });
+  $('derivation-audit').addEventListener('mouseleave',clearTransientStepFocus);
   $('symbolic-check-btn').addEventListener('click',runSymbolicCheck);
   $('symbolic-input').addEventListener('keydown',e=>{
     if(e.key==='Enter' && (e.ctrlKey || e.metaKey)){e.preventDefault();runSymbolicCheck();}
@@ -1356,13 +1591,25 @@
     const node=e.target.closest('[data-dag-node]');if(!node)return;
     selectedDagNode=selectedDagNode===node.dataset.dagNode?null:node.dataset.dagNode;
     renderDependencyMap();
+    const step = selectedDagNode ? problem?.steps.find(s => s.id === selectedDagNode) : null;
+    if(step) focusStepOnCanvas(step, true);
+    else { pinnedStepFocus = null; scene?.setStepFocus(null); }
   });
+  $('dag-canvas').addEventListener('mouseover',e=>{
+    const node=e.target.closest('[data-dag-node]');if(!node || !problem)return;
+    const step = problem.steps.find(s => s.id === node.dataset.dagNode);
+    if(step) focusStepOnCanvas(step, false);
+  });
+  $('dag-canvas').addEventListener('mouseleave',clearTransientStepFocus);
   $('dag-canvas').addEventListener('keydown',e=>{
     if(e.key!=='Enter'&&e.key!==' ')return;
     const node=e.target.closest('[data-dag-node]');if(!node)return;
     e.preventDefault();
     selectedDagNode=selectedDagNode===node.dataset.dagNode?null:node.dataset.dagNode;
     renderDependencyMap();
+    const step = selectedDagNode ? problem?.steps.find(s => s.id === selectedDagNode) : null;
+    if(step) focusStepOnCanvas(step, true);
+    else { pinnedStepFocus = null; scene?.setStepFocus(null); }
   });
   $('prediction-choices').addEventListener('click',e=>{
     const btn=e.target.closest('[data-predict]');if(!btn||variationState.committed)return;
