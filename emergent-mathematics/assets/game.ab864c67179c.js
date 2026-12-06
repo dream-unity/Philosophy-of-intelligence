@@ -8,17 +8,18 @@
   }
   const Content = window.EMContent, Engine = window.EMEngine, Curriculum = window.EMCurriculum;
   const KEY = 'poi.emergent-mathematics.v1';
-  const CONTENT_REVISION = '2026-12-05.5';
+  const CONTENT_REVISION = '2026-12-05.6';
   const MODES = ['arrange', 'select', 'complete', 'solve'];
-  const ALL_MODES = ['arrange', 'select', 'complete', 'critique', 'solve'];
-  const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', critique: 'Spot the flaw', solve: 'Solve without cards' };
-  const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', critique: 'Critique', solve: 'Independent' };
+  const ALL_MODES = ['arrange', 'select', 'complete', 'critique', 'counterexample', 'solve'];
+  const NAMES = { arrange: 'Order all the steps', select: 'Choose the right steps', complete: 'Fill a missing value', critique: 'Spot the flaw', counterexample: 'Disprove by counterexample', solve: 'Solve without cards' };
+  const SHORT = { arrange: 'Order', select: 'Choose', complete: 'Complete', critique: 'Critique', counterexample: 'Disprove', solve: 'Independent' };
   const COPY = {
     arrange: 'Use every card. Tap the steps in a valid order: a step must follow the information it needs.',
     select: 'Some cards contain mistakes. Choose only the correct steps and arrange them into a valid explanation.',
     complete: 'Choose the correct steps, arrange them, and calculate the missing value. Leave the incorrect cards behind. Later calculations show the operation until you finish.',
     critique: 'One step in this proposed solution contains a mathematical flaw. Select the flawed line and diagnose why it fails.',
-    solve: 'Build your own solution on paper or below. Enter your answers, then compare your method with the worked reasoning.'
+    counterexample: 'Test the false mathematical conjecture below by constructing concrete numbers that obey its premise yet break its conclusion.',
+    solve: 'Build your own solution on paper or below. Verify your algebraic derivation chain if you wish, enter your answers, then compare your method.'
   };
   const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const topic = id => Content.TOPICS.find(t => t.id === id);
@@ -47,6 +48,12 @@
   let activeInstrument = 'none';
   let flawChallenge = null;
   let critiqueChoice = { line: null, reason: null };
+  let counterexampleChallenge = null;
+  let counterexampleInputs = {};
+  let activeBridge = null;
+  let bridgeChoice = null;
+  let progressView = 'list';
+  let selectedConceptNode = null;
 
   function load() {
     const blank = defaults();
@@ -260,12 +267,29 @@
     $('instrument-tabs').innerHTML = tabs.map(t => '<button type="button" role="tab" class="inst-tab' + (activeInstrument === t.id ? ' active' : '') + '" aria-selected="' + String(activeInstrument === t.id) + '" data-instrument="' + esc(t.id) + '">' + esc(t.label) + '</button>').join('');
     const activeMeta = list.find(i => i.id === activeInstrument) || null;
     $('instrument-controls').hidden = !activeMeta;
+    const isSketch = activeInstrument === 'sketch-deriv';
+    const isMatrix = activeInstrument === 'matrix';
+    $('instrument-slider-wrap').hidden = !activeMeta || isSketch;
+    $('instrument-sketch-actions').hidden = !isSketch;
+    $('instrument-matrix-actions').hidden = !isMatrix;
     if(activeMeta){
       $('instrument-param-label').textContent = activeMeta.paramLabel;
-      const curParam = scene ? Math.round((scene.getState().instrument?.param ?? 0.5) * 100) : 50;
+      const st = scene ? scene.getState() : null;
+      const curParam = st ? Math.round((st.instrument?.param ?? 0.5) * 100) : 50;
       $('instrument-slider').value = String(curParam);
-      $('instrument-readout').textContent = activeMeta.description;
+      $('instrument-readout').textContent = st?.instrumentReadout?.summary || activeMeta.description;
+      if(isSketch){
+        $('sketch-check-btn').disabled = !(st && st.sketchCount >= 4);
+      }
     }
+  }
+  function checkDerivativeSketch(){
+    if(!scene || !problem) return;
+    const pts = scene.getSketchPoints ? scene.getSketchPoints() : [];
+    const result = Engine.gradeDerivativeSketch(pts, problem);
+    if(result.enoughData) scene.revealSketch?.(result);
+    $('instrument-readout').textContent = result.message;
+    announce(result.message);
   }
   function renderCritique(){
     if(!problem) return;
@@ -298,22 +322,57 @@
       repair.innerHTML = '';
     }
   }
+  function renderCounterexample(){
+    if(!problem) return;
+    if(!counterexampleChallenge) counterexampleChallenge = Engine.buildCounterexampleChallenge(problem, current.seed);
+    if(!counterexampleChallenge) return;
+    $('counterexample-title').textContent = counterexampleChallenge.title;
+    $('counterexample-claim').textContent = counterexampleChallenge.claim;
+    $('counterexample-premise').textContent = counterexampleChallenge.premise;
+    $('counterexample-fields').innerHTML = counterexampleChallenge.fields.map(f => '<div class="answer-field"><label for="ce-' + esc(f.id) + '">' + esc(f.label) + '</label><div class="answer-input-wrap"><input id="ce-' + esc(f.id) + '" data-ce-field="' + esc(f.id) + '" type="text" autocomplete="off" spellcheck="false" placeholder="' + esc(f.placeholder || 'Enter a value') + '" value="' + esc(counterexampleInputs[f.id] || '') + '"' + (current.settled ? ' readonly' : '') + '></div></div>').join('');
+    const thm = $('counterexample-theorem');
+    if(current.settled){
+      thm.hidden = false;
+      thm.innerHTML = '<strong>The true mathematical principle</strong><p>' + esc(counterexampleChallenge.repairedTheorem) + '</p>';
+    } else {
+      thm.hidden = true;
+      thm.innerHTML = '';
+    }
+  }
   function runSymbolicCheck(){
     if(!problem) return;
     const input = $('symbolic-input');
     const out = $('symbolic-result');
+    const audit = $('derivation-audit');
     const raw = (input?.value || '').trim();
-    if(!raw){
+    const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if(!lines.length){
       out.hidden = false;
       out.className = 'symbolic-result warn';
-      out.textContent = 'Enter an algebraic expression or equation from your working to check it.';
+      out.textContent = 'Enter one algebraic line or a multi-line derivation (one step per line) to verify it.';
+      audit.hidden = true;
+      audit.innerHTML = '';
       return;
     }
-    const res = Engine.verifyWorkingLine(raw, problem);
+    if(lines.length === 1){
+      const res = Engine.verifyWorkingLine(lines[0], problem);
+      out.hidden = false;
+      out.className = 'symbolic-result ' + (res.ok ? 'ok' : 'warn');
+      out.textContent = res.message;
+      audit.hidden = true;
+      audit.innerHTML = '';
+      announce(res.message);
+      return;
+    }
+    const chain = Engine.verifyDerivationChain(lines, problem);
     out.hidden = false;
-    out.className = 'symbolic-result ' + (res.ok ? 'ok' : 'warn');
-    out.textContent = res.message;
-    announce(res.message);
+    out.className = 'symbolic-result ' + (chain.ok && !chain.hasWarnings ? 'ok' : 'warn');
+    out.textContent = chain.summary;
+    const glyph = { ok: '✓', warn: '⚠', error: '✕' };
+    audit.hidden = false;
+    audit.innerHTML = chain.steps.map(st => '<li class="audit-step ' + esc(st.status) + '"><div class="audit-step-head"><span class="audit-line-math">' + (st.index + 1) + '. ' + esc(st.line) + '</span><span class="audit-status">' + (glyph[st.status] || '·') + ' ' + esc(st.badge) + '</span></div><p>' + esc(st.message) + '</p></li>').join('');
+    for(const st of chain.steps) if(st.errorCode) logDiagnostic(st.errorCode);
+    announce(chain.summary);
   }
   function renderScenario(play = true) {
     summaryVisible = false;
@@ -327,6 +386,10 @@
     activeInstrument = 'none';
     flawChallenge = null;
     critiqueChoice = { line: null, reason: null };
+    counterexampleChallenge = null;
+    counterexampleInputs = {};
+    activeBridge = null;
+    bridgeChoice = null;
     $('game-grid').hidden = false;
     $('session-summary').hidden = true;
     const meta = topic(current.topicId);
@@ -340,15 +403,18 @@
     $('question').textContent = problem.question;
     $('question-type').textContent=prettyVariant(problem.variantId)+' · '+(Content.SECTIONS.find(s=>s.id===problem.sectionId)?.label||meta.label);
     $('question-type').hidden=current.mixedReview&&!current.settled;
-    $('answer-instruction').textContent = current.mode === 'solve' ? 'Calculate the answers and compare your method after checking.' : current.mode === 'critique' ? 'Inspect each proposed step carefully, locate the flaw, and identify why it fails.' : 'Build a valid chain of reasoning. Take as long as you need.';
+    $('answer-instruction').textContent = current.mode === 'solve' ? 'Calculate the answers and compare your method after checking.' : current.mode === 'critique' ? 'Inspect each proposed step carefully, locate the flaw, and identify why it fails.' : current.mode === 'counterexample' ? 'Construct a concrete counterexample that obeys the premise yet falsifies the claim.' : 'Build a valid chain of reasoning. Take as long as you need.';
     $('mode-tag').textContent = SHORT[current.mode];
     $('mode-instructions').textContent = COPY[current.mode]+(current.mode==='complete'&&problem.concealWorkedValues?' Worked numerical calculations are hidden; use the model and the operation descriptions to calculate the blank.':'');
-    $('reasoning-title').textContent = current.mode === 'solve' ? 'Let your own method emerge.' : current.mode === 'critique' ? 'Audit the mathematical reasoning.' : 'Make the reasoning emerge.';
-    $('cards-workspace').hidden = current.mode === 'solve' || current.mode === 'critique';
+    $('reasoning-title').textContent = current.mode === 'solve' ? 'Let your own method emerge.' : current.mode === 'critique' ? 'Audit the mathematical reasoning.' : current.mode === 'counterexample' ? 'Disprove the false conjecture.' : 'Make the reasoning emerge.';
+    $('cards-workspace').hidden = current.mode === 'solve' || current.mode === 'critique' || current.mode === 'counterexample';
     $('critique-workspace').hidden = current.mode !== 'critique';
+    $('counterexample-workspace').hidden = current.mode !== 'counterexample';
     $('independent-workspace').hidden = current.mode !== 'solve';
     $('symbolic-input').value = '';
     $('symbolic-result').hidden = true;
+    $('derivation-audit').hidden = true;
+    $('derivation-audit').innerHTML = '';
     $('worked-solution').hidden = !current.settled;
     $('variation-lab').hidden = true;
     $('variation-reflection').value = '';
@@ -363,6 +429,7 @@
     renderPrerequisites();
     if (current.mode === 'solve') renderAnswerFields();
     else if (current.mode === 'critique') renderCritique();
+    else if (current.mode === 'counterexample') renderCounterexample();
     else renderCards();
     if (current.settled) { renderSolution(); restoreFeedback(); }
     else if (current.feedback) restoreFeedback();
@@ -448,9 +515,10 @@
     if(current.settled){
       const independent=current.mode==='solve';
       const critique=current.mode==='critique';
+      const counterex=current.mode==='counterexample';
       const skipped=current.outcome==='skipped';
-      const title=skipped?'Scenario skipped.':current.outcome==='reviewed'?'Worked solution revealed.':current.outcome==='written'?'Numerical checks correct. Review your argument.':independent?'Your numerical answers are correct.':critique?'You spotted and diagnosed the flaw.':'Your reasoning holds together.';
-      const body=skipped?'This scenario was recorded as skipped. You can review the worked reasoning below before trying fresh values.':current.outcome==='reviewed'?'Follow each operation and connect it back to the moving model. This scenario is recorded as reviewed.':current.outcome==='written'?'This proof or interpretation is not automatically marked. Compare your written argument with every review criterion below; this is recorded separately from independent numerical success.':independent?'Now compare your written method with the solution below. A correct number alone does not verify every step.':critique?'Compare the repaired step with the full worked reasoning below, then test a perturbation on the graph.':'Each step follows the information it needs. Other orders can also be valid when the steps are independent.';
+      const title=skipped?'Scenario skipped.':current.outcome==='reviewed'?'Worked solution revealed.':current.outcome==='written'?'Numerical checks correct. Review your argument.':independent?'Your numerical answers are correct.':critique?'You spotted and diagnosed the flaw.':counterex?'Counterexample verified — conjecture disproved.':'Your reasoning holds together.';
+      const body=skipped?'This scenario was recorded as skipped. You can review the worked reasoning below before trying fresh values.':current.outcome==='reviewed'?'Follow each operation and connect it back to the moving model. This scenario is recorded as reviewed.':current.outcome==='written'?'This proof or interpretation is not automatically marked. Compare your written argument with every review criterion below; this is recorded separately from independent numerical success.':independent?'Now compare your written method with the solution below. A correct number alone does not verify every step.':critique?'Compare the repaired step with the full worked reasoning below, then test a perturbation on the graph.':counterex?'A single concrete contradiction refutes a universal claim. Read the repaired principle above and explore the worked model below.':'Each step follows the information it needs. Other orders can also be valid when the steps are independent.';
       showFeedback(skipped?'hint':'success',title,body,'<p class="microcopy">'+esc(current.outcome==='clean'?'First attempt, no hints.':current.outcome==='assisted'?'Solved after practice or a hint.':'You can try the same topic with fresh values next.')+'</p>');
     } else if(current.feedback) showFeedback(current.feedback.kind,current.feedback.title,current.feedback.body);
   }
@@ -462,6 +530,8 @@
       text = current.hintCount
         ? 'Look closely at step ' + (flawChallenge.flawedIndex + 1) + ' — test it against the model givens and the preceding line.'
         : 'Check whether every algebraic operation, sign, and formula matches the model givens. Only one step breaks the chain.';
+    } else if(current.mode === 'counterexample' && counterexampleChallenge){
+      text = counterexampleChallenge.coincidenceHint || 'Avoid 0, 1, or symmetric boundary values where false formulas often agree by coincidence.';
     } else {
       const selected = new Set(current.order);
       const next = problem.steps.find(s=>!selected.has(s.id) && s.requires.every(id=>selected.has(id)));
@@ -474,6 +544,7 @@
   function readInputs() {
     for(const el of document.querySelectorAll('[data-answer]')) current.inputs[Number(el.dataset.answer)] = el.value;
     for(const el of document.querySelectorAll('[data-gap]')) current.gapValues[el.dataset.gap] = el.value;
+    for(const el of document.querySelectorAll('[data-ce-field]')) counterexampleInputs[el.dataset.ceField] = el.value;
     if(current.mode==='solve') current.notes=$('working-notes').value;
   }
   function check() {
@@ -497,6 +568,13 @@
         save(); return;
       }
       result = Engine.checkFlawChoice(flawChallenge, critiqueChoice.line, critiqueChoice.reason);
+    }else if(current.mode==='counterexample'){
+      result = Engine.verifyCounterexample(counterexampleChallenge, counterexampleInputs);
+      if(result.kind === 'incomplete'){
+        showFeedback('hint','Complete your counterexample values.',result.message);
+        const empty = [...document.querySelectorAll('[data-ce-field]')].find(e=>Engine.parseNumber(e.value)===null); if(empty) empty.focus();
+        save(); return;
+      }
     }else{
       if(current.order.length < problem.steps.length){
         showFeedback('hint','Your explanation needs more steps.','Build a sequence using '+problem.steps.length+' correct cards, then check the relationships between them.');save();return;
@@ -513,9 +591,10 @@
       renderSolution();restoreFeedback();syncActions();
       if(current.mode==='solve')renderAnswerFields();
       else if(current.mode==='critique')renderCritique();
+      else if(current.mode==='counterexample')renderCounterexample();
       else renderCards();
       scene?.setReveal(true);$('live-readouts').hidden=!state.settings.readouts;
-      announce(current.mode==='solve'?'The numerical answers are correct. Compare your working below.':current.mode==='critique'?'Flaw identified and diagnosed. Compare the repaired reasoning below.':'Correct. Your reasoning holds together.');
+      announce(current.mode==='solve'?'The numerical answers are correct. Compare your working below.':current.mode==='critique'?'Flaw identified and diagnosed. Compare the repaired reasoning below.':current.mode==='counterexample'?'Counterexample verified and conjecture disproved.':'Correct. Your reasoning holds together.');
       const next=$('next-scenario');next.focus({preventScroll:true});
     }else{
       invalidStep=result.stepId||null;
@@ -525,8 +604,9 @@
         logDiagnostic(result.errorCode);
       }
       const body=current.mode==='solve'?result.results.filter(r=>!r.ok).map((r)=>r.message).join(' '):result.message;
-      current.feedback={kind:'error',title:current.mode==='solve'?'Revisit your calculation.':current.mode==='critique'?'Re-examine the proposed steps.':'There is a relationship to revisit.',body};
+      current.feedback={kind:'error',title:current.mode==='solve'?'Revisit your calculation.':current.mode==='critique'?'Re-examine the proposed steps.':current.mode==='counterexample'?'Not a counterexample yet.':'There is a relationship to revisit.',body};
       if(current.mode==='critique')renderCritique();
+      else if(current.mode==='counterexample')renderCounterexample();
       else if(current.mode!=='solve')renderCards();
       restoreFeedback();announce(body);
     }
@@ -549,6 +629,7 @@
     renderSolution();restoreFeedback();syncActions();
     if(current.mode==='solve')renderAnswerFields();
     else if(current.mode==='critique')renderCritique();
+    else if(current.mode==='counterexample')renderCounterexample();
     else renderCards();
     scene?.setReveal(true);$('live-readouts').hidden=!state.settings.readouts;save();announce('Worked solution shown. This is recorded as reviewed.');
   }
@@ -568,19 +649,58 @@
     const old=$('solution-steps-panel').querySelector('.solution-answer');if(old)old.remove();
     $('solution-steps').after(answerBlock);
     renderDependencyMap();
+    renderRepresentationBridge();
     renderMethodReview();
     renderVariationLab();
   }
   function setSolutionTab(tab, redraw = true){
-    solutionTab = tab === 'dag' ? 'dag' : 'steps';
+    solutionTab = tab === 'dag' ? 'dag' : tab === 'bridge' ? 'bridge' : 'steps';
+    const isSteps = solutionTab === 'steps';
     const isDag = solutionTab === 'dag';
-    $('tab-steps').classList.toggle('active', !isDag);
-    $('tab-steps').setAttribute('aria-selected', String(!isDag));
+    const isBridge = solutionTab === 'bridge';
+    $('tab-steps').classList.toggle('active', isSteps);
+    $('tab-steps').setAttribute('aria-selected', String(isSteps));
     $('tab-dag').classList.toggle('active', isDag);
     $('tab-dag').setAttribute('aria-selected', String(isDag));
-    $('solution-steps-panel').hidden = isDag;
+    $('tab-bridge').classList.toggle('active', isBridge);
+    $('tab-bridge').setAttribute('aria-selected', String(isBridge));
+    $('solution-steps-panel').hidden = !isSteps;
     $('solution-dag-panel').hidden = !isDag;
+    $('solution-bridge-panel').hidden = !isBridge;
     if (isDag && redraw && problem) renderDependencyMap();
+    if (isBridge && redraw && problem) renderRepresentationBridge();
+  }
+  function renderRepresentationBridge(){
+    if(!problem) return;
+    if(!activeBridge) activeBridge = Engine.buildRepresentationBridge(problem, current.seed);
+    $('tab-bridge').hidden = !activeBridge;
+    if(!activeBridge){
+      $('solution-bridge-panel').hidden = true;
+      return;
+    }
+    $('bridge-intro').textContent = activeBridge.prompt;
+    const fmt = v => Number.isFinite(v) ? Number(v.toFixed(3)).toString().replace(/-/g, '−') : '—';
+    $('bridge-table-wrap').innerHTML = '<table class="bridge-table"><thead><tr><th>' + esc(activeBridge.xLabel) + '</th><th>' + esc(activeBridge.yLabel) + '</th>' + (activeBridge.discrete ? '' : '<th>Local slope f′</th>') + '</tr></thead><tbody>' + activeBridge.rows.map(r => '<tr><td>' + esc(fmt(r.x)) + '</td><td>' + esc(fmt(r.y)) + '</td>' + (activeBridge.discrete ? '' : '<td>' + esc(fmt(r.slope)) + '</td>') + '</tr>').join('') + '</tbody></table>';
+    $('bridge-choices').innerHTML = activeBridge.options.map(opt => {
+      const sel = bridgeChoice === opt.id;
+      let cls = 'prediction-option';
+      if(sel) cls += ' selected';
+      if(bridgeChoice){
+        if(opt.id === activeBridge.correctId) cls += ' correct';
+        else if(sel) cls += ' wrong';
+      }
+      return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + String(sel) + '" data-bridge-opt="' + esc(opt.id) + '"><span class="prediction-radio" aria-hidden="true"></span><span>' + esc(opt.label) + '</span></button>';
+    }).join('');
+    const verdict = $('bridge-verdict');
+    if(bridgeChoice){
+      const matched = bridgeChoice === activeBridge.correctId;
+      verdict.hidden = false;
+      verdict.className = 'prediction-verdict' + (matched ? '' : ' mismatch');
+      verdict.textContent = (matched ? 'Exact representation match. ' : 'Re-check the tabular differences Δy: ') + activeBridge.explanation;
+    } else {
+      verdict.hidden = true;
+      verdict.textContent = '';
+    }
   }
   function collectLineage(nodes, startId, key){
     const map = new Map(nodes.map(n => [n.id, n]));
@@ -814,7 +934,7 @@
   }
   function syncActions(){
     $('check-answer').hidden=current.settled;
-    $('check-answer').textContent=current.mode==='solve'?'Check my answers':current.mode==='critique'?'Check critique':'Check reasoning';
+    $('check-answer').textContent=current.mode==='solve'?'Check my answers':current.mode==='critique'?'Check critique':current.mode==='counterexample'?'Check counterexample':'Check reasoning';
     $('next-scenario').hidden=!current.settled;
     $('next-scenario').textContent=state.settings.length&&state.session.length>=state.settings.length?'See session review':'Next scenario';
     $('hint-button').hidden=current.settled;
@@ -886,6 +1006,12 @@
       $('instrument-param-value').textContent = frame.instrumentReadout.paramText || '';
       $('instrument-readout').textContent = frame.instrumentReadout.summary || '';
     }
+    if(activeInstrument === 'sketch-deriv'){
+      $('sketch-check-btn').disabled = !(frame.sketchCount >= 4);
+    }
+    if(activeInstrument === 'matrix' && $('matrix-reset-btn')){
+      $('matrix-reset-btn').disabled = !frame.hasCustomMatrix;
+    }
   }
   function openDialog(id){
     scene?.setPlaying(false);lastFocus=document.activeElement;
@@ -893,6 +1019,99 @@
   }
   function closeDialog(dialog){dialog.close();if(lastFocus&&document.contains(lastFocus))lastFocus.focus({preventScroll:true});}
   function openProgress(){catalogueCourse=state.settings.course;$('catalogue-course').value=catalogueCourse;renderProgress();openDialog('progress-dialog');}
+  function setProgressView(view){
+    progressView = view === 'map' ? 'map' : 'list';
+    const isMap = progressView === 'map';
+    $('tab-prog-list').classList.toggle('active', !isMap);
+    $('tab-prog-list').setAttribute('aria-selected', String(!isMap));
+    $('tab-prog-map').classList.toggle('active', isMap);
+    $('tab-prog-map').setAttribute('aria-selected', String(isMap));
+    $('concept-map-panel').hidden = !isMap;
+    $('topic-catalogue').hidden = isMap;
+    if(isMap) renderConceptMap();
+  }
+  function renderConceptMap(){
+    const graph = Curriculum.buildConceptGraph(Content, state.stats, state.diagnostics, catalogueCourse);
+    const visibleNodes = filter === 'All' ? graph.nodes : graph.nodes.filter(n => n.group === filter);
+    const visSet = new Set(visibleNodes.map(n => n.id));
+    const layers = [];
+    const byLayer = new Map();
+    for(const n of visibleNodes){
+      const arr = byLayer.get(n.layer) || [];
+      arr.push(n);
+      byLayer.set(n.layer, arr);
+    }
+    for(const k of [...byLayer.keys()].sort((a,b)=>a-b)) layers.push(byLayer.get(k));
+    if(!layers.length){
+      $('concept-map-canvas').innerHTML = '<p class="catalogue-empty">No subjects in this area for the selected course.</p>';
+      return;
+    }
+    const MAX_COLS = 5;
+    const nodeW = 142, gapX = 12, nodeH = 46, subGapY = 14, layerGapY = 36, padX = 14, padY = 16;
+    const rowCols = Math.min(MAX_COLS, Math.max(1, ...layers.map(l => l.length)));
+    const svgW = Math.max(560, rowCols * nodeW + Math.max(0, rowCols - 1) * gapX + padX * 2);
+    const pos = new Map();
+    let curY = padY;
+    layers.forEach((layer, layerIdx) => {
+      if (layerIdx > 0) curY += layerGapY;
+      for (let offset = 0; offset < layer.length; offset += MAX_COLS) {
+        const chunk = layer.slice(offset, offset + MAX_COLS);
+        const rowW = chunk.length * nodeW + Math.max(0, chunk.length - 1) * gapX;
+        const startX = (svgW - rowW) / 2;
+        chunk.forEach((n, colIdx) => pos.set(n.id, { x: startX + colIdx * (nodeW + gapX), y: curY }));
+        curY += nodeH + (offset + MAX_COLS < layer.length ? subGapY : 0);
+      }
+    });
+    const svgH = Math.max(150, curY + padY);
+    const nodeById = new Map(graph.nodes.map(n => [n.id, n]));
+    const upSet = selectedConceptNode && visSet.has(selectedConceptNode) ? collectLineage(graph.nodes, selectedConceptNode, 'prerequisites') : new Set();
+    const downSet = selectedConceptNode && visSet.has(selectedConceptNode) ? collectLineage(graph.nodes, selectedConceptNode, 'dependents') : new Set();
+    const activeSet = selectedConceptNode && visSet.has(selectedConceptNode) ? new Set([selectedConceptNode, ...upSet, ...downSet]) : null;
+    const edgesSvg = graph.edges.filter(e => visSet.has(e.from) && visSet.has(e.to)).map(e => {
+      const a = pos.get(e.from), b = pos.get(e.to);
+      if(!a || !b) return '';
+      const x1 = a.x + nodeW / 2, y1 = a.y + nodeH;
+      const x2 = b.x + nodeW / 2, y2 = b.y - 2;
+      const midY = (y1 + y2) / 2;
+      let cls = 'concept-edge';
+      if(activeSet){
+        if((e.to === selectedConceptNode || upSet.has(e.to)) && upSet.has(e.from)) cls += ' upstream';
+        else if((e.from === selectedConceptNode || downSet.has(e.from)) && downSet.has(e.to)) cls += ' downstream';
+        else cls += ' dim';
+      }
+      return '<path class="' + cls + '" d="M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' C' + x1.toFixed(1) + ' ' + midY.toFixed(1) + ' ' + x2.toFixed(1) + ' ' + midY.toFixed(1) + ' ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '"/>';
+    }).join('');
+    const glyph = { strong: '✓', practised: '●', bridge: '▲', unexplored: '○' };
+    const maxChars = 19;
+    const nodesSvg = visibleNodes.map(n => {
+      const p = pos.get(n.id);
+      let cls = 'concept-node ' + n.status;
+      if(activeSet){
+        if(n.id === selectedConceptNode) cls += ' selected';
+        else if(upSet.has(n.id)) cls += ' upstream';
+        else if(downSet.has(n.id)) cls += ' downstream';
+        else cls += ' dim';
+      }
+      const lbl = n.label.length > maxChars ? n.label.slice(0, maxChars - 1) + '…' : n.label;
+      return '<g class="' + cls + '" data-concept-node="' + esc(n.id) + '" role="button" tabindex="0" aria-label="' + esc(n.shortCode + ' ' + n.label + ' (' + n.status + ')') + '"><rect x="' + p.x.toFixed(1) + '" y="' + p.y.toFixed(1) + '" width="' + nodeW + '" height="' + nodeH + '"/><text class="concept-code" x="' + (p.x + 9).toFixed(1) + '" y="' + (p.y + 16).toFixed(1) + '">' + (glyph[n.status] || '○') + ' ' + esc(n.shortCode) + ' · ' + esc(n.component) + '</text><text x="' + (p.x + 9).toFixed(1) + '" y="' + (p.y + 34).toFixed(1) + '">' + esc(lbl) + '</text></g>';
+    }).join('');
+    $('concept-map-canvas').innerHTML = '<svg class="concept-map-svg" width="' + svgW + '" height="' + svgH + '" viewBox="0 0 ' + svgW + ' ' + svgH + '" role="img" aria-label="Prerequisite concept graph">' + edgesSvg + nodesSvg + '</svg>';
+    const detail = $('concept-map-detail');
+    const chosen = selectedConceptNode ? nodeById.get(selectedConceptNode) : null;
+    if(!chosen || !visSet.has(chosen.id)){
+      detail.textContent = 'Select any subject node to inspect its foundational prerequisites (mint), unlocked downstream topics (gold), and targeted practice.';
+    } else {
+      const reqNames = chosen.prerequisites.map(id => nodeById.get(id)?.label || id);
+      const depNames = chosen.dependents.map(id => nodeById.get(id)?.label || id);
+      const firstPrereq = chosen.prerequisites[0] ? nodeById.get(chosen.prerequisites[0]) : null;
+      const bridgeNote = chosen.bridgeFor.length
+        ? ' Recurring errors detected in downstream topic(s): ' + chosen.bridgeFor.map(id => nodeById.get(id)?.label || id).join(', ') + ' — strengthening this foundation helps repair them.'
+        : chosen.diagnosticCount >= 2
+          ? ' ' + chosen.diagnosticCount + ' recurring error patterns logged here.'
+          : '';
+      detail.innerHTML = '<strong>' + esc(chosen.shortCode + ' · ' + chosen.label) + ' (' + esc(Curriculum.COMPONENTS[chosen.component] || chosen.component) + ')</strong><span>' + chosen.attempted + ' scenarios explored · ' + chosen.independent + ' independent first-try checks.' + esc(bridgeNote) + '</span><div class="dag-relations">Builds on: ' + esc(reqNames.length ? reqNames.join(', ') : 'Foundational entry point') + ' · Unlocks: ' + esc(depNames.length ? depNames.join(', ') : 'Advanced endpoint') + '</div><div class="concept-detail-actions"><button type="button" class="secondary-button" data-concept-practice="' + esc(chosen.id) + '">Practise this subject</button>' + (firstPrereq ? '<button type="button" class="quiet-button" data-concept-practice="' + esc(firstPrereq.id) + '">Bridge: ' + esc(firstPrereq.label) + '</button>' : '') + '</div>';
+    }
+  }
   function renderProgress(){
     const topics=Content.TOPICS.filter(t=>t.course===catalogueCourse),stats=topics.map(t=>statsFor(t.id));
     const sections=Curriculum.sectionsFor(Content,catalogueCourse,catalogueCourse==='further'?'further-all':'math-all');
@@ -910,7 +1129,8 @@
         $('diagnostics-list').innerHTML = diagSummary.slice(0, 5).map(d => {
           const target = d.topics[0];
           const sec = target ? (topic(target.topicId)?.section || '') : '';
-          return '<div class="diagnostic-card"><div class="diagnostic-card-body"><div class="diagnostic-card-head"><strong>' + esc(d.label) + '</strong><span class="diagnostic-count">' + d.count + ' ' + (d.count === 1 ? 'occurrence' : 'occurrences') + '</span></div><p>' + esc(d.guidance) + (target ? ' Most recent: ' + esc(target.label) + '.' : '') + '</p></div>' + (target ? '<button type="button" data-diag-topic="' + esc(target.topicId) + '" data-diag-section="' + esc(sec) + '">Targeted revisit</button>' : '') + '</div>';
+          const bridge = target ? Curriculum.findFoundationBridge(Content, target.topicId, state.diagnostics) : null;
+          return '<div class="diagnostic-card"><div class="diagnostic-card-body"><div class="diagnostic-card-head"><strong>' + esc(d.label) + '</strong><span class="diagnostic-count">' + d.count + ' ' + (d.count === 1 ? 'occurrence' : 'occurrences') + '</span></div><p>' + esc(d.guidance) + (target ? ' Most recent: ' + esc(target.label) + '.' : '') + '</p></div><div class="diagnostic-card-actions">' + (target ? '<button type="button" data-diag-topic="' + esc(target.topicId) + '" data-diag-section="' + esc(sec) + '">Targeted revisit</button>' : '') + (bridge ? '<button type="button" class="bridge-btn" data-diag-topic="' + esc(bridge.bridgeTopicId || 'mix') + '" data-diag-section="' + esc(bridge.bridgeSection) + '">Foundation bridge: ' + esc(bridge.bridgeLabel) + '</button>' : '') + '</div></div>';
         }).join('');
       }
     }
@@ -935,6 +1155,7 @@
         return '<article class="topic-entry"><span class="topic-meta">'+variants.length+' question '+(variants.length===1?'type':'types')+'</span><h3>'+esc(t.label)+'</h3><p>'+esc(t.summary)+'</p><span class="topic-record">'+(s.attempted?s.clean+' first-try successes · '+s.attempted+' explored':'Not explored yet')+'<br>Suggested support: '+esc(SHORT[mode].toLowerCase())+'</span><button type="button" data-topic="'+esc(t.id)+'" data-section="'+esc(section.id)+'">Practise this exercise</button></article>';
       }).join('')+'</div></div></details>';
     }).join('')||'<p class="catalogue-empty">No subjects match this search. Try a broader term or select All topics.</p>';
+    if(progressView === 'map') renderConceptMap();
   }
   function exportProgress(){
     const data={format:'Emergent Mathematics practice record',version:2,contentRevision:CONTENT_REVISION,exportedAt:new Date().toISOString(),settings:state.settings,sources:Content.SOURCES,topics:Content.TOPICS.map(t=>({id:t.id,topic:t.label,course:t.course,group:t.group,section:t.section,alsoSections:t.alsoSections||[],syllabus:t.syllabus,...statsFor(t.id)})),session:state.session,notebook:state.notebook,diagnostics:state.diagnostics};
@@ -1055,6 +1276,17 @@
     scene.setPlaying(false);
     scene.setInstrument({ mode: activeInstrument, param: Number(e.target.value) / 100 });
   });
+  $('sketch-check-btn').addEventListener('click',checkDerivativeSketch);
+  $('sketch-clear-btn').addEventListener('click',()=>{
+    scene?.clearSketch?.();
+    renderInstrumentBar();
+    announce('Derivative sketch cleared.');
+  });
+  $('matrix-reset-btn').addEventListener('click',()=>{
+    scene?.resetMatrixBasis?.();
+    renderInstrumentBar();
+    announce('Matrix basis vectors reset to slider transform.');
+  });
   $('critique-lines').addEventListener('click',e=>{
     const btn = e.target.closest('[data-critique-line]');if(!btn || current.settled)return;
     critiqueChoice.line = Number(btn.dataset.critiqueLine);
@@ -1067,12 +1299,59 @@
     current.feedback = null; $('feedback').hidden = true;
     renderCritique();
   });
+  $('counterexample-workspace').addEventListener('input',e=>{
+    if(e.target.matches('[data-ce-field]')){
+      counterexampleInputs[e.target.dataset.ceField] = e.target.value;
+    }
+  });
+  $('counterexample-workspace').addEventListener('keydown',e=>{
+    if(e.key==='Enter' && e.target.matches('[data-ce-field]')){e.preventDefault();check();}
+  });
   $('symbolic-check-btn').addEventListener('click',runSymbolicCheck);
   $('symbolic-input').addEventListener('keydown',e=>{
-    if(e.key==='Enter'){e.preventDefault();runSymbolicCheck();}
+    if(e.key==='Enter' && (e.ctrlKey || e.metaKey)){e.preventDefault();runSymbolicCheck();}
   });
   $('tab-steps').addEventListener('click',()=>setSolutionTab('steps'));
   $('tab-dag').addEventListener('click',()=>setSolutionTab('dag'));
+  $('tab-bridge').addEventListener('click',()=>setSolutionTab('bridge'));
+  $('bridge-choices').addEventListener('click',e=>{
+    const btn = e.target.closest('[data-bridge-opt]');if(!btn || !activeBridge)return;
+    bridgeChoice = btn.dataset.bridgeOpt;
+    renderRepresentationBridge();
+    announce(bridgeChoice === activeBridge.correctId ? 'Representation match confirmed.' : 'Compare the tabular differences with the profile.');
+  });
+  $('bridge-focus-btn').addEventListener('click',()=>{
+    if(!scene || !activeBridge) return;
+    scene.setPlaying(false);
+    scene.seek(activeBridge.highlightU);
+    const list = window.EMScene.availableInstruments ? window.EMScene.availableInstruments(problem) : [];
+    if(list.some(i => i.id === 'secant')){
+      activeInstrument = 'secant';
+      renderInstrumentBar();
+      scene.setInstrument({ mode: 'secant', param: 0.25 });
+    }
+    announce('Graph centred on the steepest tabular interval.');
+  });
+  $('tab-prog-list').addEventListener('click',()=>setProgressView('list'));
+  $('tab-prog-map').addEventListener('click',()=>setProgressView('map'));
+  $('concept-map-canvas').addEventListener('click',e=>{
+    const node = e.target.closest('[data-concept-node]');if(!node)return;
+    selectedConceptNode = selectedConceptNode === node.dataset.conceptNode ? null : node.dataset.conceptNode;
+    renderConceptMap();
+  });
+  $('concept-map-canvas').addEventListener('keydown',e=>{
+    if(e.key!=='Enter' && e.key!==' ')return;
+    const node = e.target.closest('[data-concept-node]');if(!node)return;
+    e.preventDefault();
+    selectedConceptNode = selectedConceptNode === node.dataset.conceptNode ? null : node.dataset.conceptNode;
+    renderConceptMap();
+  });
+  $('concept-map-detail').addEventListener('click',e=>{
+    const btn = e.target.closest('[data-concept-practice]');if(!btn)return;
+    closeDialog($('progress-dialog'));
+    chooseSection(btn.dataset.conceptPractice);
+    $('scenario-title').scrollIntoView({block:'start'});
+  });
   $('dag-canvas').addEventListener('click',e=>{
     const node=e.target.closest('[data-dag-node]');if(!node)return;
     selectedDagNode=selectedDagNode===node.dataset.dagNode?null:node.dataset.dagNode;

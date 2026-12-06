@@ -219,6 +219,74 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 .diagnostic-card strong{font-size:.94rem;color:var(--ink);font-weight:500}
 .diagnostic-count{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.78rem;color:var(--gold);font-variant-numeric:tabular-nums}
 .diagnostic-card p{margin:4px 0 0;font-size:.83rem;color:var(--muted);line-height:1.5}
+.diagnostic-card-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .diagnostic-card button{min-height:40px;padding:7px 13px;font-size:.84rem;background:#263a2a;border-color:#648058}
+.diagnostic-card .bridge-btn{background:#2f2c1c;border-color:#8a7a47;color:var(--gold)}
+.diagnostic-card .bridge-btn:hover:not(:disabled){background:#3d3823;border-color:var(--gold)}
 
-@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}}
+/* Direct canvas sketch & matrix actions */
+.instrument-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.compact-btn{min-height:38px;padding:7px 13px;font-size:.84rem}
+
+/* Counterexample Construction Workspace */
+.counterexample-workspace{display:grid;gap:14px}
+.counterexample-claim-box{padding:15px 16px;background:#102119;border:1px solid #59724e;border-radius:10px}
+.counterexample-claim-box h4{margin:6px 0 8px;font-family:var(--serif);font-size:1.18rem;font-weight:400;color:var(--lime)}
+.counterexample-claim{font:1.1rem/1.55 Cambria,Georgia,serif;color:var(--ink);margin:0 0 8px}
+
+/* Multi-step derivation chain verifier & line-by-line audit */
+.symbolic-chain-wrap{display:flex;flex-direction:column;gap:8px}
+.symbolic-chain-wrap textarea{width:100%;min-height:84px;resize:vertical;padding:9px 11px;background:#0b1913;border:1px solid #566e4e;color:var(--ink);font:.95rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.symbolic-chain-wrap .symbolic-btn{align-self:flex-start}
+.derivation-audit{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px}
+.audit-step{padding:9px 11px;border-radius:7px;background:#12241b;border:1px solid #3f5841;font-size:.84rem;line-height:1.5}
+.audit-step.ok{border-color:#5b855c;background:#163022}
+.audit-step.warn{border-color:#937a4c;background:#30291b}
+.audit-step.error{border-color:#a26753;background:#36231d}
+.audit-step-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:3px}
+.audit-line-math{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);font-size:.9rem;overflow-wrap:anywhere}
+.audit-status{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem;font-weight:600;white-space:nowrap}
+.audit-step.ok .audit-status{color:var(--lime)}
+.audit-step.warn .audit-status{color:var(--gold)}
+.audit-step.error .audit-status{color:var(--error)}
+.audit-step p{margin:0;color:var(--muted);font-size:.82rem}
+
+/* Cross-Representation Synthesis Panel */
+.bridge-panel{margin:18px 0 22px}
+.bridge-table-wrap{overflow-x:auto;margin:0 0 14px;border:1px solid #3c543e;border-radius:9px;background:#0e1e17}
+.bridge-table{width:100%;border-collapse:collapse;font-size:.88rem;font-variant-numeric:tabular-nums}
+.bridge-table th,.bridge-table td{padding:9px 12px;text-align:left;border-bottom:1px solid #2b4133}
+.bridge-table th{color:var(--mint);font-weight:500;font-size:.8rem;background:#12251c}
+.bridge-table tr:last-child td{border-bottom:0}
+.bridge-table td{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink)}
+.bridge-actions{margin-top:12px}
+
+/* Prerequisite Concept Graph in Topics & Progress */
+.progress-view-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
+.progress-view-bar .topic-filters{margin:0}
+.concept-map-panel{margin:8px 0 20px}
+.concept-legend{font-size:.82rem;color:var(--muted);margin:0 0 10px;line-height:1.5}
+.concept-map-canvas{background:#0d1c16;border:1px solid #3c543e;border-radius:10px;padding:12px 10px;overflow:auto;max-height:400px}
+.concept-map-svg{display:block;width:auto;height:auto;margin:0 auto}
+.concept-edge{fill:none;stroke:#47644f;stroke-width:1.4;transition:stroke .15s,opacity .15s}
+.concept-edge.upstream{stroke:var(--mint);stroke-width:2.2}
+.concept-edge.downstream{stroke:var(--gold);stroke-width:2.2}
+.concept-edge.dim{opacity:.18}
+.concept-node{cursor:pointer}
+.concept-node rect{fill:#15271f;stroke:#48634d;stroke-width:1.3;rx:7;ry:7;transition:fill .15s,stroke .15s}
+.concept-node.strong rect{fill:#173326;stroke:var(--mint)}
+.concept-node.practised rect{fill:#203625;stroke:var(--lime)}
+.concept-node.bridge rect{fill:#332b1c;stroke:var(--gold);stroke-width:1.8}
+.concept-node:hover rect,.concept-node:focus-visible rect{stroke:var(--lime);fill:#223a2c}
+.concept-node.selected rect{stroke:var(--lime);stroke-width:2.2;fill:#284430}
+.concept-node.upstream rect{stroke:var(--mint);stroke-width:2}
+.concept-node.downstream rect{stroke:var(--gold);stroke-width:2}
+.concept-node.dim{opacity:.32}
+.concept-node text{fill:var(--ink);font-size:11.5px;pointer-events:none}
+.concept-node .concept-code{fill:var(--dim);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px}
+.concept-node.bridge .concept-code{fill:var(--gold)}
+.concept-node.strong .concept-code{fill:var(--mint)}
+.concept-detail-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.concept-detail-actions button{min-height:38px;padding:7px 13px;font-size:.84rem}
+
+@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}}

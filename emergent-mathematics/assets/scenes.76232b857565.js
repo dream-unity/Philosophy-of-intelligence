@@ -41,11 +41,12 @@
   }
 
   const INSTRUMENT_META = {
-    secant: { id: 'secant', label: 'Secant → Tangent', paramLabel: 'Step width Δx', description: 'Shrink the chord width Δx toward zero and watch the secant line settle onto the local tangent.' },
+    'sketch-deriv': { id: 'sketch-deriv', label: 'Sketch f′(x)', paramLabel: 'Direct canvas sketch', description: 'Drag directly across the graph to sketch the gradient curve f′(x) above/below the zero line, then check your intuition.' },
+    secant: { id: 'secant', label: 'Secant → Tangent', paramLabel: 'Step width Δx', description: 'Shrink the chord width Δx (slider or drag gold handle on graph) and watch the secant settle onto the tangent.' },
     riemann: { id: 'riemann', label: 'Area strips', paramLabel: 'Subintervals N', description: 'Refine trapezium strips under the curve to see accumulated signed area converge.' },
     slopefield: { id: 'slopefield', label: 'Slope field', paramLabel: 'Field density', description: 'Inspect the local tangent direction field that guides the trajectory.' },
-    matrix: { id: 'matrix', label: 'Matrix grid', paramLabel: 'Transform blend t', description: 'Deform the unit grid continuously from the identity to a linear transformation and watch area scale by |det|.' },
-    threshold: { id: 'threshold', label: 'Threshold split', paramLabel: 'Cutoff c', description: 'Move the threshold across the distribution to partition lower and upper probability.' }
+    matrix: { id: 'matrix', label: 'Matrix grid', paramLabel: 'Transform blend t', description: 'Drag the e₁ (mint) or e₂ (gold) arrowheads directly on the grid — or slide t — to feel determinant area scaling and orientation.' },
+    threshold: { id: 'threshold', label: 'Threshold split', paramLabel: 'Cutoff c', description: 'Drag directly across the distribution or slide c to partition lower and upper probability.' }
   };
 
   function availableInstruments(problem) {
@@ -59,21 +60,29 @@
     };
     if (s.kind === 'distribution') {
       push('threshold');
-      if (!p.discrete) push('riemann');
+      if (!p.discrete) {
+        push('riemann');
+        push('sketch-deriv');
+      }
       return list;
     }
     if (s.kind === 'vectors' || /matrix|matrices|eigen|complex|argand|vector|transform|determinant/.test(textBlob)) {
       push('matrix');
-      if (s.curves && s.curves.length) push('secant');
+      if (s.curves && s.curves.length) {
+        push('secant');
+        push('sketch-deriv');
+      }
       return list;
     }
     if (s.kind === 'decay' || s.kind === 'flow' || /differential|exponential|logarithm|cooling|growth|rate/.test(textBlob)) {
+      push('sketch-deriv');
       push('slopefield');
       push('secant');
       push('riemann');
       return list;
     }
     if (s.curves && s.curves.length) {
+      push('sketch-deriv');
       push('secant');
       push('riemann');
       push('slopefield');
@@ -116,6 +125,13 @@
     let readouts = [];
     let resizeObserver;
     let lastPlotBox = null;
+    let lastMatrixGeo = null;
+    let lastSecantGeo = null;
+    let customMatrix = null;
+    let sketchPoints = [];
+    let sketchRevealed = false;
+    let sketchResult = null;
+    let dragMode = null;
     let scrubbing = false;
 
     function text(value, x, y, options = {}) {
@@ -247,6 +263,85 @@
       const xSpan = Math.max(1e-6, b.xMax - b.xMin);
       const ySpan = Math.max(1e-6, b.yMax - b.yMin);
 
+      lastMatrixGeo = null;
+      lastSecantGeo = null;
+
+      if (mode === 'sketch-deriv' && fn && !discrete) {
+        const midY = y + h * 0.5;
+        const bandH = h * 0.42;
+        // Horizontal zero-gradient baseline for the derivative sketch
+        line(x, midY, x + w, midY, COLORS.dim + 'aa', 1.2, [5, 4]);
+        text('f′ = 0', x + w - 6, midY - 9, { align: 'right', size: 10.5, mono: true, color: COLORS.dim });
+        text('+ rising', x + 8, y + 14, { size: 10.5, mono: true, color: COLORS.mint + 'b0' });
+        text('− falling', x + 8, y + h - 12, { size: 10.5, mono: true, color: COLORS.gold + 'b0' });
+
+        // Overlay true derivative once learner checks their sketch
+        if (sketchRevealed) {
+          const eps = Math.max(1e-5, xSpan * 1e-4);
+          const samples = 72;
+          const derivPts = [];
+          let maxD = 1e-6;
+          for (let i = 0; i <= samples; i++) {
+            const u = i / samples;
+            const gx = b.xMin + u * xSpan;
+            const xa = Math.max(b.xMin, gx - eps), xb = Math.min(b.xMax, gx + eps);
+            const ya = call(fn, xa, NaN), yb = call(fn, xb, NaN);
+            const d = Number.isFinite(ya) && Number.isFinite(yb) && xb > xa ? (yb - ya) / (xb - xa) : NaN;
+            derivPts.push({ u, d });
+            if (Number.isFinite(d) && Math.abs(d) > maxD) maxD = Math.abs(d);
+          }
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          let pen = false;
+          for (const pt of derivPts) {
+            if (!Number.isFinite(pt.d)) { pen = false; continue; }
+            const px = x + pt.u * w;
+            const py = midY - clamp(pt.d / maxD, -1, 1) * bandH;
+            if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = COLORS.blue;
+          ctx.lineWidth = 2.2;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+          ctx.restore();
+          text('True f′(x) shape', x + w - 6, y + 14, { align: 'right', size: 10.5, mono: true, color: COLORS.blue });
+        }
+
+        // Draw learner's freehand gold sketch
+        if (sketchPoints.length >= 2) {
+          ctx.save();
+          ctx.beginPath();
+          sketchPoints.forEach((pt, idx) => {
+            const px = x + clamp(pt.u, 0, 1) * w;
+            const py = midY - clamp(pt.v, -1, 1) * bandH;
+            if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.strokeStyle = COLORS.gold;
+          ctx.lineWidth = 2.6;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.restore();
+          const first = sketchPoints[0], last = sketchPoints[sketchPoints.length - 1];
+          circle(x + first.u * w, midY - first.v * bandH, 3.5, COLORS.gold, COLORS.bg, 1.2);
+          circle(x + last.u * w, midY - last.v * bandH, 3.5, COLORS.gold, COLORS.bg, 1.2);
+        } else {
+          text('Drag across graph to sketch f′(x)', x + w / 2, midY - 18, { align: 'center', size: 12, color: COLORS.gold + 'd8' });
+        }
+
+        return {
+          mode: 'sketch-deriv',
+          paramText: sketchPoints.length ? `${sketchPoints.length} pts` : 'Ready to draw',
+          summary: sketchRevealed && sketchResult
+            ? sketchResult.message
+            : sketchPoints.length >= 4
+              ? 'Sketch captured — click “Check sketch” below to compare against the true derivative f′(x).'
+              : 'Drag directly across the graph above (positive where the curve rises, zero at peaks/troughs, negative where it falls).',
+          metrics: { points: sketchPoints.length, revealed: sketchRevealed, score: sketchResult?.score ?? null }
+        };
+      }
+
       if (mode === 'secant' && fn && !discrete) {
         const dxMag = xSpan * (0.015 + Math.pow(param, 1.4) * 0.34);
         const x0 = clamp(currentX, b.xMin + xSpan * 0.02, b.xMax - xSpan * 0.02);
@@ -273,13 +368,16 @@
         // Extended secant chord
         const sxA = x0 - xSpan * 0.35, sxB = x0 + xSpan * 0.35;
         line(mapX(sxA), mapY(y0 + mSec * (sxA - x0)), mapX(sxB), mapY(y0 + mSec * (sxB - x0)), COLORS.gold, 1.9);
-        circle(mapX(x0), mapY(y0), 4, COLORS.mint, COLORS.bg, 1.5);
-        circle(mapX(x1), mapY(y1), 4, COLORS.gold, COLORS.bg, 1.5);
+        const x0Px = mapX(x0), y0Px = mapY(y0), x1Px = mapX(x1), y1Px = mapY(y1);
+        circle(x0Px, y0Px, 4, COLORS.mint, COLORS.bg, 1.5);
+        circle(x1Px, y1Px, 9, COLORS.gold + '26');
+        circle(x1Px, y1Px, 4.5, COLORS.gold, COLORS.bg, 1.5);
+        lastSecantGeo = { x0, x0Px, y0Px, x1Px, y1Px, xMin: b.xMin, xMax: b.xMax, xSpan };
         return {
           mode: 'secant',
           paramText: `Δx = ${format(Math.abs(dx), 3)}`,
           summary: concealed
-            ? `Chord spans Δx = ${format(Math.abs(dx), 3)} — shrink Δx to see the secant approach the tangent`
+            ? `Chord spans Δx = ${format(Math.abs(dx), 3)} — drag the gold handle or shrink Δx toward zero`
             : `Secant Δy/Δx = ${format(mSec, 3)}  ·  Local tangent ≈ ${format(mTan, 3)}`,
           metrics: { x0, x1, dx, dy: y1 - y0, secantSlope: mSec, tangentSlope: mTan }
         };
@@ -366,11 +464,14 @@
 
       if (mode === 'matrix') {
         const target = matrixForProblem(problem);
-        const m00 = 1 + param * (target[0][0] - 1);
-        const m01 = param * target[0][1];
-        const m10 = param * target[1][0];
-        const m11 = 1 + param * (target[1][1] - 1);
+        const m00 = customMatrix ? customMatrix[0][0] : (1 + param * (target[0][0] - 1));
+        const m01 = customMatrix ? customMatrix[0][1] : (param * target[0][1]);
+        const m10 = customMatrix ? customMatrix[1][0] : (param * target[1][0]);
+        const m11 = customMatrix ? customMatrix[1][1] : (1 + param * (target[1][1] - 1));
         const det = m00 * m11 - m01 * m10;
+        const trace = m00 + m11;
+        const disc = trace * trace - 4 * det;
+        const orient = det > 1e-3 ? 'Orientation preserved' : det < -1e-3 ? 'Orientation reversed' : 'Singular (collapsed)';
 
         const pad = 10;
         const bx = x + pad, by = y + pad, bw = Math.max(80, w - pad * 2), bh = Math.max(80, h - pad * 2);
@@ -412,15 +513,23 @@
 
         arrow(o[0], o[1], e1[0], e1[1], COLORS.mint, 2.2);
         arrow(o[0], o[1], e2[0], e2[1], COLORS.gold, 2.2);
-        text('e₁', e1[0] + 10, e1[1], { size: 11, mono: true, color: COLORS.mint });
-        text('e₂', e2[0] + 10, e2[1], { size: 11, mono: true, color: COLORS.gold });
+        // Draggable arrowhead halos
+        circle(e1[0], e1[1], 10, COLORS.mint + '25', COLORS.mint + 'aa', 1.2);
+        circle(e2[0], e2[1], 10, COLORS.gold + '25', COLORS.gold + 'aa', 1.2);
+        text('e₁', e1[0] + 13, e1[1], { size: 11, mono: true, color: COLORS.mint });
+        text('e₂', e2[0] + 13, e2[1], { size: 11, mono: true, color: COLORS.gold });
         text(`det = ${format(det, 2)}`, bx + bw - 10, by + 16, { align: 'right', size: 11.5, mono: true, color: COLORS.white });
+        text('Drag e₁ or e₂ tips', bx + 10, by + 16, { size: 10.5, color: COLORS.dim });
+        lastMatrixGeo = { cx, cy, unit, e1, e2, m00, m01, m10, m11 };
 
+        const eigenText = disc >= -1e-6
+          ? `  ·  λ = ${format((trace + Math.sqrt(Math.max(0, disc))) / 2, 2)}, ${format((trace - Math.sqrt(Math.max(0, disc))) / 2, 2)}`
+          : '  ·  Complex eigenvalues (rotation)';
         return {
           mode: 'matrix',
-          paramText: `t = ${format(param, 2)}`,
-          summary: `Area scale |det| = ${format(Math.abs(det), 2)}  ·  e₁(${format(m00, 2)}, ${format(m10, 2)})  e₂(${format(m01, 2)}, ${format(m11, 2)})`,
-          metrics: { blend: param, det, matrix: [[m00, m01], [m10, m11]] }
+          paramText: customMatrix ? 'Custom basis' : `t = ${format(param, 2)}`,
+          summary: `det = ${format(det, 2)} (${orient})  ·  e₁(${format(m00, 2)}, ${format(m10, 2)})  e₂(${format(m01, 2)}, ${format(m11, 2)})${eigenText}`,
+          metrics: { blend: param, det, trace, custom: !!customMatrix, matrix: [[m00, m01], [m10, m11]] }
         };
       }
 
@@ -969,6 +1078,9 @@
         readouts: readouts.map(v => ({ ...v })),
         instrument: { ...instrument },
         instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null,
+        sketchCount: sketchPoints.length,
+        sketchRevealed,
+        hasCustomMatrix: !!customMatrix,
         ...parameterReadout()
       });
     }
@@ -994,37 +1106,129 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       dirty = true;
     }
-    function scrubFromClientX(clientX, clientY) {
-      if (!lastPlotBox || !problem) return false;
+    function canvasCoords(clientX, clientY) {
       const box = canvas.getBoundingClientRect();
-      if (!(box.width > 0 && box.height > 0)) return false;
-      const localX = (clientX - box.left) * (width / box.width);
-      const localY = (clientY - box.top) * (height / box.height);
-      const hitX = localX >= lastPlotBox.x - 10 && localX <= lastPlotBox.x + lastPlotBox.w + 10;
-      const hitY = localY >= lastPlotBox.y - 12 && localY <= lastPlotBox.y + lastPlotBox.h + 18;
-      if (!scrubbing && (!hitX || !hitY)) return false;
-      const next = clamp((localX - lastPlotBox.x) / Math.max(1, lastPlotBox.w), 0, 1);
-      playing = false;
-      progress = next;
-      previous = 0;
-      dirty = true;
-      draw();
-      notify(performance.now(), true);
-      return true;
+      if (!(box.width > 0 && box.height > 0)) return null;
+      return {
+        x: (clientX - box.left) * (width / box.width),
+        y: (clientY - box.top) * (height / box.height)
+      };
+    }
+    function handleDirectDrag(clientX, clientY, isStart) {
+      if (!lastPlotBox || !problem) return false;
+      const pt = canvasCoords(clientX, clientY);
+      if (!pt) return false;
+      const inPlot = pt.x >= lastPlotBox.x - 10 && pt.x <= lastPlotBox.x + lastPlotBox.w + 10
+        && pt.y >= lastPlotBox.y - 12 && pt.y <= lastPlotBox.y + lastPlotBox.h + 18;
+
+      if (isStart) {
+        if (instrument.mode === 'matrix' && lastMatrixGeo) {
+          const d1 = Math.hypot(pt.x - lastMatrixGeo.e1[0], pt.y - lastMatrixGeo.e1[1]);
+          const d2 = Math.hypot(pt.x - lastMatrixGeo.e2[0], pt.y - lastMatrixGeo.e2[1]);
+          if (d1 <= 32 || d2 <= 32) {
+            dragMode = d1 <= d2 ? 'matrix-e1' : 'matrix-e2';
+            if (!customMatrix) customMatrix = [[lastMatrixGeo.m00, lastMatrixGeo.m01], [lastMatrixGeo.m10, lastMatrixGeo.m11]];
+          }
+        }
+        if (!dragMode && instrument.mode === 'sketch-deriv' && inPlot) {
+          dragMode = 'sketch';
+          sketchPoints = [];
+          sketchRevealed = false;
+          sketchResult = null;
+        }
+        if (!dragMode && instrument.mode === 'secant' && lastSecantGeo) {
+          if (Math.hypot(pt.x - lastSecantGeo.x1Px, pt.y - lastSecantGeo.y1Px) <= 28) {
+            dragMode = 'secant-x1';
+          }
+        }
+        if (!dragMode && instrument.mode === 'threshold' && inPlot) {
+          dragMode = 'threshold';
+        }
+        if (!dragMode && inPlot) {
+          dragMode = 'scrub';
+        }
+        if (!dragMode) return false;
+      }
+
+      if (dragMode === 'matrix-e1' || dragMode === 'matrix-e2') {
+        if (!lastMatrixGeo) return false;
+        const u = clamp((pt.x - lastMatrixGeo.cx) / Math.max(10, lastMatrixGeo.unit), -2.2, 2.2);
+        const v = clamp((lastMatrixGeo.cy - pt.y) / Math.max(10, lastMatrixGeo.unit), -2.2, 2.2);
+        const snap = val => Math.abs(val - Math.round(val * 4) / 4) < 0.06 ? Math.round(val * 4) / 4 : Number(val.toFixed(2));
+        if (!customMatrix) customMatrix = [[lastMatrixGeo.m00, lastMatrixGeo.m01], [lastMatrixGeo.m10, lastMatrixGeo.m11]];
+        if (dragMode === 'matrix-e1') { customMatrix[0][0] = snap(u); customMatrix[1][0] = snap(v); }
+        else { customMatrix[0][1] = snap(u); customMatrix[1][1] = snap(v); }
+        playing = false; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
+      if (dragMode === 'sketch') {
+        const u = clamp((pt.x - lastPlotBox.x) / Math.max(1, lastPlotBox.w), 0, 1);
+        const midY = lastPlotBox.y + lastPlotBox.h * 0.5;
+        const v = clamp((midY - pt.y) / Math.max(1, lastPlotBox.h * 0.42), -1, 1);
+        const prev = sketchPoints[sketchPoints.length - 1];
+        if (!prev || Math.hypot(u - prev.u, v - prev.v) > 0.012) {
+          sketchPoints.push({ u, v });
+          if (sketchPoints.length > 260) sketchPoints.shift();
+        }
+        playing = false; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
+      if (dragMode === 'secant-x1' && lastSecantGeo) {
+        const u = clamp((pt.x - lastPlotBox.x) / Math.max(1, lastPlotBox.w), 0, 1);
+        const targetX = lastSecantGeo.xMin + u * lastSecantGeo.xSpan;
+        const dxFrac = Math.abs(targetX - lastSecantGeo.x0) / Math.max(1e-6, lastSecantGeo.xSpan);
+        const nextParam = clamp(Math.pow(Math.max(0, (dxFrac - 0.015) / 0.34), 1 / 1.4), 0, 1);
+        instrument = { ...instrument, param: nextParam };
+        playing = false; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
+      if (dragMode === 'threshold') {
+        const u = clamp((pt.x - lastPlotBox.x) / Math.max(1, lastPlotBox.w), 0, 1);
+        instrument = { ...instrument, param: u };
+        playing = false; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
+      if (dragMode === 'scrub') {
+        const next = clamp((pt.x - lastPlotBox.x) / Math.max(1, lastPlotBox.w), 0, 1);
+        playing = false; progress = next; previous = 0; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
+      return false;
+    }
+    function updateHoverCursor(clientX, clientY) {
+      if (!canvas.style) return;
+      if (scrubbing) { canvas.style.cursor = dragMode === 'sketch' ? 'crosshair' : 'grabbing'; return; }
+      const pt = canvasCoords(clientX, clientY);
+      if (!pt || !lastPlotBox) { canvas.style.cursor = ''; return; }
+      const inPlot = pt.x >= lastPlotBox.x - 10 && pt.x <= lastPlotBox.x + lastPlotBox.w + 10 && pt.y >= lastPlotBox.y - 10 && pt.y <= lastPlotBox.y + lastPlotBox.h + 10;
+      if (instrument.mode === 'matrix' && lastMatrixGeo) {
+        const d1 = Math.hypot(pt.x - lastMatrixGeo.e1[0], pt.y - lastMatrixGeo.e1[1]);
+        const d2 = Math.hypot(pt.x - lastMatrixGeo.e2[0], pt.y - lastMatrixGeo.e2[1]);
+        if (d1 <= 32 || d2 <= 32) { canvas.style.cursor = 'grab'; return; }
+      }
+      if (instrument.mode === 'sketch-deriv' && inPlot) { canvas.style.cursor = 'crosshair'; return; }
+      if (instrument.mode === 'secant' && lastSecantGeo && Math.hypot(pt.x - lastSecantGeo.x1Px, pt.y - lastSecantGeo.y1Px) <= 28) { canvas.style.cursor = 'grab'; return; }
+      if (instrument.mode === 'threshold' && inPlot) { canvas.style.cursor = 'ew-resize'; return; }
+      canvas.style.cursor = inPlot ? 'ew-resize' : '';
     }
     function onPointerDown(e) {
       if (e.button && e.button !== 0) return;
-      if (scrubFromClientX(e.clientX, e.clientY)) {
+      dragMode = null;
+      if (handleDirectDrag(e.clientX, e.clientY, true)) {
         scrubbing = true;
+        if (canvas.style) canvas.style.cursor = dragMode === 'sketch' ? 'crosshair' : 'grabbing';
         canvas.setPointerCapture?.(e.pointerId);
       }
     }
     function onPointerMove(e) {
-      if (scrubbing) scrubFromClientX(e.clientX, e.clientY);
+      if (scrubbing) handleDirectDrag(e.clientX, e.clientY, false);
+      else updateHoverCursor(e.clientX, e.clientY);
     }
     function onPointerUp(e) {
       if (!scrubbing) return;
       scrubbing = false;
+      dragMode = null;
+      if (canvas.style) canvas.style.cursor = '';
       canvas.releasePointerCapture?.(e.pointerId);
     }
     if (typeof canvas.addEventListener === 'function') {
@@ -1042,25 +1246,45 @@
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visibility);
     resize(); frame = requestAnimationFrame(loop);
     return {
-      setProblem(next) { problem = next; comparison = null; instrument = { mode: 'none', param: 0.5 }; instrumentReadout = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
+      setProblem(next) { problem = next; comparison = null; instrument = { mode: 'none', param: 0.5 }; instrumentReadout = null; customMatrix = null; sketchPoints = []; sketchRevealed = false; sketchResult = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
       setComparison(next) { comparison = next || null; dirty = true; draw(); notify(performance.now(), true); },
       setInstrument(next) {
         if (!next || next === 'none' || next.mode === 'none') {
           instrument = { mode: 'none', param: 0.5 };
+          customMatrix = null;
         } else if (typeof next === 'string') {
-          instrument = { mode: INSTRUMENT_META[next] ? next : 'none', param: instrument.mode === next ? instrument.param : 0.5 };
+          const mode = INSTRUMENT_META[next] ? next : 'none';
+          if (mode !== instrument.mode) { customMatrix = null; sketchRevealed = false; sketchResult = null; }
+          instrument = { mode, param: instrument.mode === mode ? instrument.param : 0.5 };
         } else {
           const mode = INSTRUMENT_META[next.mode] ? next.mode : 'none';
+          if (mode !== instrument.mode) { customMatrix = null; sketchRevealed = false; sketchResult = null; }
+          else if (mode === 'matrix' && next.param !== undefined) { customMatrix = null; }
           const param = next.param !== undefined ? clamp(finite(Number(next.param), 0.5), 0, 1) : (mode === instrument.mode ? instrument.param : 0.5);
           instrument = { mode, param };
         }
         dirty = true; draw(); notify(performance.now(), true);
       },
+      getSketchPoints() { return sketchPoints.map(p => ({ ...p })); },
+      setSketchPoints(pts) {
+        sketchPoints = Array.isArray(pts) ? pts.filter(p => p && Number.isFinite(p.u) && Number.isFinite(p.v)).map(p => ({ u: clamp(p.u, 0, 1), v: clamp(p.v, -1, 1) })) : [];
+        sketchRevealed = false; sketchResult = null;
+        dirty = true; draw(); notify(performance.now(), true);
+      },
+      clearSketch() { sketchPoints = []; sketchRevealed = false; sketchResult = null; dirty = true; draw(); notify(performance.now(), true); },
+      revealSketch(result) { sketchRevealed = true; sketchResult = result || null; dirty = true; draw(); notify(performance.now(), true); },
+      setMatrixBasis(e1, e2) {
+        if (Array.isArray(e1) && Array.isArray(e2) && e1.length >= 2 && e2.length >= 2) {
+          customMatrix = [[clamp(finite(e1[0], 1), -2.2, 2.2), clamp(finite(e2[0], 0), -2.2, 2.2)], [clamp(finite(e1[1], 0), -2.2, 2.2), clamp(finite(e2[1], 1), -2.2, 2.2)]];
+          dirty = true; draw(); notify(performance.now(), true);
+        }
+      },
+      resetMatrixBasis() { customMatrix = null; dirty = true; draw(); notify(performance.now(), true); },
       seek(value) { progress = clamp(finite(Number(value)), 0, 1); previous = 0; dirty = true; draw(); notify(performance.now(), true); },
       setPlaying(value) { if (!problem) return; playing = !!value; if (playing && progress >= 1) progress = 0; previous = 0; dirty = true; notify(performance.now(), true); },
       setSpeed(value) { speed = clamp(finite(Number(value), 1), .1, 4); },
       setReveal(value) { reveal = !!value; dirty = true; draw(); notify(performance.now(), true); },
-      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
+      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, sketchCount: sketchPoints.length, sketchRevealed, hasCustomMatrix: !!customMatrix, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
       destroy() {
         destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize);
         if (typeof canvas.removeEventListener === 'function') {

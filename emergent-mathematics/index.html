@@ -9,16 +9,16 @@
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.9e4e04dffa71.css">
+  <link rel="stylesheet" href="assets/game.d572502a64d6.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
   <script defer src="assets/content.950a293beea9.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.5f1bd7f17881.js"></script>
-  <script defer src="assets/engine.d4255631f82d.js"></script>
-  <script defer src="assets/scenes.b35f3627a350.js"></script>
-  <script defer src="assets/game.44dbd8eb6541.js"></script>
+  <script defer src="assets/curriculum.96c1cf427db4.js"></script>
+  <script defer src="assets/engine.623f57bf0fd1.js"></script>
+  <script defer src="assets/scenes.76232b857565.js"></script>
+  <script defer src="assets/game.ab864c67179c.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -42,7 +42,7 @@
         <label class="select-field"><span>Course</span><select id="course-select" aria-label="Course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics · optional</option></select></label>
         <label class="select-field"><span>Subject</span><select id="section-select" aria-label="Syllabus subject"></select></label>
         <label class="select-field"><span>Exercise</span><select id="topic-select" aria-label="Mathematical exercise"><option value="quadratic">Quadratic maxima</option></select></label>
-        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="solve">Solve without cards</option></select></label>
+        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="solve">Solve without cards</option></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
       <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="due-revisit-btn" class="text-button revisit-shortcut" hidden>Due for revisit</button><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
@@ -82,11 +82,20 @@
               <div class="instrument-tabs" id="instrument-tabs" role="tablist" aria-label="Choose a visual discovery instrument"></div>
             </div>
             <div class="instrument-controls" id="instrument-controls" hidden>
-              <div class="instrument-slider-row">
-                <label for="instrument-slider" id="instrument-param-label">Adjust instrument</label>
-                <output id="instrument-param-value" for="instrument-slider"></output>
+              <div id="instrument-slider-wrap">
+                <div class="instrument-slider-row">
+                  <label for="instrument-slider" id="instrument-param-label">Adjust instrument</label>
+                  <output id="instrument-param-value" for="instrument-slider"></output>
+                </div>
+                <input id="instrument-slider" type="range" min="0" max="100" step="1" value="50" aria-label="Adjust visual discovery instrument">
               </div>
-              <input id="instrument-slider" type="range" min="0" max="100" step="1" value="50" aria-label="Adjust visual discovery instrument">
+              <div class="instrument-actions" id="instrument-sketch-actions" hidden>
+                <button type="button" class="secondary-button compact-btn" id="sketch-check-btn">Check sketch</button>
+                <button type="button" class="quiet-button compact" id="sketch-clear-btn">Clear sketch</button>
+              </div>
+              <div class="instrument-actions" id="instrument-matrix-actions" hidden>
+                <button type="button" class="quiet-button compact" id="matrix-reset-btn">Reset basis vectors</button>
+              </div>
               <p id="instrument-readout" class="instrument-readout" aria-live="off"></p>
             </div>
           </section>
@@ -117,6 +126,17 @@
             <div id="critique-repair" class="critique-repair" hidden></div>
           </section>
 
+          <section id="counterexample-workspace" class="counterexample-workspace" hidden aria-label="Disprove the conjecture by counterexample">
+            <div class="counterexample-claim-box">
+              <span class="eyebrow">False conjecture to test</span>
+              <h4 id="counterexample-title">Test a tempting claim</h4>
+              <p id="counterexample-claim" class="counterexample-claim"></p>
+              <p id="counterexample-premise" class="microcopy"></p>
+            </div>
+            <div id="counterexample-fields" class="answer-fields"></div>
+            <div id="counterexample-theorem" class="critique-repair" hidden></div>
+          </section>
+
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
             <div class="plan-prompt" aria-label="Planning checklist before calculating">
               <span class="eyebrow">Plan before calculating</span>
@@ -125,12 +145,13 @@
             <label class="working-label" for="working-notes">Work out your own method</label><textarea id="working-notes" rows="5" placeholder="Write your reasoning here, or work on paper. Which relationship connects the givens?"></textarea>
             <p class="microcopy">Your written method is for comparison with the worked solution and can be saved to your Notebook; it is not automatically marked.</p>
             <div class="symbolic-checker" id="symbolic-checker">
-              <label for="symbolic-input" class="symbolic-label">Check an intermediate algebra line <span>(optional · recognises equivalent forms, derivatives &amp; equations from any valid method)</span></label>
-              <div class="symbolic-row">
-                <input id="symbolic-input" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. -2(t - 5)^2 + 55 or 20 - 4t = 0">
-                <button type="button" class="secondary-button symbolic-btn" id="symbolic-check-btn">Check line</button>
+              <label for="symbolic-input" class="symbolic-label">Verify an algebra line or multi-step derivation <span>(optional · checks equivalence, differentiation, lost roots &amp; extraneous roots line by line)</span></label>
+              <div class="symbolic-chain-wrap">
+                <textarea id="symbolic-input" rows="3" autocomplete="off" spellcheck="false" placeholder="One expression per line, e.g.&#10;h(t) = 20t - 2t^2 + 5&#10;20 - 4t = 0&#10;t = 5"></textarea>
+                <button type="button" class="secondary-button symbolic-btn" id="symbolic-check-btn">Verify lines</button>
               </div>
               <p id="symbolic-result" class="symbolic-result" role="status" hidden></p>
+              <ol id="derivation-audit" class="derivation-audit" hidden></ol>
             </div>
             <div id="answer-fields" class="answer-fields"></div>
             <p class="microcopy">You can enter a number or an expression, such as 3/4, sqrt(5), cbrt(8), or 2*pi. Trigonometric functions and inverse functions such as asin use radians. Put units only in your working.</p>
@@ -145,6 +166,7 @@
               <div class="solution-view-tabs" role="tablist" aria-label="Solution view">
                 <button type="button" role="tab" id="tab-steps" class="view-tab active" aria-selected="true">Steps</button>
                 <button type="button" role="tab" id="tab-dag" class="view-tab" aria-selected="false">Dependency map</button>
+                <button type="button" role="tab" id="tab-bridge" class="view-tab" aria-selected="false">Translate</button>
               </div>
             </div>
             <div id="solution-steps-panel">
@@ -154,6 +176,15 @@
               <p class="dag-intro" id="dag-intro">Arrows show which earlier results each step requires. Steps in the same row are mathematically independent and may be carried out in either order.</p>
               <div id="dag-canvas" class="dag-canvas" role="region" aria-label="Reasoning dependency diagram"></div>
               <div id="dag-detail" class="dag-detail" aria-live="polite">Select any step in the map to highlight its prerequisites and consequences.</div>
+            </div>
+            <div id="solution-bridge-panel" class="bridge-panel" hidden>
+              <p class="dag-intro" id="bridge-intro">Connect the numerical table, qualitative rate of change, and visual graph without relying on formula recall.</p>
+              <div id="bridge-table-wrap" class="bridge-table-wrap"></div>
+              <div id="bridge-choices" class="prediction-choices" role="radiogroup" aria-label="Choose the matching qualitative and graphical profile"></div>
+              <div id="bridge-verdict" class="prediction-verdict" role="status" hidden></div>
+              <div class="bridge-actions">
+                <button type="button" class="secondary-button compact-btn" id="bridge-focus-btn">Inspect steepest interval on graph</button>
+              </div>
             </div>
             <section class="method-review" id="method-review" hidden aria-labelledby="method-review-title"><h4 id="method-review-title">Check your written reasoning</h4><p id="method-review-intro"></p><ul id="method-rubric"></ul><div class="review-actions"><button type="button" class="secondary-button" id="method-checked">I checked my method</button><button type="button" class="quiet-button" id="method-revisit">I need to revisit this</button></div><p id="method-review-status" role="status"></p></section>
             <div class="insight-box"><strong>The connection</strong><p id="insight"></p></div>
@@ -208,7 +239,7 @@
     <h2 id="help-title">How to play</h2><p class="dialog-intro">Watch a changing world, then build the mathematics that explains it. Take as long as you need.</p>
     <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene — you can drag directly across the graph. Read its model and the question in the reasoning panel; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand &amp; perturb.</strong><p>Inspect the worked steps or their Dependency Map, then commit to a prediction and vary a model parameter live on the graph before solving a fresh case independently.</p></li></ol>
     <div class="example-box"><strong>A tiny example</strong><p>A lift moves at 3 metres per second for 4 seconds.</p><p class="example-math">Distance = speed × time<br>Distance = 3 × 4<br>Distance = 12 m</p><p>Multiplying needs the speed and time. An answer that uses a result must come after the step that establishes it. Independent steps can appear in either order.</p></div>
-    <h3>Five levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Spot the flaw</dt><dd>Audit a proposed solution, locate the broken line, and diagnose why it fails.</dd><dt>Solve without cards</dt><dd>Develop your own method, optionally verify algebraic lines, enter the answers, and compare your working.</dd></dl>
+    <h3>Six levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Spot the flaw</dt><dd>Audit a proposed solution, locate the broken line, and diagnose why it fails.</dd><dt>Disprove by counterexample</dt><dd>Construct concrete numbers that satisfy a false conjecture’s premise while breaking its conclusion.</dd><dt>Solve without cards</dt><dd>Develop your own method, verify multi-step algebraic derivations line by line, enter the answers, and compare your working.</dd></dl>
     <p>“Adapt to my progress” reduces support after three first-attempt successes without hints at the selected numerical level or higher. Where an exercise has different question types, at least two types must be represented. You can choose any support mode yourself.</p><p>New scenarios rotate through different question types, as well as different values. In missing-value practice, worked calculations stay hidden while you reconstruct the operations and calculate the blank.</p><p>Independent mixed review draws from your selected course route, removes the cards and hides the subject and question-type labels until you finish. Decide which mathematics fits the model. It has no time limit.</p><p>Further Mathematics is an optional separate course. Prerequisite links help you revisit the Mathematics it builds on. Dynamic graphs and changing abstract structures are mathematical scenarios too.</p><p class="microcopy">Numerical answers can be checked automatically. Proofs, explanations and written methods require comparison with the review criteria. Practice records do not certify syllabus mastery or an examination grade.</p>
     <button type="button" class="primary-button dialog-done" data-close>Let’s explore</button>
   </dialog>
@@ -254,7 +285,18 @@
     </section>
     <div class="catalogue-controls"><label class="select-field"><span>Show course</span><select id="catalogue-course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics</option></select></label><label class="select-field"><span>Find a subject or skill</span><input id="catalogue-search" type="search" placeholder="For example: integration, matrices, sampling" autocomplete="off"></label></div>
     <div class="progress-overview" id="progress-overview"></div>
-    <div class="topic-filters" role="group" aria-label="Filter topics"><button type="button" class="filter-button active" data-filter="All" aria-pressed="true">All topics</button><button type="button" class="filter-button" data-filter="Pure" aria-pressed="false">Pure</button><button type="button" class="filter-button" data-filter="Mechanics" aria-pressed="false">Mechanics</button><button type="button" class="filter-button" data-filter="Statistics" aria-pressed="false">Statistics</button></div>
+    <div class="progress-view-bar">
+      <div class="topic-filters" role="group" aria-label="Filter topics"><button type="button" class="filter-button active" data-filter="All" aria-pressed="true">All topics</button><button type="button" class="filter-button" data-filter="Pure" aria-pressed="false">Pure</button><button type="button" class="filter-button" data-filter="Mechanics" aria-pressed="false">Mechanics</button><button type="button" class="filter-button" data-filter="Statistics" aria-pressed="false">Statistics</button></div>
+      <div class="solution-view-tabs" role="tablist" aria-label="Curriculum view">
+        <button type="button" role="tab" id="tab-prog-list" class="view-tab active" aria-selected="true">Syllabus list</button>
+        <button type="button" role="tab" id="tab-prog-map" class="view-tab" aria-selected="false">Concept map</button>
+      </div>
+    </div>
+    <section id="concept-map-panel" class="concept-map-panel" hidden aria-label="Prerequisite concept graph">
+      <p class="concept-legend"><span>✓ Independent checks</span> · <span>● Practised</span> · <span>▲ Bridge recommended</span> · <span>○ Unexplored</span></p>
+      <div id="concept-map-canvas" class="concept-map-canvas"></div>
+      <div id="concept-map-detail" class="dag-detail" aria-live="polite">Select any subject node to inspect its foundational prerequisites, unlocked topics, and recommended practice.</div>
+    </section>
     <div class="topic-catalogue" id="topic-catalogue"></div>
     <details class="syllabus-note"><summary>Coverage, prerequisites and what progress means</summary><p>The course map includes Pure Mathematics, Mechanics, Statistics 1 and 2, the AS-only Pure Mathematics 2 component, and all four Further Mathematics components. Each objective links to practice types. Open a subject to inspect those links and your evidence of practice.</p><p>“Practice available” describes the question collection. “Independent answer checked” means a numerical answer was correct without cards or hints. “Repeated independent checks” additionally requires varied questions across separate days and a successful mixed-review check. Written methods and proofs remain self-reviewed, even when their numerical checks are correct.</p><p>These are original learning exercises, not official examination questions. Include unfamiliar written work and complete past papers in your preparation. No game score establishes an examination grade.</p><a href="https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Mathematics 9709 syllabus, 2026–2027</a><br><a href="https://www.cambridgeinternational.org/Images/697357-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Further Mathematics 9231 syllabus, 2026–2027</a></details>
     <div class="progress-actions"><button type="button" class="secondary-button" id="export-progress">Download my progress</button><button type="button" class="secondary-button" id="export-curriculum">Download syllabus checklist</button><button type="button" class="text-button" id="reset-progress">Reset saved progress</button></div>

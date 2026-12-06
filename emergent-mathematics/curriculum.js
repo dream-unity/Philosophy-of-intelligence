@@ -39,7 +39,7 @@
   }
   function emptyEvidence(){return {attempted:0,clean:0,assisted:0,reviewed:0,skipped:0,written:0,cleanByMode:{arrange:0,select:0,complete:0,solve:0},records:[]};}
   function safeRecord(record){
-    if(!record||typeof record!=='object'||!['arrange','select','complete','solve'].includes(record.mode)||!['clean','assisted','reviewed','skipped','written'].includes(record.outcome))return null;
+    if(!record||typeof record!=='object'||!['arrange','select','complete','critique','counterexample','solve'].includes(record.mode)||!['clean','assisted','reviewed','skipped','written'].includes(record.outcome))return null;
     const date=typeof record.date==='string'?record.date.slice(0,40):'';
     return {variant:String(record.variant||'original').slice(0,100),seed:Number.isFinite(record.seed)?record.seed:0,level:[1,2,3].includes(record.level)?record.level:2,mode:record.mode,outcome:record.outcome,date,day:typeof record.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(record.day)?record.day:calendarDay(date),objectives:Array.isArray(record.objectives)?record.objectives.filter(x=>typeof x==='string').slice(0,30):[],methodReview:['checked','revisit'].includes(record.methodReview)?record.methodReview:null,mixedReview:record.mixedReview===true};
   }
@@ -160,6 +160,10 @@
     dependency:{label:'Step dependency order',guidance:'Ask which earlier equation produces each quantity before placing the next step.'},
     distractor:{label:'Misconception step chosen',guidance:'Test candidate identities on a small numerical case to spot invalid shortcuts.'},
     'flaw-missed':{label:'Proof flaw diagnosis',guidance:'Check each line’s sign, domain condition, and governing theorem independently.'},
+    'lost-root':{label:'Lost root by variable division',guidance:'Never divide both sides by a variable expression that could equal zero — factor instead.'},
+    'extraneous-root':{label:'Extraneous root caution',guidance:'Whenever you square both sides or clear variable denominators, substitute roots back into the original equation.'},
+    'counterexample-coincidence':{label:'Boundary coincidence',guidance:'Avoid zero or identity special cases when testing whether a universal mathematical claim holds.'},
+    'counterexample-domain':{label:'Premise domain condition',guidance:'A valid counterexample must satisfy every precondition of the conjecture while breaking its conclusion.'},
     calculation:{label:'Numerical evaluation slip',guidance:'Substitute your final value back into the original model equation as a sanity check.'}
   };
   function safeDiagnosticEntry(entry){
@@ -172,7 +176,7 @@
       topicId:entry.topicId.slice(0,80),
       sectionId:typeof entry.sectionId==='string'?entry.sectionId.slice(0,40):'',
       course:entry.course==='further'?'further':'mathematics',
-      mode:['arrange','select','complete','critique','solve'].includes(entry.mode)?entry.mode:'solve',
+      mode:['arrange','select','complete','critique','counterexample','solve'].includes(entry.mode)?entry.mode:'solve',
       date,day
     };
   }
@@ -223,6 +227,93 @@
       return null;
     }).filter(item=>item&&item.due).sort((a,b)=>Number(b.hasPattern)-Number(a.hasPattern)||Number(b.needsRevisit)-Number(a.needsRevisit)||b.daysOverdue-a.daysOverdue);
   }
+  function buildConceptGraph(content,statsByTopic={},diagnostics=[],course='mathematics'){
+    const sections=sectionsFor(content,course,course==='further'?'further-all':'math-all');
+    const secSet=new Set(sections.map(s=>s.id));
+    const secMap=new Map(sections.map(s=>[s.id,s]));
+    const diagList=(Array.isArray(diagnostics)?diagnostics:[]).filter(d=>d&&DIAGNOSTIC_META[d.code]);
+    const diagBySection=new Map();
+    for(const d of diagList){
+      const secId=d.sectionId||content?.TOPICS?.find(t=>t.id===d.topicId)?.section||'';
+      if(!secId)continue;
+      const arr=diagBySection.get(secId)||[];
+      arr.push(d);
+      diagBySection.set(secId,arr);
+    }
+    const depthCache=new Map();
+    const resolveLayer=(id,visiting=new Set())=>{
+      if(depthCache.has(id))return depthCache.get(id);
+      if(visiting.has(id))return 0;
+      visiting.add(id);
+      const s=secMap.get(id);
+      const inCoursePrereqs=(s?.prerequisites||[]).filter(pid=>secSet.has(pid));
+      const layer=inCoursePrereqs.length?1+Math.max(...inCoursePrereqs.map(pid=>resolveLayer(pid,visiting))):0;
+      visiting.delete(id);
+      depthCache.set(id,layer);
+      return layer;
+    };
+    const nodes=sections.map(s=>{
+      const fam=content.TOPICS.filter(t=>sectionIds(t).includes(s.id));
+      const attempted=fam.reduce((sum,t)=>sum+(statsByTopic?.[t.id]?.attempted||0),0);
+      const independent=fam.reduce((sum,t)=>sum+(statsByTopic?.[t.id]?.cleanByMode?.solve||0),0);
+      const localDiags=diagBySection.get(s.id)||[];
+      const inCoursePrereqs=(s.prerequisites||[]).filter(pid=>secSet.has(pid));
+      const crossCoursePrereqs=(s.prerequisites||[]).filter(pid=>!secSet.has(pid));
+      return {
+        id:s.id,
+        shortCode:s.id.split('-')[1]||s.id,
+        label:s.label,
+        component:s.component,
+        group:fam[0]?.group||'Pure',
+        primaryTopicId:fam[0]?.id||null,
+        prerequisites:inCoursePrereqs,
+        crossCoursePrereqs,
+        dependents:[],
+        layer:resolveLayer(s.id),
+        attempted,
+        independent,
+        diagnosticCount:localDiags.length,
+        bridgeFor:[],
+        status:localDiags.length>=2?'bridge':independent>0?'strong':attempted>0?'practised':'unexplored'
+      };
+    });
+    const nodeMap=new Map(nodes.map(n=>[n.id,n]));
+    const edges=[];
+    for(const n of nodes){
+      for(const pid of n.prerequisites){
+        const parent=nodeMap.get(pid);
+        if(parent){
+          parent.dependents.push(n.id);
+          edges.push({from:pid,to:n.id});
+          if(n.diagnosticCount>=2){
+            parent.bridgeFor.push(n.id);
+            if(parent.status!=='strong')parent.status='bridge';
+          }
+        }
+      }
+    }
+    const maxLayer=nodes.reduce((m,n)=>Math.max(m,n.layer),0);
+    const layers=Array.from({length:maxLayer+1},(_,l)=>nodes.filter(n=>n.layer===l));
+    return {course,nodes,edges,layers};
+  }
+  function findFoundationBridge(content,topicId,diagnostics=[]){
+    const meta=content?.TOPICS?.find(t=>t.id===topicId);
+    if(!meta)return null;
+    const sec=content?.SECTIONS?.find(s=>s.id===meta.section);
+    if(!sec||!Array.isArray(sec.prerequisites)||!sec.prerequisites.length)return null;
+    const prereqId=sec.prerequisites[0];
+    const prereqSec=content?.SECTIONS?.find(s=>s.id===prereqId);
+    if(!prereqSec)return null;
+    const prereqTopic=content?.TOPICS?.find(t=>sectionIds(t).includes(prereqId));
+    return {
+      fromTopicId:topicId,
+      fromSection:sec.id,
+      bridgeSection:prereqSec.id,
+      bridgeLabel:prereqSec.label,
+      bridgeTopicId:prereqTopic?.id||null,
+      bridgeCourse:prereqSec.course
+    };
+  }
   function safeNotebookEntry(entry){
     if(!entry||typeof entry!=='object'||typeof entry.topicId!=='string'||!entry.topicId)return null;
     const date=typeof entry.date==='string'?entry.date.slice(0,40):new Date().toISOString();
@@ -238,7 +329,7 @@
       working:String(entry.working||'').slice(0,4000),
       reflection:String(entry.reflection||'').slice(0,1200),
       insight:String(entry.insight||'').slice(0,500),
-      mode:['arrange','select','complete','critique','solve'].includes(entry.mode)?entry.mode:'solve',
+      mode:['arrange','select','complete','critique','counterexample','solve'].includes(entry.mode)?entry.mode:'solve',
       outcome:['clean','assisted','reviewed','skipped','written'].includes(entry.outcome)?entry.outcome:'reviewed',
       methodReview:['checked','revisit'].includes(entry.methodReview)?entry.methodReview:null,
       date,day
@@ -260,5 +351,5 @@
     ].filter(Boolean).join('\n')).join('\n');
   }
 
-  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,DIAGNOSTIC_META,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeDiagnosticEntry,summarizeDiagnostics,safeNotebookEntry,formatNotebookMarkdown};
+  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,DIAGNOSTIC_META,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeDiagnosticEntry,summarizeDiagnostics,buildConceptGraph,findFoundationBridge,safeNotebookEntry,formatNotebookMarkdown};
 });

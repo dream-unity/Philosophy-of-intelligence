@@ -1161,8 +1161,770 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // Pillar 1: Direct Canvas Derivative Sketch Grader
+  // Evaluates a learner's freehand sketch of f'(x) (array of {u, v} where u in
+  // [0,1] across domain and v in [-1,1] relative to the zero line) against the
+  // true numerical derivative of the scene's primary curve.
+  // ---------------------------------------------------------------------------
+  function gradeDerivativeSketch(strokePoints, problem) {
+    const s = problem && problem.scene;
+    const fn = s?.curves?.[0]?.fn;
+    if (!fn || !Array.isArray(strokePoints) || strokePoints.length < 4) {
+      return {
+        ok: false,
+        enoughData: false,
+        score: 0,
+        signAccuracy: 0,
+        correlation: 0,
+        message: 'Drag across the graph to sketch the sign and shape of the gradient f′(x) across at least half the domain.'
+      };
+    }
+    const xMin = Number.isFinite(s.xMin) ? s.xMin : 0;
+    const xMax = Number.isFinite(s.xMax) && s.xMax > xMin ? s.xMax : xMin + 1;
+    const xSpan = xMax - xMin;
+    const eps = Math.max(1e-5, xSpan * 1e-4);
+    const sorted = strokePoints
+      .filter(p => p && Number.isFinite(p.u) && Number.isFinite(p.v))
+      .map(p => ({ u: Math.max(0, Math.min(1, p.u)), v: Math.max(-1, Math.min(1, p.v)) }))
+      .sort((a, b) => a.u - b.u);
+    if (sorted.length < 4 || (sorted[sorted.length - 1].u - sorted[0].u) < 0.25) {
+      return {
+        ok: false,
+        enoughData: false,
+        score: 0,
+        signAccuracy: 0,
+        correlation: 0,
+        message: 'Sketch further across the horizontal axis (at least a quarter of the graph) so the slope trend can be assessed.'
+      };
+    }
+    const sampleUser = u => {
+      if (u <= sorted[0].u) return sorted[0].v;
+      if (u >= sorted[sorted.length - 1].u) return sorted[sorted.length - 1].v;
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].u >= u) {
+          const a = sorted[i - 1], b = sorted[i];
+          const span = Math.max(1e-9, b.u - a.u);
+          const t = (u - a.u) / span;
+          return a.v + t * (b.v - a.v);
+        }
+      }
+      return sorted[sorted.length - 1].v;
+    };
+    const uLo = sorted[0].u, uHi = sorted[sorted.length - 1].u;
+    const N = 28;
+    const userVals = [], trueVals = [];
+    for (let i = 0; i < N; i++) {
+      const u = uLo + (uHi - uLo) * (i / (N - 1));
+      const x = xMin + u * xSpan;
+      const xa = Math.max(xMin, x - eps), xb = Math.min(xMax, x + eps);
+      let ya, yb;
+      try { ya = fn(xa); yb = fn(xb); } catch (_) { continue; }
+      if (!Number.isFinite(ya) || !Number.isFinite(yb) || xb <= xa) continue;
+      const d = (yb - ya) / (xb - xa);
+      if (!Number.isFinite(d)) continue;
+      userVals.push(sampleUser(u));
+      trueVals.push(d);
+    }
+    if (trueVals.length < 6) {
+      return { ok: false, enoughData: false, score: 0, signAccuracy: 0, correlation: 0, message: 'Could not sample the derivative on this interval.' };
+    }
+    const maxTrue = Math.max(...trueVals.map(Math.abs), 1e-6);
+    const normTrue = trueVals.map(v => v / maxTrue);
+    const maxUser = Math.max(...userVals.map(Math.abs), 1e-6);
+
+    // Sign agreement (above/below zero line where |true| is non-negligible)
+    let signHits = 0, signTotal = 0;
+    let truePos = 0, trueNeg = 0, userPos = 0, userNeg = 0;
+    for (let i = 0; i < normTrue.length; i++) {
+      const tv = normTrue[i], uv = userVals[i];
+      if (Math.abs(tv) > 0.08) {
+        signTotal += 1;
+        if (tv > 0) truePos += 1; else trueNeg += 1;
+        if (uv > 0.04) userPos += 1; else if (uv < -0.04) userNeg += 1;
+        if ((tv > 0 && uv > -0.04) || (tv < 0 && uv < 0.04)) signHits += 1;
+      }
+    }
+    const signAccuracy = signTotal ? signHits / signTotal : 1;
+
+    // Shape similarity: check if true derivative is nearly constant first
+    const meanT = normTrue.reduce((a, b) => a + b, 0) / normTrue.length;
+    const meanU = userVals.reduce((a, b) => a + b, 0) / userVals.length;
+    const varT = normTrue.reduce((a, v) => a + (v - meanT) ** 2, 0);
+    const varU = userVals.reduce((a, v) => a + (v - meanU) ** 2, 0);
+    let shapeScore;
+    let correlation = 0;
+    if (varT < 0.015) {
+      // Constant slope (linear curve): good sketch is nearly flat with matching sign
+      const flatness = Math.max(0, 1 - Math.sqrt(varU / userVals.length) * 2.2);
+      correlation = flatness;
+      shapeScore = 0.65 * signAccuracy + 0.35 * flatness;
+    } else if (varU < 0.004) {
+      // True derivative varies strongly, but user drew a flat horizontal line
+      correlation = 0;
+      shapeScore = 0.45 * signAccuracy;
+    } else {
+      let cov = 0;
+      for (let i = 0; i < normTrue.length; i++) cov += (normTrue[i] - meanT) * (userVals[i] - meanU);
+      correlation = cov / Math.sqrt(varT * varU);
+      const corrScore = Math.max(0, (correlation + 0.2) / 1.2);
+      shapeScore = 0.52 * signAccuracy + 0.48 * corrScore;
+    }
+    // Check turning point / zero crossing alignment if true derivative changes sign
+    let trueZeroU = null, userZeroU = null;
+    for (let i = 1; i < normTrue.length; i++) {
+      if (trueZeroU === null && normTrue[i - 1] * normTrue[i] <= 0 && (normTrue[i - 1] !== 0 || normTrue[i] !== 0)) {
+        trueZeroU = uLo + (uHi - uLo) * ((i - 0.5) / (N - 1));
+      }
+      if (userZeroU === null && userVals[i - 1] * userVals[i] <= 0 && (Math.abs(userVals[i - 1]) > 0.03 || Math.abs(userVals[i]) > 0.03)) {
+        userZeroU = uLo + (uHi - uLo) * ((i - 0.5) / (N - 1));
+      }
+    }
+    let zeroNote = '';
+    if (trueZeroU !== null) {
+      if (userZeroU !== null && Math.abs(userZeroU - trueZeroU) <= 0.14) {
+        shapeScore = Math.min(1, shapeScore + 0.08);
+        zeroNote = ' Your zero-crossing lines up closely with the turning point.';
+      } else if (userZeroU === null) {
+        shapeScore *= 0.84;
+        zeroNote = ' Notice the original curve has a turning point where f′(x) must cross zero.';
+      } else {
+        zeroNote = ' Look closely at where the curve flattens — f′(x) crosses the dashed zero line right beneath the turning point.';
+      }
+    }
+    const score = Math.round(Math.max(0, Math.min(1, shapeScore)) * 100);
+    const ok = score >= 68 && signAccuracy >= 0.65;
+    let cue;
+    if (ok) {
+      cue = `Strong geometric intuition (${score}% match · ${Math.round(signAccuracy * 100)}% sign accuracy).${zeroNote} Compare your gold sketch against the dashed blue f′(x) overlay.`;
+    } else if (signAccuracy < 0.55) {
+      cue = `Check the sign of the slope (${Math.round(signAccuracy * 100)}% sign match): draw above the zero line where the curve rises, and below where it falls.${zeroNote}`;
+    } else {
+      cue = `You mostly caught the sign (${Math.round(signAccuracy * 100)}%), but check how the steepness evolves (${score}% shape match).${zeroNote}`;
+    }
+    return {
+      ok,
+      enoughData: true,
+      score,
+      signAccuracy: Math.round(signAccuracy * 100),
+      correlation: Number(correlation.toFixed(2)),
+      maxTrueSlope: maxTrue,
+      maxUser,
+      message: cue
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar 2: Chained Multi-Step Algebraic Derivation Verifier
+  // Audits an ordered sequence of algebraic lines, checking step-to-step logical
+  // equivalence, valid calculus transitions (differentiation), and diagnosing
+  // classical illegal moves (extraneous roots from squaring, lost roots from
+  // dividing by a variable factor, or broken coefficients/signs).
+  // ---------------------------------------------------------------------------
+  function parseLineForm(rawLine) {
+    const cleaned = String(rawLine || '').trim();
+    if (!cleaned) return null;
+    if (cleaned.includes('=')) {
+      const parts = cleaned.split('=');
+      if (parts.length !== 2) return { kind: 'invalid', raw: cleaned };
+      const lhsText = parts[0].trim(), rhsText = parts[1].trim();
+      const isDerivLabel = /^(?:[a-zA-Z]['′](?:\([a-zA-Zθ]+\))?|d[a-zA-Z]\/d[a-zA-Z])$/i.test(lhsText);
+      const isSecondDerivLabel = /^(?:[a-zA-Z](?:''|″|")(?:\([a-zA-Zθ]+\))?|d2[a-zA-Z]\/d[a-zA-Z]2)$/i.test(lhsText);
+      const isFuncLabel = /^(?:[a-zA-Z]\([a-zA-Zθ]+\)|y|f|g|h|v|a|s)$/i.test(lhsText);
+      if (isDerivLabel || isSecondDerivLabel || isFuncLabel) {
+        const rhs = parseSymbolic(rhsText);
+        if (!rhs) return { kind: 'invalid', raw: cleaned };
+        return {
+          kind: 'expr',
+          labelRole: isSecondDerivLabel ? 'd2' : isDerivLabel ? 'd1' : 'fn',
+          compiled: rhs,
+          varName: rhs.vars[0] || 'x',
+          raw: cleaned
+        };
+      }
+      const left = parseSymbolic(lhsText);
+      const right = parseSymbolic(rhsText);
+      if (!left || !right) return { kind: 'invalid', raw: cleaned };
+      const varName = left.vars[0] || right.vars[0] || 'x';
+      return {
+        kind: 'equation',
+        left,
+        right,
+        varName,
+        diffFn: x => left.evaluate({ [varName]: x }) - right.evaluate({ [varName]: x }),
+        raw: cleaned
+      };
+    }
+    const expr = parseSymbolic(cleaned);
+    if (!expr) return { kind: 'invalid', raw: cleaned };
+    return {
+      kind: 'expr',
+      labelRole: null,
+      compiled: expr,
+      varName: expr.vars[0] || 'x',
+      raw: cleaned
+    };
+  }
+
+  function findNumericRoots(fn, lo = -12, hi = 12, steps = 240) {
+    const roots = [];
+    const step = (hi - lo) / steps;
+    const addRoot = r => {
+      if (!Number.isFinite(r)) return;
+      if (!roots.some(old => Math.abs(old - r) < 1e-2)) roots.push(r);
+    };
+    let prevX = lo, prevY;
+    try { prevY = fn(prevX); } catch (_) { prevY = NaN; }
+    if (Number.isFinite(prevY) && Math.abs(prevY) < 1e-5) addRoot(prevX);
+    for (let i = 1; i <= steps; i++) {
+      const x = lo + i * step;
+      let y;
+      try { y = fn(x); } catch (_) { y = NaN; }
+      if (Number.isFinite(y) && Math.abs(y) < 1e-5) addRoot(x);
+      else if (Number.isFinite(prevY) && Number.isFinite(y) && prevY * y < 0) {
+        let a = prevX, b = x, fa = prevY;
+        for (let k = 0; k < 28; k++) {
+          const m = 0.5 * (a + b);
+          let fm;
+          try { fm = fn(m); } catch (_) { break; }
+          if (!Number.isFinite(fm)) break;
+          if (Math.abs(fm) < 1e-9) { a = b = m; break; }
+          if (fa * fm <= 0) b = m; else { a = m; fa = fm; }
+        }
+        addRoot(0.5 * (a + b));
+      }
+      prevX = x; prevY = y;
+    }
+    return roots;
+  }
+
+  function verifyDerivationChain(rawLines, problem) {
+    const list = (Array.isArray(rawLines) ? rawLines : String(rawLines || '').split(/\r?\n/))
+      .map(s => String(s || '').trim())
+      .filter(Boolean);
+    if (!list.length) {
+      return { ok: false, allValid: false, hasWarnings: false, steps: [], summary: 'Enter two or more algebraic lines (one per line) to verify your derivation chain.' };
+    }
+    const s = problem?.scene;
+    const xMin = Number.isFinite(s?.xMin) ? Math.min(s.xMin, -6) : -6;
+    const xMax = Number.isFinite(s?.xMax) ? Math.max(s.xMax, 6) : 6;
+    const span = Math.max(1e-2, xMax - xMin);
+    const hStep = Math.max(1e-5, span * 1e-4);
+
+    const parsed = list.map(parseLineForm);
+    const steps = [];
+    let allValid = true;
+    let hasWarnings = false;
+
+    for (let i = 0; i < parsed.length; i++) {
+      const cur = parsed[i];
+      if (!cur || cur.kind === 'invalid') {
+        allValid = false;
+        steps.push({ index: i, line: list[i], status: 'error', badge: 'Syntax', message: 'Could not parse this line. Use standard algebraic syntax such as 20 - 4t = 0 or -2(t - 5)^2 + 55.' });
+        continue;
+      }
+      if (i === 0) {
+        const anchor = problem ? verifyWorkingLine(list[0], problem) : { ok: true, kind: 'start', label: 'Starting line', message: 'Starting expression recorded.' };
+        if (anchor.ok) {
+          steps.push({ index: 0, line: list[0], status: 'ok', badge: anchor.label || 'Valid anchor', message: anchor.message });
+        } else {
+          steps.push({ index: 0, line: list[0], status: 'warn', badge: 'Starting claim', message: 'Starting line accepted as premise for chain checking (does not directly match the model curve yet).' });
+          hasWarnings = true;
+        }
+        continue;
+      }
+      const prev = parsed[i - 1];
+      if (!prev || prev.kind === 'invalid') {
+        allValid = false;
+        steps.push({ index: i, line: list[i], status: 'error', badge: 'Unlinked', message: 'Fix the syntax on the previous line before this transition can be verified.' });
+        continue;
+      }
+
+      // Case A: Expression -> Expression
+      if (prev.kind === 'expr' && cur.kind === 'expr') {
+        const fnPrev = x => prev.compiled.evaluate({ [prev.varName]: x });
+        const fnCur = x => cur.compiled.evaluate({ [cur.varName]: x });
+        if (functionsEquivalent(fnPrev, fnCur, xMin, xMax)) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: 'Equivalent', message: 'Algebraically equivalent to the previous line across the domain.' });
+          continue;
+        }
+        const dPrev = x => (fnPrev(x + hStep) - fnPrev(x - hStep)) / (2 * hStep);
+        if (functionsEquivalent(fnCur, dPrev, xMin, xMax, 1e-3)) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: 'Differentiated', message: 'Valid calculus step: this is the first derivative of the previous line.' });
+          continue;
+        }
+        const dCur = x => (fnCur(x + hStep) - fnCur(x - hStep)) / (2 * hStep);
+        if (functionsEquivalent(dCur, fnPrev, xMin, xMax, 1e-3)) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: 'Integrated', message: 'Valid antiderivative of the previous line (up to a constant).' });
+          continue;
+        }
+        allValid = false;
+        steps.push({ index: i, line: list[i], status: 'error', badge: 'Broken step', message: 'Not algebraically equivalent to the previous line (nor its derivative/antiderivative). Check signs, powers, or expansion.' });
+        continue;
+      }
+
+      // Case B: Expression -> Equation (e.g. setting derivative = 0, or writing model = target)
+      if (prev.kind === 'expr' && cur.kind === 'equation') {
+        const fnPrev = x => prev.compiled.evaluate({ [prev.varName]: x });
+        const dPrev = x => (fnPrev(x + hStep) - fnPrev(x - hStep)) / (2 * hStep);
+        const testX = xMin + span * 0.37;
+        const c0 = cur.diffFn(testX), p0 = fnPrev(testX), dp0 = dPrev(testX);
+        if (Number.isFinite(c0) && Number.isFinite(p0) && Math.abs(p0) > 1e-5 && functionsEquivalent(cur.diffFn, x => (c0 / p0) * fnPrev(x), xMin, xMax, 1e-3)) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: 'Set to zero', message: 'Valid transition: sets the previous expression equal to zero.' });
+          continue;
+        }
+        if (Number.isFinite(c0) && Number.isFinite(dp0) && Math.abs(dp0) > 1e-5 && functionsEquivalent(cur.diffFn, x => (c0 / dp0) * dPrev(x), xMin, xMax, 1e-3)) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: 'Stationary condition', message: 'Valid calculus transition: sets the derivative of the previous line to zero.' });
+          continue;
+        }
+        // Check if equation matches scenario condition directly
+        const lineCheck = problem ? verifyWorkingLine(list[i], problem) : null;
+        if (lineCheck?.ok) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: lineCheck.label, message: lineCheck.message });
+          continue;
+        }
+        allValid = false;
+        steps.push({ index: i, line: list[i], status: 'error', badge: 'Broken link', message: 'This equation does not follow from setting the previous expression (or its derivative) to zero.' });
+        continue;
+      }
+
+      // Case C: Equation -> Equation (algebraic manipulation + extraneous/lost root detection!)
+      if (prev.kind === 'equation' && cur.kind === 'equation') {
+        // 1. Check exact non-zero constant proportionality (strictly equivalent equations)
+        const probes = probePoints(xMin, xMax, 13);
+        let ratio = null;
+        for (const x of probes) {
+          const a = prev.diffFn(x), b = cur.diffFn(x);
+          if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) > 1e-4) {
+            ratio = b / a;
+            break;
+          }
+        }
+        if (ratio !== null && Math.abs(ratio) > 1e-6 && functionsEquivalent(cur.diffFn, x => ratio * prev.diffFn(x), xMin, xMax, 1e-3)) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: 'Equivalent equation', message: 'Valid reversible rearrangement: both sides were transformed identically without losing or adding solutions.' });
+          continue;
+        }
+        // 2. Compare solution sets over [-15, 15] to detect extraneous roots or lost roots!
+        const rLo = Math.min(-15, xMin - 4), rHi = Math.max(15, xMax + 4);
+        const prevRoots = findNumericRoots(prev.diffFn, rLo, rHi, 300);
+        const curRoots = findNumericRoots(cur.diffFn, rLo, rHi, 300);
+        if (prevRoots.length && curRoots.length) {
+          const lost = prevRoots.filter(r => !curRoots.some(cr => Math.abs(cr - r) < 2e-2));
+          const extra = curRoots.filter(r => !prevRoots.some(pr => Math.abs(pr - r) < 2e-2));
+          if (!lost.length && !extra.length) {
+            steps.push({ index: i, line: list[i], status: 'ok', badge: 'Same solution set', message: 'Valid step: preserves the exact solution set of the previous equation.' });
+            continue;
+          }
+          if (lost.length && !extra.length) {
+            allValid = false;
+            const lostStr = lost.slice(0, 2).map(r => Number(r.toFixed(2))).join(', ');
+            steps.push({ index: i, line: list[i], status: 'error', badge: 'Lost root', errorCode: 'lost-root', message: `Illegal cancellation: this step dropped valid solution(s) near ${prev.varName} = ${lostStr} (often caused by dividing by a variable factor that can be zero). Factor instead of dividing.` });
+            continue;
+          }
+          if (!lost.length && extra.length) {
+            hasWarnings = true;
+            const extraStr = extra.slice(0, 2).map(r => Number(r.toFixed(2))).join(', ');
+            steps.push({ index: i, line: list[i], status: 'warn', badge: 'Extraneous root', errorCode: 'extraneous-root', message: `Caution: non-reversible step (such as squaring both sides or multiplying by a variable) introduced extraneous solution(s) near ${cur.varName} = ${extraStr}. Remember to substitute back into the original equation.` });
+            continue;
+          }
+        }
+        allValid = false;
+        steps.push({ index: i, line: list[i], status: 'error', badge: 'Not equivalent', message: 'This equation does not have the same solutions as the previous line. Check sign changes, factorisation, or arithmetic.' });
+        continue;
+      }
+
+      // Case D: Equation -> Expression (e.g. evaluating a constant value at the end)
+      if (prev.kind === 'equation' && cur.kind === 'expr' && !cur.compiled.vars.length) {
+        const val = cur.compiled.evaluate({});
+        const res = prev.diffFn(val);
+        if (Number.isFinite(res) && Math.abs(res) < 1e-3) {
+          steps.push({ index: i, line: list[i], status: 'ok', badge: 'Valid solution', message: 'That value satisfies the previous equation.' });
+          continue;
+        }
+      }
+      allValid = false;
+      steps.push({ index: i, line: list[i], status: 'error', badge: 'Check link', message: 'Could not verify how this line follows from the previous line.' });
+    }
+
+    const validCount = steps.filter(st => st.status === 'ok').length;
+    const summary = allValid && !hasWarnings
+      ? `All ${steps.length} derivation lines verified cleanly.`
+      : allValid && hasWarnings
+        ? `${validCount} of ${steps.length} lines verified, with a domain/extraneous-root caution to check.`
+        : `Found a break in the derivation chain (${validCount} of ${steps.length} lines verified). Inspect the flagged transition below.`;
+    return { ok: allValid, allValid, hasWarnings, steps, summary };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar 3: Counterexample Construction Challenges
+  // Domain-mapped tempting false conjectures where the learner must construct a
+  // concrete numerical counterexample that satisfies the premise yet falsifies
+  // the conclusion. Catches boundary coincidences where a false rule accidentally
+  // holds (e.g. a = 0 in sqrt(a^2 + b^2) = a + b).
+  // ---------------------------------------------------------------------------
+  const COUNTEREXAMPLE_BANK = [
+    {
+      id: 'ce-sqrt-add',
+      sections: ['9709-1.1', '9709-1.2', '9709-2.1', '9709-3.1', '9231-1.1'],
+      groups: ['Pure'],
+      title: 'The freshman’s square-root dream',
+      claim: '“For all real numbers a ≥ 0 and b ≥ 0, √(a² + b²) = a + b.”',
+      premise: 'Choose non-negative real numbers a ≥ 0 and b ≥ 0 that disprove this claim.',
+      fields: [
+        { id: 'a', label: 'a', placeholder: 'e.g. 3' },
+        { id: 'b', label: 'b', placeholder: 'e.g. 4' }
+      ],
+      validateDomain: ({ a, b }) => (a >= 0 && b >= 0) ? null : 'Both a and b must satisfy the premise a ≥ 0 and b ≥ 0.',
+      evaluate: ({ a, b }) => {
+        const lhs = Math.sqrt(a * a + b * b);
+        const rhs = a + b;
+        return { lhs, rhs, lhsLabel: '√(a² + b²)', rhsLabel: 'a + b', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'When either a = 0 or b = 0, the cross term 2ab vanishes so both sides accidentally agree! Choose two strictly positive numbers.',
+      repairedTheorem: 'Squaring gives (a + b)² = a² + 2ab + b², so √(a² + b²) < a + b whenever a > 0 and b > 0 (the strict triangle inequality for perpendicular legs).'
+    },
+    {
+      id: 'ce-log-sum',
+      sections: ['9709-2.2', '9709-3.2', '9231-2.1'],
+      groups: ['Pure'],
+      title: 'Logarithm of a sum',
+      claim: '“For all positive real numbers x > 0 and y > 0, ln(x + y) = ln(x) + ln(y).”',
+      premise: 'Choose positive numbers x > 0 and y > 0 that falsify the claim.',
+      fields: [
+        { id: 'x', label: 'x', placeholder: 'e.g. 1' },
+        { id: 'y', label: 'y', placeholder: 'e.g. 1' }
+      ],
+      validateDomain: ({ x, y }) => (x > 0 && y > 0) ? null : 'Both x and y must be strictly positive so ln(x) and ln(y) are defined.',
+      evaluate: ({ x, y }) => {
+        const lhs = Math.log(x + y);
+        const rhs = Math.log(x) + Math.log(y);
+        return { lhs, rhs, lhsLabel: 'ln(x + y)', rhsLabel: 'ln(x) + ln(y)', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'You landed right on the special curve xy = x + y (such as x = 2, y = 2)! Pick almost any other pair of positive numbers, such as x = 1, y = 1.',
+      repairedTheorem: 'Logarithms turn multiplication into addition: ln(x · y) = ln(x) + ln(y), NOT ln(x + y). Equality ln(x + y) = ln(xy) occurs only on the hyperbola 1/x + 1/y = 1.'
+    },
+    {
+      id: 'ce-sin-add',
+      sections: ['9709-1.5', '9709-2.3', '9709-3.3'],
+      groups: ['Pure'],
+      title: 'Linearity of sine',
+      claim: '“For all angles α and β (in radians), sin(α + β) = sin(α) + sin(β).”',
+      premise: 'Choose angles α and β in radians (e.g. pi/2, 1) to disprove this.',
+      fields: [
+        { id: 'a', label: 'α (rad)', placeholder: 'e.g. pi/2' },
+        { id: 'b', label: 'β (rad)', placeholder: 'e.g. pi/2' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ a, b }) => {
+        const lhs = Math.sin(a + b);
+        const rhs = Math.sin(a) + Math.sin(b);
+        return { lhs, rhs, lhsLabel: 'sin(α + β)', rhsLabel: 'sin(α) + sin(β)', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'At your chosen angles (e.g. a multiple of π or α = −β), the identity happens to coincide! Try two acute or right angles like pi/2 and pi/2.',
+      repairedTheorem: 'The exact addition formula is sin(α + β) = sin(α)cos(β) + cos(α)sin(β). In particular, |sin(α + β)| ≤ 1 even when sin(α) + sin(β) reaches 2.'
+    },
+    {
+      id: 'ce-stationary-extremum',
+      sections: ['9709-1.7', '9709-2.4', '9709-3.4', '9231-2.3'],
+      groups: ['Pure'],
+      title: 'Stationary points are always maxima or minima',
+      claim: '“For f(x) = x³, since f′(0) = 0, x = 0 must be a local minimum — so f(x) ≥ f(0) for all x near 0.”',
+      premise: 'Choose a single real number x close to 0 (with |x| ≤ 1) that proves f(x) < f(0), refuting that 0 is a local minimum.',
+      fields: [
+        { id: 'x', label: 'x (with |x| ≤ 1)', placeholder: 'e.g. -0.5' }
+      ],
+      validateDomain: ({ x }) => (Math.abs(x) <= 1) ? null : 'Keep |x| ≤ 1 so your point tests the local neighbourhood around x = 0.',
+      evaluate: ({ x }) => {
+        const lhs = x * x * x;
+        const rhs = 0;
+        return { lhs, rhs, lhsLabel: 'f(x) = x³', rhsLabel: 'f(0) = 0', holds: lhs >= rhs - 1e-9 };
+      },
+      coincidenceHint: 'For x ≥ 0 we do have x³ ≥ 0, which does not refute a local minimum. Test the other side of x = 0!',
+      repairedTheorem: 'f′(c) = 0 is necessary for a smooth local extremum, NOT sufficient. At x = 0, f(x) = x³ has a horizontal point of inflection because f′(x) = 3x² does not change sign across 0.'
+    },
+    {
+      id: 'ce-integral-product',
+      sections: ['9709-1.8', '9709-2.5', '9709-3.5', '9231-2.4'],
+      groups: ['Pure'],
+      title: 'Integral of a product',
+      claim: '“For any upper limit b > 0, ∫₀ᵇ x · x dx = (∫₀ᵇ x dx) · (∫₀ᵇ x dx).”',
+      premise: 'Choose an upper limit b > 0 to disprove this tempting product rule for integrals.',
+      fields: [
+        { id: 'b', label: 'Upper limit b > 0', placeholder: 'e.g. 2' }
+      ],
+      validateDomain: ({ b }) => b > 0 ? null : 'Choose a strictly positive upper limit b > 0.',
+      evaluate: ({ b }) => {
+        const lhs = (b * b * b) / 3;
+        const single = (b * b) / 2;
+        const rhs = single * single;
+        return { lhs, rhs, lhsLabel: '∫₀ᵇ x² dx = b³/3', rhsLabel: '(∫₀ᵇ x dx)² = b⁴/4', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'At b = 4/3, b³/3 and b⁴/4 accidentally intersect! Pick almost any other positive limit such as b = 1 or b = 2.',
+      repairedTheorem: 'Integration is linear, NOT multiplicative: ∫f(x)g(x)dx ≠ (∫f dx)(∫g dx). Products require integration by parts or substitution.'
+    },
+    {
+      id: 'ce-prob-union',
+      sections: ['9709-5.2', '9709-5.3', '9709-5.4', '9709-5.5', '9709-6.1', '9709-6.2', '9709-6.3', '9709-6.4', '9709-6.5', '9231-4.1', '9231-4.2', '9231-4.3', '9231-4.4', '9231-4.5'],
+      groups: ['Statistics'],
+      title: 'Adding probabilities of independent events',
+      claim: '“If two independent events A and B have probabilities p and q, then P(A ∪ B) = p + q.”',
+      premise: 'Choose valid probabilities p and q in [0, 1] that make P(A ∪ B) = p + q − pq disagree with p + q.',
+      fields: [
+        { id: 'p', label: 'P(A) = p', placeholder: 'e.g. 0.5' },
+        { id: 'q', label: 'P(B) = q', placeholder: 'e.g. 0.5' }
+      ],
+      validateDomain: ({ p, q }) => (p >= 0 && p <= 1 && q >= 0 && q <= 1) ? null : 'Both probabilities p and q must lie between 0 and 1 inclusive.',
+      evaluate: ({ p, q }) => {
+        const lhs = p + q - p * q;
+        const rhs = p + q;
+        return { lhs, rhs, lhsLabel: 'True P(A ∪ B) = p + q − pq', rhsLabel: 'Claimed p + q', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'When p = 0 or q = 0, the overlap P(A ∩ B) = pq is zero so the two formulas coincide! Pick two non-zero probabilities (even better, notice p = 0.6, q = 0.6 would claim P(A ∪ B) = 1.2 > 1!).',
+      repairedTheorem: 'By inclusion–exclusion, P(A ∪ B) = P(A) + P(B) − P(A ∩ B). Adding p + q holds only for mutually exclusive events, never for two non-zero independent events.'
+    },
+    {
+      id: 'ce-avg-speed',
+      sections: ['9709-4.1', '9709-4.2', '9709-4.3', '9709-4.4', '9709-4.5', '9231-3.1', '9231-3.2', '9231-3.3', '9231-3.4', '9231-3.5', '9231-3.6'],
+      groups: ['Mechanics'],
+      title: 'Average speed over equal distances',
+      claim: '“If a vehicle travels 60 km at constant speed v₁ > 0 and returns 60 km at constant speed v₂ > 0, its overall average speed is (v₁ + v₂) / 2.”',
+      premise: 'Choose two positive speeds v₁ > 0 and v₂ > 0 (km/h) that disprove the arithmetic-mean claim.',
+      fields: [
+        { id: 'v1', label: 'Outbound speed v₁', placeholder: 'e.g. 30' },
+        { id: 'v2', label: 'Return speed v₂', placeholder: 'e.g. 60' }
+      ],
+      validateDomain: ({ v1, v2 }) => (v1 > 0 && v2 > 0) ? null : 'Both speeds v₁ and v₂ must be strictly positive.',
+      evaluate: ({ v1, v2 }) => {
+        const lhs = (2 * v1 * v2) / (v1 + v2);
+        const rhs = (v1 + v2) / 2;
+        return { lhs, rhs, lhsLabel: 'True average speed = total d / total t', rhsLabel: 'Claimed (v₁ + v₂)/2', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'When v₁ = v₂, the harmonic mean equals the arithmetic mean! Choose two distinct speeds so the vehicle spends more time on the slower leg.',
+      repairedTheorem: 'Over equal distances, average speed is the harmonic mean 2v₁v₂/(v₁ + v₂), which is strictly less than (v₁ + v₂)/2 whenever v₁ ≠ v₂ because more time is spent at the slower speed.'
+    },
+    {
+      id: 'ce-matrix-commute',
+      sections: ['9709-3.7', '9231-1.2', '9231-1.3', '9231-1.4', '9231-1.5', '9231-1.6', '9231-1.7', '9231-2.2'],
+      groups: ['Pure'],
+      title: 'Matrix multiplication commutes',
+      claim: '“For A = [[1, a], [0, 1]] and B = [[1, 0], [b, 1]], the top-left entry of AB equals the top-left entry of BA (so AB = BA).”',
+      premise: 'Choose real entries a and b so that (AB)₁₁ ≠ (BA)₁₁, proving matrix multiplication is not commutative.',
+      fields: [
+        { id: 'a', label: 'Entry a in A', placeholder: 'e.g. 1' },
+        { id: 'b', label: 'Entry b in B', placeholder: 'e.g. 1' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ a, b }) => {
+        const lhs = 1 + a * b;
+        const rhs = 1;
+        return { lhs, rhs, lhsLabel: '(AB)₁₁ = 1 + ab', rhsLabel: '(BA)₁₁ = 1', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'When a = 0 or b = 0, one matrix becomes the identity matrix I, which commutes with everything! Pick both a ≠ 0 and b ≠ 0.',
+      repairedTheorem: 'Matrix multiplication represents composition of linear transformations, which depends on order: (AB)₁₁ = 1 + ab whereas (BA)₁₁ = 1, so AB ≠ BA whenever ab ≠ 0.'
+    },
+    {
+      id: 'ce-geometric-series',
+      sections: ['9709-1.6', '9709-1.3', '9709-1.4', '9709-3.6', '9709-3.8', '9709-3.9', '9231-2.5', '9231-2.6'],
+      groups: ['Pure'],
+      title: 'Using S∞ = a / (1 − r) outside |r| < 1',
+      claim: '“For any r ≠ 1, the sum 1 + r + r² + r³ + … converges to 1 / (1 − r), which must be positive whenever r > 0.”',
+      premise: 'Choose a ratio r > 0 (r ≠ 1) where the formula 1 / (1 − r) produces a nonsensical negative value for a sum of positive terms.',
+      fields: [
+        { id: 'r', label: 'Common ratio r > 0', placeholder: 'e.g. 2' }
+      ],
+      validateDomain: ({ r }) => (r > 0 && Math.abs(r - 1) > 1e-9) ? null : 'Choose a positive ratio r > 0 with r ≠ 1.',
+      evaluate: ({ r }) => {
+        const formulaVal = 1 / (1 - r);
+        const partialSum = 1 + r + r * r + r * r * r;
+        return { lhs: formulaVal, rhs: partialSum, lhsLabel: 'Formula 1/(1 − r)', rhsLabel: 'First 4 terms (all positive)', holds: r < 1 };
+      },
+      coincidenceHint: 'For 0 < r < 1 the geometric series genuinely converges to 1/(1 − r) > 0! Test a ratio r > 1 where terms grow instead of shrinking.',
+      repairedTheorem: 'The sum-to-infinity formula S∞ = a/(1 − r) holds strictly for |r| < 1. For r ≥ 1, partial sums diverge to +∞ and substituting into 1/(1 − r) is invalid.'
+    }
+  ];
+
+  function buildCounterexampleChallenge(problem, seed = 1) {
+    const sec = String(problem?.sectionId || problem?.section || '');
+    const group = String(problem?.group || (problem?.scene?.kind === 'distribution' ? 'Statistics' : problem?.scene?.kind === 'force' ? 'Mechanics' : 'Pure'));
+    let pool = COUNTEREXAMPLE_BANK.filter(item => item.sections.includes(sec));
+    if (!pool.length) pool = COUNTEREXAMPLE_BANK.filter(item => item.groups.includes(group));
+    if (!pool.length) pool = COUNTEREXAMPLE_BANK;
+    const chosen = pool[hashSeed(seed) % pool.length];
+    return {
+      ...chosen,
+      fields: chosen.fields.map(f => ({ ...f }))
+    };
+  }
+
+  function verifyCounterexample(challenge, rawValues) {
+    if (!challenge) return { ok: false, kind: 'invalid', message: 'No counterexample challenge is active.' };
+    const values = {};
+    for (const field of challenge.fields) {
+      const raw = Array.isArray(rawValues) ? rawValues[challenge.fields.indexOf(field)] : rawValues?.[field.id];
+      const num = parseNumber(raw);
+      if (num === null) {
+        return { ok: false, kind: 'incomplete', message: `Enter a valid number or mathematical expression for ${field.label}.` };
+      }
+      values[field.id] = num;
+    }
+    const domainErr = challenge.validateDomain ? challenge.validateDomain(values) : null;
+    if (domainErr) {
+      return { ok: false, kind: 'domain', errorCode: 'counterexample-domain', message: domainErr };
+    }
+    const res = challenge.evaluate(values);
+    const fmt = n => Number.isFinite(n) ? Number(n.toFixed(4)).toString().replace(/-/g, '−') : 'undefined';
+    if (res.holds) {
+      return {
+        ok: false,
+        kind: 'coincidence',
+        errorCode: 'counterexample-coincidence',
+        lhs: res.lhs,
+        rhs: res.rhs,
+        message: `${res.lhsLabel} = ${fmt(res.lhs)} and ${res.rhsLabel} = ${fmt(res.rhs)} — the claim happens to hold there. ${challenge.coincidenceHint}`
+      };
+    }
+    return {
+      ok: true,
+      kind: 'disproved',
+      lhs: res.lhs,
+      rhs: res.rhs,
+      message: `Counterexample verified! ${res.lhsLabel} = ${fmt(res.lhs)}, whereas ${res.rhsLabel} = ${fmt(res.rhs)} — one concrete contradiction disproves a universal claim.`,
+      repairedTheorem: challenge.repairedTheorem
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar 4: Cross-Representation Synthesis Bridge
+  // Connects Graphical, Tabular (4-point numeric readout), Verbal/Qualitative,
+  // and Symbolic views of the active problem's curve.
+  // ---------------------------------------------------------------------------
+  function buildRepresentationBridge(problem, seed = 1) {
+    const s = problem && problem.scene;
+    const primary = s?.curves?.[0];
+    if (!s || !primary || typeof primary.fn !== 'function') return null;
+    const xMin = Number.isFinite(s.xMin) ? s.xMin : 0;
+    const xMax = Number.isFinite(s.xMax) && s.xMax > xMin ? s.xMax : xMin + 1;
+    const xSpan = xMax - xMin;
+    const discrete = s.kind === 'distribution' && s.params?.discrete;
+    const safeEval = x => { try { const v = primary.fn(x); return Number.isFinite(v) ? v : NaN; } catch (_) { return NaN; } };
+
+    // Build 4 clean sample points across the active domain
+    const xs = discrete
+      ? (() => {
+        const lo = Math.ceil(xMin), hi = Math.floor(xMax);
+        const span = Math.max(1, hi - lo);
+        return [...new Set([lo, Math.round(lo + span / 3), Math.round(lo + 2 * span / 3), hi])].slice(0, 4);
+      })()
+      : [0.1, 0.36, 0.64, 0.9].map(f => Number((xMin + f * xSpan).toPrecision(3)));
+
+    const eps = Math.max(1e-4, xSpan * 1e-3);
+    const rows = xs.map(x => {
+      const y = safeEval(x);
+      let slope = NaN;
+      if (!discrete) {
+        const ya = safeEval(Math.max(xMin, x - eps)), yb = safeEval(Math.min(xMax, x + eps));
+        const denom = Math.min(xMax, x + eps) - Math.max(xMin, x - eps);
+        if (Number.isFinite(ya) && Number.isFinite(yb) && denom > 1e-9) slope = (yb - ya) / denom;
+      }
+      return { x, y, slope };
+    }).filter(r => Number.isFinite(r.y));
+
+    if (rows.length < 3) return null;
+
+    // Analyze qualitative behavior across the table
+    const slopes = rows.map(r => r.slope).filter(Number.isFinite);
+    const diffs = [];
+    for (let i = 1; i < rows.length; i++) {
+      const dx = rows[i].x - rows[i - 1].x;
+      diffs.push({
+        from: rows[i - 1].x,
+        to: rows[i].x,
+        dy: rows[i].y - rows[i - 1].y,
+        avgRate: dx > 1e-9 ? (rows[i].y - rows[i - 1].y) / dx : 0
+      });
+    }
+    const allRising = diffs.every(d => d.dy > 1e-6);
+    const allFalling = diffs.every(d => d.dy < -1e-6);
+    const hasPeak = diffs.some(d => d.dy > 1e-6) && diffs.some(d => d.dy < -1e-6) && diffs[0].dy > 0;
+    const hasTrough = diffs.some(d => d.dy > 1e-6) && diffs.some(d => d.dy < -1e-6) && diffs[0].dy < 0;
+
+    let trueProfile, explanation, decoys;
+    if (allRising) {
+      const concaveUp = diffs[diffs.length - 1].avgRate > diffs[0].avgRate * 1.08;
+      const concaveDown = diffs[diffs.length - 1].avgRate < diffs[0].avgRate * 0.92;
+      trueProfile = concaveUp
+        ? 'Strictly increasing and accelerating upward (positive slope growing steeper across the table).'
+        : concaveDown
+          ? 'Strictly increasing but slowing down (positive slope decreasing as x grows).'
+          : 'Increasing at a steady linear rate (constant positive Δy/Δx across intervals).';
+      explanation = `Every tabular step has Δy > 0 (${diffs.map(d => (d.dy >= 0 ? '+' : '') + d.dy.toFixed(2)).join(', ')}), matching an upward-sloping graph where ${concaveUp ? 'successive average rates grow larger' : concaveDown ? 'successive average rates taper off' : 'the rate stays nearly uniform'}.`;
+      decoys = [
+        'Reaches an interior maximum where the rate changes sign from positive to negative.',
+        'Decreases steadily across the entire table (negative average rate on every interval).'
+      ];
+    } else if (allFalling) {
+      const flattening = Math.abs(diffs[diffs.length - 1].avgRate) < Math.abs(diffs[0].avgRate) * 0.92;
+      trueProfile = flattening
+        ? 'Strictly decreasing while flattening out (negative slope becoming gentler as x grows).'
+        : 'Strictly decreasing across the table (negative Δy/Δx on every interval).';
+      explanation = `Each step drops (Δy = ${diffs.map(d => d.dy.toFixed(2)).join(', ')}), confirming a negative gradient everywhere${flattening ? ' whose magnitude shrinks as the curve levels off' : ''}.`;
+      decoys = [
+        'Strictly increasing across the table with positive slope on every interval.',
+        'Crosses a minimum in the middle and climbs back up on the right.'
+      ];
+    } else if (hasPeak) {
+      trueProfile = 'Rises first (Δy > 0) then falls (Δy < 0), signalling a peak or maximum between the sampled points.';
+      explanation = `Because the output increases initially and then decreases across the table, the rate of change crosses zero from positive to negative — matching the visual peak on the graph.`;
+      decoys = [
+        'Falls first and then rises, signalling an interior minimum (trough).',
+        'Changes at a constant non-zero slope with no turning point.'
+      ];
+    } else if (hasTrough) {
+      trueProfile = 'Falls first (Δy < 0) then rises (Δy > 0), signalling an interior minimum (trough) between the sampled points.';
+      explanation = `The change Δy flips from negative to positive across the table, matching a trough where the slope passes upward through zero.`;
+      decoys = [
+        'Rises first and then falls, signalling an interior maximum (peak).',
+        'Strictly decreases across the entire visible domain.'
+      ];
+    } else {
+      trueProfile = 'Nearly constant output across the sampled domain (Δy ≈ 0 across intervals).';
+      explanation = 'The tabular values barely change across the domain, corresponding to a nearly horizontal trace with slope near zero.';
+      decoys = [
+        'Rises steeply then plunges sharply across the domain.',
+        'Strictly decreases at an accelerating rate.'
+      ];
+    }
+
+    const options = shuffle([
+      { id: 'true', label: trueProfile },
+      { id: 'decoy-1', label: decoys[0] },
+      { id: 'decoy-2', label: decoys[1] }
+    ], hashSeed(seed) + 409);
+
+    // Also identify the interval with largest |avgRate|
+    const steepest = diffs.reduce((best, d) => Math.abs(d.avgRate) > Math.abs(best.avgRate) ? d : best, diffs[0]);
+    const highlightU = Math.max(0.05, Math.min(0.95, (((steepest.from + steepest.to) / 2) - xMin) / xSpan));
+
+    return {
+      xLabel: s.xLabel || 'x',
+      yLabel: primary.label || s.yLabel || 'f(x)',
+      discrete,
+      rows,
+      diffs,
+      prompt: 'Read the numerical table below without leaning on the formula. Which verbal & graphical profile matches these values?',
+      options,
+      correctId: 'true',
+      explanation,
+      steepestInterval: steepest,
+      highlightU
+    };
+  }
+
   return Object.freeze({
     parseNumber, parseSymbolic, expressionsEquivalent, verifyWorkingLine,
+    gradeDerivativeSketch, verifyDerivationChain,
+    buildCounterexampleChallenge, verifyCounterexample,
+    buildRepresentationBridge,
     hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers,
     classifyNumericError, diagnoseNumericError,
     buildFlawChallenge, checkFlawChoice,
