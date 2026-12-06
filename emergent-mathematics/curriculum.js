@@ -149,9 +149,79 @@
     const reason=lastEntry.struggled?'Needs another independent look':daysOverdue>0?`Delayed revisit (${intervalDays}-day spacing)`:`Scheduled in ${Math.max(0,-daysOverdue)} day${-daysOverdue===1?'':'s'}`;
     return {topicId:topic.id,label:topic.label,section:topic.section,course:topic.course,lastDay,dueDay,intervalDays,daysSince:Number.isFinite(todayStamp)&&Number.isFinite(lastStamp)?Math.max(0,todayStamp-lastStamp):0,daysOverdue,due:Number.isFinite(todayStamp)&&Number.isFinite(dueStamp)&&todayStamp>=dueStamp,needsRevisit:lastEntry.struggled,lastVariant:lastEntry.lastVariant,reason};
   }
-  function dueReviewsFor(content,statsByTopic,course,routeId,today=calendarDay()){
+  const DIAGNOSTIC_META={
+    sign:{label:'Sign reversal',guidance:'Track direction conventions and negative brackets explicitly before simplifying.'},
+    complement:{label:'Probability complement (1 − p)',guidance:'Sketch the target tail or event region before reading Φ(z) or summing discrete probabilities.'},
+    'angle-units':{label:'Degrees vs radians',guidance:'Confirm whether a calculus or arc/sector formula requires radians before substituting.'},
+    'factor-two':{label:'Factor of 2 or ½',guidance:'Check power-rule coefficients, ½r²θ / ½mv² factors, and double-angle identities.'},
+    magnitude:{label:'Power-of-10 / unit scaling',guidance:'Verify units and decimal placement by estimating the order of magnitude first.'},
+    reciprocal:{label:'Inverted ratio (1 / x)',guidance:'Label numerator and denominator with units before dividing or inverting gradients.'},
+    rounding:{label:'Premature rounding',guidance:'Keep at least 2 extra guard digits (or exact expressions) until the final line.'},
+    dependency:{label:'Step dependency order',guidance:'Ask which earlier equation produces each quantity before placing the next step.'},
+    distractor:{label:'Misconception step chosen',guidance:'Test candidate identities on a small numerical case to spot invalid shortcuts.'},
+    'flaw-missed':{label:'Proof flaw diagnosis',guidance:'Check each line’s sign, domain condition, and governing theorem independently.'},
+    calculation:{label:'Numerical evaluation slip',guidance:'Substitute your final value back into the original model equation as a sanity check.'}
+  };
+  function safeDiagnosticEntry(entry){
+    if(!entry||typeof entry!=='object'||typeof entry.code!=='string'||!DIAGNOSTIC_META[entry.code])return null;
+    if(typeof entry.topicId!=='string'||!entry.topicId)return null;
+    const date=typeof entry.date==='string'?entry.date.slice(0,40):new Date().toISOString();
+    const day=typeof entry.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.day)?entry.day:calendarDay(date);
+    return {
+      code:entry.code,
+      topicId:entry.topicId.slice(0,80),
+      sectionId:typeof entry.sectionId==='string'?entry.sectionId.slice(0,40):'',
+      course:entry.course==='further'?'further':'mathematics',
+      mode:['arrange','select','complete','critique','solve'].includes(entry.mode)?entry.mode:'solve',
+      date,day
+    };
+  }
+  function summarizeDiagnostics(entries,content,course=null){
+    const list=(Array.isArray(entries)?entries:[]).filter(e=>e&&DIAGNOSTIC_META[e.code]&&(!course||e.course===course));
+    const grouped=new Map();
+    for(const e of list){
+      const bucket=grouped.get(e.code)||{code:e.code,...DIAGNOSTIC_META[e.code],count:0,recentDay:e.day||'',topicCounts:new Map()};
+      bucket.count+=1;
+      if((e.day||'')>bucket.recentDay)bucket.recentDay=e.day||'';
+      bucket.topicCounts.set(e.topicId,(bucket.topicCounts.get(e.topicId)||0)+1);
+      grouped.set(e.code,bucket);
+    }
+    return [...grouped.values()].map(b=>({
+      code:b.code,
+      label:b.label,
+      guidance:b.guidance,
+      count:b.count,
+      recentDay:b.recentDay,
+      topics:[...b.topicCounts.entries()].sort((a,c)=>c[1]-a[1]).slice(0,4).map(([id,count])=>{
+        const meta=content?.TOPICS?.find(t=>t.id===id);
+        return {id,topicId:id,label:meta?.label||id,section:meta?.section||'',count};
+      })
+    })).sort((a,b)=>b.count-a.count||b.recentDay.localeCompare(a.recentDay));
+  }
+  function dueReviewsFor(content,statsByTopic,course,routeId,today=calendarDay(),diagnostics=[]){
     const topics=topicsFor(content,course,routeId,'all');
-    return topics.map(t=>reviewStatusFor(t,statsByTopic?.[t.id],today)).filter(item=>item&&item.due).sort((a,b)=>Number(b.needsRevisit)-Number(a.needsRevisit)||b.daysOverdue-a.daysOverdue);
+    const diagByTopic=new Map();
+    for(const d of (Array.isArray(diagnostics)?diagnostics:[])){
+      if(!d||!DIAGNOSTIC_META[d.code])continue;
+      const arr=diagByTopic.get(d.topicId)||[];
+      arr.push(d);
+      diagByTopic.set(d.topicId,arr);
+    }
+    return topics.map(t=>{
+      const status=reviewStatusFor(t,statsByTopic?.[t.id],today);
+      const tDiags=diagByTopic.get(t.id)||[];
+      const topCode=tDiags.length?Object.entries(tDiags.reduce((m,d)=>{m[d.code]=(m[d.code]||0)+1;return m;},{})).sort((a,b)=>b[1]-a[1])[0]:null;
+      const diagNote=topCode&&topCode[1]>=2?`Recurring pattern: ${DIAGNOSTIC_META[topCode[0]].label} (${topCode[1]}×)`:null;
+      if(status){
+        const boosted=status.due||Boolean(diagNote);
+        return {...status,due:boosted,hasPattern:Boolean(diagNote),patternCode:topCode?topCode[0]:null,reason:diagNote?`${status.reason} · ${diagNote}`:status.reason};
+      }
+      if(diagNote){
+        const lastDay=tDiags[tDiags.length-1]?.day||today;
+        return {topicId:t.id,label:t.label,section:t.section,course:t.course,lastDay,dueDay:today,intervalDays:1,daysSince:0,daysOverdue:0,due:true,needsRevisit:true,hasPattern:true,patternCode:topCode[0],lastVariant:null,reason:diagNote};
+      }
+      return null;
+    }).filter(item=>item&&item.due).sort((a,b)=>Number(b.hasPattern)-Number(a.hasPattern)||Number(b.needsRevisit)-Number(a.needsRevisit)||b.daysOverdue-a.daysOverdue);
   }
   function safeNotebookEntry(entry){
     if(!entry||typeof entry!=='object'||typeof entry.topicId!=='string'||!entry.topicId)return null;
@@ -168,7 +238,7 @@
       working:String(entry.working||'').slice(0,4000),
       reflection:String(entry.reflection||'').slice(0,1200),
       insight:String(entry.insight||'').slice(0,500),
-      mode:['arrange','select','complete','solve'].includes(entry.mode)?entry.mode:'solve',
+      mode:['arrange','select','complete','critique','solve'].includes(entry.mode)?entry.mode:'solve',
       outcome:['clean','assisted','reviewed','skipped','written'].includes(entry.outcome)?entry.outcome:'reviewed',
       methodReview:['checked','revisit'].includes(entry.methodReview)?entry.methodReview:null,
       date,day
@@ -190,5 +260,5 @@
     ].filter(Boolean).join('\n')).join('\n');
   }
 
-  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeNotebookEntry,formatNotebookMarkdown};
+  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,DIAGNOSTIC_META,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeDiagnosticEntry,summarizeDiagnostics,safeNotebookEntry,formatNotebookMarkdown};
 });

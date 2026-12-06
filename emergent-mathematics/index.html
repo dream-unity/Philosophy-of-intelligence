@@ -9,16 +9,16 @@
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.1d6bb1119d17.css">
+  <link rel="stylesheet" href="assets/game.9e4e04dffa71.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
   <script defer src="assets/content.950a293beea9.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.500b2cac1d37.js"></script>
-  <script defer src="assets/engine.90f1384f8c7e.js"></script>
-  <script defer src="assets/scenes.8ac56125a260.js"></script>
-  <script defer src="assets/game.f737d0697d03.js"></script>
+  <script defer src="assets/curriculum.5f1bd7f17881.js"></script>
+  <script defer src="assets/engine.d4255631f82d.js"></script>
+  <script defer src="assets/scenes.b35f3627a350.js"></script>
+  <script defer src="assets/game.44dbd8eb6541.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -42,7 +42,7 @@
         <label class="select-field"><span>Course</span><select id="course-select" aria-label="Course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics · optional</option></select></label>
         <label class="select-field"><span>Subject</span><select id="section-select" aria-label="Syllabus subject"></select></label>
         <label class="select-field"><span>Exercise</span><select id="topic-select" aria-label="Mathematical exercise"><option value="quadratic">Quadratic maxima</option></select></label>
-        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="solve">Solve without cards</option></select></label>
+        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="solve">Solve without cards</option></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
       <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="due-revisit-btn" class="text-button revisit-shortcut" hidden>Due for revisit</button><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
@@ -59,7 +59,9 @@
           <h2 id="scenario-title">A world of mathematics in motion.</h2>
           <p class="scenario-story" id="scenario-story">Watch what changes. Then build the reasoning that explains it.</p>
           <section class="model-box" aria-labelledby="model-heading">
-            <h3 id="model-heading">The model</h3><ul id="givens"></ul><details class="assumptions-details"><summary>Model assumptions</summary><p id="assumptions" class="model-assumptions"></p></details>
+            <div class="model-head"><h3 id="model-heading">The model</h3><button type="button" class="text-button model-reveal-toggle" id="toggle-equations-btn" aria-pressed="false">Hide equations · observe first</button></div>
+            <p id="model-blind-note" class="model-blind-note" hidden>Equations hidden for visual discovery. Scrub the motion or open a visual instrument below, then reveal the model equations when you are ready.</p>
+            <ul id="givens"></ul><details class="assumptions-details" id="assumptions-details"><summary>Model assumptions</summary><p id="assumptions" class="model-assumptions"></p></details>
             <details class="normal-reference" id="normal-reference" hidden><summary>Standard normal reference</summary><p>For Z with mean 0 and variance 1, Φ(z) = P(Z ≤ z). Enter your own standardised value or left-tail probability.</p><form id="normal-reference-form"><label><span>Look up</span><select id="normal-reference-mode"><option value="cdf">Left-tail probability Φ(z)</option><option value="upper">Right-tail probability 1 − Φ(z)</option><option value="inverse">z from a left-tail probability</option></select></label><label><span id="normal-reference-label">Standardised value z</span><input id="normal-reference-input" type="text" autocomplete="off" spellcheck="false" placeholder="Enter a value or expression"></label><button type="submit" class="secondary-button">Look up value</button><output id="normal-reference-output" aria-live="polite"></output></form></details>
           </section>
           <div class="scene-wrap">
@@ -74,6 +76,20 @@
             <label class="speed-label"><span class="sr-only">Animation speed</span><select id="animation-speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
           </div>
           <div id="live-readouts" class="live-readouts" aria-hidden="true"></div>
+          <section class="instrument-bar" id="instrument-bar" aria-label="Visual discovery instruments" hidden>
+            <div class="instrument-head">
+              <span class="eyebrow">Visual instruments</span>
+              <div class="instrument-tabs" id="instrument-tabs" role="tablist" aria-label="Choose a visual discovery instrument"></div>
+            </div>
+            <div class="instrument-controls" id="instrument-controls" hidden>
+              <div class="instrument-slider-row">
+                <label for="instrument-slider" id="instrument-param-label">Adjust instrument</label>
+                <output id="instrument-param-value" for="instrument-slider"></output>
+              </div>
+              <input id="instrument-slider" type="range" min="0" max="100" step="1" value="50" aria-label="Adjust visual discovery instrument">
+              <p id="instrument-readout" class="instrument-readout" aria-live="off"></p>
+            </div>
+          </section>
           <p class="scene-scrub-hint">Tip: drag across the graph or press Space to pause and inspect any instant.</p>
         </section>
 
@@ -91,6 +107,16 @@
             <div class="sequence-section"><div class="list-heading"><h3>Your reasoning</h3><div class="sequence-tools"><span id="sequence-count">0 steps</span><button type="button" class="text-button" id="clear-sequence">Clear</button></div></div><ol id="step-sequence" class="step-sequence" aria-label="Your ordered reasoning"></ol><div id="empty-sequence" class="empty-sequence"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 8h22v24H9zM15 15h10M15 21h10M15 27h6"/></svg><p>Tap a step above to begin.<span>Build a mathematical explanation, one step at a time.</span></p></div></div>
           </div>
 
+          <section id="critique-workspace" class="critique-workspace" hidden aria-label="Spot the flaw in this proposed solution">
+            <p class="critique-lead">1. Select the step that contains a mathematical flaw:</p>
+            <ol id="critique-lines" class="critique-lines"></ol>
+            <div class="critique-diagnosis-box" id="critique-diagnosis-box">
+              <p class="critique-lead">2. Identify why that step fails:</p>
+              <div id="critique-reasons" class="prediction-choices" role="radiogroup" aria-label="Why the selected step fails"></div>
+            </div>
+            <div id="critique-repair" class="critique-repair" hidden></div>
+          </section>
+
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
             <div class="plan-prompt" aria-label="Planning checklist before calculating">
               <span class="eyebrow">Plan before calculating</span>
@@ -98,6 +124,14 @@
             </div>
             <label class="working-label" for="working-notes">Work out your own method</label><textarea id="working-notes" rows="5" placeholder="Write your reasoning here, or work on paper. Which relationship connects the givens?"></textarea>
             <p class="microcopy">Your written method is for comparison with the worked solution and can be saved to your Notebook; it is not automatically marked.</p>
+            <div class="symbolic-checker" id="symbolic-checker">
+              <label for="symbolic-input" class="symbolic-label">Check an intermediate algebra line <span>(optional · recognises equivalent forms, derivatives &amp; equations from any valid method)</span></label>
+              <div class="symbolic-row">
+                <input id="symbolic-input" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. -2(t - 5)^2 + 55 or 20 - 4t = 0">
+                <button type="button" class="secondary-button symbolic-btn" id="symbolic-check-btn">Check line</button>
+              </div>
+              <p id="symbolic-result" class="symbolic-result" role="status" hidden></p>
+            </div>
             <div id="answer-fields" class="answer-fields"></div>
             <p class="microcopy">You can enter a number or an expression, such as 3/4, sqrt(5), cbrt(8), or 2*pi. Trigonometric functions and inverse functions such as asin use radians. Put units only in your working.</p>
           </form>
@@ -174,7 +208,7 @@
     <h2 id="help-title">How to play</h2><p class="dialog-intro">Watch a changing world, then build the mathematics that explains it. Take as long as you need.</p>
     <ol class="help-steps"><li><strong>Observe.</strong><p>Play or scrub the scene — you can drag directly across the graph. Read its model and the question in the reasoning panel; the animation uses those same quantities.</p></li><li><strong>Construct.</strong><p>Tap the jumbled cards in an order that makes mathematical sense. In your sequence, use Earlier, Later, or Remove to adjust a step. On a computer you can also drag cards.</p></li><li><strong>Understand &amp; perturb.</strong><p>Inspect the worked steps or their Dependency Map, then commit to a prediction and vary a model parameter live on the graph before solving a fresh case independently.</p></li></ol>
     <div class="example-box"><strong>A tiny example</strong><p>A lift moves at 3 metres per second for 4 seconds.</p><p class="example-math">Distance = speed × time<br>Distance = 3 × 4<br>Distance = 12 m</p><p>Multiplying needs the speed and time. An answer that uses a result must come after the step that establishes it. Independent steps can appear in either order.</p></div>
-    <h3>Four levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Solve without cards</dt><dd>Develop your own method, enter the answers, and compare your working.</dd></dl>
+    <h3>Five levels of support</h3><dl class="mode-guide"><dt>Order all the steps</dt><dd>Every supplied card is needed.</dd><dt>Choose the right steps</dt><dd>Leave the incorrect cards in the bank.</dd><dt>Fill a missing value</dt><dd>Order the correct cards and calculate a blank.</dd><dt>Spot the flaw</dt><dd>Audit a proposed solution, locate the broken line, and diagnose why it fails.</dd><dt>Solve without cards</dt><dd>Develop your own method, optionally verify algebraic lines, enter the answers, and compare your working.</dd></dl>
     <p>“Adapt to my progress” reduces support after three first-attempt successes without hints at the selected numerical level or higher. Where an exercise has different question types, at least two types must be represented. You can choose any support mode yourself.</p><p>New scenarios rotate through different question types, as well as different values. In missing-value practice, worked calculations stay hidden while you reconstruct the operations and calculate the blank.</p><p>Independent mixed review draws from your selected course route, removes the cards and hides the subject and question-type labels until you finish. Decide which mathematics fits the model. It has no time limit.</p><p>Further Mathematics is an optional separate course. Prerequisite links help you revisit the Mathematics it builds on. Dynamic graphs and changing abstract structures are mathematical scenarios too.</p><p class="microcopy">Numerical answers can be checked automatically. Proofs, explanations and written methods require comparison with the review criteria. Practice records do not certify syllabus mastery or an examination grade.</p>
     <button type="button" class="primary-button dialog-done" data-close>Let’s explore</button>
   </dialog>
@@ -210,8 +244,13 @@
     <h2 id="progress-title">Curriculum &amp; progress</h2><p class="dialog-intro">Explore each syllabus subject, inspect its learning objectives, and choose what to practise. Mathematics and Further Mathematics have separate records.</p>
     <section id="due-review-panel" class="due-review-panel" hidden aria-labelledby="due-review-title">
       <h3 id="due-review-title">Due for delayed revisit</h3>
-      <p class="microcopy">Scheduled across separate days using honest spacing intervals (1, 3, 7, 14, 30 days). Topics needing hints or another look return sooner.</p>
+      <p class="microcopy">Scheduled across separate days using honest spacing intervals (1, 3, 7, 14, 30 days). Topics needing hints or showing recurring error patterns return sooner.</p>
       <div id="due-review-list" class="due-review-list"></div>
+    </section>
+    <section id="diagnostics-panel" class="diagnostics-panel" hidden aria-labelledby="diagnostics-title">
+      <h3 id="diagnostics-title">Observed error patterns</h3>
+      <p class="microcopy">Recurring slip patterns detected across your recent checks. Practising a targeted revisit helps eliminate the habit.</p>
+      <div id="diagnostics-list" class="diagnostics-list"></div>
     </section>
     <div class="catalogue-controls"><label class="select-field"><span>Show course</span><select id="catalogue-course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics</option></select></label><label class="select-field"><span>Find a subject or skill</span><input id="catalogue-search" type="search" placeholder="For example: integration, matrices, sampling" autocomplete="off"></label></div>
     <div class="progress-overview" id="progress-overview"></div>

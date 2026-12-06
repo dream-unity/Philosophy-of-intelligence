@@ -40,12 +40,68 @@
     } catch (_) { return fallback; }
   }
 
+  const INSTRUMENT_META = {
+    secant: { id: 'secant', label: 'Secant → Tangent', paramLabel: 'Step width Δx', description: 'Shrink the chord width Δx toward zero and watch the secant line settle onto the local tangent.' },
+    riemann: { id: 'riemann', label: 'Area strips', paramLabel: 'Subintervals N', description: 'Refine trapezium strips under the curve to see accumulated signed area converge.' },
+    slopefield: { id: 'slopefield', label: 'Slope field', paramLabel: 'Field density', description: 'Inspect the local tangent direction field that guides the trajectory.' },
+    matrix: { id: 'matrix', label: 'Matrix grid', paramLabel: 'Transform blend t', description: 'Deform the unit grid continuously from the identity to a linear transformation and watch area scale by |det|.' },
+    threshold: { id: 'threshold', label: 'Threshold split', paramLabel: 'Cutoff c', description: 'Move the threshold across the distribution to partition lower and upper probability.' }
+  };
+
+  function availableInstruments(problem) {
+    if (!problem || !problem.scene) return [];
+    const s = problem.scene;
+    const p = s.params || {};
+    const textBlob = `${problem.id || ''} ${problem.section || ''} ${problem.title || ''}`.toLowerCase();
+    const list = [];
+    const push = id => {
+      if (INSTRUMENT_META[id] && !list.some(item => item.id === id)) list.push(INSTRUMENT_META[id]);
+    };
+    if (s.kind === 'distribution') {
+      push('threshold');
+      if (!p.discrete) push('riemann');
+      return list;
+    }
+    if (s.kind === 'vectors' || /matrix|matrices|eigen|complex|argand|vector|transform|determinant/.test(textBlob)) {
+      push('matrix');
+      if (s.curves && s.curves.length) push('secant');
+      return list;
+    }
+    if (s.kind === 'decay' || s.kind === 'flow' || /differential|exponential|logarithm|cooling|growth|rate/.test(textBlob)) {
+      push('slopefield');
+      push('secant');
+      push('riemann');
+      return list;
+    }
+    if (s.curves && s.curves.length) {
+      push('secant');
+      push('riemann');
+      push('slopefield');
+    }
+    return list;
+  }
+
+  function matrixForProblem(problem) {
+    const id = String(problem?.id || 'default');
+    let hash = 0;
+    for (let i = 0; i < id.length; i++) hash = ((hash * 31) + id.charCodeAt(i)) >>> 0;
+    const presets = [
+      [[1.35, 0.55], [0.25, 1.15]],
+      [[0.85, -0.55], [0.55, 0.85]],
+      [[1.4, -0.35], [0.45, 0.9]],
+      [[1.15, 0.7], [-0.2, 1.2]]
+    ];
+    return presets[hash % presets.length];
+  }
+
   function create(canvas, onFrame) {
     if (!canvas || typeof canvas.getContext !== 'function') throw new TypeError('A canvas is required.');
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas rendering is unavailable.');
     let problem = null;
     let comparison = null;
+    let instrument = { mode: 'none', param: 0.5 };
+    let instrumentReadout = null;
     let progress = 0;
     let playing = false;
     let speed = 1;
@@ -178,6 +234,269 @@
       const graphX = currentGraphX();
       return (s.curves || []).slice(0, 2).map(curve => ({ label: curve.label || 'Value', value: call(curve.fn, graphX, NaN), unit: '' }));
     }
+
+    function drawInstrument(s, b, x, y, w, h, mapX, mapY, currentX) {
+      const mode = instrument.mode;
+      if (!mode || mode === 'none') return null;
+      const p = s.params || {};
+      const discrete = s.kind === 'distribution' && p.discrete;
+      const curves = s.curves || [];
+      const fn = curves[0]?.fn;
+      const concealed = !!(s.concealReadouts && !reveal);
+      const param = clamp(finite(instrument.param, 0.5), 0, 1);
+      const xSpan = Math.max(1e-6, b.xMax - b.xMin);
+      const ySpan = Math.max(1e-6, b.yMax - b.yMin);
+
+      if (mode === 'secant' && fn && !discrete) {
+        const dxMag = xSpan * (0.015 + Math.pow(param, 1.4) * 0.34);
+        const x0 = clamp(currentX, b.xMin + xSpan * 0.02, b.xMax - xSpan * 0.02);
+        const x1 = x0 + dxMag <= b.xMax ? x0 + dxMag : Math.max(b.xMin, x0 - dxMag);
+        const dx = x1 - x0;
+        if (Math.abs(dx) < 1e-9) return null;
+        const y0 = call(fn, x0, NaN), y1 = call(fn, x1, NaN);
+        if (!Number.isFinite(y0) || !Number.isFinite(y1)) return null;
+        const mSec = (y1 - y0) / dx;
+        const eps = Math.max(1e-5, xSpan * 1e-4);
+        const yPlus = call(fn, Math.min(b.xMax, x0 + eps), y0);
+        const yMinus = call(fn, Math.max(b.xMin, x0 - eps), y0);
+        const denom = Math.min(b.xMax, x0 + eps) - Math.max(b.xMin, x0 - eps);
+        const mTan = denom > 1e-9 ? (yPlus - yMinus) / denom : mSec;
+
+        // Rise / run right triangle
+        line(mapX(x0), mapY(y0), mapX(x1), mapY(y0), COLORS.gold + '80', 1.2, [3, 3]);
+        line(mapX(x1), mapY(y0), mapX(x1), mapY(y1), COLORS.gold + 'aa', 1.2, [3, 3]);
+        // Tangent preview as Δx tightens
+        if (param < 0.28 || reveal) {
+          const txA = x0 - xSpan * 0.3, txB = x0 + xSpan * 0.3;
+          line(mapX(txA), mapY(y0 + mTan * (txA - x0)), mapX(txB), mapY(y0 + mTan * (txB - x0)), COLORS.blue + '99', 1.4, [4, 4]);
+        }
+        // Extended secant chord
+        const sxA = x0 - xSpan * 0.35, sxB = x0 + xSpan * 0.35;
+        line(mapX(sxA), mapY(y0 + mSec * (sxA - x0)), mapX(sxB), mapY(y0 + mSec * (sxB - x0)), COLORS.gold, 1.9);
+        circle(mapX(x0), mapY(y0), 4, COLORS.mint, COLORS.bg, 1.5);
+        circle(mapX(x1), mapY(y1), 4, COLORS.gold, COLORS.bg, 1.5);
+        return {
+          mode: 'secant',
+          paramText: `Δx = ${format(Math.abs(dx), 3)}`,
+          summary: concealed
+            ? `Chord spans Δx = ${format(Math.abs(dx), 3)} — shrink Δx to see the secant approach the tangent`
+            : `Secant Δy/Δx = ${format(mSec, 3)}  ·  Local tangent ≈ ${format(mTan, 3)}`,
+          metrics: { x0, x1, dx, dy: y1 - y0, secantSlope: mSec, tangentSlope: mTan }
+        };
+      }
+
+      if (mode === 'riemann' && fn && !discrete) {
+        const n = Math.round(4 + param * 32);
+        const dx = xSpan / n;
+        let leftSum = 0, rightSum = 0, trapSum = 0;
+        const zeroY = clamp(mapY(0), y, y + h);
+        for (let i = 0; i < n; i++) {
+          const xa = b.xMin + i * dx, xb = xa + dx;
+          const ya = call(fn, xa, NaN), yb = call(fn, xb, NaN);
+          if (!Number.isFinite(ya) || !Number.isFinite(yb)) continue;
+          leftSum += ya * dx;
+          rightSum += yb * dx;
+          trapSum += 0.5 * (ya + yb) * dx;
+          const midPositive = (ya + yb) >= 0;
+          ctx.beginPath();
+          ctx.moveTo(mapX(xa), zeroY);
+          ctx.lineTo(mapX(xa), mapY(ya));
+          ctx.lineTo(mapX(xb), mapY(yb));
+          ctx.lineTo(mapX(xb), zeroY);
+          ctx.closePath();
+          ctx.fillStyle = midPositive ? COLORS.mint + '22' : COLORS.gold + '22';
+          ctx.fill();
+          ctx.strokeStyle = midPositive ? COLORS.mint + '66' : COLORS.gold + '66';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        return {
+          mode: 'riemann',
+          paramText: `${n} strips`,
+          summary: concealed
+            ? `${n} trapezium strips approximate signed area (exact value reveals after checking)`
+            : `Trapezium ≈ ${format(trapSum, 3)}  ·  Left ${format(leftSum, 3)}  ·  Right ${format(rightSum, 3)}`,
+          metrics: { n, dx, trapSum, leftSum, rightSum }
+        };
+      }
+
+      if (mode === 'slopefield' && fn && !discrete) {
+        const cols = Math.round(7 + param * 8);
+        const rows = Math.max(5, Math.round(cols * 0.62));
+        const eps = Math.max(1e-5, xSpan * 1e-4);
+        const slopeOf = gx => {
+          const xa = Math.max(b.xMin, gx - eps), xb = Math.min(b.xMax, gx + eps);
+          const ya = call(fn, xa, NaN), yb = call(fn, xb, NaN);
+          return Number.isFinite(ya) && Number.isFinite(yb) && xb > xa ? (yb - ya) / (xb - xa) : NaN;
+        };
+        const segLen = Math.min(w / cols, h / rows) * 0.34;
+        const pxPerX = w / xSpan, pxPerY = h / ySpan;
+        const isExponentialLike = s.kind === 'decay' || /differential|exponential|cooling/.test(`${problem?.title || ''} ${problem?.section || ''}`.toLowerCase());
+        const yStart = call(fn, b.xMin, NaN), yMid = call(fn, b.xMin + xSpan * 0.5, NaN);
+        const kEst = isExponentialLike && yStart > 0 && yMid > 0 && yMid !== yStart
+          ? Math.log(yMid / yStart) / (0.5 * xSpan)
+          : null;
+
+        for (let ci = 0; ci < cols; ci++) {
+          const gx = b.xMin + (ci + 0.5) * (xSpan / cols);
+          const curveY = call(fn, gx, NaN);
+          const baseSlope = slopeOf(gx);
+          for (let ri = 0; ri < rows; ri++) {
+            const gy = b.yMin + (ri + 0.5) * (ySpan / rows);
+            const m = Number.isFinite(kEst) ? kEst * gy : baseSlope;
+            if (!Number.isFinite(m)) continue;
+            const vx = pxPerX, vy = -m * pxPerY;
+            const len = Math.hypot(vx, vy) || 1;
+            const dxPx = (vx / len) * segLen, dyPx = (vy / len) * segLen;
+            const px = mapX(gx), py = mapY(gy);
+            const nearCurve = Number.isFinite(curveY) && Math.abs(gy - curveY) < ySpan * 0.13;
+            line(px - dxPx, py - dyPx, px + dxPx, py + dyPx, nearCurve ? COLORS.gold + 'd0' : COLORS.blue + '68', nearCurve ? 1.5 : 1.1);
+          }
+        }
+        const localSlope = slopeOf(currentX);
+        return {
+          mode: 'slopefield',
+          paramText: `${cols}×${rows} grid`,
+          summary: concealed
+            ? `Direction segments show local gradient across the plane (${cols}×${rows})`
+            : `Local gradient at x = ${format(currentX, 2)} is ${format(localSlope, 3)}`,
+          metrics: { cols, rows, slopeAtCursor: localSlope }
+        };
+      }
+
+      if (mode === 'matrix') {
+        const target = matrixForProblem(problem);
+        const m00 = 1 + param * (target[0][0] - 1);
+        const m01 = param * target[0][1];
+        const m10 = param * target[1][0];
+        const m11 = 1 + param * (target[1][1] - 1);
+        const det = m00 * m11 - m01 * m10;
+
+        const pad = 10;
+        const bx = x + pad, by = y + pad, bw = Math.max(80, w - pad * 2), bh = Math.max(80, h - pad * 2);
+        rounded(bx, by, bw, bh, 8, '#101c1ae8', COLORS.grid + 'cc');
+        const cx = bx + bw / 2, cy = by + bh / 2;
+        const unit = Math.min(bw, bh) / 5.4;
+        const toPx = (u, v) => [cx + u * unit, cy - v * unit];
+        const apply = (u, v) => [m00 * u + m01 * v, m10 * u + m11 * v];
+
+        // Faint original integer grid
+        for (let k = -2; k <= 2; k++) {
+          const [ax, ay] = toPx(k, -2), [ex, ey] = toPx(k, 2);
+          line(ax, ay, ex, ey, COLORS.grid + '55', 1);
+          const [hx1, hy1] = toPx(-2, k), [hx2, hy2] = toPx(2, k);
+          line(hx1, hy1, hx2, hy2, COLORS.grid + '55', 1);
+        }
+        // Transformed grid lines
+        for (let k = -2; k <= 2; k++) {
+          const a1 = apply(k, -2), a2 = apply(k, 2);
+          const p1 = toPx(a1[0], a1[1]), p2 = toPx(a2[0], a2[1]);
+          line(p1[0], p1[1], p2[0], p2[1], k === 0 ? COLORS.blue + '95' : COLORS.blue + '48', k === 0 ? 1.4 : 1);
+          const b1 = apply(-2, k), b2 = apply(2, k);
+          const q1 = toPx(b1[0], b1[1]), q2 = toPx(b2[0], b2[1]);
+          line(q1[0], q1[1], q2[0], q2[1], k === 0 ? COLORS.blue + '95' : COLORS.blue + '48', k === 0 ? 1.4 : 1);
+        }
+        // Transformed unit square area
+        const o = toPx(0, 0);
+        const e1 = toPx(m00, m10);
+        const e2 = toPx(m01, m11);
+        const e12 = toPx(m00 + m01, m10 + m11);
+        ctx.beginPath();
+        ctx.moveTo(o[0], o[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(e12[0], e12[1]); ctx.lineTo(e2[0], e2[1]);
+        ctx.closePath();
+        ctx.fillStyle = det >= 0 ? COLORS.mint + '28' : COLORS.gold + '28';
+        ctx.fill();
+        ctx.strokeStyle = det >= 0 ? COLORS.mint + '85' : COLORS.gold + '85';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        arrow(o[0], o[1], e1[0], e1[1], COLORS.mint, 2.2);
+        arrow(o[0], o[1], e2[0], e2[1], COLORS.gold, 2.2);
+        text('e₁', e1[0] + 10, e1[1], { size: 11, mono: true, color: COLORS.mint });
+        text('e₂', e2[0] + 10, e2[1], { size: 11, mono: true, color: COLORS.gold });
+        text(`det = ${format(det, 2)}`, bx + bw - 10, by + 16, { align: 'right', size: 11.5, mono: true, color: COLORS.white });
+
+        return {
+          mode: 'matrix',
+          paramText: `t = ${format(param, 2)}`,
+          summary: `Area scale |det| = ${format(Math.abs(det), 2)}  ·  e₁(${format(m00, 2)}, ${format(m10, 2)})  e₂(${format(m01, 2)}, ${format(m11, 2)})`,
+          metrics: { blend: param, det, matrix: [[m00, m01], [m10, m11]] }
+        };
+      }
+
+      if (mode === 'threshold' && (fn || p.probability)) {
+        const rawCut = b.xMin + param * xSpan;
+        if (discrete) {
+          const nLo = Math.ceil(b.xMin), nHi = Math.floor(b.xMax);
+          const cutoff = clamp(Math.round(rawCut), nLo, nHi);
+          let leftProb = 0, rightProb = 0;
+          for (let n = nLo; n <= nHi && n < nLo + 200; n++) {
+            const prob = Math.max(0, call(p.probability, n, call(fn, n, 0)));
+            if (n <= cutoff) leftProb += prob;
+            else rightProb += prob;
+          }
+          const cutX = mapX(cutoff + 0.5);
+          line(cutX, y, cutX, y + h, COLORS.gold, 1.8, [5, 4]);
+          text(`X ≤ ${cutoff}`, Math.max(x + 34, cutX - 10), y + 14, { align: 'right', size: 11, mono: true, color: COLORS.mint });
+          return {
+            mode: 'threshold',
+            paramText: `k = ${cutoff}`,
+            summary: concealed
+              ? `Cutoff at k = ${cutoff} splits lower and upper tails (exact split reveals after checking)`
+              : `P(X ≤ ${cutoff}) = ${format(leftProb, 4)}  ·  P(X > ${cutoff}) = ${format(rightProb, 4)}`,
+            metrics: { cutoff, leftProb, rightProb }
+          };
+        }
+        const cutoff = clamp(rawCut, b.xMin, b.xMax);
+        const integrate = (lo, hi) => {
+          const steps = 80;
+          if (!(hi > lo)) return 0;
+          const step = (hi - lo) / steps;
+          let sum = 0;
+          for (let i = 0; i < steps; i++) {
+            const xa = lo + i * step, xb = xa + step;
+            sum += 0.5 * (Math.max(0, call(fn, xa, 0)) + Math.max(0, call(fn, xb, 0))) * step;
+          }
+          return sum;
+        };
+        const leftProb = integrate(b.xMin, cutoff);
+        const rightProb = integrate(cutoff, b.xMax);
+        const zeroY = mapY(0);
+        // Shade lower tail in mint
+        ctx.beginPath();
+        ctx.moveTo(mapX(b.xMin), zeroY);
+        for (let i = 0; i <= 60; i++) {
+          const xx = b.xMin + (cutoff - b.xMin) * i / 60;
+          ctx.lineTo(mapX(xx), mapY(call(fn, xx, 0)));
+        }
+        ctx.lineTo(mapX(cutoff), zeroY);
+        ctx.closePath();
+        ctx.fillStyle = COLORS.mint + '24';
+        ctx.fill();
+        // Shade upper tail in gold
+        ctx.beginPath();
+        ctx.moveTo(mapX(cutoff), zeroY);
+        for (let i = 0; i <= 60; i++) {
+          const xx = cutoff + (b.xMax - cutoff) * i / 60;
+          ctx.lineTo(mapX(xx), mapY(call(fn, xx, 0)));
+        }
+        ctx.lineTo(mapX(b.xMax), zeroY);
+        ctx.closePath();
+        ctx.fillStyle = COLORS.gold + '1c';
+        ctx.fill();
+        line(mapX(cutoff), y, mapX(cutoff), y + h, COLORS.gold, 1.8, [5, 4]);
+        return {
+          mode: 'threshold',
+          paramText: `c = ${format(cutoff, 2)}`,
+          summary: concealed
+            ? `Cutoff at c = ${format(cutoff, 2)} partitions the density (exact area reveals after checking)`
+            : `Lower area (≤ c) = ${format(leftProb, 4)}  ·  Upper (> c) = ${format(rightProb, 4)}`,
+          metrics: { cutoff, leftProb, rightProb }
+        };
+      }
+      return null;
+    }
+
     function plot(s, rect, t) {
       const b = bounds(s), p = s.params || {};
       const discrete = s.kind === 'distribution' && p.discrete;
@@ -193,7 +512,13 @@
       const currentX = currentGraphX();
       const curves = s.curves || [];
       const paths = surveyPaths(s, t);
-      text(comparison ? 'MODEL TRACE · WHAT-IF COMPARISON' : 'MODEL TRACE', x, rect.y + 18, { size: 11, weight: 600, color: comparison ? COLORS.gold : COLORS.dim });
+      const activeInstMeta = instrument.mode !== 'none' ? INSTRUMENT_META[instrument.mode] : null;
+      const headerLabel = comparison
+        ? 'MODEL TRACE · WHAT-IF COMPARISON'
+        : activeInstMeta
+          ? `MODEL TRACE · ${activeInstMeta.label.toUpperCase()}`
+          : 'MODEL TRACE';
+      text(headerLabel, x, rect.y + 18, { size: 11, weight: 600, color: comparison || activeInstMeta ? COLORS.gold : COLORS.dim });
       if (comparison && Array.isArray(comparison.curves) && comparison.curves.length) {
         const legendEntries = [
           { label: (curves[0]?.label || 'Original') + ' (base)', color: COLORS.mint, dash: true },
@@ -236,7 +561,7 @@
 
       ctx.save();
       ctx.beginPath(); ctx.rect(x - 2, y - 2, w + 4, h + 4); ctx.clip();
-      if (s.kind === 'distribution' && Number.isFinite(p.threshold)) {
+      if (s.kind === 'distribution' && Number.isFinite(p.threshold) && instrument.mode !== 'threshold') {
         const threshold = clamp(p.threshold, b.xMin, b.xMax);
         const densityFn = comparison?.curves?.[0]?.fn || curves[0]?.fn;
         if (!discrete && densityFn) {
@@ -260,6 +585,9 @@
         const barW = Math.min(38, w / (nHi - nLo + 1) * .65);
         const active = Math.round(currentX);
         const compCurve = comparison?.curves?.[0];
+        const cutoffDisc = instrument.mode === 'threshold'
+          ? clamp(Math.round(b.xMin + clamp(finite(instrument.param, 0.5), 0, 1) * (b.xMax - b.xMin)), nLo, nHi)
+          : null;
         for (let n = nLo; n <= nHi && n < nLo + 200; n++) {
           const value = call(p.probability, n, call(curves[0]?.fn, n));
           const xx = mapX(n), yy = mapY(value), zero = mapY(0);
@@ -268,6 +596,10 @@
             rounded(xx - halfW - 1, Math.min(yy, zero), halfW, Math.max(1, Math.abs(zero - yy)), 2, COLORS.mint + '32', COLORS.mint + '85');
             const cv = call(compCurve.fn, n, 0), cyy = mapY(cv);
             rounded(xx + 1, Math.min(cyy, zero), halfW, Math.max(1, Math.abs(zero - cyy)), 2, COLORS.gold + '90', COLORS.gold);
+          } else if (cutoffDisc !== null) {
+            const inLower = n <= cutoffDisc;
+            rounded(xx - barW / 2, Math.min(yy, zero), barW, Math.max(1, Math.abs(zero - yy)), 3,
+              inLower ? COLORS.mint + '78' : COLORS.gold + '32', inLower ? COLORS.mint : COLORS.gold + '80');
           } else {
             rounded(xx - barW / 2, Math.min(yy, zero), barW, Math.max(1, Math.abs(zero - yy)), 3,
               n === active ? COLORS.mint + 'a8' : COLORS.mint + '27', n === active ? COLORS.mint : COLORS.mint + '55');
@@ -311,6 +643,9 @@
           }
         }
       }
+      // Interactive visual discovery instruments (never use ctx.rect inside plot clip)
+      instrumentReadout = drawInstrument(s, b, x, y, w, h, mapX, mapY, currentX);
+
       // Settled geometric landmarks (peak tangent or intersection markers)
       if (reveal && !comparison) {
         if (s.kind === 'arc' && Number.isFinite(p.peakTime)) {
@@ -350,15 +685,17 @@
           }
         }
       }
-      if (!paths) {
+      if (!paths && instrument.mode !== 'matrix') {
         const mx = mapX(discrete ? Math.round(currentX) : currentX);
         line(mx, y, mx, y + h, COLORS.mint + '75', 1, [3, 5]);
       }
-      for (const [index, curve] of curves.entries()) {
-        const path = paths && paths[index];
-        const xx = path ? path.point[0] : discrete ? Math.round(currentX) : currentX;
-        const yy = path ? path.point[1] : call(curve.fn, xx, NaN);
-        if (Number.isFinite(yy) && xx >= b.xMin && xx <= b.xMax && yy >= b.yMin && yy <= b.yMax) dot(mapX(xx), mapY(yy), COLORS[curve.color] || COLORS.mint, 4.5);
+      if (instrument.mode !== 'matrix') {
+        for (const [index, curve] of curves.entries()) {
+          const path = paths && paths[index];
+          const xx = path ? path.point[0] : discrete ? Math.round(currentX) : currentX;
+          const yy = path ? path.point[1] : call(curve.fn, xx, NaN);
+          if (Number.isFinite(yy) && xx >= b.xMin && xx <= b.xMax && yy >= b.yMin && yy <= b.yMax) dot(mapX(xx), mapY(yy), COLORS[curve.color] || COLORS.mint, 4.5);
+        }
       }
       ctx.restore();
     }
@@ -624,7 +961,16 @@
     function notify(now = performance.now(), force = false) {
       if (typeof onFrame !== 'function' || (!force && now - lastNotify < 100)) return;
       lastNotify = now;
-      onFrame({ progress, time: currentTime(), graphX: currentGraphX(), playing, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() });
+      onFrame({
+        progress,
+        time: currentTime(),
+        graphX: currentGraphX(),
+        playing,
+        readouts: readouts.map(v => ({ ...v })),
+        instrument: { ...instrument },
+        instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null,
+        ...parameterReadout()
+      });
     }
     function loop(now) {
       if (destroyed) return;
@@ -692,17 +1038,29 @@
     }
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(resize); resizeObserver.observe(canvas);
-    } else root.addEventListener('resize', resize);
+    } else root.addEventListener?.('resize', resize);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visibility);
     resize(); frame = requestAnimationFrame(loop);
     return {
-      setProblem(next) { problem = next; comparison = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
+      setProblem(next) { problem = next; comparison = null; instrument = { mode: 'none', param: 0.5 }; instrumentReadout = null; progress = 0; playing = false; reveal = false; previous = 0; dirty = true; draw(); notify(performance.now(), true); },
       setComparison(next) { comparison = next || null; dirty = true; draw(); notify(performance.now(), true); },
+      setInstrument(next) {
+        if (!next || next === 'none' || next.mode === 'none') {
+          instrument = { mode: 'none', param: 0.5 };
+        } else if (typeof next === 'string') {
+          instrument = { mode: INSTRUMENT_META[next] ? next : 'none', param: instrument.mode === next ? instrument.param : 0.5 };
+        } else {
+          const mode = INSTRUMENT_META[next.mode] ? next.mode : 'none';
+          const param = next.param !== undefined ? clamp(finite(Number(next.param), 0.5), 0, 1) : (mode === instrument.mode ? instrument.param : 0.5);
+          instrument = { mode, param };
+        }
+        dirty = true; draw(); notify(performance.now(), true);
+      },
       seek(value) { progress = clamp(finite(Number(value)), 0, 1); previous = 0; dirty = true; draw(); notify(performance.now(), true); },
       setPlaying(value) { if (!problem) return; playing = !!value; if (playing && progress >= 1) progress = 0; previous = 0; dirty = true; notify(performance.now(), true); },
       setSpeed(value) { speed = clamp(finite(Number(value), 1), .1, 4); },
-      setReveal(value) { reveal = !!value; dirty = true; draw(); },
-      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
+      setReveal(value) { reveal = !!value; dirty = true; draw(); notify(performance.now(), true); },
+      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
       destroy() {
         destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize);
         if (typeof canvas.removeEventListener === 'function') {
@@ -715,5 +1073,5 @@
       }
     };
   }
-  return { create, format, niceTicks };
+  return { create, format, niceTicks, availableInstruments, INSTRUMENT_META };
 });
