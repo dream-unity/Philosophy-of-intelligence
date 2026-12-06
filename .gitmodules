@@ -1,0 +1,8 @@
+[submodule "emergentmathematics"]
+	path = emergentmathematics
+	url = https://github.com/dream-unity/Emergent-mathematics
+	branch = web-release
+[submodule "emergent-mathematics"]
+	path = emergent-mathematics
+	url = https://github.com/dream-unity/Emergent-mathematics
+	branch = web-release
