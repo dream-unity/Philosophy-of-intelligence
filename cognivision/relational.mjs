@@ -9,13 +9,13 @@ import {
   L1_PATTERNS, L2_PATTERNS, L3_PATTERNS, L4_PATTERNS, L5_PATTERNS, L6_PATTERNS,
   buildLevel1Maze, buildLevel2Maze, buildLevel3Maze, buildLevel4Maze, buildLevel5Maze, buildLevel6Maze,
   extractLevel1, extractLevel2, extractLevel3, extractLevel4, extractLevel5, extractLevel6,
-} from './relational-core.mjs';
+} from './relational-core.mjs?v=cv6';
 
 import {
   L7_PATTERNS, L8_PATTERNS, L9_PATTERNS, L10_PATTERNS, L11_PATTERNS, L12_PATTERNS,
   buildLevel7Maze, buildLevel8Maze, buildLevel9Maze, buildLevel10Maze, buildLevel11Maze, buildLevel12Maze,
   extractLevel7, extractLevel8, extractLevel9, extractLevel10, extractLevel11, extractLevel12,
-} from './relational-high.mjs';
+} from './relational-high.mjs?v=cv6';
 
 export {
   MIN_LEVEL, MAX_LEVEL, LEVEL_RULES as LEVELS, getLevelRule,

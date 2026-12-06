@@ -6,8 +6,8 @@
 import {
   MIN_LEVEL, MAX_LEVEL, createPatternMaze, extractPattern, patternsMatch,
   getLevelRule, describePattern, inspectMaze,
-} from './relational.mjs?v=cv5';
-import { mazeSvg } from './drawing.mjs?v=cv5';
+} from './relational.mjs?v=cv6';
+import { mazeSvg } from './drawing.mjs?v=cv6';
 
 const galleries = new WeakMap();
 const LEVEL_COUNT = MAX_LEVEL;

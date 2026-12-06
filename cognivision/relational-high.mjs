@@ -15,7 +15,7 @@ import {
   OPP, makeRng, pick, gridNext, dirBetween, blankCells, openEdge, carvePath,
   dihedralStepShape, buildWorldPresentation, applyRandomDihedral,
   solveMazeStrategy, enumerateDihedralPaths, addScenicContext,
-} from './relational-core.mjs';
+} from './relational-core.mjs?v=cv6';
 
 function dihedralDirSeq(dirs) {
   if (!dirs || dirs.length < 2) return '';

@@ -10,15 +10,15 @@
 import {
   sanitizeSettings, createSession, recordResponse, finishTrial,
   createClock, clockStep, pauseClock, resumeClock,
-} from './nback.mjs?v=cv5';
-import { renderWorkedExamples } from './examples.mjs?v=cv5';
+} from './nback.mjs?v=cv6';
+import { renderWorkedExamples } from './examples.mjs?v=cv6';
 import {
   MIN_LEVEL, MAX_LEVEL, DIRS, getLevelRule,
   createInitialPlayState, applyPlayStep, isGoalState,
-} from './relational.mjs?v=cv5';
+} from './relational.mjs?v=cv6';
 import { getSessionProgression } from './progression.mjs?v=auto-n1';
-import { MazeStage } from './maze-stage.mjs?v=cv5';
-import { MazeSound, MANIFOLDS, getWorld } from './maze-worlds.mjs?v=cv5';
+import { MazeStage } from './maze-stage.mjs?v=cv6';
+import { MazeSound, MANIFOLDS, getWorld } from './maze-worlds.mjs?v=cv6';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'poi.cognivision.session.v5';
@@ -1147,19 +1147,29 @@ function bindEvents() {
 }
 
 function init() {
-  const canvas = $('maze-canvas');
-  if (canvas && typeof canvas.getContext === 'function') {
-    stage = new MazeStage(canvas);
-    stage.start();
-  }
   sound.setEnabled(settings.sound !== 'off');
   bindEvents();
+
+  const canvas = $('maze-canvas');
+  if (canvas && typeof canvas.getContext === 'function') {
+    try {
+      stage = new MazeStage(canvas);
+      stage.start();
+    } catch {
+      stage = null;
+    }
+  }
 
   const autostart = applyUrlOverrides();
   if (autostart) {
     startSession(settings);
   } else {
-    restore();
+    try {
+      restore();
+    } catch {
+      session = null;
+      phase = 'ready';
+    }
     renderAll();
   }
 }

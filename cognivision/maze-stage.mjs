@@ -11,7 +11,7 @@
  *    coupled Dual Agents with harmonic tether, and gliding Sentinel with sweeping gaze cone.
  */
 
-import { getWorld, projectManifoldPoint, drawWorldBackdrop } from './maze-worlds.mjs?v=cv5';
+import { getWorld, projectManifoldPoint, drawWorldBackdrop } from './maze-worlds.mjs?v=cv6';
 
 const TAU = Math.PI * 2;
 const PARTICLE_POOL_SIZE = 240;
