@@ -33,10 +33,29 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 .ntropy-orbit-ring{transform-origin:210px 140px;animation:nt-card-orbit 110s linear infinite}
 @media(prefers-reduced-motion:reduce){.ntropy-orbit-ring{animation:none}article.ntropy-card a{transition:none}}
 @media(max-width:580px){article.ntropy-card .art{min-height:224px;max-height:244px}article.ntropy-card .ntropy-copy{padding:24px}}
+.simulacron-card{border:1px solid #6d6b52;border-radius:16px;overflow:hidden;background:#0c1b1d;box-shadow:0 18px 50px #0004}
+.simulacron-card .simulacron-shell{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);cursor:default}
+.simulacron-card .simulacron-cover{position:relative;min-width:0}
+.simulacron-card .simulacron-cover::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 78%,#0c1b1d)}
+.simulacron-card .simulacron-art{display:block;width:100%;height:100%;aspect-ratio:3/2;object-fit:cover;image-rendering:auto}
+.simulacron-card .simulacron-copy{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:26px;min-width:0;padding:clamp(22px,3vw,36px);background:radial-gradient(ellipse at 0 50%,#24403a55,transparent 75%)}
+.simulacron-card h2{color:#f2e8cf;font-size:clamp(26px,3.1vw,40px);font-weight:500;letter-spacing:.045em;line-height:1.15}
+.simulacron-card .simulacron-status{display:inline-flex;align-items:center;gap:10px;max-width:none;margin:0;padding:10px 15px;border:1px solid #9e916366;border-radius:999px;background:#d2bd8710;color:#decfa9;font-size:14px;letter-spacing:.035em}
+.simulacron-card .simulacron-lock{width:19px;height:19px;flex:none}
+@media(max-width:760px){.simulacron-card .simulacron-shell{grid-template-columns:1fr}.simulacron-card .simulacron-cover::after{background:linear-gradient(180deg,transparent 78%,#0c1b1d)}.simulacron-card .simulacron-copy{padding:24px;gap:20px}.simulacron-card h2{font-size:clamp(25px,7.5vw,40px)}}
 </style>
 <link rel="stylesheet" href="/cognivision/catalogue-card.css">
 </head>
 <body><main><nav><a href="/">Philosophy of Intelligence</a></nav><h1>Games</h1>
+<article class="simulacron-card" aria-labelledby="simulacron-title" aria-describedby="simulacron-status" aria-disabled="true">
+<div class="simulacron-shell">
+<div class="simulacron-cover"><img class="simulacron-art" src="/games/simulacron-cover.webp" width="1536" height="1024" fetchpriority="high" decoding="async" alt=""></div>
+<div class="simulacron-copy">
+<h2 id="simulacron-title">SIMULACRON</h2>
+<p class="simulacron-status" id="simulacron-status"><svg class="simulacron-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path><path d="M12 14v3"></path></svg><span>Coming Soon</span></p>
+</div>
+</div>
+</article>
 <article class="cognivision-card"><a href="/cognivision/" aria-label="Open CogniVision">
 <img class="art" src="/cognivision/catalogue-cover.svg" width="420" height="300" alt="">
 <div class="copy cognivision-copy">

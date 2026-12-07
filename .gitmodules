@@ -14,3 +14,7 @@
 	path = numbervision
 	url = https://github.com/dream-unity/cogni-vision
 	branch = legacy-numbervision
+[submodule "Simulacron"]
+	path = Simulacron
+	url = https://github.com/dream-unity/Simulacron
+	branch = web-release
