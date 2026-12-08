@@ -18,3 +18,7 @@
 	path = Simulacron
 	url = https://github.com/dream-unity/Simulacron
 	branch = web-release
+[submodule "sentience-n-back"]
+	path = sentience-n-back
+	url = https://github.com/dream-unity/Sentience-n-back
+	branch = web-release
