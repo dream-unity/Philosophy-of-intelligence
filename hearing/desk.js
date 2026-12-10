@@ -1,6 +1,8 @@
 import {renderReader} from './reader.js';
+import {createJumpLinks} from './jump-links.js';
 
 const glyphs = {
+  compare: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6 9h3m6 0h3M6 13h3m6 0h3"/>',
   book: '<path d="M3 4.7c3.2-1.1 5.8-.5 9 1.3 3.2-1.8 5.8-2.4 9-1.3v14c-3.3-.9-5.8-.4-9 1.3-3.2-1.7-5.7-2.2-9-1.3z"/><path d="M12 6v14"/>',
   library: '<path d="M3 5h4v14H3zM10 5h3v14h-3zM16 6l3-1 3 13-3 1z"/>',
   pen: '<path d="M4 20l4.6-1 12-12a2.3 2.3 0 0 0-3.3-3.3l-12 12zM15.6 5.4l3 3"/>',
@@ -84,6 +86,11 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   );
   const byId = new Map(docs.map(d => [d.id,d]));
   const essentials = docs.filter(d => priority(d) <= 23);
+  const comparison = manifest.directionComparison;
+  const proposals = comparison ? [byId.get(comparison.personal),byId.get(comparison.plaintiff)] : [];
+  const canCompare = proposals.length === 2 && proposals.every((doc,i) =>
+    doc && priority(doc) === i+2 && typeOf(doc) === 'PDF' && /proposed directions/i.test(titleOf(doc))
+  ) && /plaintiff/i.test(titleOf(proposals[1])) && !/plaintiff/i.test(titleOf(proposals[0]));
   const searchFields = new Map(docs.map(d => [d.id,normalize([titleOf(d),d.filename,groupOf(d),...(d.sources || [])].join(' '))]));
   let prior = {}, readStateError = false;
   try { prior = (await loadState()) || {}; } catch { readStateError = true; }
@@ -92,6 +99,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   const state = {
     version: 1,
     notes: {hearing: typeof prior.notes?.hearing === 'string' ? prior.notes.hearing : '',byDocument:{...notesMap}},
+    readerPositions: prior.readerPositions && typeof prior.readerPositions === 'object' && !Array.isArray(prior.readerPositions) ? prior.readerPositions : {},
     pins: Array.isArray(prior.pins) ? prior.pins.filter(id=>byId.has(id)) : [],
     selectedId: byId.has(prior.selectedId) ? prior.selectedId : defaultDoc?.id,
     noteScope: prior.noteScope === 'document' ? 'document' : 'hearing',
@@ -103,6 +111,10 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   let readerCtrl, active = true, saving = null, revision = 0, committed = 0;
   let current = byId.get(state.selectedId), history = [], drawer = '', filterGroup = '', limit = 120;
   let focusMode = false, offlineBusy = false, returnFocus = null;
+  let comparing=false, activeProposal=0, compareCtrl;
+  const proposalMounts=[], proposalTabs=[], proposalPanels=[];
+  const offlineStates = new Map();
+  let offlineScope='';
   const app = el('div','hd-app');
   root.replaceChildren(app);
   const top = el('header','hd-header');
@@ -115,7 +127,29 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   const commands = el('div','hd-commands');
   const menu = button('Index','library',() => {toggleDrawer('index');},'hd-top-button hd-index-toggle');
   const notesToggle = button('Notes','pen',() => toggleNotes(),'hd-top-button');
-  const offline = button('Save offline','download',startOffline,'hd-top-button hd-offline');
+  const offline = button('Save offline','download',toggleOffline,'hd-top-button hd-offline');
+  const offlinePopover = el('section','hd-offline-popover');
+  offlinePopover.hidden=true;
+  offlinePopover.id='hd-download-options';
+  offlinePopover.setAttribute('aria-label','Offline copies');
+  offline.setAttribute('aria-controls',offlinePopover.id);
+  offline.setAttribute('aria-expanded','false');
+  const offlineHeading = el('div','hd-between');
+  offlineHeading.append(el('h2','','Save for offline use'),button('Close offline options','close',()=>closeOffline(true),'hd-icon-only'));
+  const offlineRows = new Map();
+  const scopeNames={essentials:'Hearing essentials',all:'All documents'};
+  offlinePopover.append(offlineHeading);
+  for(const name of ['essentials','all']) {
+    const option=el('button','hd-offline-choice');option.type='button';
+    const description=el('span','hd-offline-description');
+    const status=el('small','hd-offline-detail','Checking size…');
+    description.append(el('strong','',scopeNames[name]));
+    if(name==='essentials') description.append(el('span','hd-offline-blurb','Key papers and hearing references'));
+    description.append(status);
+    option.append(description,icon('download'));offlineRows.set(name,{option,status});
+    option.addEventListener('click',()=>startOffline(name));
+    offlinePopover.append(option);
+  }
   const lockBtn = button('Lock','lock',lockDesk,'hd-top-button hd-lock');
   commands.append(menu,notesToggle);
   if (cacheOffline && onDiskStatus) commands.append(offline);
@@ -176,15 +210,42 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   const docTitle = el('h2','hd-doc-title');
   const medata = el('div','hd-doc-meta');
   const fileMeta = el('span','hd-file-meta');
+  const compareButton = button('Compare directions','compare',openComparison,'hd-lite hd-compare-open');
+  const fileLine = el('div','hd-file-line');
+  fileLine.append(fileMeta);
+  if(canCompare) fileLine.append(compareButton);
   const prev = button('Previous document','left',()=>move(-1),'hd-icon-only');
   const next = button('Next document','right',()=>move(1),'hd-icon-only');
   const docPos = el('span','hd-position-number');
   const nav = el('div','hd-doc-nav');
   nav.append(prev,docPos,next);
-  medata.append(fileMeta,nav);
+  medata.append(fileLine,nav);
   docHead.append(headLine,docTitle,medata);
   const reader = el('div','hd-reader');
-  main.append(docHead,reader);
+  const comparisonView = el('section','hd-comparison');
+  comparisonView.hidden=true;
+  comparisonView.setAttribute('aria-label','Compare proposed directions');
+  const comparisonHead=el('div','hd-comparison-head');
+  const comparisonIntro=el('div','hd-compare-title');
+  comparisonIntro.append(icon('compare'),el('h2','','Compare directions'));
+  const returnButton = button('Return to document','back',()=>closeComparison(true),'hd-button');
+  comparisonHead.append(comparisonIntro,returnButton);
+  const proposalSwitcher=el('div','hd-compare-switcher');
+  proposalSwitcher.setAttribute('role','group');proposalSwitcher.setAttribute('aria-label','Choose a proposal');
+  const proposalGrid=el('div','hd-compare-grid');
+  if(canCompare) proposals.forEach((doc,i)=>{
+    const tab=button(i===0 ? 'Your proposal' : 'Plaintiff’s proposal',null,()=>activateProposal(i),'hd-tab');
+    proposalTabs.push(tab);proposalSwitcher.append(tab);
+    const pane=el('section','hd-compare-pane');
+    pane.setAttribute('aria-label',titleOf(doc));
+    const label=el('h3','hd-proposal-name',titleOf(doc));
+    const mount=el('div','hd-reader-mount');
+    pane.append(label,mount);proposalGrid.append(pane);
+    proposalPanels.push(pane);proposalMounts.push(mount);
+    for(const event of ['focusin','pointerdown']) pane.addEventListener(event,()=>activateProposal(i));
+  });
+  comparisonView.append(comparisonHead,proposalSwitcher,proposalGrid);
+  main.append(docHead,reader,comparisonView);
   const notes = el('aside','hd-notes');
   notes.setAttribute('aria-label','Notes');
   const noteHeading = el('div','hd-between hd-notes-heading');
@@ -212,7 +273,11 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   const scrim=el('button','hd-scrim'); scrim.type='button'; scrim.setAttribute('aria-label','Close panel');
   scrim.addEventListener('click',closeDrawer);
   content.append(index,main,notes,scrim);
-  app.append(top,statusBar,content);
+  app.append(top,offlinePopover,statusBar,content);
+  if (manifest.hearingJumps) {
+    const links=createJumpLinks({manifest,openPage:(doc,page)=>selectDoc(doc,true,page)});
+    if(links) indexHead.insertBefore(links,listHeading);
+  }
 
   function showMessage(msg) {statusBar.hidden=!msg; statusBar.textContent=msg||'';}
   function indicateSave(text,failed = false) {
@@ -239,7 +304,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
       indicateSave('Saved on this device');
     })().catch(error=>{
       indicateSave('Save failed. Export notes for a copy.',true);
-      showMessage('This browser could not save your latest changes. Retry saving or export your notes.');
+      showMessage(error?.message || 'This browser could not save your latest changes. Retry saving or export your notes.');
       throw error;
     }).finally(()=>{saving=null;});
     return saving;
@@ -247,6 +312,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   async function lockDesk() {
     if(lockBtn.disabled) return;
     lockBtn.disabled = true;
+    snapshotPositions();
     try {
       await flush();
     } catch {
@@ -255,7 +321,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     }
     try {
       await lock();
-      active=false; scope.abort(); readerCtrl?.abort();
+      active=false; scope.abort(); readerCtrl?.abort(); compareCtrl?.abort();
       if (root.contains(app)) {app.replaceChildren(); app.remove();}
     } catch {lockBtn.disabled=false; showMessage('The desk could not be locked. Try again.');}
   }
@@ -315,10 +381,56 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     state.pins=state.pins.includes(current.id) ? state.pins.filter(id=>id!==current.id) : [...state.pins,current.id];
     setPinLabel();renderList();flagChange();
   }
-  function selectDoc(d,remember=true) {
+  function snapshotPositions() {
+    for(const mount of app.querySelectorAll('.hd-reader-mount')) mount.dispatchEvent(new Event('hearing:flush-position'));
+  }
+  function openComparison() {
+    if(!canCompare || comparing) return;
+    snapshotPositions();
+    comparing=true;activeProposal=proposals[1].id===current?.id ? 1 : 0;
+    docHead.hidden=true;reader.hidden=true;comparisonView.hidden=false;
+    app.classList.add('hd-comparing');
+    compareCtrl=new AbortController();
+    const signal=compareCtrl.signal;
+    proposals.forEach((doc,i)=>{
+      const container=proposalMounts[i];
+      const viewId = i === 0 ? 'compare-left' : 'compare-right';
+      // Begin at the directions themselves on first use. Each pane then remembers its own place.
+      const initialPage = state.readerPositions[viewId + '/' + doc.id] ? undefined : Math.min(2, doc.pages || 1);
+      renderReader({container,doc,readFile,signal,positions:state.readerPositions,onPositionChange:flagChange,viewId,initialPage}).catch(()=>{
+        if(!signal.aborted) container.replaceChildren(el('p','hd-reader-error','This proposal could not be opened.'));
+      });
+    });
+    activateProposal(activeProposal,true);updatePanels();returnButton.focus({preventScroll:true});
+  }
+  function activateProposal(i,force=false) {
+    if(!force && activeProposal===i) return;
+    activeProposal=i;
+    proposalTabs.forEach((tab,n)=>tab.setAttribute('aria-pressed',String(n===i)));
+    proposalPanels.forEach((pane,n)=>pane.classList.toggle('hd-chosen',n===i));
+    comparisonView.dataset.active=String(i);
+    refreshNote();
+  }
+  function closeComparison(restoreFocus=false) {
+    if(!comparing) return;
+    snapshotPositions();compareCtrl?.abort();compareCtrl=null;comparing=false;
+    for(const mount of proposalMounts) mount.replaceChildren();
+    app.classList.remove('hd-comparing');
+    comparisonView.hidden=true;reader.hidden=false;docHead.hidden=false;
+    updatePanels();refreshNote();
+    if(restoreFocus) compareButton.focus({preventScroll:true});
+  }
+  function noteDocument() {return comparing ? proposals[activeProposal] : current;}
+  function selectDoc(d,remember=true,initialPage) {
     if(!d) return;
     if(drawer==='index') closeDrawer();
-    if(current?.id===d.id && readerCtrl) return;
+    closeComparison();
+    if(current?.id===d.id && readerCtrl) {
+      if(Number.isInteger(initialPage) && initialPage>0) {
+        reader.firstElementChild?.dispatchEvent(new CustomEvent('hearing:go-to-page',{detail:{page:initialPage}}));
+      }
+      return;
+    }
     if(remember && current && current.id!==d.id) {history.push(current.id); if(history.length>80) history.shift();}
     current=d; state.selectedId=d.id;
     groupLabel.textContent=groupOf(d); docTitle.textContent=titleOf(d);
@@ -330,25 +442,27 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     const signal=readerCtrl.signal;
     const mount=el('div','hd-reader-mount');
     reader.replaceChildren(mount);
-    Promise.resolve().then(()=>renderReader({container:mount,doc:d,readFile,signal})).catch(()=>{
+    Promise.resolve().then(()=>renderReader({container:mount,doc:d,readFile,signal,initialPage,positions:state.readerPositions,onPositionChange:flagChange,viewId:'main'})).catch(()=>{
       if(!signal.aborted) mount.replaceChildren(el('p','hd-reader-error','The reader could not open this document.'),button('Retry',null,()=>{readerCtrl.abort();readerCtrl=null;selectDoc(d,false);},'hd-button'));
     });
     if(remember) flagChange();
   }
   function refreshNote() {
-    const docNote=state.noteScope==='document' && current;
+    const doc=noteDocument();
+    const docNote=state.noteScope==='document' && doc;
     globalBtn.setAttribute('aria-pressed',String(!docNote));docBtn.setAttribute('aria-pressed',String(Boolean(docNote)));
-    docBtn.disabled=!current;
-    noteTitle.textContent=docNote ? titleOf(current) : 'Hearing notes';
+    docBtn.disabled=!doc;
+    noteTitle.textContent=docNote ? titleOf(doc) : 'Hearing notes';
     noteInput.placeholder=docNote ? 'Add a note for this document…' : 'Record directions, dates or questions…';
-    noteInput.value=docNote ? state.notes.byDocument[current.id] || '' : state.notes.hearing;
+    noteInput.value=docNote ? state.notes.byDocument[doc.id] || '' : state.notes.hearing;
   }
   function setNoteScope(s) {
     if(state.noteScope===s) return;
     state.noteScope=s;refreshNote();flagChange();noteInput.focus();
   }
   function recordNote() {
-    if(state.noteScope==='document' && current) state.notes.byDocument[current.id]=noteInput.value;
+    const doc=noteDocument();
+    if(state.noteScope==='document' && doc) state.notes.byDocument[doc.id]=noteInput.value;
     else state.notes.hearing=noteInput.value;
     flagChange();
   }
@@ -370,7 +484,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     setTimeout(()=>URL.revokeObjectURL(url),10000);
   }
   function isCompact() {
-    return window.innerWidth<=820 || (window.innerWidth<=1150 && state.panelVisible && !focusMode);
+    return comparing || window.innerWidth<=820 || (window.innerWidth<=1150 && state.panelVisible && !focusMode);
   }
   function isNoteOverlay() {return window.innerWidth<700;}
   function updatePanels() {
@@ -410,40 +524,81 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     offline.replaceChildren(icon(glyph),el('span','',label));
     offline.title=title || label; offline.setAttribute('aria-label',offline.title);offline.disabled=disabled;
   }
-  function offlineStatus(s) {
-    if(!s || !active) return;
-    if(s.ready) {labelOffline('Available offline','cloud','Page and documents are saved on this device');return;}
-    if(s.supported===false) {labelOffline('Offline unavailable','cloud','This browser cannot store an offline copy',true);return;}
-    if(offlineBusy) {
-      const percentage=s.totalBytes>0 ? Math.min(100,Math.floor(100*s.downloadedBytes/s.totalBytes)) : (s.total ? Math.floor(100*s.completed/s.total) : 0);
-      labelOffline('Saving '+percentage+'%','download','Saving encrypted files on this device',true);
-      showMessage('Saving the offline copy · '+percentage+'%'+(s.totalBytes ? ' of '+fmtSize(s.totalBytes) : '')+'. Keep the desk open.');
-    } else {
-      labelOffline(s.completed>1 && s.total>0 && s.completed/s.total>=0.1 ? 'Resume offline save' : 'Save offline','download','Save page and documents for offline use'+(s.totalBytes ? ' · '+fmtSize(s.totalBytes) : ''));
-    }
+  function closeOffline(restoreFocus=false) {
+    offlinePopover.hidden=true;offline.setAttribute('aria-expanded','false');
+    if(restoreFocus) offline.focus({preventScroll:true});
   }
-  async function startOffline() {
+  function toggleOffline() {
+    if(!offlinePopover.hidden) {closeOffline(true);return;}
+    offlinePopover.hidden=false;offline.setAttribute('aria-expanded','true');
+    const target=[...offlineRows.values()].find(row=>!row.option.disabled)?.option || offlinePopover.querySelector('button');
+    target?.focus({preventScroll:true}); void refreshOffline();
+  }
+  document.addEventListener('pointerdown',event=>{
+    if(!offlinePopover.hidden && !offlinePopover.contains(event.target) && !offline.contains(event.target)) closeOffline();
+  },{signal:scope.signal});
+  function paintOffline() {
+    if(!active) return;
+    const full=offlineStates.get('all'), essentials=offlineStates.get('essentials');
+    for(const [name,{option,status}] of offlineRows) {
+      const s=offlineStates.get(name);
+      option.disabled=offlineBusy || s?.supported===false || Boolean(s?.ready);
+      const size=s?.totalBytes ? fmtSize(s.totalBytes) : '';
+      const label=s?.ready ? 'Saved on this device' : s?.supported===false ? 'Unavailable in this browser' : offlineScope===name && offlineBusy ? 'Saving…' : 'Save offline';
+      const count=Number.isInteger(s?.documentCount) ? s.documentCount+' files' : '';
+      status.textContent=[label,count,size].filter(Boolean).join(' · ');
+
+    }
+    if(offlineBusy) {
+      const s=offlineStates.get(offlineScope);
+      const pct=s?.totalBytes ? Math.min(100,Math.floor(100*(s.downloadedBytes || 0)/s.totalBytes)) : 0;
+      labelOffline('Saving '+pct+'%','download','Saving '+scopeNames[offlineScope].toLowerCase()+' for offline use');
+      showMessage('Saving '+scopeNames[offlineScope].toLowerCase()+' · '+pct+'%'+(s?.totalBytes ? ' of '+fmtSize(s.totalBytes) : '')+'. Keep the desk open.');
+    } else if(full?.ready) labelOffline('Available offline','cloud','Offline copies · All documents saved');
+    else if(essentials?.ready) labelOffline('Essentials offline','cloud','Offline copies · Hearing essentials saved');
+    else if(full?.supported===false && essentials?.supported===false) labelOffline('Offline unavailable','cloud','This browser cannot store an offline copy',true);
+    else labelOffline('Save offline','download','Save offline');
+  }
+  async function refreshOffline() {
+    if(!onDiskStatus || offlineBusy) return;
+    await Promise.all(['essentials','all'].map(async name=>{
+      try {const s=await onDiskStatus(name); if(!offlineBusy && active) offlineStates.set(name,s);} catch {}
+    }));
+    paintOffline();
+  }
+  async function startOffline(name) {
     if(offlineBusy) return;
-    offlineBusy=true;labelOffline('Checking…','download','Preparing offline copy',true);
-    try {const s=await cacheOffline(offlineStatus);offlineBusy=false;offlineStatus(s);
-      showMessage(s?.ready ? 'The page and documents are available offline on this device.' : 'The offline copy is incomplete. Select Resume offline save to continue.');
-    } catch {offlineBusy=false;labelOffline('Retry offline save','download','Retry saving the offline copy');
+    closeOffline(true);offlineBusy=true;offlineScope=name;paintOffline();
+    try {
+      const s=await cacheOffline(status=>{if(active) {offlineStates.set(name,status);paintOffline();}},name);
+      offlineStates.set(name,s);offlineBusy=false;
+      showMessage(s?.ready ? (name==='all' ? 'The page and documents are available offline on this device.' : 'The hearing essentials are available offline on this device.') : 'The offline copy is incomplete. Open Save offline to continue.');
+    } catch {
+      offlineBusy=false;
       showMessage('The offline copy is incomplete. Check the connection and available device storage, then retry.');
+    } finally {
+      offlineScope='';paintOffline();void refreshOffline();
     }
   }
   search.addEventListener('input',()=>{limit=120;list.scrollTop=0;renderList();});
   noteInput.addEventListener('input',recordNote);
   window.addEventListener('resize',updatePanels,{signal:scope.signal});
   window.addEventListener('beforeunload',e=>{if(committed<revision){e.preventDefault();e.returnValue='';}},{signal:scope.signal});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden && committed<revision) void flush().catch(()=>{});},{signal:scope.signal});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) {snapshotPositions();if(committed<revision) void flush().catch(()=>{});}
+  },{signal:scope.signal});
   document.addEventListener('keydown',e=>{
     if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') {
       e.preventDefault();
       if(isCompact()) {if(drawer!=='index') toggleDrawer('index');}
       else {focusMode=false;updatePanels();}
       search.focus();search.select();
+    } else if(e.key==='Escape' && !offlinePopover.hidden) {
+      e.preventDefault();closeOffline(true);
     } else if(e.key==='Escape' && drawer) {
       e.preventDefault();closeDrawer();
+    } else if(e.key==='Escape' && comparing) {
+      e.preventDefault();closeComparison(true);
     } else if(e.key==='Escape' && focusMode) {
       e.preventDefault();toggleFocus();
     }
@@ -457,8 +612,6 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   if(current) selectDoc(current,false);else {
     renderList();refreshNote();groupLabel.textContent='Document reader';docTitle.textContent='No documents available';
   }
-  if(onDiskStatus) Promise.resolve().then(()=>onDiskStatus()).then(offlineStatus).catch(()=>{
-    if(active) labelOffline('Save offline','download','Check and save the offline copy');
-  });
-  return {flush,destroy:()=>{active=false;scope.abort();readerCtrl?.abort();app.remove();}};
+  void refreshOffline();
+  return {flush,destroy:()=>{active=false;scope.abort();readerCtrl?.abort();compareCtrl?.abort();app.remove();}};
 }

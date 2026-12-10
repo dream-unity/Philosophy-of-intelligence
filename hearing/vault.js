@@ -213,50 +213,96 @@ export async function unlock(value) {
     return new Blob(parts, { type: mime });
   }
 
-  const all = [header.index, ...index.packs];
-  const totalBytes = all.reduce((sum, item) => sum + item.size, 0);
-  const progress = (completed, downloadedBytes, headerSaved) => ({ supported: Boolean(cache), ready: headerSaved && completed === all.length,
-    completed, total: all.length, downloadedBytes, totalBytes });
-
-  async function status() {
-    if (!cache) return { saved: new Set(), headerSaved: false, state: progress(0, 0, false) };
-    const urls = new Set((await cache.keys()).map((item) => item.url));
-    const saved = new Set(all.filter((item) => urls.has(new URL(item.file, DATA).href)).map((item) => item.file));
-    let headerSaved = false;
-    try { headerSaved = (await parseHeader(await cache.match(HEADER))).index.digest === header.index.digest; } catch { /* No saved index. */ }
-    const downloaded = all.reduce((sum, item) => sum + (saved.has(item.file) ? item.size : 0), 0);
-    return { saved, headerSaved, state: progress(saved.size, downloaded, headerSaved) };
+  const documents = index.manifest.docs;
+  const linkedDocuments = new Set((index.manifest.hearingJumps || []).map((link) => link.id));
+  const essentialDocuments = documents.filter((doc) =>
+    (Number.isFinite(doc.priority) && doc.priority <= 7) || linkedDocuments.has(doc.id)
+  );
+  const essentialPacks = new Set();
+  for (const doc of essentialDocuments) {
+    for (const id of [doc.id, doc.preview, doc.textId].filter(Boolean)) {
+      const digest = index.files[id]?.digest;
+      if (!digest || !Array.isArray(index.objects[digest])) {
+        throw new Error('A file needed for offline hearing essentials is missing from the document index.');
+      }
+      for (const [pack] of index.objects[digest]) essentialPacks.add(pack);
+    }
   }
 
-  let offlineJob = null;
-  async function cacheOffline(onProgress = () => {}) {
+  function collection(packs, documentCount) {
+    const entries = [header.index, ...packs];
+    return { entries, documentCount, totalBytes: entries.reduce((sum, entry) => sum + entry.size, 0) };
+  }
+  const hearingPacks = index.packs.filter((_, i) => essentialPacks.has(i));
+  const archivePacks = index.packs.filter((_, i) => !essentialPacks.has(i));
+  const collections = {
+    essentials: collection(hearingPacks, essentialDocuments.length),
+    all: collection([...hearingPacks, ...archivePacks], documents.length)
+  };
+  function getCollection(scope) {
+    if (!Object.hasOwn(collections, scope)) throw new Error('Choose hearing essentials or the full archive.');
+    return collections[scope];
+  }
+
+  function progress(selection, completed, downloadedBytes, headerSaved) {
+    return {
+      supported: Boolean(cache), ready: headerSaved && completed === selection.entries.length,
+      completed, total: selection.entries.length, downloadedBytes, totalBytes: selection.totalBytes,
+      documentCount: selection.documentCount
+    };
+  }
+
+  async function status(selection) {
+    if (!cache) return { saved: new Set(), state: progress(selection, 0, 0, false) };
+    const urls = new Set((await cache.keys()).map((item) => item.url));
+    const saved = new Set();
+    let downloaded = 0;
+    for (const item of selection.entries) {
+      if (urls.has(new URL(item.file, DATA).href)) {
+        saved.add(item.file);
+        downloaded += item.size;
+      }
+    }
+    let headerSaved = false;
+    try { headerSaved = (await parseHeader(await cache.match(HEADER))).index.digest === header.index.digest; } catch { /* No saved index. */ }
+    return { saved, state: progress(selection, saved.size, downloaded, headerSaved) };
+  }
+
+  const offlineJobs = new Map();
+  async function cacheOffline(onProgress = () => {}, scope = 'all') {
     if (!cache) throw new Error('Offline document storage is unavailable in this browser.');
-    if (offlineJob) return offlineJob;
+    const selection = getCollection(scope);
+    if (offlineJobs.has(scope)) return offlineJobs.get(scope);
     async function prepare() {
       await cache.put(HEADER, headerResponse());
-      const { saved, state } = await status();
+      const { saved, state } = await status(selection);
       let downloaded = state.downloadedBytes;
       let completed = state.completed;
       onProgress(state);
-      const missing = all.filter((item) => !saved.has(item.file));
+      const missing = selection.entries.filter((item) => !saved.has(item.file));
       for (let offset = 0; offset < missing.length; offset += 3) {
         const batch = missing.slice(offset, offset + 3);
         const results = await Promise.allSettled(batch.map(async (item) => {
           await readEncrypted(item, true);
           completed += 1;
           downloaded += item.size;
-          onProgress(progress(completed, downloaded, true));
+          onProgress(progress(selection, completed, downloaded, true));
         }));
         const failure = results.find((result) => result.status === 'rejected');
         if (failure) throw failure.reason;
       }
-      const final = (await status()).state;
+      const final = (await status(selection)).state;
       if (!final.ready) throw new Error('The offline copy is incomplete. Check your storage and try again.');
       return final;
     }
-    offlineJob = prepare().finally(() => { offlineJob = null; });
-    return offlineJob;
+    const job = prepare().finally(() => offlineJobs.delete(scope));
+    offlineJobs.set(scope, job);
+    return job;
   }
 
-  return { manifest: index.manifest, readFile, ...await stateStore(code), cacheOffline, onDiskStatus: async () => (await status()).state };
+  async function onDiskStatus(scope = 'all') {
+    return (await status(getCollection(scope))).state;
+  }
+
+  return { manifest: index.manifest, readFile, ...await stateStore(code), cacheOffline, onDiskStatus };
 }

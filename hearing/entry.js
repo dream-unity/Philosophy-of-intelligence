@@ -55,12 +55,12 @@ function showEntry() {
       const vault = await unlock(code.value.trim());
       code.value = ''; status.textContent = '';
       document.title = 'Friday December 11th Hearing';
-      const cacheOffline = async (progress) => {
+      const cacheOffline = async (progress, scope) => {
         if (!await cachedShell()) throw new Error('The offline reader is incomplete. Reopen the page while connected and retry.');
-        return vault.cacheOffline(progress);
+        return vault.cacheOffline(progress, scope);
       };
-      const onDiskStatus = async () => {
-        const result = await vault.onDiskStatus();
+      const onDiskStatus = async (scope) => {
+        const result = await vault.onDiskStatus(scope);
         if (!result.ready) return result;
         const ready = await cachedShell().catch(() => false);
         return {...result, ready};

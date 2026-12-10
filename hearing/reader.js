@@ -1,5 +1,5 @@
 // All private data is supplied by the unlocked session. No original is sent to a viewer service.
-const sessionPages = new WeakMap();
+const sessionPositions = new WeakMap();
 const engineRoot = new URL('./pdf-engine/', import.meta.url);
 let resourcePromise;
 
@@ -55,7 +55,45 @@ function makePDFOptions(data) {
   };
 }
 
-export async function renderReader({container, doc, readFile, signal}) {
+function textAnchor(stage, text) {
+  if (!text) return null;
+  const bounds = stage.getBoundingClientRect(), content = text.getBoundingClientRect();
+  const x = Math.max(bounds.left + 2, content.left + 2);
+  const y = Math.max(bounds.top + 3, content.top + 3);
+  if (x >= bounds.right || y >= Math.min(bounds.bottom, content.bottom)) return null;
+  const caret = document.caretPositionFromPoint?.(x, y);
+  const found = caret || document.caretRangeFromPoint?.(x, y);
+  if (!found) return null;
+  const node = caret ? caret.offsetNode : found.startContainer;
+  if (node.nodeType !== Node.TEXT_NODE || !text.contains(node)) return null;
+  const localOffset = caret ? caret.offset : found.startOffset;
+  let offset = localOffset;
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  for (let current = walker.nextNode(); current && current !== node; current = walker.nextNode())
+    offset += current.length;
+  const range = document.createRange();
+  range.setStart(node, localOffset); range.collapse(true);
+  const rect = range.getBoundingClientRect();
+  return rect.height ? {offset, dy: Math.round(rect.top - bounds.top)} : null;
+}
+
+function restoreTextAnchor(stage, text, anchor) {
+  if (!text || !anchor || !Number.isSafeInteger(anchor.offset) || anchor.offset < 0) return;
+  let remaining = anchor.offset;
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (remaining <= node.length) {
+      const range = document.createRange();
+      range.setStart(node, remaining); range.collapse(true);
+      const rect = range.getBoundingClientRect();
+      if (rect.height) stage.scrollTop += rect.top - stage.getBoundingClientRect().top - (Number(anchor.dy) || 0);
+      return;
+    }
+    remaining -= node.length;
+  }
+}
+
+export async function renderReader({container, doc, readFile, signal, positions, onPositionChange, viewId = 'main', initialPage}) {
   if (signal.aborted) return;
   const documentName = doc.filename || doc.title;
   const ext = documentName.split('.').pop().toLowerCase();
@@ -64,13 +102,23 @@ export async function renderReader({container, doc, readFile, signal}) {
   const isPlain = !hasPdf && (/^text\/(plain|csv|markdown)\b/.test(doc.mime || '') ||
     ['txt', 'md', 'csv', 'tsv', 'json', 'sha256', 'log', 'eml'].includes(ext));
   const hasText = Boolean(doc.textId || doc.text || isPlain);
-  let remembered = sessionPages.get(readFile);
-  if (!remembered) { remembered = new Map(); sessionPages.set(readFile, remembered); }
-  let page = remembered.get(doc.id) || 1;
+  if (!positions) {
+    positions = sessionPositions.get(readFile);
+    if (!positions) { positions = Object.create(null); sessionPositions.set(readFile, positions); }
+  }
+  const key = viewId + '/' + doc.id;
+  const saved = positions[key] || (viewId !== 'main' && positions['main/' + doc.id]) || {};
+  const explicitPage = hasPdf && Number.isInteger(initialPage) && initialPage > 0;
+  let page = explicitPage ? initialPage : Math.max(1, Math.floor(Number(saved.page) || 1));
   let pages = Math.max(1, Number(doc.pages) || 1);
-  let mode = hasPdf ? 'page' : isImage ? 'image' : hasText ? 'text' : 'file';
-  let generation = 0, zoom = 1, activeTask, loadingTask, pdfPromise, textPromise, rawPromise, imagePromise;
-  let pixelsAt = 0, resizeTimer, searchPages = [], query = '';
+  const defaultMode = hasPdf ? 'page' : isImage ? 'image' : hasText ? 'text' : 'file';
+  let mode = !explicitPage && saved.mode === 'text' && hasText ? 'text' : defaultMode;
+  let zoom = Math.min(2.5, Math.max(0.5, Number(saved.zoom) || 1));
+  let point = explicitPage ? {} : saved.point || {};
+  let readyToMeasure = false, contentReady = false, scrollTimer, lastHeight = 0;
+  let generation = 0, activeTask, loadingTask, pdfPromise, textPromise, rawPromise, imagePromise;
+  let pixelsAt = 0, resizeTimer, searchPages = [], indexedQuery = null;
+  let query = typeof saved.query === 'string' ? saved.query.slice(0, 300) : '';
   const urls = [];
   const workspace = element('div', 'hr-viewer');
   const toolbar = element('div', 'hr-toolbar');
@@ -84,7 +132,7 @@ export async function renderReader({container, doc, readFile, signal}) {
   const original = button('Download original file', 'Download', download);
   const zoomOut = button('Zoom out', '−', () => changeZoom(-0.25));
   const zoomIn = button('Zoom in', '+', () => changeZoom(0.25));
-  const zoomReset = button('Fit to reader width', 'Fit', () => { zoom = 1; redraw(); });
+  const zoomReset = button('Fit to reader width', 'Fit', () => changeZoom(1 - zoom));
   const pageView = button('View original page layout', 'Page', () => switchMode('page'));
   const textView = button('Read or search extracted text', 'Text', () => switchMode('text'));
   const previous = button('Previous page', '‹', () => jump(page - 1));
@@ -109,7 +157,7 @@ export async function renderReader({container, doc, readFile, signal}) {
   const pageLabel = element('label', 'hr-page-label', 'Page ');
   pageLabel.append(pageInput);
   const searchInput = element('input', 'hr-find');
-  searchInput.type = 'search'; searchInput.placeholder = 'Find in this document';
+  searchInput.type = 'search'; searchInput.maxLength = 300; searchInput.value = query; searchInput.placeholder = 'Find in this document';
   searchInput.setAttribute('aria-label','Find text in this document');
   const searchStatus = element('span','hr-find-status');
   const previousHit = button('Previous matching page','‹',() => moveHit(-1));
@@ -203,20 +251,64 @@ export async function renderReader({container, doc, readFile, signal}) {
     const index = searchPages.indexOf(page);
     const unit = count === 1 ? 'page' : 'pages';
     searchStatus.textContent = count ? (index >= 0 ? (index + 1) + ' / ' + count : String(count)) + ' ' + unit : 'No matches';
-    remembered.set(doc.id, page);
+  }
+
+  function viewportAvailable() { return stage.clientWidth > 0 && stage.clientHeight > 0; }
+
+  function capturePoint(withAnchor = true) {
+    if (!readyToMeasure || !viewportAvailable()) return;
+    // A normalized full-page offset also follows the same region when zoom or pane size changes.
+    const x = stage.scrollLeft / (stage.scrollWidth || 1);
+    const y = stage.scrollTop / (stage.scrollHeight || 1);
+    point = {x, y};
+    if (withAnchor && mode === 'text' && stage.scrollTop > 0) {
+      const anchor = textAnchor(stage, stage.querySelector('.hr-plain'));
+      if (anchor) point.anchor = anchor;
+    }
+  }
+
+  function storePlace() {
+    const value = {page, mode, zoom, query: searchInput.value.trim(), point};
+    if (JSON.stringify(positions[key]) === JSON.stringify(value)) return;
+    positions[key] = value;
+    onPositionChange?.();
+  }
+
+  function flushPosition() {
+    clearTimeout(scrollTimer);
+    capturePoint();
+    storePlace();
+  }
+
+  function applyPoint(revealMatch) {
+    if (!viewportAvailable()) return;
+    stage.scrollTo((Number(point.x) || 0) * stage.scrollWidth, (Number(point.y) || 0) * stage.scrollHeight);
+    if (mode === 'text') {
+      if (revealMatch) {
+        const mark = stage.querySelector('mark');
+        if (mark) stage.scrollTop += mark.getBoundingClientRect().top - stage.getBoundingClientRect().top - 16;
+      } else restoreTextAnchor(stage, stage.querySelector('.hr-plain'), point.anchor);
+    }
+    readyToMeasure = true;
+    capturePoint();
+    storePlace();
   }
 
   function clampPage(n) { return Math.max(1, Math.min(Number.isFinite(n) ? Math.floor(n) : page, pages)); }
-  function jump(n) {
+  function jump(n, forceOriginal = false) {
     const target = clampPage(n);
-    if (target === page) { updateControls(); return; }
-    page = target; redraw();
+    if (forceOriginal && hasPdf) mode = 'page';
+    if (target === page && !forceOriginal) { updateControls(); return; }
+    page = target; point = {}; redraw();
   }
   function switchMode(to) {
     if (mode === to) return;
+    capturePoint();
+    point = {x: point.x, y: point.y};
     mode = to; redraw();
   }
   function changeZoom(step) {
+    capturePoint();
     zoom = Math.max(0.5, Math.min(zoom + step, 2.5));
     redraw();
   }
@@ -224,7 +316,17 @@ export async function renderReader({container, doc, readFile, signal}) {
     if (!searchPages.length) return;
     let index = searchPages.indexOf(page);
     if (index < 0) index = step > 0 ? -1 : 0;
-    page = searchPages[(index + step + searchPages.length) % searchPages.length]; redraw();
+    page = searchPages[(index + step + searchPages.length) % searchPages.length]; point = {}; redraw(true);
+  }
+
+  function indexQuery(textPages) {
+    if (indexedQuery === query) return;
+    indexedQuery = query;
+    const folded = query.toLowerCase();
+    searchPages = [];
+    if (folded) textPages.forEach((text, i) => {
+      if (text.toLowerCase().includes(folded)) searchPages.push(i + 1);
+    });
   }
 
   async function search() {
@@ -232,13 +334,10 @@ export async function renderReader({container, doc, readFile, signal}) {
     const textPages = await getTextPages();
     if (signal.aborted || requested !== searchInput.value.trim()) return;
     query = requested;
-    const folded = query.toLowerCase();
-    searchPages = [];
-    if (folded) textPages.forEach((text, i) => {
-      if (text.toLowerCase().includes(folded)) searchPages.push(i + 1);
-    });
+    indexQuery(textPages);
     if (searchPages.length && !searchPages.includes(page)) page = searchPages[0];
-    redraw();
+    if (query) point = {};
+    redraw(Boolean(query));
   }
 
   function appendMarked(node, text) {
@@ -254,7 +353,9 @@ export async function renderReader({container, doc, readFile, signal}) {
     node.append(document.createTextNode(text.slice(last)));
   }
 
-  async function redraw() {
+  async function redraw(revealMatch = false) {
+    readyToMeasure = false; contentReady = false;
+    clearTimeout(scrollTimer);
     const version = ++generation;
     const current = () => !signal.aborted && version === generation;
     activeTask?.cancel(); activeTask = null;
@@ -293,6 +394,9 @@ export async function renderReader({container, doc, readFile, signal}) {
         sheet.style.width = canvas.style.width;
         sheet.append(canvas);
         stage.replaceChildren(sheet);
+        contentReady = true;
+        applyPoint(false);
+        if (viewportAvailable() && Math.abs(stage.clientWidth - pixelsAt) >= 3) { redraw(); return; }
         const targets = await pdfPage.getAnnotations({intent:'display'}).catch(() => []);
         if (!current()) return;
         for (const annotation of targets) {
@@ -318,6 +422,7 @@ export async function renderReader({container, doc, readFile, signal}) {
         const textPages = await getTextPages();
         if (!current()) return;
         pages = Math.max(1,textPages.length); page = clampPage(page);
+        indexQuery(textPages);
         const text = textPages[page - 1]?.trim();
         if (!text) {
           stage.replaceChildren(element('p','hr-message', hasPdf ? 'This page is image-only. Select Page to see the original.' : 'This document has no readable text.'));
@@ -327,7 +432,6 @@ export async function renderReader({container, doc, readFile, signal}) {
           const content = element('div', 'hr-plain');
           appendMarked(content, text); article.append(content);
           stage.replaceChildren(article);
-          if (query) article.querySelector('mark')?.scrollIntoView({block:'nearest',inline:'nearest'});
         }
       } else if (mode === 'image') {
         if (!imagePromise) imagePromise = getRaw().then(blob => {
@@ -338,17 +442,23 @@ export async function renderReader({container, doc, readFile, signal}) {
         if (!current() || !url) return;
         const image = element('img','hr-image'); image.alt = documentName; image.src = url;
         image.style.width = zoom * 100 + '%';
+        await image.decode();
+        if (!current()) return;
         stage.replaceChildren(image);
       } else {
         stage.replaceChildren(element('p','hr-message','Download the original to view this file on your device.'));
       }
-      if (current()) updateControls();
+      if (current()) {
+        contentReady = true;
+        if (mode !== 'page') applyPoint(revealMatch === true);
+        updateControls();
+      }
     } catch (error) {
       if (!current() || error.name === 'RenderingCancelledException') return;
       errorActive = true;
       const message = element('div','hr-message');
       message.append(element('p','', hasText && mode === 'page' ? 'Page view could not open. Switch to Text or download the original.' : 'This document could not open. Retry or download the original.'));
-      message.append(button('Retry opening document','Retry',redraw));
+      message.append(button('Retry opening document','Retry',() => redraw()));
       stage.replaceChildren(message);
       updateControls();
     }
@@ -372,13 +482,38 @@ export async function renderReader({container, doc, readFile, signal}) {
       event.preventDefault(); jump(page + (event.key === 'ArrowRight' ? 1 : -1));
     }
   });
+  stage.addEventListener('scroll', () => {
+    if (!readyToMeasure || !viewportAvailable()) return;
+    capturePoint(false);
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(flushPosition, 150);
+  }, {passive: true});
+
+  container.addEventListener('hearing:flush-position', flushPosition, {signal});
+  container.addEventListener('hearing:go-to-page', event => {
+    const target = event.detail?.page;
+    if (hasPdf && Number.isInteger(target) && target > 0) jump(target, true);
+  }, {signal});
+
   const resize = new ResizeObserver(() => {
-    if (!pixelsAt || mode !== 'page' || errorActive || Math.abs(stage.clientWidth - pixelsAt) < 4) return;
-    clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!signal.aborted) redraw(); }, 100);
+    if (!viewportAvailable() || errorActive || !contentReady) return;
+    const width = stage.clientWidth, height = stage.clientHeight;
+    const widthChanged = Math.abs(width - pixelsAt) >= 3;
+    const heightChanged = Math.abs(height - lastHeight) >= 3;
+    lastHeight = height;
+    if (mode !== 'page') pixelsAt = width;
+    if (!widthChanged && !heightChanged) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (signal.aborted || !viewportAvailable()) return;
+      if (mode === 'page' && widthChanged) redraw();
+      else if (readyToMeasure || mode === 'image' || mode === 'text') applyPoint(false);
+    }, 100);
   });
   resize.observe(stage);
   signal.addEventListener('abort', () => {
-    generation++; resize.disconnect(); clearTimeout(findTimer); clearTimeout(resizeTimer);
+    flushPosition();
+    generation++; resize.disconnect(); clearTimeout(findTimer); clearTimeout(resizeTimer); clearTimeout(scrollTimer);
     activeTask?.cancel(); loadingTask?.destroy().catch(() => {});
     for (const url of urls) URL.revokeObjectURL(url);
     workspace.remove();
