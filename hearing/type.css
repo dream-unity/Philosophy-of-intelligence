@@ -1,0 +1,7 @@
+@font-face { font-family:'Desk Sans'; src:url('./type/dm-sans-400Regular.woff') format('woff'); font-weight:100 550; font-display:swap; }
+@font-face { font-family:'Desk Sans'; src:url('./type/dm-sans-700Bold.woff') format('woff'); font-weight:551 900; font-display:swap; }
+@font-face { font-family:'Desk Serif'; src:url('./type/lora-400Regular.woff') format('woff'); font-weight:400; font-display:swap; }
+@font-face { font-family:'Desk Serif'; src:url('./type/lora-400Regular_Italic.woff') format('woff'); font-weight:400; font-style:italic; font-display:swap; }
+.entry-surface,.entry-surface input,.entry-surface button,#entry-key,#entry-open,.hd-app,.hd-index h2,.hd-notes h2,.hr-viewer,.hr-viewer button.hr-button,.hr-viewer .hr-find,.hr-viewer .hr-page-number,.hr-viewer .hr-places,.hr-folio,.hr-plain,.hr-message { font-family:'Desk Sans',system-ui,sans-serif; }
+.hd-app .hd-note-input { font-family:'Desk Sans',system-ui,sans-serif !important; }
+.entry-cover-title,.entry-panel h1,.hd-app .hd-title,.hd-app .hd-doc-title { font-family:'Desk Serif',Georgia,serif; }

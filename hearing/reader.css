@@ -1,0 +1,38 @@
+.hr-viewer{display:flex;flex-flow:column nowrap;isolation:isolate;min-height:0;height:100%;width:100%;background:#dfdfd5;color:#1c3734;font-family:system-ui,-apple-system,sans-serif;--hr-border:#c9cfc5;--hr-dark:#163e3b}
+.hr-viewer *{box-sizing:border-box}
+.hr-viewer [hidden]{display:none!important}
+.hr-toolbar,.hr-searchbar{background:#f4f4eb;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:7px 13px;flex:none;border-bottom:1px solid var(--hr-border)}
+.hr-toggle,.hr-page-controls,.hr-actions,.hr-zoom,.hr-match-controls{display:flex;align-items:center;gap:4px;flex:none}
+.hr-toggle{background:#e6e9de;border-radius:6px;padding:2px;gap:0}
+.hr-actions{margin-left:auto;gap:8px}
+.hr-viewer button.hr-button,.hr-viewer .hr-find,.hr-viewer .hr-page-number{font:500 13px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:0;text-transform:none;border-radius:4px;border:1px solid #bac3ba;background:#f9faf4;color:#1d413d;padding:3px 8px;min-width:32px;height:34px;cursor:pointer;box-shadow:none}
+.hr-viewer button.hr-button:focus-visible,.hr-viewer input:focus-visible,.hr-stage:focus-visible{outline:2px solid #10756c;outline-offset:1px}
+.hr-viewer button.hr-button:hover{background:#e3e9df}
+.hr-viewer button.hr-button:disabled{opacity:.37;cursor:default}
+.hr-toggle button.hr-button{border:0;background:transparent;min-width:40px;height:30px}
+.hr-toggle button.hr-button[aria-pressed=true]{background:#255751;color:#fff}
+.hr-page-controls>button.hr-button,.hr-zoom>button.hr-button:first-child,.hr-zoom>button.hr-button:last-child,.hr-match-controls>button.hr-button{font-size:18px;padding:1px 5px}
+.hr-page-label,.hr-page-total,.hr-find-status{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hr-page-label{display:inline-flex;align-items:center;gap:4px;margin:0}
+.hr-viewer input.hr-page-number{padding:2px 1px;width:43px;text-align:center;-moz-appearance:textfield;appearance:textfield;cursor:text}
+.hr-page-number::-webkit-inner-spin-button,.hr-page-number::-webkit-outer-spin-button{appearance:none}
+.hr-page-total{margin:0 3px 0 0}
+.hr-searchbar{flex-wrap:nowrap}
+.hr-viewer input.hr-find{flex:1;min-width:50px;max-width:450px;cursor:text;background:#fff}
+.hr-stage{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;flex:1;min-height:0;position:relative;align-content:start;background:#dfdfd5;padding:14px 0 22px}
+.hr-paper,.hr-text,.hr-image{margin:0 auto;display:block}
+.hr-paper{background:#fff;box-shadow:0 2px 10px #18292330}
+.hr-image{height:auto;object-fit:contain;max-width:none}
+.hr-text{max-width:860px;background:#fffef9;color:#192a28;padding:clamp(15px,4vw,44px);line-height:1.55;min-height:100%;overflow-wrap:anywhere}
+.hr-folio{font:600 11px/1.2 system-ui;text-transform:uppercase;letter-spacing:.1em;color:#526760;margin:0 0 15px;border-bottom:1px solid #d9dfd5;padding-bottom:12px}
+.hr-plain{white-space:pre-wrap;font:normal 15px/1.55 system-ui,-apple-system,sans-serif}
+.hr-plain mark{background:#f4db80;color:#213735}
+.hr-message{padding:24px 16px;text-align:center;font:normal 14px/1.6 system-ui;color:#425b55}
+.hr-live:empty{display:none}
+.hr-live{padding:5px 12px;color:#80330d;background:#fff1d6;font-size:13px}
+@media(max-width:650px){.hr-toolbar,.hr-searchbar{padding:5px 7px;gap:5px}.hr-stage{padding-top:7px}.hr-actions{gap:4px}.hr-viewer button.hr-button{min-width:30px}.hr-page-label{font-size:0;gap:0}.hr-toggle button.hr-button{min-width:35px}.hr-page-controls,.hr-zoom{gap:3px}}
+.hr-viewer .hr-places{min-width:62px;width:78px;height:34px;font:500 12px/1.2 system-ui;color:#1d413d;background:#f9faf4;border:1px solid #bac3ba;border-radius:4px;padding:0 4px}
+.hr-places option{white-space:pre;color:#1c3734}
+.hr-page-sheet{position:relative;background:white;margin:0 auto}
+.hr-viewer button.hr-page-link{position:absolute;display:block;border:0;border-radius:0;margin:0;padding:0;min-width:0;min-height:0;background:transparent;cursor:pointer;box-shadow:none}
+.hr-viewer button.hr-page-link:hover,.hr-viewer button.hr-page-link:focus-visible{background:#40a58b20;outline:1px solid #237c6e}
