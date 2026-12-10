@@ -1,9 +1,12 @@
-import {unlock} from './vault.js';
+import {openVault} from './vault.js';
 import {openDesk} from './desk.js';
+import {createInstallController} from './pwa.js';
 
 const root = document.querySelector('#app');
 const template = document.querySelector('#entry-view');
 const base = new URL('./', import.meta.url);
+const installController = createInstallController();
+let unsubscribeInstall = null;
 
 // Resolve only after this scope's worker has installed its complete reading shell.
 async function offlineWorker() {
@@ -24,6 +27,7 @@ async function offlineWorker() {
   }
   return worker;
 }
+
 async function cachedShell() {
   const worker = await offlineWorker();
   return new Promise((resolve,reject) => {
@@ -33,28 +37,84 @@ async function cachedShell() {
     worker.postMessage({type:'check-shell'}, [channel.port2]);
   });
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('sw.js',base), {scope:base.href,updateViaCache:'none'}).catch(() => {});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register(new URL('sw.js', base), {scope:base.href, updateViaCache:'none'}).catch(() => {});
+}
 
 function showEntry() {
-  document.title = 'Private reading room';
+  unsubscribeInstall?.();
+  unsubscribeInstall = null;
+  document.title = 'The reading room';
   root.replaceChildren(template.content.cloneNode(true));
-  const code = root.querySelector('#entry-key');
-  const toggle = root.querySelector('#entry-show');
+
+  const openBtn = root.querySelector('#entry-open');
+  const installBtn = root.querySelector('#entry-install');
   const status = root.querySelector('#entry-status');
-  const submit = root.querySelector('#entry-open');
-  toggle.addEventListener('click', () => {
-    const reveal = code.type === 'password';
-    code.type = reveal ? 'text' : 'password'; toggle.textContent = reveal ? 'Hide' : 'Show';
-    toggle.setAttribute('aria-pressed', String(reveal)); toggle.setAttribute('aria-label', `${reveal ? 'Hide' : 'Show'} access code`);
+  const installDialog = root.querySelector('#install-dialog');
+  const dialogTitle = root.querySelector('#install-dialog-title');
+  const dialogLead = root.querySelector('#install-dialog-lead');
+  const dialogSteps = root.querySelector('#install-dialog-steps');
+  const dialogClose = root.querySelector('#install-dialog-close');
+  const dialogDone = root.querySelector('#install-dialog-done');
+
+  function setStatus(message, info = false) {
+    status.textContent = message || '';
+    status.classList.toggle('is-info', Boolean(info));
+  }
+
+  unsubscribeInstall = installController.subscribe((state) => {
+    if (!installBtn.isConnected) return;
+    installBtn.hidden = state.installed;
   });
-  root.querySelector('form').addEventListener('submit', async e => {
-    e.preventDefault(); if (submit.disabled) return;
-    submit.disabled = true; status.textContent = 'Opening your workspace…';
+
+  function closeInstallDialog() {
+    if (installDialog.open) installDialog.close();
+    installBtn.focus({preventScroll: true});
+  }
+
+  dialogClose.addEventListener('click', closeInstallDialog);
+  dialogDone.addEventListener('click', closeInstallDialog);
+  installDialog.addEventListener('click', (event) => {
+    if (event.target !== installDialog) return;
+    const rect = installDialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+      closeInstallDialog();
+    }
+  });
+
+  installBtn.addEventListener('click', async () => {
     try {
-      if (!crypto.subtle) throw new Error('Open this page over HTTPS in a current browser.');
-      const vault = await unlock(code.value.trim());
-      code.value = ''; status.textContent = '';
+      const result = await installController.triggerInstall();
+      if (result.outcome === 'accepted') {
+        setStatus('App downloaded to this device.', true);
+      } else if (result.outcome === 'guide' && result.instructions) {
+        dialogTitle.textContent = result.instructions.heading;
+        dialogLead.textContent = result.instructions.lead;
+        const items = result.instructions.steps.map((step) => {
+          const li = document.createElement('li');
+          li.textContent = step;
+          return li;
+        });
+        dialogSteps.replaceChildren(...items);
+        installDialog.showModal();
+        dialogDone.focus({preventScroll: true});
+      }
+    } catch {
+      setStatus('Unable to start app installation in this browser.');
+    }
+  });
+
+  openBtn.addEventListener('click', async () => {
+    if (openBtn.disabled) return;
+    openBtn.disabled = true;
+    setStatus('Opening your workspace…', true);
+    try {
+      const vault = await openVault();
+      setStatus('');
       document.title = 'Friday December 11th Hearing';
+      unsubscribeInstall?.();
+      unsubscribeInstall = null;
       const cacheOffline = async (progress, scope) => {
         if (!await cachedShell()) throw new Error('The offline reader is incomplete. Reopen the page while connected and retry.');
         return vault.cacheOffline(progress, scope);
@@ -65,14 +125,26 @@ function showEntry() {
         const ready = await cachedShell().catch(() => false);
         return {...result, ready};
       };
-      await openDesk({root, ...vault, cacheOffline, onDiskStatus, lock:() => location.reload()});
+      await openDesk({
+        root,
+        ...vault,
+        cacheOffline,
+        onDiskStatus,
+        lock: () => showEntry()
+      });
     } catch (error) {
-      if (!root.contains(code)) showEntry();
-      const feedback = root.querySelector('#entry-status');
-      if (feedback) feedback.textContent = error?.message || 'Unable to open the workspace. Check the code and connection.';
-      submit.disabled = false; code.select();
+      if (!root.contains(openBtn)) {
+        showEntry();
+        return;
+      }
+      setStatus(error?.message || 'Unable to open the workspace. Check your connection and try again.');
+      openBtn.disabled = false;
     }
   });
 }
-window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) location.reload();
+});
+
 showEntry();

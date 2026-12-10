@@ -1,5 +1,39 @@
-const CACHE = 'reading-shell-c22dc6ccd759f622';
-const FILES = ["desk.css","desk.js","entry.css","entry.js","index.html","jump-links.css","jump-links.js","pdf-engine/CGATS001Compat-v2-micro.icc","pdf-engine/LICENSE.txt","pdf-engine/RESOURCE-LICENSES.txt","pdf-engine/openjpeg_nowasm_fallback.js","pdf-engine/pdf.js","pdf-engine/pdf.worker.js","pdf-engine/qcms_bg.wasm","pdf-engine/resources.bin","reader.css","reader.js","type/dm-sans-400Regular.woff","type/dm-sans-700Bold.woff","type/dm-sans-OFL.txt","type/lora-400Regular.woff","type/lora-400Regular_Italic.woff","type/lora-OFL.txt","type.css","vault.js"];
+const CACHE = 'reading-shell-pwa-v3';
+const FILES = [
+  "desk.css",
+  "desk.js",
+  "entry.css",
+  "entry.js",
+  "icons/apple-touch-icon.png",
+  "icons/icon-192.png",
+  "icons/icon-512.png",
+  "icons/icon-maskable-512.png",
+  "icons/icon-maskable.svg",
+  "icons/icon.svg",
+  "index.html",
+  "jump-links.css",
+  "jump-links.js",
+  "manifest.webmanifest",
+  "pdf-engine/CGATS001Compat-v2-micro.icc",
+  "pdf-engine/LICENSE.txt",
+  "pdf-engine/RESOURCE-LICENSES.txt",
+  "pdf-engine/openjpeg_nowasm_fallback.js",
+  "pdf-engine/pdf.js",
+  "pdf-engine/pdf.worker.js",
+  "pdf-engine/qcms_bg.wasm",
+  "pdf-engine/resources.bin",
+  "pwa.js",
+  "reader.css",
+  "reader.js",
+  "type/dm-sans-400Regular.woff",
+  "type/dm-sans-700Bold.woff",
+  "type/dm-sans-OFL.txt",
+  "type/lora-400Regular.woff",
+  "type/lora-400Regular_Italic.woff",
+  "type/lora-OFL.txt",
+  "type.css",
+  "vault.js"
+];
 const HERE = self.registration.scope;
 const absolute = name => new URL(name,HERE).href;
 const urls = new Set(FILES.map(absolute));

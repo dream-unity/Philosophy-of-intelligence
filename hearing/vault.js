@@ -1,24 +1,24 @@
 const DATA = new URL('./data/', import.meta.url);
 const HEADER = new URL('header.json', DATA).href;
-const CACHE = `hearing-encrypted-data-v1:${DATA.pathname}`;
-const encoder = new TextEncoder();
+const CACHE = `hearing-data-v2:${DATA.pathname}`;
+const LEGACY_CACHE = `hearing-encrypted-data-v1:${DATA.pathname}`;
+const OPEN_NOTES_STORAGE = `hearing:notes:open:v1:${DATA.pathname}`;
 const decoder = new TextDecoder();
 const HEADER_LIMIT = 8_192;
-
-function accessCode(value) {
-  const code = String(value).toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
-  if (!/^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{40}$/.test(code)) {
-    throw new Error('Enter all 40 characters of your access key. Spaces and dashes are optional.');
-  }
-  return code;
-}
 
 function hex(bytes) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function encryptedCache() {
+async function verifyBytes(bytes, entry) {
+  if (bytes.byteLength !== entry.size) return false;
+  if (!globalThis.crypto?.subtle) return true;
+  return hex(await crypto.subtle.digest('SHA-256', bytes)) === entry.digest;
+}
+
+async function dataCache() {
   try {
+    caches.delete(LEGACY_CACHE).catch(() => undefined);
     return await caches.open(CACHE);
   } catch {
     return null;
@@ -30,16 +30,19 @@ function verifiedEntry(entry, kind) {
     Number.isSafeInteger(entry.size) && entry.size > 0;
 }
 
+export function parseHeaderObject(header) {
+  if (!header || typeof header !== 'object') throw new Error('Invalid document index.');
+  if (header.encryption === 'none' && verifiedEntry(header.index, 'i')) {
+    return { ...header, open: true };
+  }
+  throw new Error('Invalid document index.');
+}
+
 async function parseHeader(response) {
   if (!response?.ok) throw new Error('The document index is unavailable.');
   const raw = await response.text();
   if (raw.length > HEADER_LIMIT) throw new Error('Invalid document index.');
-  const header = JSON.parse(raw);
-  if (header.version !== 1 || header.iterations !== 600000 || !verifiedEntry(header.index, 'i') ||
-      typeof header.salt !== 'string' || !/^[a-zA-Z\d+/]{43}=$/.test(header.salt)) {
-    throw new Error('Invalid document index.');
-  }
-  return header;
+  return parseHeaderObject(JSON.parse(raw));
 }
 
 async function getHeader(cache) {
@@ -65,7 +68,7 @@ function makeReader(cache) {
       const response = await cache.match(url).catch(() => undefined);
       if (response) {
         const candidate = await response.arrayBuffer();
-        if (candidate.byteLength === entry.size && hex(await crypto.subtle.digest('SHA-256', candidate)) === entry.digest) {
+        if (await verifyBytes(candidate, entry)) {
           bytes = candidate;
           stored = true;
         } else {
@@ -78,7 +81,7 @@ function makeReader(cache) {
       try { response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch { /* Report below. */ }
       if (!response?.ok) throw new Error('This file is unavailable on this device. Reconnect and open it again.');
       bytes = await response.arrayBuffer();
-      if (bytes.byteLength !== entry.size || hex(await crypto.subtle.digest('SHA-256', bytes)) !== entry.digest) {
+      if (!(await verifyBytes(bytes, entry))) {
         throw new Error('The download was incomplete or damaged. Reconnect and try again.');
       }
     }
@@ -95,46 +98,21 @@ function makeReader(cache) {
     return bytes;
   }
 
-  return async function readEncrypted(entry, mustSave = false) {
+  return async function readPack(entry, mustSave = false) {
     if (!mustSave && recent.has(entry.file)) return recent.get(entry.file);
-    // Separate requests when persistence is required, so a best-effort background write cannot report offline success.
     const requestId = `${entry.file}:${mustSave ? 'save' : 'read'}`;
     if (!pending.has(requestId)) pending.set(requestId, obtain(entry, mustSave).finally(() => pending.delete(requestId)));
     return pending.get(requestId);
   };
 }
 
-function decrypt(key, sealed, aad) {
-  const bytes = sealed instanceof Uint8Array ? sealed : new Uint8Array(sealed);
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: encoder.encode(aad) }, key, bytes.subarray(12));
-}
-
-function toBase64(bytes) {
-  let raw = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x4000) {
-    raw += String.fromCharCode(...bytes.subarray(offset, offset + 0x4000));
-  }
-  return btoa(raw);
-}
-
-function fromBase64(value) {
-  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-}
-
-async function stateStore(code) {
-  // This origin-bound key remains stable when the documents are rebuilt using the same access code.
-  const namespace = `hearing-notes-v1:${DATA.href}`;
-  const material = await crypto.subtle.importKey('raw', encoder.encode(code), 'HKDF', false, ['deriveKey']);
-  const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(namespace), info: encoder.encode('private-device-state') },
-    material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  const tag = hex(await crypto.subtle.digest('SHA-256', encoder.encode(`${namespace}:${code}`))).slice(0, 32);
-  const storageKey = `hearing:notes:v1:${tag}`;
+function openStateStore() {
   let lastRaw = null;
   let loaded = false;
   let writes = Promise.resolve();
 
   async function loadState() {
-    const raw = localStorage.getItem(storageKey);
+    const raw = localStorage.getItem(OPEN_NOTES_STORAGE);
     if (raw === null) {
       lastRaw = raw;
       loaded = true;
@@ -142,9 +120,9 @@ async function stateStore(code) {
     }
     let result;
     try {
-      result = JSON.parse(decoder.decode(await decrypt(key, fromBase64(raw), namespace)));
+      result = JSON.parse(raw);
     } catch {
-      throw new Error('The saved notes on this device could not be unlocked. Their stored copy has been preserved.');
+      throw new Error('The saved notes on this device could not be read. Their stored copy has been preserved.');
     }
     lastRaw = raw;
     loaded = true;
@@ -152,50 +130,40 @@ async function stateStore(code) {
   }
 
   function saveState(state) {
-    const snapshot = encoder.encode(JSON.stringify(state));
+    const next = JSON.stringify(state);
     async function write() {
       if (!loaded) await loadState();
-      const nonce = crypto.getRandomValues(new Uint8Array(12));
-      const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: encoder.encode(namespace) }, key, snapshot));
-      const sealed = new Uint8Array(nonce.length + encrypted.length);
-      sealed.set(nonce);
-      sealed.set(encrypted, nonce.length);
-      const next = toBase64(sealed);
       function commit() {
-        if (localStorage.getItem(storageKey) !== lastRaw) {
+        if (localStorage.getItem(OPEN_NOTES_STORAGE) !== lastRaw) {
           throw new Error('Another tab has saved notes. Export your edits in this tab before reopening the workspace.');
         }
-        try { localStorage.setItem(storageKey, next); } catch { throw new Error('Notes could not be saved on this device. Export a copy before closing.'); }
+        try { localStorage.setItem(OPEN_NOTES_STORAGE, next); } catch { throw new Error('Notes could not be saved on this device. Export a copy before closing.'); }
         lastRaw = next;
       }
-      if (navigator.locks?.request) await navigator.locks.request(storageKey, commit);
+      if (navigator.locks?.request) await navigator.locks.request(OPEN_NOTES_STORAGE, commit);
       else commit();
     }
     const operation = writes.then(write);
     writes = operation.catch(() => undefined);
     return operation;
   }
+
   return { loadState, saveState };
 }
 
-export async function unlock(value) {
-  if (!globalThis.crypto?.subtle) throw new Error('Open this page over HTTPS in a browser that supports encrypted documents.');
-  const code = accessCode(value);
-  const cache = await encryptedCache();
+export async function openVault() {
+  const cache = await dataCache();
   const header = await getHeader(cache);
-  const readEncrypted = makeReader(cache);
-  const indexBytes = await readEncrypted(header.index);
-  const material = await crypto.subtle.importKey('raw', encoder.encode(code), 'PBKDF2', false, ['deriveKey']);
-  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', iterations: header.iterations, salt: fromBase64(header.salt) },
-    material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const readPack = makeReader(cache);
+  const indexBytes = await readPack(header.index);
   let index;
   try {
-    index = JSON.parse(decoder.decode(await decrypt(key, indexBytes, 'hearing-index-v1')));
+    index = JSON.parse(decoder.decode(indexBytes));
   } catch {
-    throw new Error('That access key could not unlock the hearing documents. Check the key and try again.');
+    throw new Error('The document index could not be read.');
   }
   if (!Array.isArray(index.manifest?.docs) || !Array.isArray(index.packs) || !index.packs.every((item) => verifiedEntry(item, 'p'))) {
-    throw new Error('The encrypted document index could not be read.');
+    throw new Error('The document index could not be read.');
   }
   const headerResponse = () => new Response(JSON.stringify(header), { headers: { 'Content-Type': 'application/json' } });
   if (cache) await cache.put(HEADER, headerResponse()).catch(() => undefined);
@@ -205,10 +173,9 @@ export async function unlock(value) {
     const { digest, mime } = index.files[id];
     const segments = index.objects[digest];
     const parts = [];
-    for (const [ordinal, [pack, offset, size]] of segments.entries()) {
-      const packed = await readEncrypted(index.packs[pack]);
-      const segment = new Uint8Array(packed, offset, size);
-      parts.push(await decrypt(key, segment, `hearing-file-v1/${digest}/${ordinal}`));
+    for (const [pack, offset, size] of segments) {
+      const packed = await readPack(index.packs[pack]);
+      parts.push(new Uint8Array(packed, offset, size));
     }
     return new Blob(parts, { type: mime });
   }
@@ -283,7 +250,7 @@ export async function unlock(value) {
       for (let offset = 0; offset < missing.length; offset += 3) {
         const batch = missing.slice(offset, offset + 3);
         const results = await Promise.allSettled(batch.map(async (item) => {
-          await readEncrypted(item, true);
+          await readPack(item, true);
           completed += 1;
           downloaded += item.size;
           onProgress(progress(selection, completed, downloaded, true));
@@ -304,5 +271,5 @@ export async function unlock(value) {
     return (await status(getCollection(scope))).state;
   }
 
-  return { manifest: index.manifest, readFile, ...await stateStore(code), cacheOffline, onDiskStatus };
+  return { manifest: index.manifest, readFile, ...openStateStore(), cacheOffline, onDiskStatus };
 }

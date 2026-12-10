@@ -150,7 +150,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     option.addEventListener('click',()=>startOffline(name));
     offlinePopover.append(option);
   }
-  const lockBtn = button('Lock','lock',lockDesk,'hd-top-button hd-lock');
+  const lockBtn = button('Front page','back',lockDesk,'hd-top-button hd-lock');
   commands.append(menu,notesToggle);
   if (cacheOffline && onDiskStatus) commands.append(offline);
   commands.append(lockBtn);
@@ -605,7 +605,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
   },{signal:scope.signal});
   if(readStateError) {
     noteInput.readOnly=true;time.disabled=true;
-    showMessage('Saved notes could not be read on this device. Lock and reopen the desk to retry.');
+    showMessage('Saved notes could not be read on this device. Return to the front page and reopen the desk to retry.');
     indicateSave('Existing notes could not be loaded.',true);
   } else indicateSave('On this device');
   updatePanels();
