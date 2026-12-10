@@ -42,6 +42,17 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(new URL('sw.js', base), {scope:base.href, updateViaCache:'none'}).catch(() => {});
 }
 
+function currentScript() {
+  const scriptFilename = 'Speaking-script-11-December.pdf';
+  const scriptPages = template.content.querySelectorAll('.script-page');
+  return {
+    id: 'oral-submission-11-december', filename: scriptFilename, title: 'Speaking script · updated opening and replies',
+    group: 'Hearing essentials', priority: 0, mime: 'application/pdf', pages: 2,
+    text: Array.from(scriptPages, section => Array.from(section.children, child => child.textContent).join('\n\n')).join('\f'),
+    bookmarks: [{title: 'Opening submission', page: 1}, {title: 'If asked', page: 2}]
+  };
+}
+
 function showEntry() {
   unsubscribeInstall?.();
   unsubscribeInstall = null;
@@ -110,7 +121,7 @@ function showEntry() {
     openBtn.disabled = true;
     setStatus('Opening your workspace…', true);
     try {
-      const vault = await openVault();
+      const vault = await openVault(currentScript());
       setStatus('');
       document.title = 'Friday December 11th Hearing';
       unsubscribeInstall?.();

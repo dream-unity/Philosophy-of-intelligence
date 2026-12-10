@@ -151,7 +151,7 @@ function openStateStore() {
   return { loadState, saveState };
 }
 
-export async function openVault() {
+export async function openVault(speakingScript) {
   const cache = await dataCache();
   const header = await getHeader(cache);
   const readPack = makeReader(cache);
@@ -169,6 +169,11 @@ export async function openVault() {
   if (cache) await cache.put(HEADER, headerResponse()).catch(() => undefined);
 
   async function readFile(id) {
+    if (id === speakingScript.id) {
+      const response = await fetch(new URL(speakingScript.filename, import.meta.url));
+      if (!response.ok) throw new Error('The speaking script could not be opened. Reconnect and try again.');
+      return response.blob();
+    }
     if (!Object.hasOwn(index.files, id)) throw new Error('The requested document is missing from the hearing index.');
     const { digest, mime } = index.files[id];
     const segments = index.objects[digest];
@@ -203,8 +208,8 @@ export async function openVault() {
   const hearingPacks = index.packs.filter((_, i) => essentialPacks.has(i));
   const archivePacks = index.packs.filter((_, i) => !essentialPacks.has(i));
   const collections = {
-    essentials: collection(hearingPacks, essentialDocuments.length),
-    all: collection([...hearingPacks, ...archivePacks], documents.length)
+    essentials: collection(hearingPacks, essentialDocuments.length + 1),
+    all: collection([...hearingPacks, ...archivePacks], documents.length + 1)
   };
   function getCollection(scope) {
     if (!Object.hasOwn(collections, scope)) throw new Error('Choose hearing essentials or the full archive.');
@@ -271,5 +276,9 @@ export async function openVault() {
     return (await status(getCollection(scope))).state;
   }
 
-  return { manifest: index.manifest, readFile, ...openStateStore(), cacheOffline, onDiskStatus };
+  // The service worker saves the current speaking script with the app shell.
+  const manifest = { ...index.manifest, docs: [speakingScript, ...documents.map(doc =>
+    doc.filename === '01-Speaking-script.pdf' ? { ...doc, title: 'Earlier speaking script · 11 December' } : doc
+  )] };
+  return { manifest, readFile, ...openStateStore(), cacheOffline, onDiskStatus };
 }

@@ -1,5 +1,6 @@
-const CACHE = 'reading-shell-pwa-v3';
+const CACHE = 'reading-shell-pwa-v4-oral-script';
 const FILES = [
+  "Speaking-script-11-December.pdf",
   "desk.css",
   "desk.js",
   "entry.css",

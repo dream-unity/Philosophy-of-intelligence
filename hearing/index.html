@@ -28,33 +28,42 @@
   <main id="app"></main>
   <template id="entry-view">
     <div class="entry-surface">
-      <div class="entry-cover">
-        <div class="entry-name"><span class="entry-mark" aria-hidden="true"><i></i><i></i><i></i></span>Hearing workspace</div>
-        <div class="entry-art" aria-hidden="true"><div class="entry-sheet entry-back"></div><div class="entry-sheet entry-middle"></div><div class="entry-sheet entry-front"><div class="entry-ruled"></div></div></div>
-        <div class="entry-cover-title">The reading<br><em>room.</em></div>
-      </div>
-      <section class="entry-panel" aria-labelledby="entry-heading">
-        <div class="entry-inner">
-          <span class="entry-emblem" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 8.5 16 11l11-2.5v15L16 26 5 23.5z"/>
-              <path d="M16 11v15"/>
-            </svg>
-          </span>
-          <h1 id="entry-heading">Open your workspace</h1>
-          <p class="entry-intro">Open the hearing documents and your notes directly, or download this page as an app for offline access.</p>
-          <div class="entry-actions">
-            <button id="entry-open" type="button">Open workspace <span aria-hidden="true">→</span></button>
-            <button id="entry-install" type="button" class="entry-install">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>
-              </svg>
-              <span>Download app</span>
-            </button>
-          </div>
-          <p id="entry-status" role="status" aria-live="polite"></p>
-        </div>
-      </section>
+      <header class="entry-toolbar">
+        <span class="entry-name">Hearing desk</span>
+        <nav class="entry-actions" aria-label="Hearing workspace">
+          <button id="entry-open" type="button">Documents &amp; notes</button>
+          <a class="entry-file" href="./Speaking-script-11-December.pdf" download>Download script</a>
+          <button id="entry-install" type="button" class="entry-install">Download app</button>
+        </nav>
+      </header>
+      <p id="entry-status" role="status" aria-live="polite"></p>
+      <article class="oral-script" aria-labelledby="script-title">
+        <p class="script-date">Friday 11 December 2026 · Directions hearing</p>
+        <h1 id="script-title">Speaking script</h1>
+        <section class="script-page" aria-label="Opening submission">
+          <p>Judicial Registrar, Michael Nicholas Letho. I appear for myself as defendant in the probate proceeding.</p>
+          <p>I rely on order 1 on page 2 of my proposed directions. I ask the Court to settle the sequence today. I ask that my application for limited administration pendente lite be determined or otherwise disposed of before any substantive part of Rohan’s substitution summons is heard, including at a common sitting. Evidence can be prepared in both proceedings in the meantime.</p>
+          <p>Rohan says at paragraph 58 that he should not be required to answer my application. At paragraphs 22 and 23, Anna asks to be substituted first and then heard on whether a limited administrator should be appointed.</p>
+          <p>My application raises a practical question. Who holds the remaining sale proceeds, and whose instructions would the holder require if the probate applicant changes? I ask the Court to address that before changing the applicant. A dated confirmation from the holder may narrow or resolve the application and save the estate the cost of a contested hearing.</p>
+          <p>If the Court leaves the sequence open today, I ask for my alternative order 1A. The substitution summons would stand over for directions only until the Court expressly settles the sequence. I ask for the earliest practicable coordinated directions, with liberty to apply and costs reserved.</p>
+        </section>
+        <section class="script-page script-replies"><h2>If asked</h2>
+          <h3>If both sides agree on February</h3>
+          <p>I agree on coordinated directions. The remaining difference is the order in which the two applications can be heard and decided. The APL’s first return is 16 February 2027.</p>
+          <h3>If asked about settlement</h3>
+          <p>I remain willing to resolve the matter by agreement. I have no concluded agreement to report. The directions I seek allow those discussions to continue.</p>
+          <h3>If asked about Rohan’s burden</h3>
+          <p>I recognise the burden Rohan describes. At paragraphs 100 to 102 he offers to account. Could the Court fix a date for the account and for confirmation from the holder? That may narrow what needs to be heard.</p>
+          <h3>If a change of lawyers is raised</h3>
+          <p>A change of representation could duplicate work at the estate’s expense. That is a reason to clarify the position on the funds promptly.</p>
+          <h3>If correspondence is relied on</h3>
+          <p>Rohan explains at paragraph 62 that his count includes emails addressed or copied to him. Could the plaintiff identify the particular messages and the finding sought? I ask for an opportunity to answer that evidence by affidavit.</p>
+          <h3>If the Court sets an evidence timetable</h3>
+          <p>I rely on orders 2 to 4 of my minute. Could the plaintiff first identify all material relied on and any alternative nominee by 18 December? I ask to answer by the later of 25 January or 21 days after compliance, with 14 days for evidence strictly in reply.</p>
+          <h3>If costs are sought today</h3>
+          <p>Both minutes propose costs reserved. If a different order is sought, may I hear its amount and basis and have an opportunity to respond?</p>
+        </section>
+      </article>
       <dialog id="install-dialog" class="install-dialog" aria-labelledby="install-dialog-title">
         <div class="install-dialog-head">
           <h2 id="install-dialog-title">Download Reading Room app</h2>
