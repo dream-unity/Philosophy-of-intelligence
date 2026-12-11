@@ -2,8 +2,11 @@ import {references} from './script-references.js';
 import {showSourcePreview} from './source-preview.js';
 
 const related = {
-  costFigures: [['accountsReply','Requests for the breakdown'], ['burden','Offer to account']],
-  accountsReply: [['costFigures','Costs breakdown'], ['confirmation','Dated confirmation']],
+  costFigures: [['costDifference','What the difference covers'], ['nilLiabilities','The 2024 inventory'], ['accountsReply','Requests for the breakdown']],
+  costDifference: [['costFigures','All three amounts'], ['burden','Offer to account'], ['accountsReply','Dated requests']],
+  nilLiabilities: [['costDifference','The 2026 proceeding costs'], ['annaCosts','Anna’s evidence']],
+  annaCosts: [['nilLiabilities','The original affidavit'], ['costFigures','Reported costs'], ['anna22','Anna’s request for substitution first']],
+  accountsReply: [['costFigures','Costs breakdown'], ['costDifference','Remaining claim'], ['confirmation','Dated confirmation']],
   serviceRecord: [['order2','What proposed order 2 adds'], ['timetable','Time to answer']],
   order2: [['serviceRecord','Affidavits already served'], ['order3','Time to answer']],
   order1: [['order1a','Order 1A'], ['february','February listing']],
@@ -52,6 +55,9 @@ function closeCard(restoreFocus) {
   endPreview();
   card.hidden = true;
   trigger.setAttribute('aria-expanded','false');
+  if (location.hash === '#source-' + trigger.dataset.card) {
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
   if (restoreFocus && trigger.isConnected) trigger.focus({preventScroll:true});
 }
 
@@ -228,6 +234,24 @@ document.addEventListener('keydown', event => {
   }
 });
 
+function openLinkedSource() {
+  const prefix = '#source-';
+  if (!location.hash.startsWith(prefix)) return;
+  const key = location.hash.slice(prefix.length);
+  if (!Object.hasOwn(references, key)) return;
+  const trigger = document.querySelector('#app .oral-script [data-card="' + CSS.escape(key) + '"]');
+  if (!trigger) return;
+  trigger.scrollIntoView({block:'center'});
+  if (active?.trigger !== trigger) trigger.click();
+  if (active) switchView(true);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', openLinkedSource, {once:true});
+} else {
+  openLinkedSource();
+}
+window.addEventListener('hashchange', openLinkedSource);
 window.addEventListener('resize',positionCard);
 window.addEventListener('scroll',positionCard,{passive:true});
 document.addEventListener('script-return',positionCard);

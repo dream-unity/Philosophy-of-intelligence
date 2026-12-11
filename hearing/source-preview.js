@@ -7,11 +7,13 @@ const sources = {
   "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b": {title: "Rohan’s affidavit and exhibits · 10 December", pages: {"1": 10, "6": 11, "10": 12, "11": 13, "18": 14, "37": 15}},
   "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b": {title: "Plaintiff’s proposed directions · 11 December", pages: {"3": 16}},
   "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824": {title: "Michael’s proposed directions · 11 December", pages: {"1": 17, "2": 18}},
-  "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0": {title: "Anna’s affidavit and exhibits · 10 December", pages: {"1": 19, "4": 20}},
+  "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0": {title: "Anna’s affidavit and exhibits · 10 December", pages: {"1": 19, "4": 20, "3": 25, "15": 26}},
   "oral-submission-11-december": {title: "Michael’s speaking script", pages: {"2": 21}},
+  "e8d1a92055dacc4832fbfd1aab8d0eb7d7fcfabb250e6df668fb8a1680e52742": {title: "Rohan’s executor affidavit · 16 May 2024", pages: {"2": 22, "3": 23}},
+  "9ca246d491ec76e879952f46a95af9e6fb5a9e1f092cb568a4b1e7a5991f9300": {title: "Inventory of assets and liabilities · 16 May 2024", pages: {"2": 24}},
 };
 
-// Verified source-line bounds, indexed by sheet and the opening letters of its cited passage.
+// Source-line bounds in thousandths of the displayed page.
 const highlights = {
   1: {
     "givedirectionsforanyoutstandings": [[571,701,924,715],[165,729,884,743]],
@@ -37,6 +39,8 @@ const highlights = {
   },
   7: {
     "inmstsemailsthrough22november202": [[373,747,881,759],[180,770,356,783]],
+    "ireceivedmststruststatementon17j": [[179,407,534,420]],
+    "on2octobermstsentthefinancialrec": [[702,590,897,601],[180,613,410,626]],
   },
   8: {
     "withtotalsbyproviderseparatingpa": [[746,475,913,487],[143,490,654,503]],
@@ -93,19 +97,34 @@ const highlights = {
     "within14daysafterserviceofthedef": [[162,661,875,677],[162,680,885,696],[162,698,669,714]],
   },
   19: {
-    "imakethismyaffidavitinsupportoft": [[461,148,480,582],[429,149,446,289]],
+    "imakethismyaffidavitinsupportoft": [[210,661,823,674],[210,685,409,697]],
   },
   20: {
-    "heardanddeterminedbeforetheheari": [[876,155,894,589],[845,155,863,454]],
-    "ifiamsubstitutedastheapplicantfo": [[802,154,820,588],[768,155,787,590],[736,155,756,479]],
+    "heardanddeterminedbeforetheheari": [[220,368,833,381],[219,390,642,403]],
+    "ifiamsubstitutedastheapplicantfo": [[218,420,832,433],[219,444,834,457],[219,465,678,480]],
   },
   21: {
-    "iremainwillingtoresolvethematter": [[81,234,876,256],[81,256,141,278]],
+    "iremainwillingtoresolvethematter": [[81,213,911,234]],
+  },
+  22: {
+    "liabilitiestotalling000": [[152,257,348,270]],
+  },
+  23: {
+    "idonotatthisstagehavesufficienti": [[530,370,810,382],[152,391,698,404]],
+    "tolodgeacompleteinventorywithin1": [[151,526,760,539]],
+  },
+  24: {
+    "totalliabilities000": [[655,892,890,906]],
+  },
+  25: {
+    "themattersandthingsinparagraphs1": [[353,597,827,610],[212,620,441,633]],
+  },
+  26: {
+    "totalliabilities000": [[628,855,835,867]],
   },
 };
 
-// Source text variants measured from the same verified spans in scanned papers.
-const scannedText = {"14":{"afterihavefiledtheaccountinthefo":"afterihavefiledtheaccountintheformofform36aaiseekthatthecourtpursuanttor54ofthestipremecomtgeneralcivilprocedurerifles2025approvetheamountofthecostsandthepaymentofthecostsoutoftheestate","thecostsofadministrationoftheest":"thecostsofadministrationoftheestatefthedeceasedwhichweremrdenisonscostsareintheamountof2600222thesecostshavebeenpaidoutoftheestate","thecostsofthisproceedingofthepla":"thecostsoftliisproceedingoftheplaintiffincludingmediationanddisbursementsareintheamountof8333550theamountofthecostsoftheproceedingwhichhavebeenpaidoutofthesaidestatefundsisintheamountof6177608"}};
+const scannedText = {"14":{"afterihavefiledtheaccountinthefo":"afterihavefiledtheaccountintheformofform36aaiseekthatthecourtpursuanttor54ofthestipremecomtgeneralcivilprocedurerifles2025approvetheamountofthecostsandthepaymentofthecostsoutoftheestate","thecostsofadministrationoftheest":"thecostsofadministrationoftheestatefthedeceasedwhichweremrdenisonscostsareintheamountof2600222thesecostshavebeenpaidoutoftheestate","thecostsofthisproceedingofthepla":"thecostsoftliisproceedingoftheplaintiffincludingmediationanddisbursementsareintheamountof8333550theamountofthecostsoftheproceedingwhichhavebeenpaidoutofthesaidestatefundsisintheamountof6177608"},"23":{"idonotatthisstagehavesufficienti":"donotatthisstagehavesufficientinformationtofullycompletetheinventoryofassetsandliabilities"}};
 
 let documentPromise;
 

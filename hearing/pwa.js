@@ -6,7 +6,7 @@ export function isStandaloneDisplay({ matchMedia, navigator: nav } = {}) {
       : null);
   const navigatorObj = nav || (typeof navigator !== 'undefined' ? navigator : null);
   if (mm) {
-    for (const mode of ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay']) {
+    for (const mode of ['standalone', 'minimal-ui', 'window-controls-overlay']) {
       if (mm(`(display-mode: ${mode})`)?.matches) return true;
     }
   }
@@ -23,6 +23,16 @@ export function detectPlatform({ userAgent = '', maxTouchPoints = 0, isStandalon
 }
 
 export function getInstallInstructions(platform) {
+  if (platform === 'standalone') {
+    return {
+      heading: 'Your hearing app',
+      lead: 'The hearing app is installed on this device.',
+      steps: [
+        'Use Refresh app while online to load the latest script and highlighted pages.',
+        'For full documents offline, open Documents & notes, choose Save offline and select Hearing essentials.'
+      ]
+    };
+  }
   if (platform === 'ios') {
     return {
       heading: 'Download on iPhone or iPad',
@@ -140,7 +150,7 @@ export function createInstallController() {
   }
 
   async function triggerInstall() {
-    if (installed) return { outcome: 'installed' };
+    if (installed) return { outcome: 'installed', instructions: getInstallInstructions('standalone') };
     if (deferredPrompt) {
       const promptEvent = deferredPrompt;
       deferredPrompt = null;

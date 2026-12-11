@@ -1,3 +1,5 @@
+import {references} from './script-references.js';
+
 const DATA = new URL('./data/', import.meta.url);
 const HEADER = new URL('header.json', DATA).href;
 const CACHE = `hearing-data-v2:${DATA.pathname}`;
@@ -187,6 +189,9 @@ export async function openVault(speakingScript) {
 
   const documents = index.manifest.docs;
   const linkedDocuments = new Set((index.manifest.hearingJumps || []).map((link) => link.id));
+  for (const card of Object.values(references)) {
+    for (const source of card.sources) linkedDocuments.add(source.id);
+  }
   const essentialDocuments = documents.filter((doc) =>
     (Number.isFinite(doc.priority) && doc.priority <= 7) || linkedDocuments.has(doc.id)
   );

@@ -6,14 +6,15 @@ const root = document.querySelector('#app');
 const template = document.querySelector('#entry-view');
 const base = new URL('./', import.meta.url);
 const installController = createInstallController();
-let unsubscribeInstall = null;
 
 // Resolve only after this scope's worker has installed its complete reading shell.
-async function offlineWorker() {
+async function offlineWorker(refresh = false) {
   if (!('serviceWorker' in navigator)) throw new Error('Offline reading requires service workers in this browser.');
   let registration = await navigator.serviceWorker.getRegistration(base.href);
   if (registration?.scope !== base.href || !registration.active) {
     registration = await navigator.serviceWorker.register(new URL('sw.js', base), {scope:base.href, updateViaCache:'none'});
+  } else if (refresh) {
+    await registration.update();
   }
   const worker = registration.installing || registration.waiting || registration.active;
   if (!worker) throw new Error('The offline reader could not start.');
@@ -54,8 +55,6 @@ function currentScript() {
 }
 
 function showEntry() {
-  unsubscribeInstall?.();
-  unsubscribeInstall = null;
   document.title = 'The reading room';
   root.replaceChildren(template.content.cloneNode(true));
 
@@ -68,16 +67,13 @@ function showEntry() {
   const dialogSteps = root.querySelector('#install-dialog-steps');
   const dialogClose = root.querySelector('#install-dialog-close');
   const dialogDone = root.querySelector('#install-dialog-done');
+  const refreshBtn = root.querySelector('#app-refresh');
+  const updateStatus = root.querySelector('#app-update-status');
 
   function setStatus(message, info = false) {
     status.textContent = message || '';
     status.classList.toggle('is-info', Boolean(info));
   }
-
-  unsubscribeInstall = installController.subscribe((state) => {
-    if (!installBtn.isConnected) return;
-    installBtn.hidden = state.installed;
-  });
 
   function closeInstallDialog() {
     if (installDialog.open) installDialog.close();
@@ -86,6 +82,17 @@ function showEntry() {
 
   dialogClose.addEventListener('click', closeInstallDialog);
   dialogDone.addEventListener('click', closeInstallDialog);
+  refreshBtn.addEventListener('click', async () => {
+    refreshBtn.disabled = true;
+    updateStatus.textContent = 'Checking for the latest hearing papers…';
+    try {
+      await offlineWorker(true);
+      location.reload();
+    } catch {
+      updateStatus.textContent = 'The app could not refresh. Reconnect and try again.';
+      refreshBtn.disabled = false;
+    }
+  });
   installDialog.addEventListener('click', (event) => {
     if (event.target !== installDialog) return;
     const rect = installDialog.getBoundingClientRect();
@@ -98,8 +105,8 @@ function showEntry() {
     try {
       const result = await installController.triggerInstall();
       if (result.outcome === 'accepted') {
-        setStatus('App downloaded to this device.', true);
-      } else if (result.outcome === 'guide' && result.instructions) {
+        setStatus('Installation accepted. Open Hearing from your device’s apps.', true);
+      } else if (result.instructions) {
         dialogTitle.textContent = result.instructions.heading;
         dialogLead.textContent = result.instructions.lead;
         const items = result.instructions.steps.map((step) => {
@@ -108,6 +115,7 @@ function showEntry() {
           return li;
         });
         dialogSteps.replaceChildren(...items);
+        updateStatus.textContent = '';
         installDialog.showModal();
         dialogDone.focus({preventScroll: true});
       }

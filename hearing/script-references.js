@@ -563,7 +563,7 @@ export const references = {
   },
   "accountsReply": {
     "title": "What financial updates did I receive?",
-    "note": "Paragraphs 6–8 record the July trust statement, October records and requests on 28 October and 2 November. Paragraph 8 limits the absence of a three-part answer to the emails reviewed through 22 November. Rohan’s 10 December figures allow the question to be narrowed to any remaining claim against the funds.",
+    "note": "MST supplied a July trust statement and October records. Michael’s paragraph 8 says that through 22 November he had found no reply from MST supplying or locating all three figures requested on 28 October and 2 November. On 10 December he received Rohan’s sworn cost figures. Paragraph 105 leaves the treatment of $21,559.42 open. An existing dated summary identifying any further estate claim could answer that question.",
     "sources": [
       {
         "id": "8ec887b24e44ebeae316388b5d164d2aa40683580bfcb39fb1d97e300767cc83",
@@ -588,6 +588,18 @@ export const references = {
         "page": 18,
         "label": "Rohan’s affidavit · ¶105 · p. 18",
         "excerpt": "The costs of this proceeding of the Plaintiff (including mediation and disbursements) are in the amount of $83,335.50. The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      },
+      {
+        "id": "8ec887b24e44ebeae316388b5d164d2aa40683580bfcb39fb1d97e300767cc83",
+        "page": 2,
+        "label": "Michael · filed APL affidavit · ¶6 · p. 2",
+        "excerpt": "I received MST’s trust statement on 17 July 2026."
+      },
+      {
+        "id": "8ec887b24e44ebeae316388b5d164d2aa40683580bfcb39fb1d97e300767cc83",
+        "page": 2,
+        "label": "Michael · filed APL affidavit · ¶7 · p. 2",
+        "excerpt": "On 2 October MST sent the financial records as attachments."
       }
     ],
     "preparation": {
@@ -595,7 +607,15 @@ export const references = {
       "note": "Open the original request in the receiving Gmail account while connected.",
       "links": [
         {
-          "label": "Michael’s request · 28 October",
+          "label": "MST trust statement · 17 July",
+          "href": "https://mail.google.com/mail/#all/19f6e657a5db3f62"
+        },
+        {
+          "label": "MST financial attachments · 2 October",
+          "href": "https://mail.google.com/mail/#all/1a0fbb9098a67bd5"
+        },
+        {
+          "label": "Michael’s costs request · 28 October",
           "href": "https://mail.google.com/mail/#all/1a17f84acf9dce18"
         }
       ]
@@ -631,6 +651,144 @@ export const references = {
         {
           "label": "MST’s service email · 10 December",
           "href": "https://mail.google.com/mail/#all/1a25ef2b53e8e7b8"
+        }
+      ]
+    }
+  },
+  "nilLiabilities": {
+    "title": "What did the $0 entry cover?",
+    "note": "Paragraph 10 records what the deceased left when he died on 23 February 2023. In paragraphs 16–17 Rohan explained the tax and company enquiries still outstanding and undertook to lodge a complete inventory within 12 months from the grant. Paragraph 5 of his December affidavit refers back to that evidence. A current schedule would answer the separate question of fees incurred since death.",
+    "sources": [
+      {
+        "id": "e8d1a92055dacc4832fbfd1aab8d0eb7d7fcfabb250e6df668fb8a1680e52742",
+        "page": 2,
+        "label": "Rohan · 16 May 2024 · ¶10 · p. 2",
+        "excerpt": "Liabilities totalling $0.00"
+      },
+      {
+        "id": "9ca246d491ec76e879952f46a95af9e6fb5a9e1f092cb568a4b1e7a5991f9300",
+        "page": 2,
+        "label": "Exhibit C · 16 May 2024 · total liabilities · p. 2",
+        "excerpt": "TOTAL LIABILITIES: $ 0.00"
+      },
+      {
+        "id": "e8d1a92055dacc4832fbfd1aab8d0eb7d7fcfabb250e6df668fb8a1680e52742",
+        "page": 3,
+        "label": "Rohan · 16 May 2024 · ¶16 · p. 3",
+        "excerpt": "I do not at this stage have sufficient information to fully complete the Inventory of Assets and Liabilities."
+      },
+      {
+        "id": "e8d1a92055dacc4832fbfd1aab8d0eb7d7fcfabb250e6df668fb8a1680e52742",
+        "page": 3,
+        "label": "Rohan · 16 May 2024 · ¶17 · p. 3",
+        "excerpt": "to lodge a complete Inventory within 12 months from the Grant of Probate."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 1,
+        "label": "Rohan’s affidavit · ¶5 · p. 1",
+        "excerpt": "my affidavit of executor affirmed on 16 May 2024 in support of my application for a grant of probate of the Will and Codicil of the deceased and the exhibits thereto."
+      }
+    ]
+  },
+  "costDifference": {
+    "title": "What remains to be accounted for?",
+    "note": "The difference between proceeding costs of $83,335.50 and the $61,776.08 paid from estate funds is $21,559.42. Paragraph 105 leaves its payment status open. At paragraphs 102 and 107 Rohan offers a receipts-and-payments account as a condition of the orders he seeks and proposes to seek costs approval afterwards. Ask for a date and a short schedule showing any amount paid elsewhere, any unpaid bill or unbilled work, and the amount claimed from the estate. This would clarify the exposure before any change in who can give payment instructions.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶105 · p. 18",
+        "excerpt": "The costs of this proceeding of the Plaintiff (including mediation and disbursements) are in the amount of $83,335.50. The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶102 · p. 18",
+        "excerpt": "I agree as a condition of the orders that I seek that I file an account of receipts and payments in the form of Form 3-6AA"
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶107 · p. 18",
+        "excerpt": "After I have filed the account in the form of Form 3-6AA I seek that the Court pursuant to r 54 of the Supreme Court (General Civil Procedure) Rules 2025 approve the amount of the costs and the payment of the costs out of the estate."
+      },
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 1,
+        "label": "Michael’s APL summons · order sought 2 · p. 1",
+        "excerpt": "whose instructions the holder accepts now or would require upon a change of probate applicant."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1 · p. 2",
+        "excerpt": "Unless the Court otherwise orders, no substantive relief sought by the plaintiff’s summons served on 3 December 2026 is to be heard or determined before the APL application in S PRB 2026 24567 has been determined or otherwise disposed of."
+      }
+    ]
+  },
+  "annaCosts": {
+    "title": "What does Anna confirm about the inventory?",
+    "note": "Anna expressly confirms paragraphs 1 to 9 of Rohan’s May 2024 affidavit and includes its inventory at bundle pages 14–15. The nil figure is in paragraph 10. Her evidence identifies the historical document. Rohan’s later figures raise a question about payment status. A dated statement from the person seeking payment would answer it before the Court decides substitution.",
+    "sources": [
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 3,
+        "label": "Anna · 10 December 2026 · ¶18 · p. 3",
+        "excerpt": "the matters and things in paragraphs 1 to 9 (inclusive) in that affidavit are true and correct."
+      },
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 15,
+        "label": "Anna’s bundle exhibit · 2024 inventory · p. 15",
+        "excerpt": "TOTAL LIABILITIES: $ 0.00"
+      },
+      {
+        "id": "e8d1a92055dacc4832fbfd1aab8d0eb7d7fcfabb250e6df668fb8a1680e52742",
+        "page": 2,
+        "label": "Rohan · 16 May 2024 · ¶10 · p. 2",
+        "excerpt": "Liabilities totalling $0.00"
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶105 · p. 18",
+        "excerpt": "The costs of this proceeding of the Plaintiff (including mediation and disbursements) are in the amount of $83,335.50. The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      },
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 4,
+        "label": "Anna’s affidavit · ¶22 · p. 4",
+        "excerpt": "heard and determined before the hearing and determination of the defendant's application for a grant of representation pendente lite."
+      }
+    ],
+    "preparation": {
+      "label": "Preparation links · Gmail (online)",
+      "note": "These emails concern negotiations. Check the date, scope and basis of each estimate in your own Gmail. Seek a ruling on use before referring to their contents in court.",
+      "links": [
+        {
+          "label": "21 July · estimate",
+          "href": "https://mail.google.com/mail/#all/19f83e2b430f3fb9"
+        },
+        {
+          "label": "7 August · financial information",
+          "href": "https://mail.google.com/mail/#all/19fda10ef0974627"
+        },
+        {
+          "label": "18 October · costs",
+          "href": "https://mail.google.com/mail/#all/1a14d638e39605bd"
+        },
+        {
+          "label": "3 December · costs",
+          "href": "https://mail.google.com/mail/#all/1a23b51720bbeb41"
+        },
+        {
+          "label": "8 December · itemised account",
+          "href": "https://mail.google.com/mail/#all/1a253b538cae2008"
+        },
+        {
+          "label": "10 December · follow-up",
+          "href": "https://mail.google.com/mail/#all/1a25de4a93d87ec8"
         }
       ]
     }
