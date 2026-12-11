@@ -175,7 +175,7 @@ export const references = {
   },
   "coordinated": {
     "title": "Coordinated directions",
-    "note": "Michael proposes that both matters return together on 16 February or an earlier coordinated date. If only probate is called, his minute asks for sequencing directions in that proceeding.",
+    "note": "Michael asks for both matters to return for directions on 16 February 2027 or earlier. If only the probate proceeding is called, he asks the Court to settle the sequence in that proceeding.",
     "sources": [
       {
         "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
@@ -223,7 +223,7 @@ export const references = {
   },
   "february": {
     "title": "What is the February listing for?",
-    "note": "The parties’ minutes both contemplate directions on 16 February 2027. Michael’s proposed order 1 also specifies the order of substantive hearings.",
+    "note": "Both parties propose further directions on 16 February 2027. Michael also asks the Court to decide which application will be heard first.",
     "sources": [
       {
         "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
@@ -367,7 +367,7 @@ export const references = {
   },
   "costsReply": {
     "title": "If someone seeks costs today",
-    "note": "Both parties have proposed costs reserved. If a different order is sought, ask for the amount, the basis and an opportunity to respond.",
+    "note": "Michael’s proposed order 7 (page 2) and the plaintiff’s proposed order 5 (page 3) use the same wording.",
     "sources": [
       {
         "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
