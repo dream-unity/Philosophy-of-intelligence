@@ -3,11 +3,12 @@ const sources = {
   "6ab02b9d09e30c6ab1c920c2f6ff5a977e68849e445ab57d95dee60b05c2d389": {title: "Open letter about sale proceeds · 9 December", pages: {"1": 3}},
   "757255d4da4e4fc778a401c58b060d1d95a5cba156b2784121aa00a2051e8276": {title: "Authenticated order · 19 November", pages: {"2": 4}},
   "771ea4a71ec4e3c9e89a74ded896711f78cdb1d2eb66497f99c09a1a46f96ea0": {title: "Rohan’s sealed substitution summons · 3 December", pages: {"1": 5, "2": 6}},
-  "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b": {title: "Rohan’s affidavit and exhibits · 10 December", pages: {"6": 7, "10": 8, "11": 9, "18": 10, "37": 11}},
-  "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b": {title: "Plaintiff’s proposed directions · 11 December", pages: {"3": 12}},
-  "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824": {title: "Michael’s proposed directions · 11 December", pages: {"1": 13, "2": 14}},
-  "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0": {title: "Anna’s affidavit and exhibits · 10 December", pages: {"4": 15}},
-  "oral-submission-11-december": {title: "Michael’s speaking script", pages: {"2": 16}},
+  "8ec887b24e44ebeae316388b5d164d2aa40683580bfcb39fb1d97e300767cc83": {title: "Michael’s affidavit and exhibit MNL-1 · 24 November", pages: {"2": 7, "29": 8, "34": 9}},
+  "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b": {title: "Rohan’s affidavit and exhibits · 10 December", pages: {"1": 10, "6": 11, "10": 12, "11": 13, "18": 14, "37": 15}},
+  "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b": {title: "Plaintiff’s proposed directions · 11 December", pages: {"3": 16}},
+  "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824": {title: "Michael’s proposed directions · 11 December", pages: {"1": 17, "2": 18}},
+  "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0": {title: "Anna’s affidavit and exhibits · 10 December", pages: {"1": 19, "4": 20}},
+  "oral-submission-11-december": {title: "Michael’s speaking script", pages: {"2": 21}},
 };
 
 // Verified source-line bounds, indexed by sheet and the opening letters of its cited passage.
@@ -35,33 +36,50 @@ const highlights = {
     "inthealternativetoparagraph2that": [[239,177,848,192],[239,195,848,211],[239,214,299,230]],
   },
   7: {
-    "on27october2026msolssonadvisedth": [[184,146,829,159]],
+    "inmstsemailsthrough22november202": [[373,747,881,759],[180,770,356,783]],
   },
   8: {
-    "ibelieveshouldnotbethepersonrequ": [[301,860,877,875],[181,885,330,900]],
+    "withtotalsbyproviderseparatingpa": [[746,475,913,487],[143,490,654,503]],
   },
   9: {
+    "existingbillingsummariesaresuffi": [[147,685,873,698],[146,704,454,717]],
+  },
+  10: {
+    "myaffidavitofexecutoraffirmedon1": [[561,836,869,851],[172,862,867,876],[172,887,579,902]],
+  },
+  11: {
+    "on27october2026msolssonadvisedth": [[184,146,829,159]],
+  },
+  12: {
+    "ibelieveshouldnotbethepersonrequ": [[301,860,877,875],[181,885,330,900]],
+  },
+  13: {
     "anyapplicationbythedefendantthat": [[373,94,875,107],[180,119,874,133],[180,146,529,159]],
     "thenumberisacountofmatchingmessa": [[318,632,872,646],[176,657,329,672]],
   },
-  10: {
+  14: {
+    "afterihavefiledtheaccountinthefo": [[183,526,878,539],[182,551,878,564],[183,576,775,590]],
     "iacceptthatdealingwithassetsbefo": [[182,92,879,105]],
     "iagreeasaconditionoftheorderstha": [[182,169,878,182],[182,194,517,207]],
     "ibelievethatthereisnoprejudiceto": [[182,602,878,615],[182,627,692,641]],
     "theamountofthecostsoftheproceedi": [[609,373,879,386],[182,396,881,412],[182,424,272,437]],
+    "thecostsofadministrationoftheest": [[182,245,879,258],[182,271,878,284]],
+    "thecostsofmstlawyersfortheadmini": [[182,296,878,309],[182,320,448,335]],
+    "thecostsofthisproceedingofthepla": [[182,347,877,360],[183,373,879,386],[182,396,881,412],[182,424,272,437]],
   },
-  11: {
+  15: {
     "moreoverthiswillavoidfurtherdela": [[513,505,857,514],[129,518,729,528]],
   },
-  12: {
+  16: {
     "costsreserved": [[190,159,311,175]],
     "thefurtherhearingofthedirections": [[190,81,876,97],[190,98,566,114]],
   },
-  13: {
+  17: {
     "ifonlytheprobateproceedingiscall": [[162,633,866,649],[162,652,445,668]],
   },
-  14: {
+  18: {
     "by400pmon18december2026theplaint": [[162,427,863,443],[162,445,602,461]],
+    "bythesametimeheserveawrittennoti": [[607,445,833,461],[162,464,874,480],[162,482,881,498],[162,500,747,516]],
     "costsreserved": [[162,891,285,906]],
     "libertytoapplyapartyseekingtovar": [[162,810,873,826],[162,829,881,844],[162,847,855,863],[162,865,387,881]],
     "pendinganexpressfurtherordersett": [[162,304,847,320],[162,322,872,338],[162,341,620,356]],
@@ -74,14 +92,20 @@ const highlights = {
     "unlessthecourtotherwiseordersnos": [[162,148,808,164],[162,166,830,182],[162,185,811,200]],
     "within14daysafterserviceofthedef": [[162,661,875,677],[162,680,885,696],[162,698,669,714]],
   },
-  15: {
+  19: {
+    "imakethismyaffidavitinsupportoft": [[461,148,480,582],[429,149,446,289]],
+  },
+  20: {
     "heardanddeterminedbeforetheheari": [[876,155,894,589],[845,155,863,454]],
     "ifiamsubstitutedastheapplicantfo": [[802,154,820,588],[768,155,787,590],[736,155,756,479]],
   },
-  16: {
+  21: {
     "iremainwillingtoresolvethematter": [[81,234,876,256],[81,256,141,278]],
   },
 };
+
+// Source text variants measured from the same verified spans in scanned papers.
+const scannedText = {"14":{"afterihavefiledtheaccountinthefo":"afterihavefiledtheaccountintheformofform36aaiseekthatthecourtpursuanttor54ofthestipremecomtgeneralcivilprocedurerifles2025approvetheamountofthecostsandthepaymentofthecostsoutoftheestate","thecostsofadministrationoftheest":"thecostsofadministrationoftheestatefthedeceasedwhichweremrdenisonscostsareintheamountof2600222thesecostshavebeenpaidoutoftheestate","thecostsofthisproceedingofthepla":"thecostsoftliisproceedingoftheplaintiffincludingmediationanddisbursementsareintheamountof8333550theamountofthecostsoftheproceedingwhichhavebeenpaidoutofthesaidestatefundsisintheamountof6177608"}};
 
 let documentPromise;
 
@@ -234,10 +258,13 @@ export function showSourcePreview(container, id, originalPage, {signal, excerpt 
       for (let i = 0; i < text.length; i++) if (/[a-z0-9]/i.test(text[i])) characters.push(i);
       const folded = characters.map(i => text[i].toLowerCase()).join('');
       const quote = excerpt.toLowerCase().replace(/[^a-z0-9]/g,'');
-      const start = quote ? folded.indexOf(quote) : -1;
+      const scanned = scannedText[index]?.[quoteKey];
+      const literalStart = quote ? folded.indexOf(quote) : -1;
+      const matched = literalStart >= 0 ? quote : scanned;
+      const start = literalStart >= 0 ? literalStart : (scanned ? folded.indexOf(scanned) : -1);
       if (start >= 0) {
-        const first = characters[start], last = characters[start + quote.length - 1] + 1;
-        transcript.replaceChildren(text.slice(0, first), make('mark',text.slice(first,last)), text.slice(last));
+        const first = characters[start], last = characters[start + matched.length - 1] + 1;
+        transcript.replaceChildren(text.slice(0, first), make('mark',literalStart >= 0 ? text.slice(first,last) : excerpt), text.slice(last));
       } else {
         transcript.textContent = text;
       }

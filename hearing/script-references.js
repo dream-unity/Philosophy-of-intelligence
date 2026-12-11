@@ -73,7 +73,7 @@ export const references = {
   },
   "evidence": {
     "title": "Preparing evidence while the Court settles the sequence",
-    "note": "Both of Michael’s alternatives allow preparation to continue. His proposed orders 2–4 set out the timetable for evidence on substitution.",
+    "note": "MST has served the two supporting affidavits. Both sequencing alternatives allow preparation to continue. Proposed orders 2–4 address any further evidence, the notice of material relied on, time to answer and reply.",
     "sources": [
       {
         "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
@@ -314,7 +314,7 @@ export const references = {
   },
   "timetable": {
     "title": "Proposed evidence timetable",
-    "note": "Michael proposes 18 December for Rohan to complete and identify his material. Michael’s answering period runs to the later of 25 January or 21 days after compliance. Rohan would have 14 days for evidence strictly in reply.",
+    "note": "The two affidavits were served on 10 December. Proposed orders 2–4 concern any further material, identification of what the plaintiff relies on, time to answer and evidence strictly in reply. If the evidence is complete, ask for that to be recorded and for the answering date to be fixed.",
     "sources": [
       {
         "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
@@ -338,8 +338,14 @@ export const references = {
   },
   "order2": {
     "title": "Order 2 · complete and identify the plaintiff’s material",
-    "note": "By 4 pm on 18 December 2026, Rohan would identify his existing evidence and any alternative nominee and serve further material. Michael requests notice and a reasonable opportunity to answer a later nominee.",
+    "note": "The proposed 18 December deadline applies to any further affidavits and exhibits. The written notice would also identify material already filed and relied on, with copies of anything identified and not previously served, and any other nominee then proposed. If the plaintiff confirms his evidence is complete, ask the Court to record that and settle the time to answer.",
     "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 2 · written notice · p. 2",
+        "excerpt": "By the same time he serve a written notice identifying any material already filed on which he relies by document and date, specifying the relevant paragraphs or exhibit pages where practicable, together with a copy of any identified material not previously served on the defendant."
+      },
       {
         "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
         "page": 2,
@@ -486,5 +492,147 @@ export const references = {
         "excerpt": "If a dated record or an undertaking offered and accepted by the Court resolves the only proved need, or the qualifying suit ends, dispose of the grant application and address any continuing undertaking and costs."
       }
     ]
+  },
+  "costFigures": {
+    "title": "What Rohan reports at paragraphs 103–105",
+    "note": "Adding the three categories as separately reported gives $114,557.86 in costs and $92,998.44 paid from the estate. The $21,559.42 difference falls within proceeding costs. Paragraph 105 leaves open who paid the difference or whether it remains payable. A dated reconciliation would answer that question.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶105 · p. 18",
+        "excerpt": "The costs of this proceeding of the Plaintiff (including mediation and disbursements) are in the amount of $83,335.50. The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶103 · p. 18",
+        "excerpt": "The costs of administration of the estate of the deceased which were Mr Denison’s costs are in the amount of $26,002.22. These costs have been paid out of the estate."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶104 · p. 18",
+        "excerpt": "The costs of MST Lawyers for the administration of the estate are $5,220.14 which has been paid out of the estate."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶107 · p. 18",
+        "excerpt": "After I have filed the account in the form of Form 3-6AA I seek that the Court pursuant to r 54 of the Supreme Court (General Civil Procedure) Rules 2025 approve the amount of the costs and the payment of the costs out of the estate."
+      }
+    ],
+    "figures": [
+      [
+        "Denison · ¶103",
+        "$26,002.22",
+        "$26,002.22",
+        1
+      ],
+      [
+        "MST administration · ¶104",
+        "$5,220.14",
+        "$5,220.14",
+        2
+      ],
+      [
+        "Proceeding · ¶105",
+        "$83,335.50",
+        "$61,776.08",
+        0
+      ]
+    ],
+    "preparation": {
+      "label": "Private correspondence",
+      "note": "Check the date and scope of each costs statement. A total of incurred fees can exceed the amount paid from estate funds. The filed figures support a request for reconciliation. Seek a ruling before quoting settlement correspondence.",
+      "links": [
+        {
+          "label": "Anna · 18 October",
+          "href": "https://mail.google.com/mail/#all/1a14d638e39605bd"
+        },
+        {
+          "label": "Anna · 3 December",
+          "href": "https://mail.google.com/mail/#all/1a23b51720bbeb41"
+        },
+        {
+          "label": "Anna · 8 December",
+          "href": "https://mail.google.com/mail/#all/1a253b538cae2008"
+        }
+      ]
+    }
+  },
+  "accountsReply": {
+    "title": "What financial updates did I receive?",
+    "note": "Paragraphs 6–8 record the July trust statement, October records and requests on 28 October and 2 November. Paragraph 8 limits the absence of a three-part answer to the emails reviewed through 22 November. Rohan’s 10 December figures allow the question to be narrowed to any remaining claim against the funds.",
+    "sources": [
+      {
+        "id": "8ec887b24e44ebeae316388b5d164d2aa40683580bfcb39fb1d97e300767cc83",
+        "page": 2,
+        "label": "Michael’s filed APL affidavit · ¶8 · p. 2",
+        "excerpt": "In MST’s emails through 22 November 2026 I found no reply giving or locating all three figures."
+      },
+      {
+        "id": "8ec887b24e44ebeae316388b5d164d2aa40683580bfcb39fb1d97e300767cc83",
+        "page": 29,
+        "label": "Michael’s filed APL affidavit · MNL-1 document 3 · 28 October request · p. 29",
+        "excerpt": "with totals by provider separating paid, billed but unpaid, and incurred but unbilled amounts."
+      },
+      {
+        "id": "8ec887b24e44ebeae316388b5d164d2aa40683580bfcb39fb1d97e300767cc83",
+        "page": 34,
+        "label": "Michael’s filed APL affidavit · MNL-1 document 8 · 2 November request · p. 34",
+        "excerpt": "Existing billing summaries are sufficient. If an item has already been supplied, please identify the document, date, page and relevant figure."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶105 · p. 18",
+        "excerpt": "The costs of this proceeding of the Plaintiff (including mediation and disbursements) are in the amount of $83,335.50. The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      }
+    ],
+    "preparation": {
+      "label": "Original correspondence",
+      "note": "Open the original request in the receiving Gmail account while connected.",
+      "links": [
+        {
+          "label": "Michael’s request · 28 October",
+          "href": "https://mail.google.com/mail/#all/1a17f84acf9dce18"
+        }
+      ]
+    }
+  },
+  "serviceRecord": {
+    "title": "What was served on 10 December?",
+    "note": "MST served Rohan’s and Anna’s filed affidavits with exhibits in support of the substitution summons. Rohan’s paragraph 5 also relies on his 16 May 2024 affidavit and its exhibits. Ask whether the plaintiff relies on anything else. Paragraph 58 explains his position on answering the separate APL.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 1,
+        "label": "Rohan’s affidavit · ¶5 · p. 1",
+        "excerpt": "my affidavit of executor affirmed on 16 May 2024 in support of my application for a grant of probate of the Will and Codicil of the deceased and the exhibits thereto."
+      },
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 1,
+        "label": "Anna’s affidavit · ¶1 · p. 1",
+        "excerpt": "I make this my affidavit in support of the plaintiff’s application by summons filed on 3 December 2026."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 10,
+        "label": "Rohan’s affidavit · ¶¶57–58 · p. 10",
+        "excerpt": "I believe should not be the person required to respond to the limited grant application"
+      }
+    ],
+    "preparation": {
+      "label": "Service email",
+      "note": "The email confirms service of the two affidavits. It contains no statement that they exhaust the plaintiff’s evidence.",
+      "links": [
+        {
+          "label": "MST’s service email · 10 December",
+          "href": "https://mail.google.com/mail/#all/1a25ef2b53e8e7b8"
+        }
+      ]
+    }
   }
 };

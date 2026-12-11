@@ -38,7 +38,11 @@
 .card-preparation { margin-top:.85rem; padding-top:.55rem; border-top:1px solid #cdd8cc; font-size:.88rem; }
 .card-preparation summary { width:fit-content; cursor:pointer; color:#205c43; font-weight:700; text-decoration:underline; }
 .card-preparation p { margin:.5rem 0 .15rem; }
-.card-preparation a { display:inline-block; }
+.card-preparation a { display:block; width:fit-content; }
+.card-figures { width:100%; margin:.6rem 0; border-collapse:collapse; font-size:.84rem; font-variant-numeric:tabular-nums; }
+.card-figures th,.card-figures td { padding:.35rem .2rem; text-align:right; border-bottom:1px solid #cdd8cc; }
+.card-figures th:first-child { text-align:left; }
+.card-figures .card-pinpoint { font-size:inherit; }
 #script-card [data-source-status] { margin:0; font-size:.88rem; }
 #script-card [data-source-status]:not(:empty) { padding:.4rem .9rem; }
 @media print { .script-help,#script-card { display:none!important; } .script-replies>p { display:block; } .oral-script button[data-card] { background:none; color:inherit; text-decoration:none; } }

@@ -2,18 +2,22 @@ import {references} from './script-references.js';
 import {showSourcePreview} from './source-preview.js';
 
 const related = {
+  costFigures: [['accountsReply','Requests for the breakdown'], ['burden','Offer to account']],
+  accountsReply: [['costFigures','Costs breakdown'], ['confirmation','Dated confirmation']],
+  serviceRecord: [['order2','What proposed order 2 adds'], ['timetable','Time to answer']],
+  order2: [['serviceRecord','Affidavits already served'], ['order3','Time to answer']],
   order1: [['order1a','Order 1A'], ['february','February listing']],
   order1a: [['order1','Order 1'], ['coordinated','Next directions']],
   rohan58: [['anna22','Anna’s position'], ['burden','Offer to account'], ['handover','Cost of changing solicitors']],
   anna22: [['annaNotice','Notice to Anna'], ['handover','Cost of changing solicitors'], ['rohan58','Rohan’s position']],
   annaNotice: [['anna22','Anna’s position'], ['order1','Order 1']],
   handover: [['lawyers','If the Court asks about cost'], ['consentCosts','MST’s 16 November letter'], ['annaNotice','Notice to Anna']],
-  lawyers: [['consentCosts','MST’s 16 November letter'], ['confirmation','Dated confirmation'], ['costsReply','Today’s costs']],
+  lawyers: [['costFigures','Costs breakdown'], ['consentCosts','MST’s 16 November letter'], ['confirmation','Dated confirmation'], ['costsReply','Today’s costs']],
   consentCosts: [['handover','Cost of changing solicitors'], ['order1','Order 1']],
   octoberBalance: [['proceeds','Who holds the proceeds now?'], ['confirmation','Dated confirmation']],
   proceeds: [['confirmation','Dated confirmation'], ['octoberBalance','October balance']],
-  evidence: [['order2','Order 2'], ['order3','Order 3'], ['order4','Order 4']],
-  timetable: [['order2','Order 2'], ['order3','Order 3'], ['order4','Order 4']],
+  evidence: [['serviceRecord','Affidavits already served'], ['order2','Order 2'], ['order3','Order 3'], ['order4','Order 4']],
+  timetable: [['serviceRecord','Affidavits already served'], ['order2','Order 2'], ['order3','Order 3'], ['order4','Order 4']],
   february: [['order1','Order 1'], ['order1a','Order 1A']]
 };
 
@@ -131,6 +135,30 @@ function fillCard(key) {
   body.replaceChildren();
   if (question) body.append(element('p','card-reply',question.closest('h3').nextElementSibling.textContent));
   body.append(element('p','card-context',item.note));
+  if (item.figures) {
+    const table = element('table','card-figures','');
+    table.setAttribute('aria-label','Legal costs in Rohan’s affidavit');
+    const headings = table.createTHead().insertRow();
+    for (const label of ['Category','Reported costs','Paid from estate']) {
+      const heading = element('th','',label);
+      heading.scope = 'col';
+      headings.append(heading);
+    }
+    const rows = table.createTBody();
+    for (const [label,reported,paid,sourceIndex] of item.figures) {
+      const row = rows.insertRow();
+      const heading = element('th','','');
+      heading.scope = 'row';
+      heading.append(button(label,'card-pinpoint',() => {
+        active.sourceIndex = sourceIndex;
+        switchView(true,true);
+      }));
+      row.append(heading);
+      row.insertCell().textContent = reported;
+      row.insertCell().textContent = paid;
+    }
+    body.append(table);
+  }
   const src = item.sources[0];
   body.append(element('blockquote','card-excerpt',src.excerpt));
   body.append(button(src.label,'card-pinpoint',() => switchView(true,true)));
@@ -146,15 +174,21 @@ function fillCard(key) {
     }
     body.append(nav);
   }
-  if (item.privateMail) {
+  const preparation = item.preparation || (item.privateMail && {
+    label:'Private preparation',
+    note:'The 3 December email accompanied settlement terms. Use the filed passages for the sequencing argument. If the email itself becomes material, ask the Court to rule on its use before quoting it.',
+    links:[{label:'Open MST’s 3 December email in Gmail (online)',href:item.privateMail}]
+  });
+  if (preparation) {
     const details = element('details','card-preparation','');
-    const label = element('summary','','Private preparation');
-    const note = element('p','','The 3 December email accompanied settlement terms. Use the filed passages for the sequencing argument. If the email itself becomes material, ask the Court to rule on its use before quoting it.');
-    const link = element('a','card-pinpoint','Open MST’s 3 December email in Gmail (online)');
-    link.href = item.privateMail;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    details.append(label, note, link);
+    details.append(element('summary','',preparation.label),element('p','',preparation.note));
+    for (const original of preparation.links) {
+      const link = element('a','card-pinpoint',original.label);
+      link.href = original.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      details.append(link);
+    }
     body.append(details);
   }
   body.scrollTop = 0;
