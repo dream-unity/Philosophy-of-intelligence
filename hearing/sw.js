@@ -1,4 +1,4 @@
-const CACHE = 'reading-shell-pwa-v5-source-cards';
+const CACHE = 'reading-shell-pwa-v6-direct-entry';
 const FILES = [
   "Speaking-script-11-December.pdf",
   "script-cards.css",
@@ -58,6 +58,10 @@ self.addEventListener('activate', event => {
   })());
 });
 self.addEventListener('message', event => {
+  if (event.data?.type === 'check-entry' && event.ports[0]) {
+    event.ports[0].postMessage({directEntry:true});
+    return;
+  }
   if (event.data?.type !== 'check-shell' || !event.ports[0]) return;
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -70,13 +74,15 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   url.search = ''; url.hash = '';
   let key = url.href;
-  if (key === HERE && event.request.mode === 'navigate') key = absolute('index.html');
+  if (event.request.mode === 'navigate' && (key === HERE || key === absolute('open.html'))) {
+    key = absolute('index.html');
+  }
   if (!urls.has(key)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(key);
     if (hit) return hit;
-    const response = await fetch(event.request);
+    const response = await fetch(key === absolute('index.html') ? key : event.request);
     if (response.ok) await cache.put(key, response.clone());
     return response;
   })());

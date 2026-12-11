@@ -68,7 +68,7 @@ export function validateHearingManifest(manifest) {
   } else if (manifest.short_name.length > 12) {
     errors.push('short_name exceeds 12 characters.');
   }
-  if (manifest.start_url !== './' && manifest.start_url !== '/hearing/') {
+  if (!['./open.html', './', '/hearing/'].includes(manifest.start_url)) {
     errors.push('start_url must stay within /hearing/.');
   }
   if (manifest.scope !== './' && manifest.scope !== '/hearing/') {

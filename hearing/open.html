@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#133d35">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Open the hearing desk</title>
+  <style>
+    body { margin:clamp(24px,8vw,96px); background:#f7f5ee; color:#173c30; font:1.1rem/1.55 system-ui,sans-serif }
+    button { font:inherit; padding:.45rem 1rem }
+  </style>
+  <script type="module" src="./open.js"></script>
+</head>
+<body>
+  <h1>Hearing desk</h1>
+  <p id="launch-status" role="status">Opening your hearing desk…</p>
+  <button id="retry-launch" hidden>Try again</button>
+  <noscript>Enable JavaScript to open the hearing workspace.</noscript>
+</body>
+</html>

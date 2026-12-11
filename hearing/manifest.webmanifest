@@ -3,7 +3,7 @@
   "name": "Hearing Reading Room",
   "short_name": "Hearing",
   "description": "Offline reading room for hearing documents and notes.",
-  "start_url": "./",
+  "start_url": "./open.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#133d35",
