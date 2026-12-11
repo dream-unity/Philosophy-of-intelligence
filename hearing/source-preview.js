@@ -3,16 +3,17 @@ const sources = {
   "6ab02b9d09e30c6ab1c920c2f6ff5a977e68849e445ab57d95dee60b05c2d389": {title: "Open letter about sale proceeds · 9 December", pages: {"1": 3}},
   "757255d4da4e4fc778a401c58b060d1d95a5cba156b2784121aa00a2051e8276": {title: "Authenticated order · 19 November", pages: {"2": 4}},
   "771ea4a71ec4e3c9e89a74ded896711f78cdb1d2eb66497f99c09a1a46f96ea0": {title: "Rohan’s sealed substitution summons · 3 December", pages: {"1": 5, "2": 6}},
-  "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b": {title: "Rohan’s affidavit and exhibits · 10 December", pages: {"10": 7, "11": 8, "18": 9}},
-  "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b": {title: "Plaintiff’s proposed directions · 11 December", pages: {"3": 10}},
-  "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824": {title: "Michael’s proposed directions · 11 December", pages: {"1": 11, "2": 12}},
-  "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0": {title: "Anna’s affidavit and exhibits · 10 December", pages: {"4": 13}},
-  "oral-submission-11-december": {title: "Michael’s speaking script", pages: {"2": 14}},
+  "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b": {title: "Rohan’s affidavit and exhibits · 10 December", pages: {"6": 7, "10": 8, "11": 9, "18": 10, "37": 11}},
+  "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b": {title: "Plaintiff’s proposed directions · 11 December", pages: {"3": 12}},
+  "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824": {title: "Michael’s proposed directions · 11 December", pages: {"1": 13, "2": 14}},
+  "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0": {title: "Anna’s affidavit and exhibits · 10 December", pages: {"4": 15}},
+  "oral-submission-11-december": {title: "Michael’s speaking script", pages: {"2": 16}},
 };
 
 // Verified source-line bounds, indexed by sheet and the opening letters of its cited passage.
 const highlights = {
   1: {
+    "givedirectionsforanyoutstandings": [[571,701,924,715],[165,729,884,743]],
     "reservethegrantforalaterhearing": [[165,758,460,772]],
     "whoseinstructionstheholderaccept": [[682,823,919,837],[165,851,696,866]],
   },
@@ -34,25 +35,32 @@ const highlights = {
     "inthealternativetoparagraph2that": [[239,177,848,192],[239,195,848,211],[239,214,299,230]],
   },
   7: {
-    "ibelieveshouldnotbethepersonrequ": [[301,860,877,875],[181,885,330,900]],
+    "on27october2026msolssonadvisedth": [[184,146,829,159]],
   },
   8: {
+    "ibelieveshouldnotbethepersonrequ": [[301,860,877,875],[181,885,330,900]],
+  },
+  9: {
     "anyapplicationbythedefendantthat": [[373,94,875,107],[180,119,874,133],[180,146,529,159]],
     "thenumberisacountofmatchingmessa": [[318,632,872,646],[176,657,329,672]],
   },
-  9: {
+  10: {
     "iacceptthatdealingwithassetsbefo": [[182,92,879,105]],
     "iagreeasaconditionoftheorderstha": [[182,169,878,182],[182,194,517,207]],
+    "ibelievethatthereisnoprejudiceto": [[182,602,878,615],[182,627,692,641]],
     "theamountofthecostsoftheproceedi": [[609,373,879,386],[182,396,881,412],[182,424,272,437]],
   },
-  10: {
+  11: {
+    "moreoverthiswillavoidfurtherdela": [[513,505,857,514],[129,518,729,528]],
+  },
+  12: {
     "costsreserved": [[190,159,311,175]],
     "thefurtherhearingofthedirections": [[190,81,876,97],[190,98,566,114]],
   },
-  11: {
+  13: {
     "ifonlytheprobateproceedingiscall": [[162,633,866,649],[162,652,445,668]],
   },
-  12: {
+  14: {
     "by400pmon18december2026theplaint": [[162,427,863,443],[162,445,602,461]],
     "costsreserved": [[162,891,285,906]],
     "libertytoapplyapartyseekingtovar": [[162,810,873,826],[162,829,881,844],[162,847,855,863],[162,865,387,881]],
@@ -66,11 +74,11 @@ const highlights = {
     "unlessthecourtotherwiseordersnos": [[162,148,808,164],[162,166,830,182],[162,185,811,200]],
     "within14daysafterserviceofthedef": [[162,661,875,677],[162,680,885,696],[162,698,669,714]],
   },
-  13: {
+  15: {
     "heardanddeterminedbeforetheheari": [[876,155,894,589],[845,155,863,454]],
-    "ifiamsubstitutedastheapplicantfo": [[802,154,820,588],[768,155,787,485]],
+    "ifiamsubstitutedastheapplicantfo": [[802,154,820,588],[768,155,787,590],[736,155,756,479]],
   },
-  14: {
+  16: {
     "iremainwillingtoresolvethematter": [[81,234,876,256],[81,256,141,278]],
   },
 };

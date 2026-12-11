@@ -1,4 +1,4 @@
-const CACHE = 'reading-shell-pwa-v7-proposed-orders';
+const CACHE = 'reading-shell-pwa-v8-sequencing-costs';
 const FILES = [
   "Speaking-script-11-December.pdf",
   "script-cards.css",

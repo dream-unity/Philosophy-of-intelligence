@@ -121,7 +121,7 @@ export const references = {
         "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
         "page": 4,
         "label": "Anna’s affidavit · ¶23 · p. 4",
-        "excerpt": "If I am substituted as the applicant for the grant of probate of the Will and Codicil, I believe that I should then be heard on the question"
+        "excerpt": "If I am substituted as the applicant for the grant of probate of the Will and Codicil, I believe that I should then be heard on the question of whether a grant of letters of administration pendente should then be made."
       }
     ]
   },
@@ -276,16 +276,29 @@ export const references = {
     ]
   },
   "lawyers": {
-    "title": "Possible duplication of work",
-    "note": "Frame duplication as a possible future expense. Rohan’s affidavit records legal spending already incurred. It gives no estimate of a new team’s fees.",
+    "title": "What would a change of solicitors cost?",
+    "note": "Rohan puts his total proceeding costs at $83,335.50 in paragraph 105, including the $61,776.08 already paid from the estate. He gives no handover estimate there. If new solicitors will be needed for trial in any event, ask what extra work the order of the two hearings would cause on the APL.",
     "sources": [
       {
         "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
         "page": 18,
         "label": "Rohan’s affidavit · ¶105 · costs already paid · p. 18",
         "excerpt": "The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶108 · prejudice to beneficiaries · p. 18",
+        "excerpt": "I believe that there is no prejudice to the beneficiaries of the estate if this Honourable Court makes the orders I seek in the Summons."
+      },
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 1,
+        "label": "Michael’s APL summons · order sought 1 · p. 1",
+        "excerpt": "Give directions for any outstanding service, notice to Anna Patricia Letho, Lizia Lim and other affected persons, and time to respond."
       }
-    ]
+    ],
+    "privateMail": "https://mail.google.com/mail/#all/1a23a2414ae570a8"
   },
   "correspondence": {
     "title": "What the email count measures",
@@ -380,6 +393,97 @@ export const references = {
         "page": 3,
         "label": "Plaintiff’s proposed directions · order 5 · p. 3",
         "excerpt": "Costs reserved."
+      }
+    ]
+  },
+  "handover": {
+    "title": "Why hearing the APL first could save the estate money",
+    "note": "Anna asks to be heard on the APL after substitution. If a new firm has to review the file to respond, the estate may incur costs it could avoid by resolving the funds question first. A handover for the probate trial may still be needed. Paragraph 105 gives the amount paid to date.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶105 · costs already paid · p. 18",
+        "excerpt": "The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      },
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 4,
+        "label": "Anna’s affidavit · ¶23 · p. 4",
+        "excerpt": "If I am substituted as the applicant for the grant of probate of the Will and Codicil, I believe that I should then be heard on the question of whether a grant of letters of administration pendente should then be made."
+      },
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 1,
+        "label": "Michael’s APL summons · order sought 1 · p. 1",
+        "excerpt": "Give directions for any outstanding service, notice to Anna Patricia Letho, Lizia Lim and other affected persons, and time to respond."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶108 · prejudice to beneficiaries · p. 18",
+        "excerpt": "I believe that there is no prejudice to the beneficiaries of the estate if this Honourable Court makes the orders I seek in the Summons."
+      }
+    ],
+    "privateMail": "https://mail.google.com/mail/#all/1a23a2414ae570a8"
+  },
+  "annaNotice": {
+    "title": "How Anna can be heard on the APL",
+    "note": "Order 1 sought in the filed APL summons asks for notice to Anna and time to respond. The Court can give her that opportunity before deciding who takes over the probate proceeding.",
+    "sources": [
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 1,
+        "label": "Michael’s APL summons · order sought 1 · p. 1",
+        "excerpt": "Give directions for any outstanding service, notice to Anna Patricia Letho, Lizia Lim and other affected persons, and time to respond."
+      },
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 4,
+        "label": "Anna’s affidavit · ¶23 · p. 4",
+        "excerpt": "If I am substituted as the applicant for the grant of probate of the Will and Codicil, I believe that I should then be heard on the question of whether a grant of letters of administration pendente should then be made."
+      }
+    ]
+  },
+  "octoberBalance": {
+    "title": "What Rohan says MST held in October",
+    "note": "Rohan identifies MST and gives the balance reported to him on 27 October. The outstanding question is what the holder can confirm now about the remaining sale proceeds and the authority it would require on a change of applicant.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 6,
+        "label": "Rohan’s affidavit · ¶23 · p. 6",
+        "excerpt": "On 27 October 2026 Ms Olsson advised that MST Lawyers held $938,030.91."
+      },
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 1,
+        "label": "Michael’s APL summons · order sought 2 · p. 1",
+        "excerpt": "whose instructions the holder accepts now or would require upon a change of probate applicant."
+      }
+    ]
+  },
+  "consentCosts": {
+    "title": "If the plaintiff says consent would have saved costs",
+    "note": "The 16 November letter identifies the cost of bringing a contested substitution application. Rohan has since filed that summons. I accept that a contest costs money. My proposed order allows preparation to continue while the Court decides whether the interim funds question still needs a hearing.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 37,
+        "label": "MST letter, 16 November · exhibit to Rohan’s affidavit ¶52 · p. 37",
+        "excerpt": "Moreover, this will avoid further delay and the costs associated with my client making an application to the Court for the orders."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1 · p. 2",
+        "excerpt": "Unless the Court otherwise orders, no substantive relief sought by the plaintiff’s summons served on 3 December 2026 is to be heard or determined before the APL application in S PRB 2026 24567 has been determined or otherwise disposed of."
+      },
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 2,
+        "label": "Michael’s APL summons · order sought 5 · p. 2",
+        "excerpt": "If a dated record or an undertaking offered and accepted by the Court resolves the only proved need, or the qualifying suit ends, dispose of the grant application and address any continuing undertaking and costs."
       }
     ]
   }
