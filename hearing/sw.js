@@ -1,6 +1,11 @@
-const CACHE = 'reading-shell-pwa-v4-oral-script';
+const CACHE = 'reading-shell-pwa-v5-source-cards';
 const FILES = [
   "Speaking-script-11-December.pdf",
+  "script-cards.css",
+  "script-cards.js",
+  "script-references.js",
+  "source-preview.js",
+  "source-pages.pdf",
   "desk.css",
   "desk.js",
   "entry.css",

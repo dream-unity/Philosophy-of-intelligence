@@ -80,11 +80,17 @@ function normalize(s) {
   return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 }
 
-export async function openDesk({root,manifest,readFile,saveState,loadState,lock,cacheOffline,onDiskStatus}) {
+export async function openDesk({root,manifest,readFile,saveState,loadState,lock,cacheOffline,onDiskStatus,initialSource}) {
   const docs = [...manifest.docs].sort((a,b) =>
     priority(a) - priority(b) || groupOf(a).localeCompare(groupOf(b)) || titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true})
   );
   const byId = new Map(docs.map(d => [d.id,d]));
+  if (initialSource) {
+    const doc = byId.get(initialSource.id);
+    if (!doc || !Number.isInteger(initialSource.page) || initialSource.page < 1 || initialSource.page > doc.pages) {
+      throw new Error('This source page is unavailable in the hearing index.');
+    }
+  }
   const essentials = docs.filter(d => priority(d) <= 23);
   const comparison = manifest.directionComparison;
   const proposals = comparison ? [byId.get(comparison.personal),byId.get(comparison.plaintiff)] : [];
@@ -109,7 +115,7 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
 
   const scope = new AbortController();
   let readerCtrl, active = true, saving = null, revision = 0, committed = 0;
-  let current = byId.get(state.selectedId), history = [], drawer = '', filterGroup = '', limit = 120;
+  let current = byId.get(initialSource?.id || state.selectedId), history = [], drawer = '', filterGroup = '', limit = 120;
   let focusMode = false, offlineBusy = false, returnFocus = null;
   let comparing=false, activeProposal=0, compareCtrl;
   const proposalMounts=[], proposalTabs=[], proposalPanels=[];
@@ -150,7 +156,9 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     option.addEventListener('click',()=>startOffline(name));
     offlinePopover.append(option);
   }
-  const lockBtn = button('Front page','back',lockDesk,'hd-top-button hd-lock');
+  const lockBtn = initialSource
+    ? button('Return to script','back',lockDesk,'hd-top-button hd-script-return')
+    : button('Front page','back',lockDesk,'hd-top-button hd-lock');
   commands.append(menu,notesToggle);
   if (cacheOffline && onDiskStatus) commands.append(offline);
   commands.append(lockBtn);
@@ -432,7 +440,8 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
       return;
     }
     if(remember && current && current.id!==d.id) {history.push(current.id); if(history.length>80) history.shift();}
-    current=d; state.selectedId=d.id;
+    current=d;
+    if(!initialSource) state.selectedId=d.id;
     groupLabel.textContent=groupOf(d); docTitle.textContent=titleOf(d);
     fileMeta.textContent=[typeOf(d),d.pages ? d.pages+' '+(d.pages===1?'page':'pages') : '',fmtSize(d.size)].filter(Boolean).join('  ·  ');
     fileMeta.title=[d.filename,...(d.sources || [])].filter(Boolean).join('\n');
@@ -442,8 +451,8 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     const signal=readerCtrl.signal;
     const mount=el('div','hd-reader-mount');
     reader.replaceChildren(mount);
-    Promise.resolve().then(()=>renderReader({container:mount,doc:d,readFile,signal,initialPage,positions:state.readerPositions,onPositionChange:flagChange,viewId:'main'})).catch(()=>{
-      if(!signal.aborted) mount.replaceChildren(el('p','hd-reader-error','The reader could not open this document.'),button('Retry',null,()=>{readerCtrl.abort();readerCtrl=null;selectDoc(d,false);},'hd-button'));
+    Promise.resolve().then(()=>renderReader({container:mount,doc:d,readFile,signal,initialPage,positions:state.readerPositions,onPositionChange:flagChange,viewId:initialSource ? 'script-source' : 'main'})).catch(()=>{
+      if(!signal.aborted) mount.replaceChildren(el('p','hd-reader-error','The reader could not open this document.'),button('Retry',null,()=>{readerCtrl.abort();readerCtrl=null;selectDoc(d,false,initialPage);},'hd-button'));
     });
     if(remember) flagChange();
   }
@@ -609,9 +618,10 @@ export async function openDesk({root,manifest,readFile,saveState,loadState,lock,
     indicateSave('Existing notes could not be loaded.',true);
   } else indicateSave('On this device');
   updatePanels();
-  if(current) selectDoc(current,false);else {
+  if(current) selectDoc(current,false,initialSource?.page);else {
     renderList();refreshNote();groupLabel.textContent='Document reader';docTitle.textContent='No documents available';
   }
+  if(initialSource) lockBtn.focus({preventScroll:true});
   void refreshOffline();
   return {flush,destroy:()=>{active=false;scope.abort();readerCtrl?.abort();compareCtrl?.abort();app.remove();}};
 }

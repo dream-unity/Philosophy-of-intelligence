@@ -1,0 +1,386 @@
+export const references = {
+  "order1": {
+    "title": "Order 1 · hear the limited application first",
+    "note": "Michael asks the Court to decide the sequence in the probate proceeding. His proposed order covers passing over Rohan, choosing a successor and amending the application.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1 · p. 2",
+        "excerpt": "Unless the Court otherwise orders, no substantive relief sought by the plaintiff’s summons served on 3 December 2026 is to be heard or determined before the APL application in S PRB 2026 24567 has been determined or otherwise disposed of."
+      },
+      {
+        "id": "757255d4da4e4fc778a401c58b060d1d95a5cba156b2784121aa00a2051e8276",
+        "page": 2,
+        "label": "Court order, 19 November · recital B · p. 2",
+        "excerpt": "any summons filed by the plaintiff ought to be made returnable for directions only at the return date for directions in the proceeding."
+      }
+    ]
+  },
+  "apl": {
+    "title": "The limited administration application",
+    "note": "The APL asks for an independent administrator for a defined task if one is still needed. The summons reserves any appointment for a later hearing on notice.",
+    "sources": [
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 2,
+        "label": "Michael’s APL summons · order sought 4 · p. 2",
+        "excerpt": "Confine the administrator to obtaining the specified records and reporting. Exclude beneficiary distributions."
+      },
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 1,
+        "label": "Michael’s APL summons · order sought 1 · p. 1",
+        "excerpt": "Reserve the grant for a later hearing."
+      }
+    ]
+  },
+  "summons": {
+    "title": "Rohan’s substitution summons",
+    "note": "Rohan seeks to be passed over as probate applicant and to substitute Anna. He proposes another fit and proper person in the alternative. The 19 November order contemplated a return for directions only.",
+    "sources": [
+      {
+        "id": "771ea4a71ec4e3c9e89a74ded896711f78cdb1d2eb66497f99c09a1a46f96ea0",
+        "page": 1,
+        "label": "Rohan’s summons · orders sought 1–2 · p. 1",
+        "excerpt": "the Plaintiff be passed over as the applicant for the grant of probate of the Will dated 5 December 2022"
+      },
+      {
+        "id": "771ea4a71ec4e3c9e89a74ded896711f78cdb1d2eb66497f99c09a1a46f96ea0",
+        "page": 2,
+        "label": "Rohan’s summons · orders sought 2–4 · p. 2",
+        "excerpt": "In the alternative to paragraph 2 that a fit and proper person be appointed by the Court as the applicant for the grant of representation of the Will and Codicil."
+      },
+      {
+        "id": "757255d4da4e4fc778a401c58b060d1d95a5cba156b2784121aa00a2051e8276",
+        "page": 2,
+        "label": "Court order, 19 November · recital B · p. 2",
+        "excerpt": "any summons filed by the plaintiff ought to be made returnable for directions only at the return date for directions in the proceeding."
+      }
+    ]
+  },
+  "common": {
+    "title": "If both matters are called together",
+    "note": "Michael asks the Court to take the APL first even if both matters are called at the same sitting.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1 · p. 2",
+        "excerpt": "This sequence applies on the papers and at any common sitting, where the APL application is to be taken first."
+      }
+    ]
+  },
+  "evidence": {
+    "title": "Preparing evidence while the Court settles the sequence",
+    "note": "Both of Michael’s alternatives allow preparation to continue. His proposed orders 2–4 set out the timetable for evidence on substitution.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1 · p. 2",
+        "excerpt": "Preparatory steps may proceed in both matters."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1A · p. 2",
+        "excerpt": "Preparatory steps may proceed in the meantime."
+      }
+    ]
+  },
+  "rohan58": {
+    "title": "Rohan’s position on answering the APL",
+    "note": "Rohan asks for his summons to be decided first. He says he should not have to answer the limited grant application and asks the Court to defer setting its timetable.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 10,
+        "label": "Rohan’s affidavit · ¶¶57–58 · p. 10",
+        "excerpt": "I believe should not be the person required to respond to the limited grant application"
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 11,
+        "label": "Rohan’s affidavit · ¶58 continued · p. 11",
+        "excerpt": "any application by the defendant that a timetable be set be considered by the Court on 16 February 2027 on the first return of his application by Summons filed on 26 November 2026."
+      }
+    ]
+  },
+  "anna22": {
+    "title": "Anna’s position on the sequence",
+    "note": "At paragraph 22 Anna asks for substitution to be decided first. At paragraph 23 she says that, if substituted, she should then be heard on the APL.",
+    "sources": [
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 4,
+        "label": "Anna’s affidavit · ¶22 · p. 4",
+        "excerpt": "heard and determined before the hearing and determination of the defendant's application for a grant of representation pendente lite."
+      },
+      {
+        "id": "d81f911b5c9f301ce1e537551cdfebb669d4512f0e40f7e215df6655bc0fa8c0",
+        "page": 4,
+        "label": "Anna’s affidavit · ¶23 · p. 4",
+        "excerpt": "If I am substituted as the applicant for the grant of probate of the Will and Codicil, I believe that I should then be heard on the question"
+      }
+    ]
+  },
+  "proceeds": {
+    "title": "Who holds the remaining sale proceeds?",
+    "note": "Michael’s APL summons asks who holds the traceable funds, whose instructions the holder accepts now, and what authority it would need if the probate applicant changes.",
+    "sources": [
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 1,
+        "label": "Michael’s APL summons · order sought 2 · p. 1",
+        "excerpt": "whose instructions the holder accepts now or would require upon a change of probate applicant."
+      },
+      {
+        "id": "6ab02b9d09e30c6ab1c920c2f6ff5a977e68849e445ab57d95dee60b05c2d389",
+        "page": 1,
+        "label": "Michael’s open letter, 9 December · question 2 · p. 1",
+        "excerpt": "Whose instructions does the holder accept now? If the Court changes the probate applicant before a grant issues, can the funds stay where they are? What authority would the holder need before acting on a successor’s instructions?"
+      }
+    ]
+  },
+  "confirmation": {
+    "title": "A dated answer from the holder",
+    "note": "Michael identifies a short way to resolve the question. A redacted existing record or a dated answer from the holder may narrow or dispose of the need for a limited grant.",
+    "sources": [
+      {
+        "id": "6ab02b9d09e30c6ab1c920c2f6ff5a977e68849e445ab57d95dee60b05c2d389",
+        "page": 1,
+        "label": "Michael’s open letter, 9 December · p. 1",
+        "excerpt": "If the answer resolves the need for a limited grant, I will promptly notify the Court and Rohan and seek directions for disposal, with costs reserved."
+      },
+      {
+        "id": "630dc155e50430ed4780886f9358b233f3512040d1a0d2770a1a2813d3fb4bf6",
+        "page": 2,
+        "label": "Michael’s APL summons · order sought 5 · p. 2",
+        "excerpt": "If a dated record or an undertaking offered and accepted by the Court resolves the only proved need, or the qualifying suit ends, dispose of the grant application and address any continuing undertaking and costs."
+      }
+    ]
+  },
+  "order1a": {
+    "title": "Order 1A · keep substitution for directions only",
+    "note": "Michael proposes this fallback if the Court reserves the sequence. He asks that it be settled at the earliest practicable coordinated directions hearing.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1A · p. 2",
+        "excerpt": "Pending an express further order settling the sequence, the plaintiff’s summons stand over for directions only. No part of the substantive relief on that summons is to be listed for hearing, heard or determined, orally or on the papers."
+      }
+    ]
+  },
+  "coordinated": {
+    "title": "Coordinated directions",
+    "note": "Michael proposes that both matters return together on 16 February or an earlier coordinated date. If only probate is called, his minute asks for sequencing directions in that proceeding.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 5 · p. 2",
+        "excerpt": "The substitution summons be listed for further directions alongside the next directions in S PRB 2026 24567, on 16 February 2027 at 10.30 am or on any earlier coordinated date fixed by the Court."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 1,
+        "label": "Michael’s proposed directions · recital D · p. 1",
+        "excerpt": "If only the probate proceeding is called, the defendant seeks an order in this proceeding governing the plaintiff’s summons."
+      }
+    ]
+  },
+  "liberty": {
+    "title": "Order 6 · liberty to apply",
+    "note": "Michael proposes allowing a party to return to Court if the sequence needs to change. His proposed order provides for notice and time to respond, subject to urgency.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 6 · p. 2",
+        "excerpt": "Liberty to apply. A party seeking to vary the sequence or to have any substantive part of the plaintiff’s summons heard earlier is to give the other party notice of the orders sought and the grounds, with a reasonable opportunity to respond, unless the Court otherwise directs in a case of urgency."
+      }
+    ]
+  },
+  "costs": {
+    "title": "Costs reserved",
+    "note": "Michael’s order 7 and the plaintiff’s order 5 both ask the Court to leave today’s costs for later determination.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 7 · p. 2",
+        "excerpt": "Costs reserved."
+      },
+      {
+        "id": "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b",
+        "page": 3,
+        "label": "Plaintiff’s proposed directions · order 5 · p. 3",
+        "excerpt": "Costs reserved."
+      }
+    ]
+  },
+  "february": {
+    "title": "What is the February listing for?",
+    "note": "The parties’ minutes both contemplate directions on 16 February 2027. Michael’s proposed order 1 also specifies the order of substantive hearings.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 5 · p. 2",
+        "excerpt": "The substitution summons be listed for further directions alongside the next directions in S PRB 2026 24567, on 16 February 2027 at 10.30 am or on any earlier coordinated date fixed by the Court."
+      },
+      {
+        "id": "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b",
+        "page": 3,
+        "label": "Plaintiff’s proposed directions · order 3 · p. 3",
+        "excerpt": "The further hearing of the directions hearing is adjourned to the Trusts, Equity and Probate List at 10:30 am on 16 February 2027."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 1 · p. 2",
+        "excerpt": "Unless the Court otherwise orders, no substantive relief sought by the plaintiff’s summons served on 3 December 2026 is to be heard or determined before the APL application in S PRB 2026 24567 has been determined or otherwise disposed of."
+      }
+    ]
+  },
+  "settlement": {
+    "title": "If asked about settlement",
+    "note": "This is Michael’s proposed oral response. Answer from your current position. If an offer is raised, you can ask to be heard before anyone goes into its terms.",
+    "sources": [
+      {
+        "id": "oral-submission-11-december",
+        "page": 2,
+        "label": "Michael’s speaking script · suggested reply · p. 2",
+        "excerpt": "I remain willing to resolve the matter by agreement. I have no concluded agreement to report."
+      }
+    ]
+  },
+  "burden": {
+    "title": "Rohan’s offer to account",
+    "note": "Rohan acknowledges the obligation to account. He offers to file a Form 3-6AA account as a condition of the orders he seeks. Michael can ask the Court to set a date.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶101 · p. 18",
+        "excerpt": "I accept that dealing with assets before a grant of probate requires me to account."
+      },
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶102 · p. 18",
+        "excerpt": "I agree as a condition of the orders that I seek that I file an account of receipts and payments in the form of Form 3-6AA"
+      }
+    ]
+  },
+  "lawyers": {
+    "title": "Possible duplication of work",
+    "note": "Frame duplication as a possible future expense. Rohan’s affidavit records legal spending already incurred. It gives no estimate of a new team’s fees.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 18,
+        "label": "Rohan’s affidavit · ¶105 · costs already paid · p. 18",
+        "excerpt": "The amount of the costs of the proceeding which have been paid out of the said estate funds is in the amount of $61,776.08."
+      }
+    ]
+  },
+  "correspondence": {
+    "title": "What the email count measures",
+    "note": "Rohan describes a search of the To and Cc fields at paragraph 62. Ask which messages the plaintiff relies on and for time to respond to those messages in context.",
+    "sources": [
+      {
+        "id": "988eac81e806329c0dcfe1949113fe88824a3ba648a2b6386f4826b702417f6b",
+        "page": 11,
+        "label": "Rohan’s affidavit · ¶62 · p. 11",
+        "excerpt": "The number is a count of matching messages, not a count of abusive messages."
+      }
+    ]
+  },
+  "timetable": {
+    "title": "Proposed evidence timetable",
+    "note": "Michael proposes 18 December for Rohan to complete and identify his material. Michael’s answering period runs to the later of 25 January or 21 days after compliance. Rohan would have 14 days for evidence strictly in reply.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 2 · p. 2",
+        "excerpt": "By 4.00 pm on 18 December 2026 the plaintiff file and serve any further affidavits and exhibits on which he relies in support of his summons."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 3 · p. 2",
+        "excerpt": "The defendant may file and serve any affidavits in answer by 4.00 pm on 25 January 2027 or by 4.00 pm on the day falling 21 days after the plaintiff has complied with order 2, whichever is later."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 4 · p. 2",
+        "excerpt": "Within 14 days after service of the defendant’s evidence in answer, the plaintiff may file and serve affidavit evidence strictly in reply to that evidence. Any further evidence on the substitution summons is to be filed and served only with leave."
+      }
+    ]
+  },
+  "order2": {
+    "title": "Order 2 · complete and identify the plaintiff’s material",
+    "note": "By 4 pm on 18 December 2026, Rohan would identify his existing evidence and any alternative nominee and serve further material. Michael requests notice and a reasonable opportunity to answer a later nominee.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 2 · p. 2",
+        "excerpt": "By 4.00 pm on 18 December 2026 the plaintiff file and serve any further affidavits and exhibits on which he relies in support of his summons."
+      },
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 2 · p. 2",
+        "excerpt": "The notice must state if there is no such material and identify any other person the plaintiff then proposes under paragraph 3 of his summons."
+      }
+    ]
+  },
+  "order3": {
+    "title": "Order 3 · time for Michael to answer",
+    "note": "Michael proposes a deadline tied to the plaintiff completing order 2. The later of the two dates applies.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 3 · p. 2",
+        "excerpt": "The defendant may file and serve any affidavits in answer by 4.00 pm on 25 January 2027 or by 4.00 pm on the day falling 21 days after the plaintiff has complied with order 2, whichever is later."
+      }
+    ]
+  },
+  "order4": {
+    "title": "Order 4 · evidence strictly in reply",
+    "note": "Michael proposes 14 days for Rohan’s reply. Any further affidavit evidence on substitution would require the Court’s leave.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 4 · p. 2",
+        "excerpt": "Within 14 days after service of the defendant’s evidence in answer, the plaintiff may file and serve affidavit evidence strictly in reply to that evidence. Any further evidence on the substitution summons is to be filed and served only with leave."
+      }
+    ]
+  },
+  "costsReply": {
+    "title": "If someone seeks costs today",
+    "note": "Both parties have proposed costs reserved. If a different order is sought, ask for the amount, the basis and an opportunity to respond.",
+    "sources": [
+      {
+        "id": "c97addc2eeb76fd47fd33c53cfb7efae0ca5ace33042c1a1a1282f50b4e66824",
+        "page": 2,
+        "label": "Michael’s proposed directions · order 7 · p. 2",
+        "excerpt": "Costs reserved."
+      },
+      {
+        "id": "bff82668d8eae97214cfd757c1367d1cb5f67ef761531de5187d53463400601b",
+        "page": 3,
+        "label": "Plaintiff’s proposed directions · order 5 · p. 3",
+        "excerpt": "Costs reserved."
+      }
+    ]
+  }
+};

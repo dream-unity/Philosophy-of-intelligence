@@ -116,16 +116,32 @@ function showEntry() {
     }
   });
 
-  openBtn.addEventListener('click', async () => {
-    if (openBtn.disabled) return;
-    openBtn.disabled = true;
-    setStatus('Opening your workspace…', true);
+  const surface = root.querySelector('.entry-surface');
+  let lastRequest = 0;
+  async function enterWorkspace(source, trigger = openBtn) {
+    const request = ++lastRequest;
+    const scrollY = window.scrollY;
+    const entryNodes = Array.from(root.childNodes);
+    const sourceStatus = trigger.closest('#script-card')?.querySelector('[data-source-status]');
+    function report(message, info = false) {
+      if (sourceStatus) sourceStatus.textContent = message;
+      else setStatus(message, info);
+    }
+    function restoreEntry() {
+      document.title = 'The reading room';
+      root.replaceChildren(...entryNodes);
+      window.scrollTo({top:scrollY, behavior:'instant'});
+      root.dispatchEvent(new CustomEvent('script-return', {bubbles:true}));
+      trigger.focus({preventScroll:true});
+    }
+    report(source ? 'Opening source page…' : 'Opening your workspace…', true);
     try {
       const vault = await openVault(currentScript());
-      setStatus('');
+      // Keep the card readable if its full PDF was never saved for offline use.
+      const sourceBlob = source ? await vault.readFile(source.id) : null;
+      if (request !== lastRequest || !trigger.isConnected || trigger.closest('[hidden]')) return;
+      report('');
       document.title = 'Friday December 11th Hearing';
-      unsubscribeInstall?.();
-      unsubscribeInstall = null;
       const cacheOffline = async (progress, scope) => {
         if (!await cachedShell()) throw new Error('The offline reader is incomplete. Reopen the page while connected and retry.');
         return vault.cacheOffline(progress, scope);
@@ -139,19 +155,26 @@ function showEntry() {
       await openDesk({
         root,
         ...vault,
+        readFile: source ? id => id === source.id ? Promise.resolve(sourceBlob) : vault.readFile(id) : vault.readFile,
         cacheOffline,
         onDiskStatus,
-        lock: () => showEntry()
+        initialSource: source,
+        lock: source ? restoreEntry : showEntry
       });
     } catch (error) {
-      if (!root.contains(openBtn)) {
-        showEntry();
-        return;
-      }
-      setStatus(error?.message || 'Unable to open the workspace. Check your connection and try again.');
-      openBtn.disabled = false;
+      if (request !== lastRequest) return;
+      if (!root.contains(surface)) restoreEntry();
+      document.title = 'The reading room';
+      report(error?.message || 'Unable to open the workspace. Check your connection and try again.');
     }
+  }
+  // Listening on this entry surface keeps source and normal workspace navigation independent.
+  surface.addEventListener('script-source', event => {
+    const {id, page} = event.detail || {};
+    if (typeof id === 'string' && Number.isInteger(page)) void enterWorkspace({id,page}, event.target);
   });
+  openBtn.addEventListener('click', () => void enterWorkspace());
+  root.dispatchEvent(new CustomEvent('script-entry', {bubbles:true}));
 }
 
 window.addEventListener('pageshow', (event) => {

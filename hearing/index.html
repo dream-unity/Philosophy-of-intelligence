@@ -22,7 +22,9 @@
   <link rel="stylesheet" href="./reader.css">
   <link rel="stylesheet" href="./type.css">
   <link rel="stylesheet" href="./jump-links.css">
+  <link rel="stylesheet" href="./script-cards.css">
   <script type="module" src="./entry.js"></script>
+  <script type="module" src="./script-cards.js"></script>
 </head>
 <body>
   <main id="app"></main>
@@ -40,30 +42,44 @@
       <article class="oral-script" aria-labelledby="script-title">
         <p class="script-date">Friday 11 December 2026 · Directions hearing</p>
         <h1 id="script-title">Speaking script</h1>
+        <p class="script-help">Tap a highlighted phrase for its source. Tap outside the box to return to your line.</p>
         <section class="script-page" aria-label="Opening submission">
           <p>Judicial Registrar, Michael Nicholas Letho. I appear for myself as defendant in the probate proceeding.</p>
-          <p>I rely on order 1 on page 2 of my proposed directions. I ask the Court to settle the sequence today. I ask that my application for limited administration pendente lite be determined or otherwise disposed of before any substantive part of Rohan’s substitution summons is heard, including at a common sitting. Evidence can be prepared in both proceedings in the meantime.</p>
-          <p>Rohan says at paragraph 58 that he should not be required to answer my application. At paragraphs 22 and 23, Anna asks to be substituted first and then heard on whether a limited administrator should be appointed.</p>
-          <p>My application raises a practical question. Who holds the remaining sale proceeds, and whose instructions would the holder require if the probate applicant changes? I ask the Court to address that before changing the applicant. A dated confirmation from the holder may narrow or resolve the application and save the estate the cost of a contested hearing.</p>
-          <p>If the Court leaves the sequence open today, I ask for my alternative order 1A. The substitution summons would stand over for directions only until the Court expressly settles the sequence. I ask for the earliest practicable coordinated directions, with liberty to apply and costs reserved.</p>
+          <p>I rely on <button type="button" data-card="order1" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">order 1 on page 2</button> of my proposed directions. I ask the Court to settle the sequence today. I ask that my application for <button type="button" data-card="apl" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">limited administration pendente lite</button> be determined or otherwise disposed of before any substantive part of <button type="button" data-card="summons" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">Rohan’s substitution summons</button> is heard, including at <button type="button" data-card="common" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">a common sitting</button>. <button type="button" data-card="evidence" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">Evidence can be prepared</button> in both proceedings in the meantime.</p>
+          <p><button type="button" data-card="rohan58" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">Rohan says at paragraph 58</button> that he should not be required to answer my application. At <button type="button" data-card="anna22" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">paragraphs 22 and 23, Anna asks</button> to be substituted first and then heard on whether a limited administrator should be appointed.</p>
+          <p>My application raises a practical question. Who holds the <button type="button" data-card="proceeds" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">remaining sale proceeds</button>, and whose instructions would the holder require if the probate applicant changes? I ask the Court to address that before changing the applicant. A <button type="button" data-card="confirmation" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">dated confirmation from the holder</button> may narrow or resolve the application and save the estate the cost of a contested hearing.</p>
+          <p>If the Court leaves the sequence open today, I ask for my <button type="button" data-card="order1a" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">alternative order 1A</button>. The substitution summons would stand over for directions only until the Court expressly settles the sequence. I ask for the <button type="button" data-card="coordinated" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">earliest practicable coordinated directions</button>, with <button type="button" data-card="liberty" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">liberty to apply</button> and <button type="button" data-card="costs" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">costs reserved</button>.</p>
         </section>
         <section class="script-page script-replies"><h2>If asked</h2>
-          <h3>If both sides agree on February</h3>
+          <h3><button type="button" data-card="february" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">If both sides agree on February</button></h3>
           <p>I agree on coordinated directions. The remaining difference is the order in which the two applications can be heard and decided. The APL’s first return is 16 February 2027.</p>
-          <h3>If asked about settlement</h3>
+          <h3><button type="button" data-card="settlement" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">If asked about settlement</button></h3>
           <p>I remain willing to resolve the matter by agreement. I have no concluded agreement to report. The directions I seek allow those discussions to continue.</p>
-          <h3>If asked about Rohan’s burden</h3>
+          <h3><button type="button" data-card="burden" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">If asked about Rohan’s burden</button></h3>
           <p>I recognise the burden Rohan describes. At paragraphs 100 to 102 he offers to account. Could the Court fix a date for the account and for confirmation from the holder? That may narrow what needs to be heard.</p>
-          <h3>If a change of lawyers is raised</h3>
+          <h3><button type="button" data-card="lawyers" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">If a change of lawyers is raised</button></h3>
           <p>A change of representation could duplicate work at the estate’s expense. That is a reason to clarify the position on the funds promptly.</p>
-          <h3>If correspondence is relied on</h3>
+          <h3><button type="button" data-card="correspondence" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">If correspondence is relied on</button></h3>
           <p>Rohan explains at paragraph 62 that his count includes emails addressed or copied to him. Could the plaintiff identify the particular messages and the finding sought? I ask for an opportunity to answer that evidence by affidavit.</p>
-          <h3>If the Court sets an evidence timetable</h3>
+          <h3><button type="button" data-card="timetable" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">If the Court sets an evidence timetable</button></h3>
           <p>I rely on orders 2 to 4 of my minute. Could the plaintiff first identify all material relied on and any alternative nominee by 18 December? I ask to answer by the later of 25 January or 21 days after compliance, with 14 days for evidence strictly in reply.</p>
-          <h3>If costs are sought today</h3>
+          <h3><button type="button" data-card="costsReply" aria-haspopup="dialog" aria-controls="script-card" aria-expanded="false">If costs are sought today</button></h3>
           <p>Both minutes propose costs reserved. If a different order is sought, may I hear its amount and basis and have an opportunity to respond?</p>
         </section>
       </article>
+      <aside id="script-card" role="dialog" aria-labelledby="card-title" tabindex="-1" hidden>
+        <header class="card-heading">
+          <h2 id="card-title"></h2>
+          <button type="button" class="card-close" aria-label="Close card">×</button>
+        </header>
+        <div class="card-tabs" role="tablist" aria-label="Card view">
+          <button type="button" role="tab" id="point-tab" aria-controls="point-panel">Speaking point</button>
+          <button type="button" role="tab" id="source-tab" aria-controls="source-panel">Source page</button>
+        </div>
+        <section id="point-panel" class="card-panel" role="tabpanel" aria-labelledby="point-tab"></section>
+        <section id="source-panel" class="card-panel" role="tabpanel" aria-labelledby="source-tab" hidden></section>
+        <p role="status" data-source-status></p>
+      </aside>
       <dialog id="install-dialog" class="install-dialog" aria-labelledby="install-dialog-title">
         <div class="install-dialog-head">
           <h2 id="install-dialog-title">Download Reading Room app</h2>
