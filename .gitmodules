@@ -22,3 +22,7 @@
 	path = sentience-n-back
 	url = https://github.com/dream-unity/Sentience-n-back
 	branch = web-release
+[submodule "4D-Chess"]
+	path = 4D-Chess
+	url = https://github.com/dream-unity/4D-Chess
+	branch = web-release
