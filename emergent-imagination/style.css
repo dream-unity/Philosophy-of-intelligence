@@ -95,3 +95,9 @@ details p,details ul{margin:10px 0 0}
 .quick-times{display:flex;gap:5px;margin:6px 0}
 .quick-times button{flex:1;padding:7px 2px;min-width:0;min-height:36px;font-size:14px}
 .progress i{width:clamp(9px,2.5vw,21px)}.meta-row{flex-wrap:wrap}.progress{max-width:100%}details li{margin-block:12px;line-height:1.5}
+.rule-panel{display:flex;align-items:center;gap:12px;margin-block:14px;flex-wrap:wrap}
+.rule-panel #rule{flex:1 1 250px;margin:0}
+.challenge-core span{display:block;text-wrap:balance}
+.challenge-core span+span{margin-top:.6em}
+.challenge-core:has(span+span){font-size:clamp(22px,4.1vw,36px);line-height:1.38}
+@media(max-width:540px){.challenge-core:has(span+span){font-size:clamp(20px,5.7vw,27px)}}
