@@ -1,0 +1,205 @@
+'use strict';
+(() => {
+const P=window.ImaginationPrompts, BANK=window.IMAGINATION_AUDIO;
+const app=document.querySelector('#app'), toastEl=document.querySelector('#toast');
+const MIN=70,MAX=160,ROUND=3,KEY='poi.emergent-imagination.v2';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const prettyTime=s=>s===0?'Untimed':s<60?s+'s':(s/60)+' min';
+const defaultPrefs={level:100,seconds:120,voice:'bundled',rate:1,hide:false,adaptive:true,saveStory:false};
+function blank(){return{version:2,prefs:{...defaultPrefs},decks:{},history:[],lastSession:null}}
+function read(){
+ try{let d=JSON.parse(localStorage.getItem(KEY));if(d?.version===2&&d.prefs&&d.decks&&Array.isArray(d.history)){
+  d.prefs={...defaultPrefs,...d.prefs};
+  d.prefs.level=P.LEVELS.some(l=>l.level===+d.prefs.level)?+d.prefs.level:100;
+  d.prefs.seconds=[0,30,60,120,180,300].includes(+d.prefs.seconds)?+d.prefs.seconds:120;
+  d.prefs.rate=clamp(+d.prefs.rate||1,.75,1.35);
+  if(!['bundled','device','off'].includes(d.prefs.voice))d.prefs.voice='bundled';
+  return d;
+ }}catch(_){}
+ return blank()
+}
+let data=read(),stage='setup',session=null,challenge=null,startedAt=0,thinkingMs=0,remaining=0,clockStart=null,timer=null,paused=false,replaying=false,replays=0,story='',privateStory=false,reviewSource='self',checks=[null,null,null,null],notice='',toastTimer=null,recognition=null,listening=false,dictationPrefix='',dictationCommitted='',showPrompt=false;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('Progress could not be saved on this device.')}} 
+function toast(msg){clearTimeout(toastTimer);toastEl.textContent=msg;toastEl.classList.add('visible');toastTimer=setTimeout(()=>toastEl.classList.remove('visible'),3500)}
+const randomSeed=()=> (window.crypto?.getRandomValues?window.crypto.getRandomValues(new Uint32Array(1))[0]:Math.floor(Math.random()*4294967296))>>>0;
+function deckFor(level){let d=data.decks[level];if(!d||!Number.isInteger(d.cursor)||d.cursor<0||d.cursor>1000||!Number.isInteger(d.seed))d=data.decks[level]={seed:randomSeed(),cursor:0,cycle:1};return d}
+function draw(level){let d=deckFor(level);if(d.cursor===1000){d.seed=randomSeed();d.cursor=0;d.cycle=(d.cycle||1)+1}let p=P.make(level,P.order(d.seed,d.cursor++));save();return p}
+function levelName(level){return P.LEVELS.find(l=>l.level===level)?.name||''}
+function header(){return '<div class="meta-row"><span class="level-tag">Level '+session.level+' · '+esc(levelName(session.level))+'</span><div class="progress" aria-label="Challenge '+(session.results.length+1)+' of '+ROUND+'">'+Array.from({length:ROUND},(_,i)=>'<i class="'+(i<session.results.length?'done':i===session.results.length?'current':'')+'"></i>').join('')+' <span class="small">'+Math.min(ROUND,session.results.length+1)+' / '+ROUND+'</span></div></div>'}
+const btn=(action,label,cls='',disabled=false)=>'<button type="button" data-action="'+action+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+const checked=x=>x?' checked':'';
+function settingsHTML(){
+ let p=data.prefs,L=P.LEVELS.find(l=>l.level===p.level),used=deckFor(p.level).cursor,latest=data.history.slice(-5).reverse();
+ return '<section><h1>Imagine the story.<br><em>Make the connections.</em></h1><p class="lead">You create every character, event, setting and explanation. The game supplies only the relational structure.</p><div class="panel stack"><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>'+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at level '+p.level+'</span></div><div class="field"><label for="seconds">Imagination time</label><select id="seconds">'+[0,30,60,120,180,300].map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><span class="small">Starts after narration, or immediately in text mode.</span></div></div><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="bundled" '+(p.voice==='bundled'?'selected':'')+'>Built-in voice</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 10,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min=".75" max="1.35" step=".05" value="'+p.rate+'">'+btn('test-audio','Test narration','small-btn')+'</div></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div class="check-row"><div><label for="adaptive"><strong>Adaptive progression</strong></label><p class="small">Review three distinct challenges to move through the levels.</p></div><input id="adaptive" type="checkbox"'+checked(p.adaptive)+'></div><div class="check-row"><div><label for="saveStory"><strong>Keep written stories on this device</strong></label><p class="small">Otherwise only prompt and review outcomes are recorded.</p></div><input id="saveStory" type="checkbox"'+checked(p.saveStory)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">Three challenges per session · 1,000 per level · no repeat before a level deck is exhausted.</p></div></section><section class="panel"><h3>How progression works</h3><p class="small" style="margin-top:8px">After each challenge, check whether your story fulfilled both required relationships and connected them coherently. Three complete reviews move you up one level (+10); two keep the same level; zero or one moves you down one level (−10). Skipping makes the session a practice round.</p><p class="privacy">Levels are provisional difficulty labels inspired by IQ, not IQ scores or clinical measurements. The game does not assess your intelligence through vocabulary, story length or speed. Reviews are self-assessed or entered from an independent reviewer.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>Level '+h.level+' · '+h.passed+' / '+h.results.length+' fulfilled</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source)+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset this game','small-btn danger')+'</div></details></section>'
+}
+function promptCard(){
+ if(data.prefs.hide&&stage==='think'&&!showPrompt)return '<div class="challenge-card hidden-prompt"><strong>Close your eyes.</strong><span>Construct the entire story in your imagination.</span>'+btn('reveal','Reveal prompt','small-btn')+'</div>';
+ return '<div class="challenge-card" aria-label="Imagination challenge"><p class="challenge-core">'+esc(challenge.core)+'</p><p class="challenge-extra">'+esc(challenge.extra)+'</p>'+(data.prefs.hide&&stage==='think'?btn('reveal','Conceal prompt','subtle small-btn'):'')+'</div>'
+}
+function challengeHTML(){
+ let title=stage==='listen'?(replaying?'Replay':'Listen to the challenge'):paused?'Paused':'Imagine your story';
+ let caption=stage==='listen'?'The timer waits until narration is finished.':paused?'Resume when you are ready.':'Create the characters, setting, events and causal connections yourself.';
+ return '<section>'+header()+'<h2>'+title+'</h2><p class="small" style="margin-top:8px">'+caption+'</p>'+promptCard()+'<div class="panel"><div class="timer-line"><div><div class="status">'+(stage==='listen'?'Listening':paused?'Paused':'Thinking')+'</div><div class="small">'+(data.prefs.seconds?'Time remaining':'No time limit')+'</div></div><div id="timer" class="timer" role="timer">'+(data.prefs.seconds?formatTime(remaining):'∞')+'</div></div><div class="timer-track" '+(!data.prefs.seconds?'hidden':'')+'><span id="timerBar"></span></div>'+(notice?'<p class="notice" style="margin-top:13px">'+esc(notice)+'</p>':'')+'<div class="actions">'+(stage==='listen'?btn('manual-think','Begin thinking','primary'):btn('capture','I have imagined it','primary'))+(stage==='listen'&&notice?btn('retry','Retry narration'):btn('repeat','Replay · R','',stage==='listen'))+(stage==='think'?btn('pause',paused?'Resume':'Pause'):'')+btn('skip','Skip challenge','subtle')+'</div></div><div class="actions">'+btn('exit','End session','subtle small-btn')+'<span class="small">Challenge '+esc(challenge.id)+'</span></div></section>'
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function captureHTML(){
+ return '<section>'+header()+'<h2>Describe your imagination.</h2><p class="lead">Record the story you created. Focus on the relationships, not literary polish. There is no response-time limit.</p><div class="panel stack"><div class="capture-summary">'+esc(challenge.text)+'</div><label for="story" class="field-label">Your story</label><textarea id="story" placeholder="Describe the characters, events and how their decisions and consequences connect…" spellcheck="true">'+esc(story)+'</textarea><div class="actions" style="margin-top:0">'+btn('mic',listening?'Stop dictation':'Dictate story','',!SR)+btn('replay-capture','Hear challenge','small-btn')+'<span id="micStatus" class="small" role="status">'+(listening?'Listening…':SR?'Microphone optional':'Dictation is unavailable in this browser.')+'</span></div><p class="small">Dictation uses your browser’s speech service and may process audio online. Nothing is sent to an AI reviewer automatically.</p><div class="check-row"><div><label for="privateStory"><strong>I imagined it privately</strong></label><p class="small">Review your mental story without typing or recording it.</p></div><input type="checkbox" id="privateStory"'+checked(privateStory)+'></div>'+btn('review','Review my story','primary full',!story.trim()&&!privateStory)+'</div><div class="actions">'+btn('exit','End session','subtle small-btn')+'</div></section>'
+}
+const criteria=[
+['Core relationship','Did your story establish the specific relationship in the first sentence?'],
+['Additional constraint','Did the story actually satisfy the second sentence?'],
+['Causal coherence','Do the events follow intelligibly from the characters’ choices, conditions or previous events?'],
+['Integration','Did both required relationships operate within the same coherent story, rather than unrelated additions?']
+];
+function reviewHTML(){
+ return '<section>'+header()+'<h2>Examine the relationships.</h2><p class="lead">Review what you actually imagined, not what you could add afterwards.</p><div class="panel"><p class="capture-summary">'+esc(challenge.text)+'</p>'+(story.trim()?'<details><summary>Your story</summary><p class="story-text">'+esc(story)+'</p></details>':'<p class="small">Private mental story · no written response.</p>')+criteria.map((c,i)=>'<div class="review-row"><h3>'+esc(c[0])+'</h3><p class="small">'+esc(c[1])+'</p>'+(i===0?'<p class="small">'+esc(challenge.core)+'</p>':i===1?'<p class="small">'+esc(challenge.extra)+'</p>':'')+'<div class="review-options" role="group" aria-label="'+esc(c[0])+'"><label><input type="radio" name="check'+i+'" value="yes" '+(checks[i]===true?'checked':'')+'>Yes</label><label><input type="radio" name="check'+i+'" value="no" '+(checks[i]===false?'checked':'')+'>Not yet / unsure</label></div></div>').join('')+'<div class="field"><label for="review-source">Review source</label><select id="review-source"><option value="self" '+(reviewSource==='self'?'selected':'')+'>My self-review</option><option value="external" '+(reviewSource==='external'?'selected':'')+'>Scores from an independent reviewer (entered by me)</option></select></div><div class="actions">'+btn('copy-review','Copy for independent review','',!story.trim())+btn('edit-story','Correct transcription','subtle')+'</div><p class="small" style="margin-top:10px">Independent review: copy your prompt, story and rubric into a conversation with an evaluator, then enter their four findings here. This website does not automatically grade your IQ or submit your story.</p>'+btn('submit-review','Complete challenge','primary full',checks.some(x=>x===null))+'</div></section>'
+}
+function resultHTML(){
+ const s=session,passed=s.results.filter(r=>r.pass).length,next=s.suggested;
+ return '<section><div class="meta-row"><span class="level-tag">Level '+s.level+' · '+esc(levelName(s.level))+'</span><span class="small">Session complete</span></div><h2>Your relational review.</h2><div class="panel" style="margin-top:18px"><div class="result-stat">'+passed+' / '+ROUND+'</div><p class="muted">Challenges fulfilling all four reviewed criteria</p><div class="rule"></div>'+s.results.map((r,i)=>'<div class="list-row"><div><strong>Challenge '+(i+1)+'</strong><p class="small">'+esc(r.id)+' · '+esc(r.source)+'</p></div><strong class="'+(r.pass?'pass':'reviewed')+'">'+(r.pass?'Fulfilled':'Review again')+'</strong></div>').join('')+'<div class="rule"></div><h3>'+(next>s.level?'Next level: '+next:next<s.level?'Practise at level '+next:'Continue at level '+s.level)+'</h3><p class="small" style="margin-top:7px">'+(s.skipped?'You skipped a challenge, so this is a practice session and the level remains unchanged.':!data.prefs.adaptive?'Adaptive progression is disabled.':passed===3?'All three stories met the reviewed requirements. Try a more complex relational structure.':passed===2?'Two challenges met all criteria. Consolidate this level before adding complexity.':'Build confidence with a less complex structure before progressing.')+'</p><div class="actions">'+btn('continue','Continue at '+next,'primary')+btn('same','Practise level '+s.level)+btn('settings','Settings','subtle')+'</div></div><p class="privacy">This is a '+esc(s.results.every(r=>r.source==='external')?'reviewer-entered':'self/participant-reviewed')+' training result, not an IQ measurement or a standardised score.</p></section>'
+}
+function render(){
+ app.setAttribute('aria-busy','false');
+ app.innerHTML=stage==='setup'?settingsHTML():stage==='listen'||stage==='think'?challengeHTML():stage==='capture'?captureHTML():stage==='review'?reviewHTML():resultHTML();
+ if(stage==='think'||stage==='listen')updateTimer();
+}
+function formatTime(ms){let n=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
+function readPrefs(){
+ if(stage!=='setup')return;
+ const $=id=>document.getElementById(id);
+ if(!$('level'))return;
+ data.prefs={level:+$('level').value,seconds:+$('seconds').value,voice:$('voice').value,rate:+$('rate').value,hide:$('hide').checked,adaptive:$('adaptive').checked,saveStory:$('saveStory').checked};save()
+}
+function stopClock(){if(timer){clearInterval(timer);timer=null}if(clockStart!==null){const elapsed=Math.max(0,performance.now()-clockStart);thinkingMs+=elapsed;if(data.prefs.seconds)remaining=Math.max(0,remaining-elapsed);clockStart=null}}
+function updateTimer(){let active=clockStart!==null?performance.now()-clockStart:0,ms=Math.max(0,remaining-active);let t=document.querySelector('#timer'),b=document.querySelector('#timerBar');if(t&&data.prefs.seconds)t.textContent=formatTime(ms);if(b&&data.prefs.seconds)b.style.width=(ms/(data.prefs.seconds*1000)*100)+'%';if(stage==='think'&&!paused&&data.prefs.seconds&&clockStart!==null&&ms<=0)capture(true)}
+function resumeClock(){stopClock();paused=false;clockStart=performance.now();timer=setInterval(updateTimer,100);updateTimer()}
+function cue(){try{let AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC(),o=ac.createOscillator(),g=ac.createGain();o.frequency.value=510;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.16);o.onended=()=>ac.close().catch(()=>{});}catch(_){}}
+let audio=null,audioToken=0,poll=null;
+function stopAudio(){audioToken++;clearInterval(poll);poll=null;if(audio){audio.pause();audio.onloadedmetadata=null;audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onseeked=null}try{window.speechSynthesis?.cancel()}catch(_){}}
+function segments(p){return [['core-'+p.level+'.mp3','c'+p.coreIndex],['extra-'+((p.level-MIN)/20|0)+'.mp3','e'+p.extraIndex]]}
+function playPieces(pieces,done,fail){
+ stopAudio();let token=audioToken,i=0;
+ try{if(!audio){audio=new Audio();audio.preload='auto'}}catch(e){fail?.();return}
+ function error(){if(token!==audioToken)return;stopAudio();fail?.()}
+ function next(){
+  if(token!==audioToken)return;
+  if(i===pieces.length){clearInterval(poll);poll=null;done?.();return}
+  const [file,key]=pieces[i++],seg=BANK?.[file]?.[key];
+  if(!seg){error();return}
+  const source=new URL('audio/'+file,document.baseURI).href;
+  let ended=false,playing=false;
+  function finish(){if(ended||token!==audioToken)return;ended=true;audio.pause();audio.onended=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;clearInterval(poll);poll=null;next()}
+  function check(){if(playing&&audio.currentTime>=seg[1]-.015)finish()}
+  function begin(){
+   if(token!==audioToken||ended||playing)return;
+   playing=true;try{audio.currentTime=seg[0];audio.playbackRate=data.prefs.rate;audio.ontimeupdate=check;audio.onended=finish;clearInterval(poll);poll=setInterval(check,35);audio.play().catch(error)}catch(e){error()}
+  }
+  audio.onerror=error;
+  if(audio.src!==source){audio.onloadedmetadata=()=>{audio.onloadedmetadata=null;begin()};audio.src=source;try{audio.currentTime=seg[0];audio.playbackRate=data.prefs.rate;audio.play().catch(()=>{})}catch(_){};if(audio.readyState>=1){audio.onloadedmetadata=null;begin()}}
+  else if(audio.readyState>=1)begin();
+  else audio.onloadedmetadata=()=>{audio.onloadedmetadata=null;begin()};
+ }
+ next()
+}
+function speak(text,pieces,done,fail){
+ stopAudio();
+ if(data.prefs.voice==='off'){done?.();return}
+ if(data.prefs.voice==='device'&&typeof window.SpeechSynthesisUtterance==='function'&&window.speechSynthesis&&speechSynthesis.getVoices().length){
+  let token=audioToken,u=new SpeechSynthesisUtterance(text);u.lang='en-AU';u.rate=data.prefs.rate;
+  let vs=speechSynthesis.getVoices();u.voice=vs.find(v=>/^en[-_](AU|GB)/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;
+  u.onend=()=>{if(token===audioToken)done?.()};u.onerror=()=>{if(token===audioToken)playPieces(pieces,done,fail)};
+  try{speechSynthesis.speak(u);return}catch(_){}
+ }
+ playPieces(pieces,done,fail)
+}
+function testAudio(){readPrefs();notice='';let done=()=>toast('Narration complete.');if(data.prefs.voice==='off'){toast('Narration is disabled.');return}speak('Emergent Imagination. Create every part of your story yourself.',[['guide.mp3','test']],done,()=>toast('Narration could not play. Try the other voice or text mode.'))}
+function newSession(level){stopAudio();stopClock();stopDictation();session={level:+level,started:Date.now(),results:[],skipped:0};notice='';nextChallenge()}
+function nextChallenge(){
+ stopAudio();stopClock();stopDictation();challenge=draw(session.level);remaining=data.prefs.seconds*1000;thinkingMs=0;clockStart=null;paused=false;replaying=false;replays=0;showPrompt=false;story='';privateStory=false;reviewSource='self';checks=[null,null,null,null];notice='';startedAt=Date.now();
+ stage='listen';render();window.scrollTo({top:0,behavior:'instant'});playPrompt()
+}
+function playPrompt(){stage='listen';notice='';render();speak(challenge.text,segments(challenge),()=>beginThinking(),()=>{if(stage==='listen'){notice='Narration could not play. Read the prompt and choose Begin thinking, or try again using text mode in Settings.';render()}})}
+function beginThinking(){if(stage!=='listen')return;stopAudio();stage='think';notice='';replaying=false;paused=false;render();cue();resumeClock()}
+function repeat(){if(stage!=='think')return;stopClock();replays++;replaying=true;playPrompt()}
+function pause(){if(stage!=='think')return;if(paused){paused=false;render();resumeClock()}else{stopClock();paused=true;render()}}
+function capture(timed=false){
+ if(!['listen','think'].includes(stage))return;
+ stopAudio();stopClock();stage='capture';notice='';render();window.scrollTo({top:0,behavior:'instant'});
+ if(timed){cue();speak('Describe the story you imagined, or reflect on it privately.',[['guide.mp3','capture']],()=>{},()=>{})}
+}
+function replayCapture(){replays++;speak(challenge.text,segments(challenge),()=>{},()=>toast('Could not play narration.'))}
+function stopDictation(){let r=recognition;recognition=null;listening=false;if(r)try{r.abort()}catch(_){}}
+function mic(){
+ if(!SR){toast('Speech recognition is unavailable.');return}
+ if(listening){try{recognition.stop()}catch(_){};return}
+ stopAudio();
+ let r=new SR();recognition=r;r.lang='en-AU';r.interimResults=true;r.continuous=true;dictationPrefix=story.trim();dictationCommitted='';
+ r.onstart=()=>{if(recognition!==r)return;listening=true;let s=document.querySelector('#micStatus');if(s)s.textContent='Listening…';let b=document.querySelector('[data-action=mic]');if(b)b.textContent='Stop dictation'};
+ r.onresult=e=>{if(recognition!==r)return;let finals=[],partial=[];for(let i=0;i<e.results.length;i++){let t=e.results[i][0].transcript.trim();if(e.results[i].isFinal)finals.push(t);else partial.push(t)}dictationCommitted=[dictationPrefix,...finals].filter(Boolean).join(' ');story=[dictationCommitted,...partial].filter(Boolean).join(' ');let el=document.querySelector('#story');if(el)el.value=story;updateCaptureButton()};
+ r.onerror=e=>{if(recognition===r&&e.error!=='aborted')toast('Dictation stopped: '+e.error+'. You may type instead.')};
+ r.onend=()=>{if(recognition!==r)return;recognition=null;listening=false;if(dictationCommitted){story=dictationCommitted;let el=document.querySelector('#story');if(el)el.value=story}updateCaptureButton();let s=document.querySelector('#micStatus');if(s)s.textContent='Dictation stopped';let b=document.querySelector('[data-action=mic]');if(b)b.textContent='Dictate story'};
+ try{r.start()}catch(e){recognition=null;toast('Could not start dictation.')}
+}
+function updateCaptureButton(){let b=document.querySelector('[data-action=review]');if(b)b.disabled=!story.trim()&&!privateStory}
+function updateReviewButton(){let b=document.querySelector('[data-action=submit-review]');if(b)b.disabled=checks.some(x=>x===null)}
+function review(){if(!story.trim()&&!privateStory)return;stopAudio();stopDictation();stage='review';render();window.scrollTo({top:0,behavior:'instant'})}
+function reviewerPacket(){
+ return 'EMERGENT-IMAGINATION — independent relational review\nLevel label: '+challenge.level+' (experimental difficulty, not IQ)\nChallenge ID: '+challenge.id+'\n\nCore: '+challenge.core+'\nConstraint: '+challenge.extra+'\n\nPlayer-created story:\n'+story+'\n\nEvaluate the story as written. Do not complete, improve or supply the story. Give a yes/no/uncertain decision with one short evidence-based explanation for each:\n1. Core relationship fulfilled\n2. Additional constraint fulfilled\n3. Causal coherence (events follow intelligibly)\n4. Integration (both relationships meaningfully interact in the same story).\nDo not grade prose, spelling, length or assign an IQ score. Do not infer missing events; mark uncertain when the written story does not establish the relationship. Return a four-item checklist and a brief reason for any uncertain or unmet criterion.'
+}
+async function copyReview(){
+ if(!story.trim())return;
+ const t=reviewerPacket();
+ try{await navigator.clipboard.writeText(t);toast('Review packet copied. Paste it into an independent evaluator.')}catch(_){
+  let a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.top='0';a.style.left='0';a.style.opacity='0';document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}a.remove();if(ok)toast('Review packet copied.');else{let b=document.createElement('textarea');b.value=t;b.readOnly=true;app.appendChild(b);b.select();toast('Select and copy the review packet.')}
+ }
+}
+function submit(){
+ if(checks.some(x=>x===null))return;stopAudio();
+ const pass=checks.every(Boolean),record={id:challenge.id,level:challenge.level,prompt:challenge.text,checks:[...checks],pass,source:reviewSource,private:!story.trim(),replays,thinkingSeconds:Math.round(thinkingMs/1000),completed:Date.now()};
+ if(data.prefs.saveStory&&story.trim())record.story=story;
+ session.results.push(record);
+ if(session.results.length===ROUND)finish();else nextChallenge()
+}
+function finish(){
+ stopClock();stopAudio();stopDictation();let passed=session.results.filter(r=>r.pass).length;
+ let next=session.level;
+ if(data.prefs.adaptive&&!session.skipped){if(passed===3)next=clamp(next+10,MIN,MAX);if(passed<=1)next=clamp(next-10,MIN,MAX)}
+ session.suggested=next;session.ended=Date.now();session.passed=passed;session.mode=session.skipped?'practice / skipped':session.results.every(r=>r.source==='external')?'reviewer-entered':'self / mixed review';
+ data.history.push(JSON.parse(JSON.stringify(session)));data.prefs.level=next;data.lastSession=session.ended;save();stage='result';render();window.scrollTo({top:0,behavior:'instant'})
+}
+function exitSession(){if(!confirm('End this session? Completed checks in this unfinished session will not count toward progression. Drawn prompts stay explored.'))return;toSetup()}
+function toSetup(){stopAudio();stopClock();stopDictation();stage='setup';notice='';session=null;challenge=null;story='';render();window.scrollTo({top:0,behavior:'instant'})}
+function exportHistory(){let blob=new Blob([JSON.stringify({version:2,disclaimer:'Experimental training results, not measured IQ.',history:data.history},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='emergent-imagination-history.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+app.addEventListener('input',e=>{
+ if(stage==='setup'){readPrefs();let l=document.querySelector('#rateLabel'),d=document.querySelector('#deckInfo');if(l)l.textContent=data.prefs.rate.toFixed(2)+'×';if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at level '+data.prefs.level}
+ if(e.target.id==='story'){story=e.target.value;updateCaptureButton()}
+});
+app.addEventListener('change',e=>{
+ if(stage==='setup'){readPrefs();let d=document.querySelector('#deckInfo');if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at level '+data.prefs.level}
+ if(e.target.id==='privateStory'){privateStory=e.target.checked;updateCaptureButton()}
+ if(e.target.id==='review-source')reviewSource=e.target.value;
+ if(/^check[0-3]$/.test(e.target.name||'')){checks[+e.target.name.slice(-1)]=e.target.value==='yes';updateReviewButton()}
+});
+app.addEventListener('click',e=>{
+ let b=e.target.closest('button[data-action]');if(!b||b.disabled)return;
+ switch(b.dataset.action){
+ case 'test-audio':testAudio();break;case 'start':readPrefs();newSession(data.prefs.level);break;
+ case 'manual-think':beginThinking();break;case 'retry':playPrompt();break;case 'repeat':repeat();break;case 'pause':pause();break;
+ case 'capture':capture();break;case 'reveal':showPrompt=!showPrompt;render();break;
+ case 'skip':if(confirm('Skip this prompt? This session will be practice-only.')){session.skipped++;nextChallenge()}break;
+ case 'exit':exitSession();break;case 'replay-capture':replayCapture();break;case 'mic':mic();break;
+ case 'review':review();break;case 'edit-story':stage='capture';checks=[null,null,null,null];render();break;case 'copy-review':copyReview();break;case 'submit-review':submit();break;
+ case 'continue':newSession(session.suggested);break;case 'same':newSession(session.level);break;case 'settings':toSetup();break;
+ case 'export':exportHistory();break;case 'reset':if(confirm('Reset only Emergent-Imagination’s new training history and settings on this device?')){data=blank();save();render();toast('Training reset.')}break
+ }
+});
+document.addEventListener('keydown',e=>{
+ if(e.repeat||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return;
+ if(stage==='think'&&e.key.toLowerCase()==='r'){e.preventDefault();repeat()}
+ if(stage==='think'&&e.code==='Space'){e.preventDefault();pause()}
+ if(stage==='think'&&e.key==='Enter'){e.preventDefault();capture()}
+});
+window.addEventListener('pagehide',()=>{stopAudio();stopClock();stopDictation()});
+render();
+})();
