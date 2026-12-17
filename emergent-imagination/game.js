@@ -36,20 +36,20 @@ const btn=(action,label,cls='',disabled=false)=>'<button type="button" data-acti
 const checked=x=>x?' checked':'';
 function settingsHTML(){
  let p=data.prefs,L=P.LEVELS.find(l=>l.level===p.level),used=deckFor(p.level).cursor,latest=data.history.slice(-5).reverse();
- return '<section><h1>Imagine the story.<br><em>Make the connections.</em></h1><p class="lead">Invent an original story. Follow each arrow from cause to effect.</p><details class="instructions"><summary>How to play</summary><p><strong>Character → Environment → Purpose</strong></p><p>Imagine a novel character, an environment they inhabit, and a purpose that arises from their relationship with that environment. Show how the character creates or shapes the environment, then how that environment gives them a purpose.</p><p><strong>Environment → Character → Purpose</strong> starts with the surroundings. They shape the character, who then chooses a purpose.</p><p>Read ← from right to left. With ↔, each side changes the other. A + joins two causes or two effects. A repeated word brings you back to the same idea. A line break continues the same story.</p><p>Narration speaks only the concepts in display order. Learn the pattern for your level before playing eyes-free.</p></details><p id="rule" class="small">'+esc(L.pattern+' · '+L.rule)+'</p><div class="panel stack"><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'"><label for="gap">Time between words</label><select id="gap">'+[-1,0,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,3000].map(g=>'<option value="'+g+'" '+(g===p.gap?'selected':'')+'>'+(g===-1?'Original spacing':g===0?'No added pause':g/1000+' seconds')+'</option>').join('')+'</select><span class="small">Choose a shorter pause without speeding up the voice.</span>'+btn('test-audio','Preview voice','small-btn')+'</div></div><div class="field"><label for="minutes">Imagi Loci duration after 10 trials</label><select id="minutes">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(p.minutes===i+1?'selected':'')+'>'+duration(i+1)+'</option>').join('')+'</select></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">10 trials at your chosen level · Imagi Loci consolidation</p></div></section><section class="panel"><h3>After ten trials</h3><p class="small">Recall the lessons in your stories and place each one along a familiar route. The countdown starts after the spoken prompt. Choose your next level when you finish.</p><p class="privacy">Difficulty labels are inspired by IQ. No score is assigned.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+(h.mode==='Imagi Loci'?'10 trials':h.passed+' / '+h.results.length+' fulfilled')+'</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(h.mode==='Imagi Loci'?'Practice':(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source))+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset this game','small-btn danger')+'</div></details></section>'
+ return '<section><h1>Imagine the story.<br><em>Make the connections.</em></h1><p class="lead">Hear the words. Imagine one unfolding story.</p><details class="instructions"><summary>How to play</summary><p><strong>Character, Environment, Purpose.</strong> Imagine a character shaping a place. Let that place give them a purpose.</p><p>At higher levels, listen for a brief pause between parts of the scene. Each word enters once. Keep imagining what came before.</p><p><strong>Photograph, Emotion. Forgiveness. Promise.</strong> A photograph stirs an emotion. Forgiveness enters the picture. Together they shape the promise. You decide who makes it and why.</p><p>You’ll hear the rule the first time you play each level from 100 onwards. Use Hear level rule to listen again. The timer starts after the last word.</p></details><div class="rule-panel"><p id="rule" class="small">'+esc(L.rule)+'</p>'+btn('hear-rule','Hear level rule','small-btn',p.voice==='off')+'</div><div class="panel stack"><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'"><label for="gap">Time between words</label><select id="gap">'+[-1,0,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,3000].map(g=>'<option value="'+g+'" '+(g===p.gap?'selected':'')+'>'+(g===-1?'Original spacing':g===0?'No added pause':g/1000+' seconds')+'</option>').join('')+'</select><span class="small">Choose a shorter pause without speeding up the voice.</span>'+btn('test-audio','Preview level','small-btn')+'</div></div><div class="field"><label for="minutes">Imagi Loci duration after 10 trials</label><select id="minutes">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(p.minutes===i+1?'selected':'')+'>'+duration(i+1)+'</option>').join('')+'</select></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">10 trials at your chosen level · Imagi Loci consolidation</p></div></section><section class="panel"><h3>After ten trials</h3><p class="small">Recall the lessons in your stories and place each one along a familiar route. The countdown starts after the spoken prompt. Choose your next level when you finish.</p><p class="privacy">Difficulty labels are inspired by IQ. No score is assigned.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+(h.mode==='Imagi Loci'?'10 trials':h.passed+' / '+h.results.length+' fulfilled')+'</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(h.mode==='Imagi Loci'?'Practice':(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source))+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset this game','small-btn danger')+'</div></details></section>'
 }
 function promptCard(){
  if(data.prefs.hide&&stage==='think'&&!showPrompt)return '<div class="challenge-card hidden-prompt"><strong>Close your eyes.</strong><span>Construct the entire story in your imagination.</span>'+btn('reveal','Reveal prompt','small-btn')+'</div>';
- return '<div class="challenge-card" aria-label="Imagination challenge"><p class="challenge-core">'+esc(challenge.text).replaceAll(' ; ','<br>')+'</p>'+(data.prefs.hide&&stage==='think'?btn('reveal','Conceal prompt','subtle small-btn'):'')+'</div>'
+ return '<div class="challenge-card" aria-label="Imagination challenge"><p class="challenge-core">'+challenge.lines.map(line=>'<span>'+esc(line)+'</span>').join(' ')+'</p>'+(data.prefs.hide&&stage==='think'?btn('reveal','Conceal prompt','subtle small-btn'):'')+'</div>'
 }
 function challengeHTML(){
  let title=stage==='listen'?(replaying?'Replay':'Listen to the challenge'):paused?'Paused':'Imagine your story';
- let caption=stage==='listen'?'The timer waits until narration is finished.':paused?'Resume when you are ready.':'Follow the arrows. Invent the story.';
+ let caption=stage==='listen'?'The timer waits until narration is finished.':paused?'Resume when you are ready.':'Let the story unfold.';
  return '<section>'+header()+'<h2>'+title+'</h2><p class="small" style="margin-top:8px">'+caption+'</p>'+promptCard()+'<details><summary>Level instructions</summary><p>'+esc(challenge.rule)+'</p></details><div class="panel"><div class="timer-line"><div><div class="status">'+(stage==='listen'?'Listening':paused?'Paused':'Thinking')+'</div><div class="small">'+(data.prefs.seconds?'Time remaining':'No time limit')+'</div></div><div id="timer" class="timer" role="timer">'+(data.prefs.seconds?formatTime(remaining):'∞')+'</div></div><div class="timer-track" '+(!data.prefs.seconds?'hidden':'')+'><span id="timerBar"></span></div>'+(notice?'<p class="notice" style="margin-top:13px">'+esc(notice)+'</p>':'')+'<div class="actions">'+(stage==='listen'?btn('manual-think','Begin thinking','primary'):btn('capture',session.results.length===ROUND-1?'Begin Imagi Loci':'Next trial','primary'))+btn('sound',data.prefs.voice==='off'?'Turn on voice':stage==='listen'?'Restart voice':'Replay · R')+(stage==='think'?btn('pause',paused?'Resume':'Pause'):'')+btn('skip','Skip challenge','subtle')+'</div></div><div class="actions">'+btn('exit','End session','subtle small-btn')+'<span class="small">Challenge '+esc(challenge.id)+'</span></div></section>'
 }
 function render(){
  app.setAttribute('aria-busy','false');
- app.innerHTML=stage==='setup'?settingsHTML():stage==='listen'||stage==='think'?challengeHTML():lociHTML();
+ app.innerHTML=stage==='setup'?settingsHTML():stage==='intro'?introHTML():stage==='listen'||stage==='think'?challengeHTML():lociHTML();
 }
 function formatTime(ms){let n=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
 function readPrefs(){
@@ -70,7 +70,8 @@ function updateTimer(){
 function resumeClock(){stopClock();paused=false;clockStart=performance.now();timer=setInterval(updateTimer,100);updateTimer()}
 function cue(){try{let AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC(),o=ac.createOscillator(),g=ac.createGain();o.frequency.value=510;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.16);o.onended=()=>ac.close().catch(()=>{});}catch(_){}}
 let audio=null,audioToken=0,poll=null;
-let gapTimer,clipURL,decoded,guideBuffer,watchdog,output,sourceNode;
+let gapTimer,clipURL,watchdog,output,sourceNode;
+const buffers=new Map();
 function enableSound(){
  try{
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -93,7 +94,16 @@ function stopAudio(){audioToken++;clearTimeout(gapTimer);clearTimeout(watchdog);
  if(sourceNode){sourceNode.onended=null;try{sourceNode.stop()}catch(_){} sourceNode=null}
  if(clipURL){URL.revokeObjectURL(clipURL);clipURL=null}clearInterval(poll);poll=null;if(audio){audio.pause();audio.onloadedmetadata=null;audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onseeked=null}try{window.speechSynthesis?.cancel()}catch(_){}}
 function narrationFile(){return data.prefs.voice==='emma'?'emma.mp3':'heart.mp3'}
-function segments(p){return p.words.map(word=>[narrationFile(),word])}
+// A segment carries its recording, the word to hear and whether it opens a new path.
+function segments(p){
+ const file=narrationFile();
+ return p.paths.flatMap((path,n)=>path.map((word,i)=>[
+  file,word,n>0&&i===0
+ ]));
+}
+function pauseBefore(piece,gap){
+ return Math.max(0,gap)+(piece?.[2]?360:0);
+}
 function playLegacy(pieces,done,fail){
  stopAudio();let token=audioToken,i=0;
  try{if(!audio){audio=new Audio();audio.preload='auto'}}catch(e){fail?.();return}
@@ -103,9 +113,9 @@ function playLegacy(pieces,done,fail){
   if(i===pieces.length){clearTimeout(watchdog);clearInterval(poll);poll=null;done?.();return}
   const [file,key]=pieces[i++],seg=BANK?.[file]?.[key];
   if(!seg){error();return}
-  arm(15000,error);const source=new URL('audio/'+file,document.baseURI).href;
+  arm(30000,error);const source=new URL('audio/'+file,document.baseURI).href;
   let ended=false,playing=false;
-  function finish(){if(ended||token!==audioToken)return;ended=true;audio.pause();audio.onended=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;clearInterval(poll);poll=null;gapTimer=setTimeout(next,Math.max(0,data.prefs.gap))}
+  function finish(){if(ended||token!==audioToken)return;ended=true;audio.pause();audio.onended=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;clearInterval(poll);poll=null;gapTimer=setTimeout(next,i===pieces.length?0:pauseBefore(pieces[i],data.prefs.gap))}
   function check(){if(playing&&audio.currentTime>=seg[1]-(data.prefs.gap<0?.015:.13))finish()}
   function begin(){
    if(token!==audioToken||ended||playing)return;
@@ -125,9 +135,10 @@ async function loadVoice(file){
  const ctx=new OfflineAudioContext(1,1,24000);
  return (await ctx.decodeAudioData(await response.arrayBuffer())).getChannelData(0);
 }
-function wordTrack(samples,pieces,rate,gap){
+function wordTrack(banks,pieces,rate,gap){
  const hz=24000;
  const clips=pieces.map(([file,key])=>{
+  const samples=banks.get(file);
   const [a,b]=BANK[file][key];
   let start=Math.round(a*hz),end=Math.round(b*hz);
   if(gap>=0){
@@ -139,14 +150,15 @@ function wordTrack(samples,pieces,rate,gap){
   return samples.subarray(start,end)
  });
  // Compensate for playback rate so the requested silence stays constant.
- const silence=Math.round(Math.max(0,gap)*rate*hz/1000);
- const frames=clips.reduce((n,c)=>n+c.length,0)+silence*(clips.length-1);
+ const rests=pieces.map((piece,i)=>i===0?0:Math.round(pauseBefore(piece,gap)*rate*hz/1000));
+ const frames=clips.reduce((n,c,i)=>n+c.length+rests[i],0);
  const buffer=new ArrayBuffer(44+frames*2),v=new DataView(buffer);
  const put=(i,x)=>v.setUint32(i,x,true);
  put(0,0x46464952);put(4,36+2*frames);put(8,0x45564157);put(12,0x20746d66);
  put(16,16);put(20,65537);put(24,hz);put(28,hz*2);put(32,1048578);put(36,0x61746164);put(40,frames*2);
  let offset=44;
- for(const clip of clips){
+ for(const [index,clip] of clips.entries()){
+  offset+=rests[index]*2;
   // Gentle low-mid warmth and treble smoothing. Taper edges to prevent clicks.
   let low=0,soft=0;
   for(let i=0;i<clip.length;i++){
@@ -154,19 +166,20 @@ function wordTrack(samples,pieces,rate,gap){
    const y=(.55*x+.45*soft+.12*low)*Math.min(1,i/96,(clip.length-1-i)/96);
    v.setInt16(offset,Math.round(32767*clamp(y,-1,1)),true);offset+=2;
   }
-  offset+=silence*2;
+
  }
  return new Blob([buffer],{type:'audio/wav'});
 }
 async function playPieces(pieces,done,fail){
  stopAudio();
- const token=audioToken,file=pieces[0][0],{gap,rate}=data.prefs;
+ const token=audioToken,{gap,rate}=data.prefs;
+ const files=[...new Set(pieces.map(p=>p[0]))];
  const isGuide=stage==='guide';
  let backup=false,track;
  const end=()=>{if(token===audioToken){stopAudio();done?.()}};
  function legacy(){
   if(token!==audioToken)return;
-  if(isGuide)guideBuffer=null;else decoded=null;
+  for(const file of files)buffers.delete(file);
   playLegacy(pieces,done,fail)
  }
  async function fallback(){
@@ -186,14 +199,14 @@ async function playPieces(pieces,done,fail){
  }
  try{
   arm(12000,legacy);
-  let bank=isGuide?guideBuffer:decoded;
-  if(!bank||bank.file!==file){
-   bank={file,samples:loadVoice(file)};
-   if(isGuide)guideBuffer=bank;else decoded=bank;
-  }
-  const samples=await bank.samples;
+  // Keep only one narrator in memory. Rules and prompts are separate recordings.
+  for(const key of buffers.keys())if(!key.endsWith(narrationFile()))buffers.delete(key);
+  const banks=new Map(await Promise.all(files.map(async file=>{
+   if(!buffers.has(file))buffers.set(file,loadVoice(file));
+   return [file,await buffers.get(file)];
+  })));
   if(token!==audioToken)return;
-  track=wordTrack(samples,pieces,rate,isGuide?250:gap);
+  track=wordTrack(banks,pieces,rate,isGuide?250:gap);
   clipURL=URL.createObjectURL(track);
   if(!audio)audio=new Audio();
   audio.src=clipURL;audio.preservesPitch=true;audio.playbackRate=rate;
@@ -209,21 +222,54 @@ function speak(text,pieces,done,fail){
  if(voice==='off'){done?.();return}
  if(voice==='device'&&window.SpeechSynthesisUtterance&&window.speechSynthesis&&speechSynthesis.getVoices().length){
   const token=audioToken,vs=speechSynthesis.getVoices();
-  const words=stage==='guide'||gap<0||pieces.length===1?[text]:pieces.map(p=>p[1]);
+  // With default spacing, speak whole paths. Custom gaps use individual words.
+  const groups=[];
+  pieces.forEach((piece,i)=>{
+   if(!i||piece[2]||gap>=0)groups.push({start:i,tokens:[]});
+   groups[groups.length-1].tokens.push(piece[1]);
+  });
   function say(i){
    if(token!==audioToken)return;
-   arm(10000,()=>playPieces(pieces.slice(i),done,fail));const u=new SpeechSynthesisUtterance(words[i]);u.lang='en-AU';u.rate=rate;
+   const {start,tokens}=groups[i];
+   const line=groups.length===1?text:tokens.join(', ');
+   const recover=()=>{if(token===audioToken)playPieces(pieces.slice(start),done,fail)};
+   arm(24000,recover);
+   const u=new SpeechSynthesisUtterance(line);u.lang='en-AU';u.rate=rate;
    u.voice=vs.find(v=>/^en[-_](AU|GB)/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;
-   u.onend=()=>{if(token!==audioToken)return;clearTimeout(watchdog);if(i+1===words.length)done?.();else gapTimer=setTimeout(()=>say(i+1),gap)};
-   u.onerror=()=>{if(token===audioToken)playPieces(pieces.slice(i),done,fail)};
-   try{speechSynthesis.speak(u)}catch(_){u.onerror()}
+   u.onend=()=>{
+    if(token!==audioToken)return;
+    clearTimeout(watchdog);
+    if(i+1===groups.length)done?.();
+    else gapTimer=setTimeout(()=>say(i+1),pauseBefore(pieces[groups[i+1].start],gap));
+   };
+   u.onerror=recover;
+   try{speechSynthesis.speak(u)}catch(_){recover()}
   }
   say(0);return;
  }
  playPieces(pieces,done,fail)
 }
-function testAudio(){readPrefs();notice='';let done=()=>toast('Narration complete.');if(data.prefs.voice==='off'){toast('Narration is disabled.');return}let demo=P.make(90,0);speak(demo.spoken,segments(demo),done,()=>toast('Narration could not play. Try the other voice or text mode.'))}
-function newSession(level){stopAudio();stopClock();session={level:+level,started:Date.now(),results:[],skipped:0};notice='';nextChallenge()}
+function testAudio(){readPrefs();notice='';let done=()=>toast('Narration complete.');if(data.prefs.voice==='off'){toast('Narration is disabled.');return}let demo=P.make(data.prefs.level,data.prefs.level===105?581:0);speak(demo.spoken,segments(demo),done,()=>toast('Narration could not play. Try the other voice or text mode.'))}
+function introHTML(){
+ return '<section><span class="level-tag">'+label(session.level)+'</span><h2>'+esc(levelName(session.level))+'</h2><p class="lead">'+esc(sessionRule().rule)+'</p><div class="actions">'+btn('skip-rule','Start trials','primary')+btn('settings','Settings')+'</div></section>'
+}
+function sessionRule(){return P.LEVELS.find(l=>l.level===session.level)}
+function markHeard(level){
+ data.heardRules={...data.heardRules,[level]:true};save()
+}
+function hearRule(level,done,fail){
+ const rule=P.LEVELS.find(l=>l.level===level).rule;
+ speak(rule,[['scenes-'+narrationFile(),String(level)]],()=>{markHeard(level);done()},fail)
+}
+function introduce(){
+ stage='intro';render();window.scrollTo(0,0);
+ hearRule(session.level,()=>{gapTimer=setTimeout(nextChallenge,560)},nextChallenge)
+}
+function newSession(level){
+ stopAudio();stopClock();session={level:+level,started:Date.now(),results:[],skipped:0};notice='';
+ if(level>=100&&data.prefs.voice!=='off'&&!data.heardRules?.[level])introduce();
+ else nextChallenge()
+}
 function nextChallenge(){
  stopAudio();stopClock();challenge=draw(session.level);remaining=data.prefs.seconds*1000;thinkingMs=0;clockStart=null;paused=false;replaying=false;replays=0;showPrompt=false;notice='';startedAt=Date.now();
  stage='listen';render();window.scrollTo({top:0,behavior:'instant'});playPrompt()
@@ -264,19 +310,27 @@ function finishMinute(){
 function exitSession(){if(!confirm('End this session? Drawn prompts stay explored.'))return;toSetup()}
 function toSetup(){stopAudio();stopClock();stage='setup';notice='';session=null;challenge=null;render();window.scrollTo({top:0,behavior:'instant'})}
 function exportHistory(){let blob=new Blob([JSON.stringify({version:2,disclaimer:'Experimental training results, not measured IQ.',history:data.history},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='emergent-imagination-history.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-app.addEventListener('input',e=>{
- if(stage==='setup'){if(['voice','rate','gap'].includes(e.target.id))stopAudio();readPrefs();const L=P.LEVELS.find(x=>x.level===data.prefs.level);document.querySelector('#rule').textContent=L.pattern+' · '+L.rule;let l=document.querySelector('#rateLabel'),d=document.querySelector('#deckInfo');if(l)l.textContent=data.prefs.rate.toFixed(2)+'×';if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at '+label(data.prefs.level)}
-});
-app.addEventListener('change',e=>{
- if(stage==='setup'){if(['voice','rate','gap'].includes(e.target.id))stopAudio();readPrefs();const L=P.LEVELS.find(x=>x.level===data.prefs.level);document.querySelector('#rule').textContent=L.pattern+' · '+L.rule;let d=document.querySelector('#deckInfo');if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at '+label(data.prefs.level)}
-});
+function refreshPrefs(e){
+ if(stage!=='setup')return;
+ if(['voice','rate','gap','level'].includes(e.target.id))stopAudio();
+ readPrefs();
+ const level=data.prefs.level;
+ document.querySelector('#rule').textContent=P.LEVELS.find(l=>l.level===level).rule;
+ document.querySelector('[data-action="hear-rule"]').disabled=data.prefs.voice==='off';
+ document.querySelector('#rateLabel').textContent=data.prefs.rate.toFixed(2)+'×';
+ document.querySelector('#deckInfo').textContent=deckFor(level).cursor+' / 1,000 prompts explored at '+label(level)
+}
+app.addEventListener('input',refreshPrefs);
+app.addEventListener('change',refreshPrefs);
 app.addEventListener('click',e=>{
  const preset=e.target.closest('button[data-seconds]');
  if(preset){document.querySelector('#seconds').value=preset.dataset.seconds;readPrefs();return}
  let b=e.target.closest('button[data-action]');if(!b||b.disabled)return;
- if(['start','test-audio','repeat','retry','same','sound'].includes(b.dataset.action))enableSound();
+ if(['start','hear-rule','test-audio','repeat','retry','same','sound'].includes(b.dataset.action))enableSound();
  switch(b.dataset.action){
  case 'sound':if(data.prefs.voice==='off'){data.prefs.voice='heart';save()}if(stage==='guide')playGuide();else if(stage==='listen')playPrompt();else repeat();break;
+ case 'hear-rule':readPrefs();hearRule(data.prefs.level,()=>{},()=>toast('Could not play the level rule.'));break;
+ case 'skip-rule':markHeard(session.level);nextChallenge();break;
  case 'test-audio':testAudio();break;case 'start':readPrefs();newSession(data.prefs.level);break;
  case 'manual-think':beginThinking();break;case 'retry':playPrompt();break;case 'repeat':repeat();break;case 'pause':pause();break;
  case 'capture':capture();break;case 'reveal':showPrompt=!showPrompt;render();break;
@@ -295,7 +349,8 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('pagehide',()=>{stopAudio();stopClock()});
 window.addEventListener('pageshow',e=>{
  if(!e.persisted)return;
- if(stage==='listen')playPrompt();
+ if(stage==='intro')introduce();
+ else if(stage==='listen')playPrompt();
  else if(stage==='guide')playGuide();
  else if((stage==='think'||stage==='loci')&&!paused)resumeClock();
 });
