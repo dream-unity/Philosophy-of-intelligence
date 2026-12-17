@@ -104,3 +104,12 @@ details p,details ul{margin:10px 0 0}
 .session-nav{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:20px;font-variant-numeric:tabular-nums}
 .session-nav button,.back-link{color:var(--gold);font-size:15px;min-height:44px;display:inline-flex;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #sessionTime{color:var(--mint)}
+.stack .instructions{margin:0}
+.instructions>summary{color:var(--ink);padding:6px 0}
+#example-count{display:inline-block;color:var(--gold);font-size:14px;font-weight:500;margin-left:8px}
+#examples{margin:16px 0}
+#examples h3,.example summary span{color:var(--gold)}
+#examples button{margin-top:12px;min-height:40px}
+.example summary{color:var(--ink);font-weight:500;line-height:1.6;padding:5px 0;overflow-wrap:anywhere}
+.example summary span{font-size:13px;font-variant-numeric:tabular-nums;margin-right:6px}
+.example p{line-height:1.65;max-width:66ch;color:#d5e3de}
