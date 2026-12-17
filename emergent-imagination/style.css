@@ -94,3 +94,4 @@ details p,details ul{margin:10px 0 0}
 @media(max-width:540px){.challenge-card{padding:18px 12px}.challenge-core{font-size:clamp(21px,6vw,28px)}}
 .quick-times{display:flex;gap:5px;margin:6px 0}
 .quick-times button{flex:1;padding:7px 2px;min-width:0;min-height:36px;font-size:14px}
+.progress i{width:clamp(9px,2.5vw,21px)}.meta-row{flex-wrap:wrap}.progress{max-width:100%}details li{margin-block:12px;line-height:1.5}
