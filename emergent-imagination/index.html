@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1419">
 <meta name="robots" content="noindex,nofollow">
-<title>EmergentIQ — Audio training</title>
+<title>Emergent-Imagination — Audio training</title>
 <meta name="description" content="Audio-first relational reasoning training. Listen, discover a relationship, respond, and progress through seven cognitive challenge tiers.">
 <style>
 :root{color-scheme:dark;--bg:#0b1419;--ink:#f2eee3;--muted:#acbbb9;--line:#34474a;--gold:#dfc28c;--mint:#a2d8be;--surface:#152329;--serif:Georgia,serif}
@@ -15,7 +15,7 @@
 </style>
 </head>
 <body>
-<header><strong>Emergent<span>IQ</span></strong><a href="/">Philosophy of Intelligence</a></header>
+<header><strong>Emergent-<span>Imagination</span></strong><a href="/">Philosophy of Intelligence</a></header>
 <main id="app"></main>
 <script src="audio/index.js"></script>
 <script>
@@ -172,7 +172,7 @@ function fallbackAfterError(kind){
 function speak(chunks,done,kind='narrating'){
  silence();stopMic();narration={chunks:[...chunks],done,kind};phase=kind;refresh();
  if(AUDIO&&(screen==='setup'?useBundled():state.bank||state.settings.voiceName==='bundled')&&bundledSpeech(kind,done))return;
- if(!hasTTS){voiceError='Speech synthesis is unavailable in this browser. Open EmergentIQ in a browser with text-to-speech support.';phase='paused';pausedFrom=kind;refresh();return}
+ if(!hasTTS){voiceError='Speech synthesis is unavailable in this browser. Open Emergent-Imagination in a browser with text-to-speech support.';phase='paused';pausedFrom=kind;refresh();return}
  const token=spokenToken;let i=0;const voice=getVoice();
  // Short utterances avoid synthesis timeouts and make long questions reliable.
  let queue=[];for(const s of chunks){const parts=String(s).match(/[^.!?]+[.!?]?/g)||[String(s)];for(const part of parts){let words=part.trim().split(/\s+/),piece='';for(const word of words){if((piece+' '+word).length>170&&piece){queue.push(piece);piece=word}else piece+=(piece?' ':'')+word}if(piece)queue.push(piece)}} 
@@ -251,7 +251,7 @@ function refresh(){
  document.querySelectorAll('[data-answer]').forEach(b=>b.disabled=phase!=='answer');$('#repeat').disabled=!['answer','narrating','hint'].includes(phase);$('#pause').textContent=phase==='paused'?'Resume · P':'Pause · P';$('#pause').disabled=!['answer','paused','narrating','hint','feedback'].includes(phase);$('#hint').disabled=phase!=='answer'||hinted;$('#skip').disabled=phase!=='answer';$('#micToggle').disabled=!SR;$('#micToggle').textContent='Voice answers: '+(state.settings.voiceInput?'on':'off');$('#micStatus').textContent=state.settings.voiceInput?(micUnavailable?'Voice input unavailable; use keys or buttons.':phase==='answer'?'Microphone listening for your answer.':phase==='paused'?'Say resume to continue.':'Microphone off during narration.'):'Voice input off. Keyboard and touch answers available.';updateTimer()
 }
 function render(){const app=$('#app');app.innerHTML=screen==='setup'?setupHTML():screen==='result'?resultHTML():gameHTML();
- if(screen==='setup'){fillVoices();$('#untimed').onchange=()=>{$('#seconds').disabled=$('#untimed').checked};$('#rate').oninput=()=>{$('#rateLabel').textContent=(+$('#rate').value).toFixed(2)+'×'};$('#testVoice').onclick=()=>{readSettings();audioReady();speak(['This is Emergent IQ. Listen, notice the relationship, reason, then choose your answer.'],()=>{phase='idle';notice()},'test')};$('#start').onclick=()=>{const chosen=clamp(+$('#tierSelect').value,0,state.unlocked);readSettings();begin(chosen,chosen!==state.tier)};const f=$('#fresh');if(f)f.onclick=()=>{const chosen=clamp(+$('#tierSelect').value,0,state.unlocked);readSettings();begin(chosen,true)};$('#reset').onclick=()=>{if(confirm('Reset only this audio game’s training progress on this device?')){silence();stopMic();state=defaults();save();render()}};notice();return}
+ if(screen==='setup'){fillVoices();$('#untimed').onchange=()=>{$('#seconds').disabled=$('#untimed').checked};$('#rate').oninput=()=>{$('#rateLabel').textContent=(+$('#rate').value).toFixed(2)+'×'};$('#testVoice').onclick=()=>{readSettings();audioReady();speak(['This is Emergent Imagination. Listen, notice the relationship, reason, then choose your answer.'],()=>{phase='idle';notice()},'test')};$('#start').onclick=()=>{const chosen=clamp(+$('#tierSelect').value,0,state.unlocked);readSettings();begin(chosen,chosen!==state.tier)};const f=$('#fresh');if(f)f.onclick=()=>{const chosen=clamp(+$('#tierSelect').value,0,state.unlocked);readSettings();begin(chosen,true)};$('#reset').onclick=()=>{if(confirm('Reset only this audio game’s training progress on this device?')){silence();stopMic();state=defaults();save();render()}};notice();return}
  $('#stop').onclick=toSetup;if(screen==='result'){$('#continue').onclick=advanceResult;notice();return}
  document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>submit(+b.dataset.answer));$('#repeat').onclick=repeatQuestion;$('#pause').onclick=()=>phase==='paused'?resume():pause();$('#hint').onclick=hint;$('#skip').onclick=()=>submit(null,'skipped');$('#micToggle').onclick=()=>{state.settings.voiceInput=!state.settings.voiceInput;micUnavailable=false;voiceError='';save();if(!state.settings.voiceInput)stopMic();else if(phase==='answer')enableMic();refresh()};refresh()
 }
