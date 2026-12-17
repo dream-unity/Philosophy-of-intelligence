@@ -45,7 +45,7 @@ function promptCard(){
 function challengeHTML(){
  let title=stage==='listen'?(replaying?'Replay':'Listen to the challenge'):paused?'Paused':'Imagine your story';
  let caption=stage==='listen'?'The timer waits until narration is finished.':paused?'Resume when you are ready.':'Follow the arrows. Invent the story.';
- return '<section>'+header()+'<h2>'+title+'</h2><p class="small" style="margin-top:8px">'+caption+'</p>'+promptCard()+'<details><summary>Level instructions</summary><p>'+esc(challenge.rule)+'</p></details><div class="panel"><div class="timer-line"><div><div class="status">'+(stage==='listen'?'Listening':paused?'Paused':'Thinking')+'</div><div class="small">'+(data.prefs.seconds?'Time remaining':'No time limit')+'</div></div><div id="timer" class="timer" role="timer">'+(data.prefs.seconds?formatTime(remaining):'∞')+'</div></div><div class="timer-track" '+(!data.prefs.seconds?'hidden':'')+'><span id="timerBar"></span></div>'+(notice?'<p class="notice" style="margin-top:13px">'+esc(notice)+'</p>':'')+'<div class="actions">'+(stage==='listen'?btn('manual-think','Begin thinking','primary'):btn('capture',session.results.length===ROUND-1?'Begin Imagi Loci':'Next trial','primary'))+(stage==='listen'&&notice?btn('retry','Retry narration'):btn('repeat','Replay · R','',stage==='listen'))+(stage==='think'?btn('pause',paused?'Resume':'Pause'):'')+btn('skip','Skip challenge','subtle')+'</div></div><div class="actions">'+btn('exit','End session','subtle small-btn')+'<span class="small">Challenge '+esc(challenge.id)+'</span></div></section>'
+ return '<section>'+header()+'<h2>'+title+'</h2><p class="small" style="margin-top:8px">'+caption+'</p>'+promptCard()+'<details><summary>Level instructions</summary><p>'+esc(challenge.rule)+'</p></details><div class="panel"><div class="timer-line"><div><div class="status">'+(stage==='listen'?'Listening':paused?'Paused':'Thinking')+'</div><div class="small">'+(data.prefs.seconds?'Time remaining':'No time limit')+'</div></div><div id="timer" class="timer" role="timer">'+(data.prefs.seconds?formatTime(remaining):'∞')+'</div></div><div class="timer-track" '+(!data.prefs.seconds?'hidden':'')+'><span id="timerBar"></span></div>'+(notice?'<p class="notice" style="margin-top:13px">'+esc(notice)+'</p>':'')+'<div class="actions">'+(stage==='listen'?btn('manual-think','Begin thinking','primary'):btn('capture',session.results.length===ROUND-1?'Begin Imagi Loci':'Next trial','primary'))+btn('sound',data.prefs.voice==='off'?'Turn on voice':stage==='listen'?'Restart voice':'Replay · R')+(stage==='think'?btn('pause',paused?'Resume':'Pause'):'')+btn('skip','Skip challenge','subtle')+'</div></div><div class="actions">'+btn('exit','End session','subtle small-btn')+'<span class="small">Challenge '+esc(challenge.id)+'</span></div></section>'
 }
 function render(){
  app.setAttribute('aria-busy','false');
@@ -70,8 +70,28 @@ function updateTimer(){
 function resumeClock(){stopClock();paused=false;clockStart=performance.now();timer=setInterval(updateTimer,100);updateTimer()}
 function cue(){try{let AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC(),o=ac.createOscillator(),g=ac.createGain();o.frequency.value=510;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.16);o.onended=()=>ac.close().catch(()=>{});}catch(_){}}
 let audio=null,audioToken=0,poll=null;
-let gapTimer,clipURL,decoded;
-function stopAudio(){audioToken++;clearTimeout(gapTimer);if(clipURL){URL.revokeObjectURL(clipURL);clipURL=null}clearInterval(poll);poll=null;if(audio){audio.pause();audio.onloadedmetadata=null;audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onseeked=null}try{window.speechSynthesis?.cancel()}catch(_){}}
+let gapTimer,clipURL,decoded,guideBuffer,watchdog,output,sourceNode;
+function enableSound(){
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!output||output.state==='closed')output=new AC();
+  if(output.state!=='running')output.resume().catch(()=>{});
+  if(!audio){
+   audio=new Audio();
+   // Initialise the media element synchronously during the player's tap.
+   audio.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgg==';
+   audio.play().catch(()=>{});
+  }
+ }catch(_){}
+}
+function arm(timeout,fn){
+ clearTimeout(watchdog);const id=audioToken;
+ watchdog=setTimeout(()=>{if(id===audioToken)fn()},timeout);
+}
+
+function stopAudio(){audioToken++;clearTimeout(gapTimer);clearTimeout(watchdog);
+ if(sourceNode){sourceNode.onended=null;try{sourceNode.stop()}catch(_){} sourceNode=null}
+ if(clipURL){URL.revokeObjectURL(clipURL);clipURL=null}clearInterval(poll);poll=null;if(audio){audio.pause();audio.onloadedmetadata=null;audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onseeked=null}try{window.speechSynthesis?.cancel()}catch(_){}}
 function narrationFile(){return data.prefs.voice==='emma'?'emma.mp3':'heart.mp3'}
 function segments(p){return p.words.map(word=>[narrationFile(),word])}
 function playLegacy(pieces,done,fail){
@@ -80,10 +100,10 @@ function playLegacy(pieces,done,fail){
  function error(){if(token!==audioToken)return;stopAudio();fail?.()}
  function next(){
   if(token!==audioToken)return;
-  if(i===pieces.length){clearInterval(poll);poll=null;done?.();return}
+  if(i===pieces.length){clearTimeout(watchdog);clearInterval(poll);poll=null;done?.();return}
   const [file,key]=pieces[i++],seg=BANK?.[file]?.[key];
   if(!seg){error();return}
-  const source=new URL('audio/'+file,document.baseURI).href;
+  arm(15000,error);const source=new URL('audio/'+file,document.baseURI).href;
   let ended=false,playing=false;
   function finish(){if(ended||token!==audioToken)return;ended=true;audio.pause();audio.onended=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;clearInterval(poll);poll=null;gapTimer=setTimeout(next,Math.max(0,data.prefs.gap))}
   function check(){if(playing&&audio.currentTime>=seg[1]-(data.prefs.gap<0?.015:.13))finish()}
@@ -100,7 +120,7 @@ function playLegacy(pieces,done,fail){
 }
 // Decode one voice at a time. Compose a single track to avoid a seek between words.
 async function loadVoice(file){
- const response=await fetch(new URL('audio/'+file,document.baseURI));
+ const response=await fetch(new URL('audio/'+file+'?v=sound8',document.baseURI));
  if(!response.ok)throw Error('Missing voice');
  const ctx=new OfflineAudioContext(1,1,24000);
  return (await ctx.decodeAudioData(await response.arrayBuffer())).getChannelData(0);
@@ -141,17 +161,46 @@ function wordTrack(samples,pieces,rate,gap){
 async function playPieces(pieces,done,fail){
  stopAudio();
  const token=audioToken,file=pieces[0][0],{gap,rate}=data.prefs;
- const fallback=()=>{if(token===audioToken){decoded=null;playLegacy(pieces,done,fail)}};
- try{
-  if(!decoded||decoded.file!==file)decoded={file,samples:loadVoice(file)};
-  const samples=await decoded.samples;
+ const isGuide=stage==='guide';
+ let backup=false,track;
+ const end=()=>{if(token===audioToken){stopAudio();done?.()}};
+ function legacy(){
   if(token!==audioToken)return;
-  clipURL=URL.createObjectURL(wordTrack(samples,pieces,rate,stage==='guide'?250:gap));
+  if(isGuide)guideBuffer=null;else decoded=null;
+  playLegacy(pieces,done,fail)
+ }
+ async function fallback(){
+  if(token!==audioToken||backup)return;
+  backup=true;clearTimeout(watchdog);
+  if(audio){audio.onerror=null;audio.onended=null;audio.pause()}
+  if(!track||output?.state!=='running')return legacy();
+  try{
+   arm(4000,legacy);
+   const buffer=await output.decodeAudioData(await track.arrayBuffer());
+   if(token!==audioToken)return;
+   sourceNode=output.createBufferSource();
+   sourceNode.buffer=buffer;sourceNode.playbackRate.value=rate;
+   sourceNode.connect(output.destination);sourceNode.onended=end;
+   arm(buffer.duration/rate*1000+3000,legacy);sourceNode.start()
+  }catch(_){legacy()}
+ }
+ try{
+  arm(12000,legacy);
+  let bank=isGuide?guideBuffer:decoded;
+  if(!bank||bank.file!==file){
+   bank={file,samples:loadVoice(file)};
+   if(isGuide)guideBuffer=bank;else decoded=bank;
+  }
+  const samples=await bank.samples;
+  if(token!==audioToken)return;
+  track=wordTrack(samples,pieces,rate,isGuide?250:gap);
+  clipURL=URL.createObjectURL(track);
   if(!audio)audio=new Audio();
   audio.src=clipURL;audio.preservesPitch=true;audio.playbackRate=rate;
-  audio.onended=()=>{if(token===audioToken){stopAudio();done?.()}};
-  audio.onerror=fallback;
+  audio.onended=end;audio.onerror=fallback;
+  arm(3500,fallback);
   await audio.play();
+  if(token===audioToken&&!backup)arm(track.size/48/rate+3500,fallback);
  }catch(e){fallback()}
 }
 function speak(text,pieces,done,fail){
@@ -163,9 +212,9 @@ function speak(text,pieces,done,fail){
   const words=stage==='guide'||gap<0||pieces.length===1?[text]:pieces.map(p=>p[1]);
   function say(i){
    if(token!==audioToken)return;
-   const u=new SpeechSynthesisUtterance(words[i]);u.lang='en-AU';u.rate=rate;
+   arm(10000,()=>playPieces(pieces.slice(i),done,fail));const u=new SpeechSynthesisUtterance(words[i]);u.lang='en-AU';u.rate=rate;
    u.voice=vs.find(v=>/^en[-_](AU|GB)/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;
-   u.onend=()=>{if(token!==audioToken)return;if(i+1===words.length)done?.();else gapTimer=setTimeout(()=>say(i+1),gap)};
+   u.onend=()=>{if(token!==audioToken)return;clearTimeout(watchdog);if(i+1===words.length)done?.();else gapTimer=setTimeout(()=>say(i+1),gap)};
    u.onerror=()=>{if(token===audioToken)playPieces(pieces.slice(i),done,fail)};
    try{speechSynthesis.speak(u)}catch(_){u.onerror()}
   }
@@ -191,8 +240,11 @@ function capture(){
  session.results.push({id:challenge.id,prompt:challenge.text,replays,thinkingSeconds:Math.round(thinkingMs/1000)});
  if(session.results.length<ROUND)return nextChallenge();
  stage='guide';remaining=(data.prefs.minutes*60000);paused=false;notice='';render();window.scrollTo(0,0);
+ playGuide()
+}
+function playGuide(){
  const file='palace-'+narrationFile();
- speak(instruction(),[[file,'cue']],startMinute,startMinute)
+ speak(instruction(),[[file,'cue']],startMinute,()=>{notice='Voice unavailable. Tap Restart voice or start the timer.';render()})
 }
 function startMinute(){
  if(stage!=='guide')return;
@@ -202,7 +254,7 @@ function lociHTML(){
  const done=stage==='done';
  return '<section><div class="meta-row"><span class="level-tag">'+label(session.level)+' · 10 / 10</span></div><h2>'+(done?'Consolidation complete':'Imagi Loci')+'</h2>'+
  (done?'<div class="actions">'+btn('same','Begin another 10 trials','primary')+btn('settings','Choose level')+'</div>':
- '<p class="lead">'+instruction()+'</p><div class="panel"><div class="timer-line"><span class="status">'+(stage==='guide'?'Listening':paused?'Paused':'Consolidation')+'</span><div class="timer" id="timer" role="timer">'+formatTime(remaining)+'</div></div><div class="timer-track"><span id="timerBar"></span></div><div class="actions">'+(stage==='guide'?btn('minute','Start timer now'):btn('pause',paused?'Resume':'Pause'))+btn('exit','End session','subtle')+'</div></div>')+
+ (notice?'<p class="notice">'+esc(notice)+'</p>':'')+'<p class="lead">'+instruction()+'</p><div class="panel"><div class="timer-line"><span class="status">'+(stage==='guide'?'Listening':paused?'Paused':'Consolidation')+'</span><div class="timer" id="timer" role="timer">'+formatTime(remaining)+'</div></div><div class="timer-track"><span id="timerBar"></span></div><div class="actions">'+(stage==='guide'?btn('minute','Start timer now')+btn('sound','Restart voice'):btn('pause',paused?'Resume':'Pause'))+btn('exit','End session','subtle')+'</div></div>')+
  '<details><summary>Revisit the ten prompts</summary><ol>'+session.results.map(r=>'<li>'+esc(r.prompt)+'</li>').join('')+'</ol></details></section>'
 }
 function finishMinute(){
@@ -222,7 +274,9 @@ app.addEventListener('click',e=>{
  const preset=e.target.closest('button[data-seconds]');
  if(preset){document.querySelector('#seconds').value=preset.dataset.seconds;readPrefs();return}
  let b=e.target.closest('button[data-action]');if(!b||b.disabled)return;
+ if(['start','test-audio','repeat','retry','same','sound'].includes(b.dataset.action))enableSound();
  switch(b.dataset.action){
+ case 'sound':if(data.prefs.voice==='off'){data.prefs.voice='heart';save()}if(stage==='guide')playGuide();else if(stage==='listen')playPrompt();else repeat();break;
  case 'test-audio':testAudio();break;case 'start':readPrefs();newSession(data.prefs.level);break;
  case 'manual-think':beginThinking();break;case 'retry':playPrompt();break;case 'repeat':repeat();break;case 'pause':pause();break;
  case 'capture':capture();break;case 'reveal':showPrompt=!showPrompt;render();break;
@@ -238,6 +292,12 @@ document.addEventListener('keydown',e=>{
  if((stage==='think'||stage==='loci')&&e.code==='Space'){e.preventDefault();pause()}
  if(stage==='think'&&e.key==='Enter'){e.preventDefault();capture()}
 });
-window.addEventListener('pagehide',()=>{stopAudio();stopClock();stopDictation()});
+window.addEventListener('pagehide',()=>{stopAudio();stopClock()});
+window.addEventListener('pageshow',e=>{
+ if(!e.persisted)return;
+ if(stage==='listen')playPrompt();
+ else if(stage==='guide')playGuide();
+ else if((stage==='think'||stage==='loci')&&!paused)resumeClock();
+});
 render();
 })();
