@@ -7,7 +7,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const times=[0,...Array.from({length:298},(_,i)=>i+3)];
 const prettyTime=s=>s===0?'Untimed':s<60?s+' seconds':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
-const defaultPrefs={level:90,seconds:120,voice:'heart',auto:true,rate:1,hide:false,adaptive:true,saveStory:false};
+const defaultPrefs={level:90,seconds:120,voice:'heart',auto:true,rate:1,gap:-1,hide:false,adaptive:true,saveStory:false};
 function blank(){return{version:2,conceptDeck:true,prefs:{...defaultPrefs},decks:{},history:[],lastSession:null}}
 function read(){
  try{let d=JSON.parse(localStorage.getItem(KEY));if(d?.version===2&&d.prefs&&d.decks&&Array.isArray(d.history)){
@@ -15,6 +15,7 @@ function read(){
   d.prefs={...defaultPrefs,...d.prefs};
   d.prefs.level=P.LEVELS.some(l=>l.level===+d.prefs.level)?+d.prefs.level:90;
   d.prefs.seconds=times.includes(+d.prefs.seconds)?+d.prefs.seconds:120;
+  if(!Number.isInteger(d.prefs.gap)||d.prefs.gap< -1||d.prefs.gap>3000)d.prefs.gap=-1;
   d.prefs.rate=clamp(+d.prefs.rate||1,.6,1.8);
   if(!['heart','emma','device','off'].includes(d.prefs.voice))d.prefs.voice='heart';
   return d;
@@ -34,7 +35,7 @@ const btn=(action,label,cls='',disabled=false)=>'<button type="button" data-acti
 const checked=x=>x?' checked':'';
 function settingsHTML(){
  let p=data.prefs,L=P.LEVELS.find(l=>l.level===p.level),used=deckFor(p.level).cursor,latest=data.history.slice(-5).reverse();
- return '<section><h1>Imagine the story.<br><em>Make the connections.</em></h1><p class="lead">Invent an original story. Follow each arrow from cause to effect.</p><details class="instructions"><summary>How to play</summary><p><strong>Character → Environment → Purpose</strong></p><p>Imagine a novel character, an environment they inhabit, and a purpose that arises from their relationship with that environment. Show how the character creates or shapes the environment, then how that environment gives them a purpose.</p><p><strong>Environment → Character → Purpose</strong> starts with the surroundings. They shape the character, who then chooses a purpose.</p><p>Read ← from right to left. With ↔, each side changes the other. A + joins two causes or two effects. A repeated word brings you back to the same idea. A line break continues the same story.</p><p>Narration speaks only the concepts in display order. Learn the pattern for your level before playing eyes-free.</p></details><p id="rule" class="small">'+esc(L.pattern+' · '+L.rule)+'</p><div class="panel stack"><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'">'+btn('test-audio','Preview voice','small-btn')+'</div></div><div class="check-row"><div><label for="auto"><strong>Automatic trials</strong></label><p class="small">Play three prompts in succession, then review each story. Turn off to review after every trial. Untimed trials advance manually.</p></div><input id="auto" type="checkbox"'+checked(p.auto)+'></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div class="check-row"><div><label for="adaptive"><strong>Adaptive progression</strong></label><p class="small">Review three distinct challenges to move through the levels.</p></div><input id="adaptive" type="checkbox"'+checked(p.adaptive)+'></div><div class="check-row"><div><label for="saveStory"><strong>Keep written stories on this device</strong></label><p class="small">Otherwise only prompt and review outcomes are recorded.</p></div><input id="saveStory" type="checkbox"'+checked(p.saveStory)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">Three challenges per session · 1,000 per level · no repeat before a level deck is exhausted.</p></div></section><section class="panel"><h3>How progression works</h3><p class="small" style="margin-top:8px">After each challenge, check whether your story fulfilled every connection in the direction shown. Three complete reviews move you up one level (+5); two keep the same level; zero or one moves you down one level (−5). Skipping makes the session a practice round.</p><p class="privacy">Levels are provisional difficulty labels inspired by IQ, not IQ scores or clinical measurements. The game does not assess your intelligence through vocabulary, story length or speed. Reviews are self-assessed or entered from an independent reviewer.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+h.passed+' / '+h.results.length+' fulfilled</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source)+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset this game','small-btn danger')+'</div></details></section>'
+ return '<section><h1>Imagine the story.<br><em>Make the connections.</em></h1><p class="lead">Invent an original story. Follow each arrow from cause to effect.</p><details class="instructions"><summary>How to play</summary><p><strong>Character → Environment → Purpose</strong></p><p>Imagine a novel character, an environment they inhabit, and a purpose that arises from their relationship with that environment. Show how the character creates or shapes the environment, then how that environment gives them a purpose.</p><p><strong>Environment → Character → Purpose</strong> starts with the surroundings. They shape the character, who then chooses a purpose.</p><p>Read ← from right to left. With ↔, each side changes the other. A + joins two causes or two effects. A repeated word brings you back to the same idea. A line break continues the same story.</p><p>Narration speaks only the concepts in display order. Learn the pattern for your level before playing eyes-free.</p></details><p id="rule" class="small">'+esc(L.pattern+' · '+L.rule)+'</p><div class="panel stack"><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'"><label for="gap">Time between words</label><select id="gap">'+[-1,0,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,3000].map(g=>'<option value="'+g+'" '+(g===p.gap?'selected':'')+'>'+(g===-1?'Original spacing':g===0?'No added pause':g/1000+' seconds')+'</option>').join('')+'</select><span class="small">Choose a shorter pause without speeding up the voice.</span>'+btn('test-audio','Preview voice','small-btn')+'</div></div><div class="check-row"><div><label for="auto"><strong>Automatic trials</strong></label><p class="small">Play three prompts in succession, then review each story. Turn off to review after every trial. Untimed trials advance manually.</p></div><input id="auto" type="checkbox"'+checked(p.auto)+'></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div class="check-row"><div><label for="adaptive"><strong>Adaptive progression</strong></label><p class="small">Review three distinct challenges to move through the levels.</p></div><input id="adaptive" type="checkbox"'+checked(p.adaptive)+'></div><div class="check-row"><div><label for="saveStory"><strong>Keep written stories on this device</strong></label><p class="small">Otherwise only prompt and review outcomes are recorded.</p></div><input id="saveStory" type="checkbox"'+checked(p.saveStory)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">Three challenges per session · 1,000 per level · no repeat before a level deck is exhausted.</p></div></section><section class="panel"><h3>How progression works</h3><p class="small" style="margin-top:8px">After each challenge, check whether your story fulfilled every connection in the direction shown. Three complete reviews move you up one level (+5); two keep the same level; zero or one moves you down one level (−5). Skipping makes the session a practice round.</p><p class="privacy">Levels are provisional difficulty labels inspired by IQ, not IQ scores or clinical measurements. The game does not assess your intelligence through vocabulary, story length or speed. Reviews are self-assessed or entered from an independent reviewer.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+h.passed+' / '+h.results.length+' fulfilled</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source)+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset this game','small-btn danger')+'</div></details></section>'
 }
 function promptCard(){
  if(data.prefs.hide&&stage==='think'&&!showPrompt)return '<div class="challenge-card hidden-prompt"><strong>Close your eyes.</strong><span>Construct the entire story in your imagination.</span>'+btn('reveal','Reveal prompt','small-btn')+'</div>';
@@ -72,17 +73,18 @@ function readPrefs(){
  if(stage!=='setup')return;
  const $=id=>document.getElementById(id);
  if(!$('level'))return;
- data.prefs={level:+$('level').value,seconds:+$('seconds').value,auto:$('auto').checked,voice:$('voice').value,rate:+$('rate').value,hide:$('hide').checked,adaptive:$('adaptive').checked,saveStory:$('saveStory').checked};save()
+ data.prefs={level:+$('level').value,seconds:+$('seconds').value,auto:$('auto').checked,voice:$('voice').value,gap:+$('gap').value,rate:+$('rate').value,hide:$('hide').checked,adaptive:$('adaptive').checked,saveStory:$('saveStory').checked};save()
 }
 function stopClock(){if(timer){clearInterval(timer);timer=null}if(clockStart!==null){const elapsed=Math.max(0,performance.now()-clockStart);thinkingMs+=elapsed;if(data.prefs.seconds)remaining=Math.max(0,remaining-elapsed);clockStart=null}}
 function updateTimer(){let active=clockStart!==null?performance.now()-clockStart:0,ms=Math.max(0,remaining-active);let t=document.querySelector('#timer'),b=document.querySelector('#timerBar');if(t&&data.prefs.seconds)t.textContent=formatTime(ms);if(b&&data.prefs.seconds)b.style.width=(ms/(data.prefs.seconds*1000)*100)+'%';if(stage==='think'&&!paused&&data.prefs.seconds&&clockStart!==null&&ms<=0)capture(true)}
 function resumeClock(){stopClock();paused=false;clockStart=performance.now();timer=setInterval(updateTimer,100);updateTimer()}
 function cue(){try{let AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC(),o=ac.createOscillator(),g=ac.createGain();o.frequency.value=510;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.16);o.onended=()=>ac.close().catch(()=>{});}catch(_){}}
 let audio=null,audioToken=0,poll=null;
-function stopAudio(){audioToken++;clearInterval(poll);poll=null;if(audio){audio.pause();audio.onloadedmetadata=null;audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onseeked=null}try{window.speechSynthesis?.cancel()}catch(_){}}
+let gapTimer,clipURL,decoded;
+function stopAudio(){audioToken++;clearTimeout(gapTimer);if(clipURL){URL.revokeObjectURL(clipURL);clipURL=null}clearInterval(poll);poll=null;if(audio){audio.pause();audio.onloadedmetadata=null;audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onseeked=null}try{window.speechSynthesis?.cancel()}catch(_){}}
 function narrationFile(){return data.prefs.voice==='emma'?'emma.mp3':'heart.mp3'}
 function segments(p){return p.words.map(word=>[narrationFile(),word])}
-function playPieces(pieces,done,fail){
+function playLegacy(pieces,done,fail){
  stopAudio();let token=audioToken,i=0;
  try{if(!audio){audio=new Audio();audio.preload='auto'}}catch(e){fail?.();return}
  function error(){if(token!==audioToken)return;stopAudio();fail?.()}
@@ -93,27 +95,91 @@ function playPieces(pieces,done,fail){
   if(!seg){error();return}
   const source=new URL('audio/'+file,document.baseURI).href;
   let ended=false,playing=false;
-  function finish(){if(ended||token!==audioToken)return;ended=true;audio.pause();audio.onended=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;clearInterval(poll);poll=null;next()}
-  function check(){if(playing&&audio.currentTime>=seg[1]-.015)finish()}
+  function finish(){if(ended||token!==audioToken)return;ended=true;audio.pause();audio.onended=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;clearInterval(poll);poll=null;gapTimer=setTimeout(next,Math.max(0,data.prefs.gap))}
+  function check(){if(playing&&audio.currentTime>=seg[1]-(data.prefs.gap<0?.015:.13))finish()}
   function begin(){
    if(token!==audioToken||ended||playing)return;
-   playing=true;try{audio.currentTime=seg[0];audio.preservesPitch=true;audio.playbackRate=data.prefs.rate;audio.ontimeupdate=check;audio.onended=finish;clearInterval(poll);poll=setInterval(check,35);audio.play().catch(error)}catch(e){error()}
+   playing=true;try{audio.currentTime=seg[0]+(data.prefs.gap<0?0:.06);audio.preservesPitch=true;audio.playbackRate=data.prefs.rate;audio.ontimeupdate=check;audio.onended=finish;clearInterval(poll);poll=setInterval(check,35);audio.play().catch(error)}catch(e){error()}
   }
   audio.onerror=error;
-  if(audio.src!==source){audio.onloadedmetadata=()=>{audio.onloadedmetadata=null;begin()};audio.src=source;try{audio.currentTime=seg[0];audio.preservesPitch=true;audio.playbackRate=data.prefs.rate;audio.play().catch(()=>{})}catch(_){};if(audio.readyState>=1){audio.onloadedmetadata=null;begin()}}
+  if(audio.src!==source){audio.onloadedmetadata=()=>{audio.onloadedmetadata=null;begin()};audio.src=source;try{audio.currentTime=seg[0]+(data.prefs.gap<0?0:.06);audio.preservesPitch=true;audio.playbackRate=data.prefs.rate;audio.play().catch(()=>{})}catch(_){};if(audio.readyState>=1){audio.onloadedmetadata=null;begin()}}
   else if(audio.readyState>=1)begin();
   else audio.onloadedmetadata=()=>{audio.onloadedmetadata=null;begin()};
  }
  next()
 }
+// Decode one voice at a time. Compose a single track to avoid a seek between words.
+async function loadVoice(file){
+ const response=await fetch(new URL('audio/'+file,document.baseURI));
+ if(!response.ok)throw Error('Missing voice');
+ const ctx=new OfflineAudioContext(1,1,24000);
+ return (await ctx.decodeAudioData(await response.arrayBuffer())).getChannelData(0);
+}
+function wordTrack(samples,pieces,rate,gap){
+ const hz=24000;
+ const clips=pieces.map(([file,key])=>{
+  const [a,b]=BANK[file][key];
+  let start=Math.round(a*hz),end=Math.round(b*hz);
+  if(gap>=0){
+   while(start<end&&Math.abs(samples[start])<.0015)start++;
+   while(end>start&&Math.abs(samples[end-1])<.0015)end--;
+   start-=120;end+=168;
+  }
+  if(start<0||end>samples.length||start>=end)throw Error('Invalid audio range');
+  return samples.subarray(start,end)
+ });
+ // Compensate for playback rate so the requested silence stays constant.
+ const silence=Math.round(Math.max(0,gap)*rate*hz/1000);
+ const frames=clips.reduce((n,c)=>n+c.length,0)+silence*(clips.length-1);
+ const buffer=new ArrayBuffer(44+frames*2),v=new DataView(buffer);
+ const put=(i,x)=>v.setUint32(i,x,true);
+ put(0,0x46464952);put(4,36+2*frames);put(8,0x45564157);put(12,0x20746d66);
+ put(16,16);put(20,65537);put(24,hz);put(28,hz*2);put(32,1048578);put(36,0x61746164);put(40,frames*2);
+ let offset=44;
+ for(const clip of clips){
+  // Gentle low-mid warmth and treble smoothing. Taper edges to prevent clicks.
+  let low=0,soft=0;
+  for(let i=0;i<clip.length;i++){
+   const x=clip[i];low+=.095*(x-low);soft+=.68*(x-soft);
+   const y=(.55*x+.45*soft+.12*low)*Math.min(1,i/96,(clip.length-1-i)/96);
+   v.setInt16(offset,Math.round(32767*clamp(y,-1,1)),true);offset+=2;
+  }
+  offset+=silence*2;
+ }
+ return new Blob([buffer],{type:'audio/wav'});
+}
+async function playPieces(pieces,done,fail){
+ stopAudio();
+ const token=audioToken,file=pieces[0][0],{gap,rate}=data.prefs;
+ const fallback=()=>{if(token===audioToken){decoded=null;playLegacy(pieces,done,fail)}};
+ try{
+  if(!decoded||decoded.file!==file)decoded={file,samples:loadVoice(file)};
+  const samples=await decoded.samples;
+  if(token!==audioToken)return;
+  clipURL=URL.createObjectURL(wordTrack(samples,pieces,rate,gap));
+  if(!audio)audio=new Audio();
+  audio.src=clipURL;audio.preservesPitch=true;audio.playbackRate=rate;
+  audio.onended=()=>{if(token===audioToken){stopAudio();done?.()}};
+  audio.onerror=fallback;
+  await audio.play();
+ }catch(e){fallback()}
+}
 function speak(text,pieces,done,fail){
  stopAudio();
- if(data.prefs.voice==='off'){done?.();return}
- if(data.prefs.voice==='device'&&typeof window.SpeechSynthesisUtterance==='function'&&window.speechSynthesis&&speechSynthesis.getVoices().length){
-  let token=audioToken,u=new SpeechSynthesisUtterance(text);u.lang='en-AU';u.rate=data.prefs.rate;
-  let vs=speechSynthesis.getVoices();u.voice=vs.find(v=>/^en[-_](AU|GB)/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;
-  u.onend=()=>{if(token===audioToken)done?.()};u.onerror=()=>{if(token===audioToken)playPieces(pieces,done,fail)};
-  try{speechSynthesis.speak(u);return}catch(_){}
+ const {voice,rate,gap}=data.prefs;
+ if(voice==='off'){done?.();return}
+ if(voice==='device'&&window.SpeechSynthesisUtterance&&window.speechSynthesis&&speechSynthesis.getVoices().length){
+  const token=audioToken,vs=speechSynthesis.getVoices();
+  const words=gap<0||pieces.length===1?[text]:pieces.map(p=>p[1]);
+  function say(i){
+   if(token!==audioToken)return;
+   const u=new SpeechSynthesisUtterance(words[i]);u.lang='en-AU';u.rate=rate;
+   u.voice=vs.find(v=>/^en[-_](AU|GB)/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;
+   u.onend=()=>{if(token!==audioToken)return;if(i+1===words.length)done?.();else gapTimer=setTimeout(()=>say(i+1),gap)};
+   u.onerror=()=>{if(token===audioToken)playPieces(pieces.slice(i),done,fail)};
+   try{speechSynthesis.speak(u)}catch(_){u.onerror()}
+  }
+  say(0);return;
  }
  playPieces(pieces,done,fail)
 }
@@ -190,11 +256,11 @@ function exitSession(){if(!confirm('End this session? Completed checks in this u
 function toSetup(){pending=[];stopAudio();stopClock();stopDictation();stage='setup';notice='';session=null;challenge=null;story='';render();window.scrollTo({top:0,behavior:'instant'})}
 function exportHistory(){let blob=new Blob([JSON.stringify({version:2,disclaimer:'Experimental training results, not measured IQ.',history:data.history},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='emergent-imagination-history.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 app.addEventListener('input',e=>{
- if(stage==='setup'){if(['voice','rate'].includes(e.target.id))stopAudio();readPrefs();const L=P.LEVELS.find(x=>x.level===data.prefs.level);document.querySelector('#rule').textContent=L.pattern+' · '+L.rule;let l=document.querySelector('#rateLabel'),d=document.querySelector('#deckInfo');if(l)l.textContent=data.prefs.rate.toFixed(2)+'×';if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at '+label(data.prefs.level)}
+ if(stage==='setup'){if(['voice','rate','gap'].includes(e.target.id))stopAudio();readPrefs();const L=P.LEVELS.find(x=>x.level===data.prefs.level);document.querySelector('#rule').textContent=L.pattern+' · '+L.rule;let l=document.querySelector('#rateLabel'),d=document.querySelector('#deckInfo');if(l)l.textContent=data.prefs.rate.toFixed(2)+'×';if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at '+label(data.prefs.level)}
  if(e.target.id==='story'){story=e.target.value;updateCaptureButton()}
 });
 app.addEventListener('change',e=>{
- if(stage==='setup'){if(['voice','rate'].includes(e.target.id))stopAudio();readPrefs();const L=P.LEVELS.find(x=>x.level===data.prefs.level);document.querySelector('#rule').textContent=L.pattern+' · '+L.rule;let d=document.querySelector('#deckInfo');if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at '+label(data.prefs.level)}
+ if(stage==='setup'){if(['voice','rate','gap'].includes(e.target.id))stopAudio();readPrefs();const L=P.LEVELS.find(x=>x.level===data.prefs.level);document.querySelector('#rule').textContent=L.pattern+' · '+L.rule;let d=document.querySelector('#deckInfo');if(d)d.textContent=deckFor(data.prefs.level).cursor+' / 1,000 prompts explored at '+label(data.prefs.level)}
  if(e.target.id==='privateStory'){privateStory=e.target.checked;updateCaptureButton()}
  if(e.target.id==='review-source')reviewSource=e.target.value;
  if(/^check[0-3]$/.test(e.target.name||'')){checks[+e.target.name.slice(-1)]=e.target.value==='yes';updateReviewButton()}
