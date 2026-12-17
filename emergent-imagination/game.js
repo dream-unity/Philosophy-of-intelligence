@@ -184,15 +184,15 @@ function beginThinking(){if(stage!=='listen')return;stopAudio();stage='think';no
 function repeat(){if(stage!=='think')return;stopClock();replays++;replaying=true;playPrompt()}
 function pause(){if(stage!=='think'&&stage!=='loci')return;if(paused){paused=false;render();resumeClock()}else{stopClock();paused=true;render()}}
 const duration=n=>n+(n===1?' minute':' minutes');
-const instruction=()=> 'Revisit your last ten stories. Find every lesson you can. Turn each into a vivid image and place it along a familiar path in Imagi Loci. You have '+duration(data.prefs.minutes)+'.';
+const instruction=()=> 'Now build your learning palace.';
 function capture(){
  if(stage!=='think')return;
  stopClock();stopAudio();
  session.results.push({id:challenge.id,prompt:challenge.text,replays,thinkingSeconds:Math.round(thinkingMs/1000)});
  if(session.results.length<ROUND)return nextChallenge();
  stage='guide';remaining=(data.prefs.minutes*60000);paused=false;notice='';render();window.scrollTo(0,0);
- const file='loci-'+narrationFile();
- speak(instruction(),[[file,'0'],[file,String(data.prefs.minutes)]],startMinute,startMinute)
+ const file='palace-'+narrationFile();
+ speak(instruction(),[[file,'cue']],startMinute,startMinute)
 }
 function startMinute(){
  if(stage!=='guide')return;
