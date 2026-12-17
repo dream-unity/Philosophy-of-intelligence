@@ -7,7 +7,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const times=[0,...Array.from({length:298},(_,i)=>i+3)];
 const prettyTime=s=>s===0?'Untimed':s<60?s+' seconds':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
-const defaultPrefs={level:90,minutes:1,seconds:120,voice:'heart',rate:1,gap:-1,hide:false};
+const defaultPrefs={level:90,sessionMinutes:30,minutes:1,seconds:120,voice:'heart',rate:1,gap:-1,hide:false};
 function blank(){return{version:2,conceptDeck:true,prefs:{...defaultPrefs},decks:{},history:[],lastSession:null}}
 function read(){
  try{let d=JSON.parse(localStorage.getItem(KEY));if(d?.version===2&&d.prefs&&d.decks&&Array.isArray(d.history)){
@@ -15,6 +15,7 @@ function read(){
   d.prefs={...defaultPrefs,...d.prefs};
   d.prefs.level=P.LEVELS.some(l=>l.level===+d.prefs.level)?+d.prefs.level:90;
   if(!Number.isInteger(d.prefs.minutes)||d.prefs.minutes<1||d.prefs.minutes>30)d.prefs.minutes=1;
+  if(!Number.isInteger(d.prefs.sessionMinutes)||d.prefs.sessionMinutes<0||d.prefs.sessionMinutes>240)d.prefs.sessionMinutes=30;
   d.prefs.seconds=times.includes(+d.prefs.seconds)?+d.prefs.seconds:120;
   if(!Number.isInteger(d.prefs.gap)||d.prefs.gap< -1||d.prefs.gap>3000)d.prefs.gap=-1;
   d.prefs.rate=clamp(+d.prefs.rate||1,.6,1.8);
@@ -36,7 +37,7 @@ const btn=(action,label,cls='',disabled=false)=>'<button type="button" data-acti
 const checked=x=>x?' checked':'';
 function settingsHTML(){
  let p=data.prefs,L=P.LEVELS.find(l=>l.level===p.level),used=deckFor(p.level).cursor,latest=data.history.slice(-5).reverse();
- return '<section><h1>Imagine the story.<br><em>Make the connections.</em></h1><p class="lead">Hear the words. Imagine one unfolding story.</p><details class="instructions"><summary>How to play</summary><p><strong>Character, Environment, Purpose.</strong> Imagine a character shaping a place. Let that place give them a purpose.</p><p>At higher levels, listen for a brief pause between parts of the scene. Each word enters once. Keep imagining what came before.</p><p><strong>Photograph, Emotion. Forgiveness. Promise.</strong> A photograph stirs an emotion. Forgiveness enters the picture. Together they shape the promise. You decide who makes it and why.</p><p>You’ll hear the rule the first time you play each level from 100 onwards. Use Hear level rule to listen again. The timer starts after the last word.</p></details><div class="rule-panel"><p id="rule" class="small">'+esc(L.rule)+'</p>'+btn('hear-rule','Hear level rule','small-btn',p.voice==='off')+'</div><div class="panel stack"><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'"><label for="gap">Time between words</label><select id="gap">'+[-1,0,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,3000].map(g=>'<option value="'+g+'" '+(g===p.gap?'selected':'')+'>'+(g===-1?'Original spacing':g===0?'No added pause':g/1000+' seconds')+'</option>').join('')+'</select><span class="small">Choose a shorter pause without speeding up the voice.</span>'+btn('test-audio','Preview level','small-btn')+'</div></div><div class="field"><label for="minutes">Imagi Loci duration after 10 trials</label><select id="minutes">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(p.minutes===i+1?'selected':'')+'>'+duration(i+1)+'</option>').join('')+'</select></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">10 trials at your chosen level · Imagi Loci consolidation</p></div></section><section class="panel"><h3>After ten trials</h3><p class="small">Recall the lessons in your stories and place each one along a familiar route. The countdown starts after the spoken prompt. Choose your next level when you finish.</p><p class="privacy">Difficulty labels are inspired by IQ. No score is assigned.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+(h.mode==='Imagi Loci'?'10 trials':h.passed+' / '+h.results.length+' fulfilled')+'</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(h.mode==='Imagi Loci'?'Practice':(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source))+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset this game','small-btn danger')+'</div></details></section>'
+ return '<section><h1>Imagine the story.<br><em>Make the connections.</em></h1><p class="lead">Hear the words. Imagine one unfolding story.</p><details class="instructions"><summary>How to play</summary><p><strong>Character, Environment, Purpose.</strong> Imagine a character shaping a place. Let that place give them a purpose.</p><p>At higher levels, listen for a brief pause between parts of the scene. Each word enters once. Keep imagining what came before.</p><p><strong>Photograph, Emotion. Forgiveness. Promise.</strong> A photograph stirs an emotion. Forgiveness enters the picture. Together they shape the promise. You decide who makes it and why.</p><p>You’ll hear the rule the first time you play each level from 100 onwards. Use Hear level rule to listen again. Each trial timer starts after the last word. The session clock starts with the first prompt. Pause stops both clocks. Back ends play and saves completed trials.</p></details><div class="rule-panel"><p id="rule" class="small">'+esc(L.rule)+'</p>'+btn('hear-rule','Hear level rule','small-btn',p.voice==='off')+'</div><div class="panel stack"><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'"><label for="gap">Time between words</label><select id="gap">'+[-1,0,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,3000].map(g=>'<option value="'+g+'" '+(g===p.gap?'selected':'')+'>'+(g===-1?'Original spacing':g===0?'No added pause':g/1000+' seconds')+'</option>').join('')+'</select><span class="small">Choose a shorter pause without speeding up the voice.</span>'+btn('test-audio','Preview level','small-btn')+'</div></div><div class="grid2"><div class="field"><label for="sessionMinutes">Session duration</label><select id="sessionMinutes">'+Array.from({length:241},(_,i)=>'<option value="'+i+'" '+(p.sessionMinutes===i?'selected':'')+'>'+(i?duration(i):'Until I stop')+'</option>').join('')+'</select><span class="small">Includes narration, thinking and Imagi Loci. The session ends when time runs out, even mid-round.</span></div><div class="field"><label for="minutes">Imagi Loci duration after 10 trials</label><select id="minutes">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(p.minutes===i+1?'selected':'')+'>'+duration(i+1)+'</option>').join('')+'</select></div></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">10 trials, then one Imagi Loci exercise. Repeat at the same level.</p></div></section><section class="panel"><h3>After ten trials</h3><p class="small">Recall the lessons in your stories and place each one along a familiar route. The countdown starts after the spoken prompt. The next ten trials start automatically. With untimed trials, tap Next trial when you are ready.</p><p class="privacy">Difficulty labels are inspired by IQ. No score is assigned.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+(h.mode==='Imagi Loci'?h.results.length+' trials · '+(h.rounds??1)+' Imagi Loci':h.passed+' / '+h.results.length+' fulfilled')+'</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(h.mode==='Imagi Loci'?'Practice':(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source))+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset this game','small-btn danger')+'</div></details></section>'
 }
 function promptCard(){
  if(data.prefs.hide&&stage==='think'&&!showPrompt)return '<div class="challenge-card hidden-prompt"><strong>Close your eyes.</strong><span>Construct the entire story in your imagination.</span>'+btn('reveal','Reveal prompt','small-btn')+'</div>';
@@ -49,17 +50,20 @@ function challengeHTML(){
 }
 function render(){
  app.setAttribute('aria-busy','false');
- app.innerHTML=stage==='setup'?settingsHTML():stage==='intro'?introHTML():stage==='listen'||stage==='think'?challengeHTML():lociHTML();
+ const back=stage==='setup'?'<a class="back-link" href="/games/">‹ Back to games</a>':btn('back','‹ Back to settings','small-btn');
+ const status=active()?'<span class="small">Round '+(run.rounds+1)+' · <span id="sessionTime">'+sessionLabel()+'</span></span>':'';
+ app.innerHTML='<nav class="session-nav">'+back+status+'</nav>'+(stage==='done'?summaryHTML():stage==='setup'?settingsHTML():stage==='intro'?introHTML():stage==='listen'||stage==='think'?challengeHTML():lociHTML());
 }
 function formatTime(ms){let n=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
 function readPrefs(){
  if(stage!=='setup')return;
  const $=id=>document.getElementById(id);
  if(!$('level'))return;
- data.prefs={level:+$('level').value,minutes:+$('minutes').value,seconds:+$('seconds').value,voice:$('voice').value,gap:+$('gap').value,rate:+$('rate').value,hide:$('hide').checked,};save()
+ data.prefs={level:+$('level').value,sessionMinutes:+$('sessionMinutes').value,minutes:+$('minutes').value,seconds:+$('seconds').value,voice:$('voice').value,gap:+$('gap').value,rate:+$('rate').value,hide:$('hide').checked,};save()
 }
 function stopClock(){if(timer){clearInterval(timer);timer=null}if(clockStart!==null){const elapsed=Math.max(0,performance.now()-clockStart);thinkingMs+=elapsed;if(data.prefs.seconds||stage==='loci')remaining=Math.max(0,remaining-elapsed);clockStart=null}}
 function updateTimer(){
+ if(checkSession())return;
  const limit=stage==='loci'?(data.prefs.minutes*60000):data.prefs.seconds*1000;
  if(!limit)return;
  const ms=Math.max(0,remaining-(clockStart===null?0:performance.now()-clockStart));
@@ -251,7 +255,7 @@ function speak(text,pieces,done,fail){
 }
 function testAudio(){readPrefs();notice='';let done=()=>toast('Narration complete.');if(data.prefs.voice==='off'){toast('Narration is disabled.');return}let demo=P.make(data.prefs.level,data.prefs.level===105?581:0);speak(demo.spoken,segments(demo),done,()=>toast('Narration could not play. Try the other voice or text mode.'))}
 function introHTML(){
- return '<section><span class="level-tag">'+label(session.level)+'</span><h2>'+esc(levelName(session.level))+'</h2><p class="lead">'+esc(sessionRule().rule)+'</p><div class="actions">'+btn('skip-rule','Start trials','primary')+btn('settings','Settings')+'</div></section>'
+ return '<section><span class="level-tag">'+label(session.level)+'</span><h2>'+esc(levelName(session.level))+'</h2><p class="lead">'+esc(sessionRule().rule)+'</p><div class="actions">'+btn('skip-rule','Start trials','primary')+'</div></section>'
 }
 function sessionRule(){return P.LEVELS.find(l=>l.level===session.level)}
 function markHeard(level){
@@ -265,25 +269,61 @@ function introduce(){
  stage='intro';render();window.scrollTo(0,0);
  hearRule(session.level,()=>{gapTimer=setTimeout(nextChallenge,560)},nextChallenge)
 }
+let run=null,sessionTimer=null;
+function active(){return run&&run.since!==undefined&&stage!=='done'&&stage!=='setup'}
+function elapsed(){return run.elapsed+(run.since==null?0:performance.now()-run.since)}
+function freezeSession(){run.elapsed=elapsed();run.since=null}
+function sessionLabel(){return run.limit?formatTime(Math.max(0,run.limit-elapsed()))+' left':formatTime(Math.floor(elapsed()/1000)*1000)+' elapsed'}
+function checkSession(){
+ if(!active())return false;
+ if(run.limit&&elapsed()>=run.limit){endRun();return true}
+ const clock=document.getElementById('sessionTime');
+ if(clock)clock.textContent=sessionLabel();
+ return false
+}
+function checkpoint(){
+ if(!run.results.length)return;
+ const entry={level:session.level,started:run.started,ended:Date.now(),mode:'Imagi Loci',
+  results:run.results.slice(),rounds:run.rounds,skipped:session.skipped,
+  consolidationSeconds:run.rounds*data.prefs.minutes*60,sessionSeconds:Math.round(elapsed()/1000)};
+ if(run.index===undefined)run.index=data.history.length;
+ data.history[run.index]=entry;data.lastSession=entry.ended;save()
+}
+function endRun(back=false){
+ clearInterval(sessionTimer);stopClock();stopAudio();freezeSession();checkpoint();
+ if(back)return toSetup();
+ stage='done';render();window.scrollTo(0,0);cue()
+}
+function summaryHTML(){
+ return '<section><span class="level-tag">'+label(session.level)+'</span><h2>Session complete</h2><p class="lead">Trials completed · '+run.results.length+'<br>Imagi Loci exercises completed · '+run.rounds+'</p><div class="actions">'+btn('same','Start another session','primary')+btn('settings','Choose level')+'</div></section>'
+}
 function newSession(level){
+ clearInterval(sessionTimer);
+ run={limit:data.prefs.sessionMinutes*60000,elapsed:0,rounds:0,results:[],started:Date.now()};
+ if(!history.state?.imagination)history.pushState({imagination:true},'');
  stopAudio();stopClock();session={level:+level,started:Date.now(),results:[],skipped:0};notice='';
  if(level>=100&&data.prefs.voice!=='off'&&!data.heardRules?.[level])introduce();
  else nextChallenge()
 }
 function nextChallenge(){
+ if(run.since===undefined){
+  run.since=performance.now();sessionTimer=setInterval(checkSession,150)
+ }
+ if(checkSession())return;
  stopAudio();stopClock();challenge=draw(session.level);remaining=data.prefs.seconds*1000;thinkingMs=0;clockStart=null;paused=false;replaying=false;replays=0;showPrompt=false;notice='';startedAt=Date.now();
  stage='listen';render();window.scrollTo({top:0,behavior:'instant'});playPrompt()
 }
 function playPrompt(){stage='listen';notice='';render();speak(challenge.spoken,segments(challenge),()=>beginThinking(),()=>{if(stage==='listen'){notice='Narration could not play. Read the prompt and choose Begin thinking, or try again using text mode in Settings.';render()}})}
 function beginThinking(){if(stage!=='listen')return;stopAudio();stage='think';notice='';replaying=false;paused=false;render();cue();resumeClock()}
 function repeat(){if(stage!=='think')return;stopClock();replays++;replaying=true;playPrompt()}
-function pause(){if(stage!=='think'&&stage!=='loci')return;if(paused){paused=false;render();resumeClock()}else{stopClock();paused=true;render()}}
+function pause(){if(stage!=='think'&&stage!=='loci')return;if(paused){paused=false;run.since=performance.now();render();resumeClock()}else{stopClock();freezeSession();paused=true;render()}}
 const duration=n=>n+(n===1?' minute':' minutes');
 const instruction=()=> 'Now build your learning palace.';
 function capture(){
  if(stage!=='think')return;
  stopClock();stopAudio();
  session.results.push({id:challenge.id,prompt:challenge.text,replays,thinkingSeconds:Math.round(thinkingMs/1000)});
+ run.results.push(session.results[session.results.length-1]);
  if(session.results.length<ROUND)return nextChallenge();
  stage='guide';remaining=(data.prefs.minutes*60000);paused=false;notice='';render();window.scrollTo(0,0);
  playGuide()
@@ -297,18 +337,23 @@ function startMinute(){
  stopAudio();stage='loci';render();resumeClock()
 }
 function lociHTML(){
- const done=stage==='done';
- return '<section><div class="meta-row"><span class="level-tag">'+label(session.level)+' · 10 / 10</span></div><h2>'+(done?'Consolidation complete':'Imagi Loci')+'</h2>'+
- (done?'<div class="actions">'+btn('same','Begin another 10 trials','primary')+btn('settings','Choose level')+'</div>':
+
+ return '<section><div class="meta-row"><span class="level-tag">'+label(session.level)+' · 10 / 10</span></div><h2>'+'Imagi Loci'+'</h2>'+
+ (
  (notice?'<p class="notice">'+esc(notice)+'</p>':'')+'<p class="lead">'+instruction()+'</p><div class="panel"><div class="timer-line"><span class="status">'+(stage==='guide'?'Listening':paused?'Paused':'Consolidation')+'</span><div class="timer" id="timer" role="timer">'+formatTime(remaining)+'</div></div><div class="timer-track"><span id="timerBar"></span></div><div class="actions">'+(stage==='guide'?btn('minute','Start timer now')+btn('sound','Restart voice'):btn('pause',paused?'Resume':'Pause'))+btn('exit','End session','subtle')+'</div></div>')+
  '<details><summary>Revisit the ten prompts</summary><ol>'+session.results.map(r=>'<li>'+esc(r.prompt)+'</li>').join('')+'</ol></details></section>'
 }
 function finishMinute(){
- stopClock();stage='done';session.mode='Imagi Loci';session.ended=Date.now();session.consolidationSeconds=data.prefs.minutes*60;
- data.history.push(session);data.lastSession=session.ended;save();render();cue()
+ stopClock();run.rounds++;checkpoint();session.results=[];nextChallenge()
 }
-function exitSession(){if(!confirm('End this session? Drawn prompts stay explored.'))return;toSetup()}
-function toSetup(){stopAudio();stopClock();stage='setup';notice='';session=null;challenge=null;render();window.scrollTo({top:0,behavior:'instant'})}
+function exitSession(){endRun()}
+function toSetup(){
+ clearInterval(sessionTimer);stopAudio();stopClock();stage='setup';notice='';session=null;run=null;challenge=null;render();window.scrollTo(0,0)
+}
+function backToSettings(){
+ if(stage==='done')toSetup();else endRun(true)
+}
+window.addEventListener('popstate',()=>{if(stage!=='setup')backToSettings()});
 function exportHistory(){let blob=new Blob([JSON.stringify({version:2,disclaimer:'Experimental training results, not measured IQ.',history:data.history},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='emergent-imagination-history.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function refreshPrefs(e){
  if(stage!=='setup')return;
@@ -336,7 +381,8 @@ app.addEventListener('click',e=>{
  case 'capture':capture();break;case 'reveal':showPrompt=!showPrompt;render();break;
  case 'skip':session.skipped++;nextChallenge();break;
  case 'exit':exitSession();break;case 'minute':startMinute();break;
- case 'same':newSession(session.level);break;case 'settings':toSetup();break;
+ case 'same':newSession(session.level);break;case 'back':case 'settings':
+  backToSettings();if(history.state?.imagination)history.back();break;
  case 'export':exportHistory();break;case 'reset':if(confirm('Reset only Emergent-Imagination’s new training history and settings on this device?')){data=blank();save();render();toast('Training reset.')}break
  }
 });
@@ -349,6 +395,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('pagehide',()=>{stopAudio();stopClock()});
 window.addEventListener('pageshow',e=>{
  if(!e.persisted)return;
+ if(checkSession())return;
  if(stage==='intro')introduce();
  else if(stage==='listen')playPrompt();
  else if(stage==='guide')playGuide();
