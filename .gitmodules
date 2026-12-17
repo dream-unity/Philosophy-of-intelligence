@@ -26,3 +26,7 @@
 	path = 4D-Chess
 	url = https://github.com/dream-unity/4D-Chess
 	branch = web-release
+[submodule "appointments"]
+	path = appointments
+	url = https://github.com/dream-unity/Appointments
+	branch = web-release
