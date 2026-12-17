@@ -101,3 +101,6 @@ details p,details ul{margin:10px 0 0}
 .challenge-core span+span{margin-top:.6em}
 .challenge-core:has(span+span){font-size:clamp(22px,4.1vw,36px);line-height:1.38}
 @media(max-width:540px){.challenge-core:has(span+span){font-size:clamp(20px,5.7vw,27px)}}
+.session-nav{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:20px;font-variant-numeric:tabular-nums}
+.session-nav button,.back-link{color:var(--gold);font-size:15px;min-height:44px;display:inline-flex;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+#sessionTime{color:var(--mint)}
