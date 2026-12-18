@@ -14,12 +14,13 @@ function worlds(letters,config) {
   const pool=Object.values(config.key);
   return Object.fromEntries(letters.map(l=>[l,config.mode==='key'?config.key[l]:pool.splice(Math.floor(Math.random()*pool.length),1)[0]]));
 }
-function createRound(config,history=[]) {
+function planRound(config,history=[]) {
   const memory=config.carry?history.slice(-config.n):[], rng={next:()=>Math.random()};
   const options={premiseCount:config.count,directionResolution:config.directions};
   const numbers=config.prefix||config.suffix?D.createGenerator():null;
   const entries=[];
-  for(let i=0;i<10;i++) {
+  function ensure(index){
+  while(entries.length<=index&&entries.length<10) {
     const target=memory.at(-config.n),previous=memory.at(-1);
     const trial=target
       ? C.generateMaximalScoredTrial(rng,target,previous,{...options,match:Math.random()*100<config.probability})
@@ -29,7 +30,19 @@ function createRound(config,history=[]) {
     entries.push({trial,target,worlds:worlds(trial.letters,config),notes:{}});
     memory.push(trial);
   }
-  return entries;
+  return entries[index];
+  }
+  return {entries,ensure};
+}
+function createRound(config,history=[]){
+  const plan=planRound(config,history);plan.ensure(9);return plan.entries;
+}
+function audioSample(config) {
+  const {trial}=example(0,config.count,config.directions);
+  const digits=config.prefix||config.suffix?D.createGenerator():null;
+  if(config.prefix)trial.numberPrefixes=digits.generate(config.count);
+  if(config.suffix)trial.numberSuffixes=digits.generate(config.count);
+  return {trial,worlds:worlds(trial.letters,config)};
 }
 function lines(trial) {
   return trial.premises.map((p,i)=>(trial.numberPrefixes?trial.numberPrefixes[i]+' · ':'')+
@@ -123,5 +136,5 @@ function comparison(count,resolution){
   }
   return [trial,same,different].map(t=>lines(t).join('. ')+'.');
 }
-window.DaVinci={letterKey,createRound,lines,summary,example,comparison};
+window.DaVinci={letterKey,planRound,audioSample,createRound,lines,summary,example,comparison};
 })();

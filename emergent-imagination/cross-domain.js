@@ -9,9 +9,9 @@ const duration=n=>n===0?'Until I stop':n+' minute'+(n>1?'s':'');
 const time=ms=>{const s=Math.ceil(Math.max(ms,0)/1000);return [Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':')};
 const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
-const defaults={n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:45,duration:30,loci:1,
+const defaults={n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
-let lastVolume=80,log=[],run=null,clock=null,previewing=false;
+let lastVolume=80,log=[],run=null,clock=null,previewing=false,quickFlow=false;
 function choose(id,values,label){
   $(id).replaceChildren(...values.map(v=>new Option(label(v),v)));
 }
@@ -50,7 +50,29 @@ function settings(){
   s.key=Object.fromEntries(core.LETTERS.map(l=>[l,$('key-'+l).value.trim()||game.letterKey[l]]));
   return s;
 }
-function save(){
+let warm=null,warmTimer,saveTimer;
+function planKey(s){
+  return JSON.stringify([s.n,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
+}
+// Fetch only the first playable prompt once settings have settled. Speech
+// playback and context unlock still happen inside the user's tap.
+function warmFirst(){
+  clearTimeout(warmTimer);
+  warmTimer=setTimeout(()=>{
+    if(run||previewing)return;
+    const s=settings();
+    if(s.voice!=='recorded')return;
+    const key=planKey(s);
+    if(warm?.key===key)return;
+    const plan=game.planRound(s);
+    warm={key,plan};
+    speech.preload(plan.ensure(0).trial);
+  },220);
+}
+function saveSoon(){
+  clearTimeout(saveTimer);saveTimer=setTimeout(save,220);
+}
+function save(){clearTimeout(saveTimer);
   try{localStorage.setItem(storeKey,JSON.stringify({settings:settings(),log,lastVolume}))}
   catch{$('toast').textContent='This browser could not save your settings or history.';$('toast').classList.add('visible')}
 }
@@ -79,8 +101,11 @@ function showExamples(s) {
   }).join('');
 }
 function refresh(changed){
+  warmFirst();
   const s=settings(),silent=s.voice==='off',manual=s.cadence==='manual';
-  $('short').textContent=duration(s.duration)+' · '+duration(s.loci)+' Imagi Loci';
+  const pace=manual||silent&&!s.interval?'Manual':s.interval?s.interval+' s '+(s.cadence==='after'?'to think':'per trial'):'Continuous speech';
+  $('short').textContent=pace+' · '+duration(s.duration)+' · '+duration(s.loci)+' Imagi Loci';
+  $('quick-flow').hidden=silent||(!manual&&!s.interval);
   $('key-panel').hidden=s.mode==='free';
   $('digits-panel').hidden=!(s.prefix||s.suffix);
   $('interval-field').hidden=manual;
@@ -124,7 +149,7 @@ function speak(text,rate,level,token){
       clearTimeout(watch);utterance.onend=utterance.onerror=null;abortUtterance=null;
       err?reject(err):resolve();
     };
-    const watch=setTimeout(()=>{finish(Error('Device voice timed out'));speechSynthesis.cancel()},45000);
+    const watch=setTimeout(()=>{finish(Error('Device voice timed out'));speechSynthesis.cancel()},Math.min(30000,5000+text.length*120/rate));
     abortUtterance=()=>{finish();speechSynthesis.cancel()};
     utterance.onend=()=>finish();
     utterance.onerror=()=>finish(Error('Device voice unavailable'));
@@ -133,20 +158,34 @@ function speak(text,rate,level,token){
 }
 const parts=s=>({rate:s.rate,gap:s.gap,premiseVolume:s.volume/100,volume:s.digits/100,listeningOnly:true});
 const readWorlds=s=>s.mode!=='free'&&s.readKey;
-async function narrate(entry,s,token,ready){
+async function narrate(entry,s,token,ready,playing=()=>{}){
+  let keyUnavailable=false;
   if(readWorlds(s)){
     const text=Object.entries(entry.worlds).map(([l,w])=>'Letter '+l+'. '+w+'.').join(' ');
-    await speak(text,s.rate,s.volume,token);
+    try{
+      if(s.voice==='recorded'&&!window.speechSynthesis?.getVoices().length)throw Error('No cue voice');
+      playing();
+      await speak(text,s.rate,s.volume,token);
+    }catch(e){
+      if(s.voice!=='recorded')throw e;
+      keyUnavailable=true;
+      if(run&&token===generation){
+        run.config.readKey=false;
+        const caption=$('trial').querySelector('h2 + p');
+        if(caption)caption.textContent='World cues are shown on screen. Recorded premises will continue.';
+      }
+    }
   }
   if(token!==generation)return;
   if(s.voice==='recorded'){
     const prepared=await ready;
     if(token!==generation)return;
     if(!prepared)throw Error('Voice file unavailable');
-    const ok=await player.schedulePrepared(prepared).finished;
+    const ok=await player.schedulePrepared(prepared,{when:player.audioTime()+.025,onStart:playing}).finished;
     if(token===generation&&(!ok||!await player.drainOutput()))throw Error('Audio interrupted');
-    return;
+    return keyUnavailable;
   }
+  playing();
   const t=entry.trial;
   for(let i=0;i<t.premises.length&&token===generation;i++){
     if(t.numberPrefixes)await speak(String(t.numberPrefixes[i]),s.rate,s.digits,token);
@@ -161,16 +200,22 @@ async function preview(index){
   if(stop)return;
   const s=settings(), token=generation;
   if(s.voice==='off')return;
-  previewing=true;$('preview').textContent='Stop audio';$('feedback').textContent='Preparing audio…';
+  previewing=true;$('preview').textContent='Cancel test';$('feedback').textContent='Preparing audio…';
   try{
-    const entry=index==null?game.createRound(s)[0]:game.example(index,s.count,s.directions);
+    if(!s.volume&&(!(s.prefix||s.suffix)||!s.digits||index!=null)){
+      $('feedback').textContent='Audio is muted. Raise the premise volume to hear the recording.';return;
+    }
+    const entry=index==null?game.audioSample(s):game.example(index,s.count,s.directions);
     if(index!=null)s.readKey=false;
     const ready=s.voice==='recorded'?player.prepareTrial(entry.trial,parts(s)).catch(()=>null):null;
-    $('feedback').textContent=game.lines(entry.trial).join('. ');
-    await narrate(entry,s,token,ready);
-    if(token===generation)$('feedback').textContent='Audio test complete.';
+    const keyUnavailable=await narrate(entry,s,token,ready,()=>{
+      if(token!==generation)return;
+      $('preview').textContent='Stop audio';
+      $('feedback').textContent=game.lines(entry.trial).join('. ');
+    });
+    if(token===generation)$('feedback').textContent=keyUnavailable?'Audio test complete. Device voice unavailable for world cues.':'Audio test complete.';
   }catch{
-    if(token===generation)$('feedback').textContent='Audio unavailable. Check the connection or choose a different voice. Spoken world cues need a device voice.';
+    if(token===generation)$('feedback').textContent=s.voice==='device'?'Device voice unavailable. Choose Piper to use the built-in recordings.':'Audio unavailable. Check the connection or choose a different voice.';
   }finally{
     if(token===generation){previewing=false;$('preview').textContent='Test audio'}
   }
@@ -180,6 +225,7 @@ function freeze(){run.elapsed=elapsed();run.since=null}
 function left(){return run.limit?Math.max(0,run.limit-elapsed()):Infinity}
 function current(){return run.round[run.i]}
 function stage(phase,length=0){
+  clearTimeout(run.loadingMessage);
   run.phase=phase;run.span=length;run.until=elapsed()+length;
 }
 function progress(){
@@ -222,7 +268,7 @@ function render(){
     after='<details class="review"><summary>Revisit the ten trials</summary>'+review(run.results.slice(-10))+'</details>';
   }else{
     const hidden=s.hide&&s.voice!=='off'&&!run.revealed;
-    title=phase==='loading'?'Preparing audio…':thinking?'Build your world':'Listen to the premises';
+    title=thinking?'Build your world':'Listen to the premises';
     caption=entry.target?'Compare with trial '+(rounds*10+i+1-s.n)+'. Keep one letter mapping for the whole pattern.':
       'Warm-up · Hold this pattern. Your first comparison is trial '+(rounds*10+s.n+1)+'.';
     const key=Object.entries(entry.worlds).filter(([,w])=>w).map(([l,w])=>l+' — '+escape(w)).join(' · ');
@@ -245,10 +291,12 @@ function render(){
 }
 function updateTime(){
   const ms=Math.max(0,run.until-elapsed());
-  $('sessionTime').textContent=run.limit?time(left())+' left':time(elapsed())+' elapsed';
+  const label=run.limit?time(left())+' left':time(elapsed())+' elapsed';
+  if($('sessionTime').textContent!==label)$('sessionTime').textContent=label;
   if($('timerBar')){
-    $('timer').textContent=time(ms);
-    $('timerBar').style.width=(100*ms/run.span)+'%';
+    const value=time(ms);
+    if($('timer').textContent!==value)$('timer').textContent=value;
+    $('timerBar').style.transform='scaleX('+Math.min(1,ms/run.span)+')';
   }
 }
 function tick(){
@@ -278,6 +326,7 @@ function checkpoint(){
 }
 function historyView(){
   $('history').querySelector('summary').textContent='Training history ('+log.length+')';
+  if(!$('history').open){$('recents').replaceChildren();return}
   $('recents').innerHTML=log.length?log.map(l=>'<details><summary>'+escape(new Date(l.date).toLocaleString())+' · '+l.total+' trials</summary>'+
     '<p>'+l.n+'-back · '+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · '+l.rounds+' Imagi Loci</p>'+
     review(l.recent)+'</details>').join('')+
@@ -287,6 +336,11 @@ function historyView(){
 }
 function audioError(token){
   if(!run||generation!==token)return;
+  // A missing device voice must not leave an eyes-free session stuck.
+  if(run.config.voice==='device'&&!run.fallback){
+    run.fallback=true;run.config.voice='recorded';run.config.readKey=false;
+    restartAudio();present();return;
+  }
   silence();run.audio.clear();freeze();run.paused=true;
   run.error='Check your audio connection and try again. Spoken world cues need a device voice. You can also continue reading the prompts.';
   render();
@@ -294,9 +348,26 @@ function audioError(token){
 function ready(i){
   if(i>9||run.config.voice!=='recorded')return null;
   if(!run.audio.has(i)){
-    run.audio.set(i,player.prepareTrial(run.round[i].trial,parts(run.config)).catch(()=>null));
+    const trial=run.plan.ensure(i).trial;
+    const r=run;
+    const pending=player.prepareTrial(trial,parts(run.config)).catch(()=>{
+      if(r.audio.get(i)===pending)r.audio.delete(i);
+      return null;
+    });
+    run.audio.set(i,pending);
   }
   return run.audio.get(i);
+}
+function ahead(i,token){
+  // Budget generation and decoding across tasks. Never start it ahead of
+  // scheduling the current audio, even at the fastest playback rate.
+  const batch=run.plan;
+  setTimeout(()=>{
+    if(generation!==token||!run||run.plan!==batch)return;
+    if(i>=8)speech.preloadGuide(run.config.guide);
+    if(i<9)ready(i+1);
+    if(i<8)speech.preload(batch.ensure(i+2).trial);
+  },45);
 }
 function continuous(s){
   return s.voice==='recorded'&&!readWorlds(s)&&s.cadence!=='manual'&&s.interval===0;
@@ -307,24 +378,26 @@ async function flow(i,when,token){
   const buffer=await ready(i);
   if(generation!==token)return;
   if(!buffer)throw Error('Voice file unavailable');
-  ready(i+1);ready(i+2);
+  if(i===9)speech.preloadGuide(run.config.guide);
   const ticket=player.schedulePrepared(buffer,{
     when:when??player.audioTime()+.055,
     onStart(){
       if(generation!==token)return;
-      if(i!==run.i)record();
-      run.i=i;run.revealed=false;stage('listen');render();
+      const changed=i!==run.i;
+      if(changed)record();
+      run.i=i;run.revealed=false;stage('listen');
+      if(changed)render();
+      else $('trial').querySelector('h2').textContent='Listen to the premises';
       run.audio.delete(i-1);
     }
   });
   const last=i===9||(ticket.endTime-player.audioTime())*1000>=left();
   if(!last){
-    const next=ready(i+1);
-    // Only one future trial is scheduled at once.
     const wait=Math.max(0,(ticket.startTime-player.audioTime())*1000+25);
     setTimeout(()=>{
       if(generation!==token)return;
-      next.then(()=>{if(generation===token)flow(i+1,ticket.endTime,token).catch(()=>audioError(token))});
+      flow(i+1,ticket.endTime,token).catch(()=>audioError(token));
+      if(i<8&&generation===token)speech.preload(run.plan.ensure(i+2).trial);
     },wait);
   }
   const ok=await ticket.finished;
@@ -341,13 +414,16 @@ async function present(){
   try{
     if(s.voice!=='off'){
       stage('loading');render();
+      run.loadingMessage=setTimeout(()=>{
+        if(token===generation&&run?.phase==='loading')$('trial').querySelector('h2').textContent='Preparing audio…';
+      },300);
       if(continuous(s)){await flow(run.i,null,token);return}
       const audio=ready(run.i);
       if(audio&&!await audio)throw Error('Voice file unavailable');
       if(token!==generation)return;
-      stage('listen');render();
+      stage('listen');$('trial').querySelector('h2').textContent='Listen to the premises';
       run.startedSpeech=elapsed();
-      ready(run.i+1);
+      if(s.voice==='recorded')ahead(run.i,token);
       await narrate(current(),s,token,audio);
       if(token!==generation)return;
     }else run.startedSpeech=started;
@@ -367,7 +443,10 @@ function advance(){
   record();
   if(!left()){end();return}
   if(run.i===9){checkpoint();guide();return}
-  run.audio.delete(run.i);run.i++;window.scrollTo(0,0);present();
+  run.audio.delete(run.i);run.i++;
+  run.plan.ensure(run.i);
+  if(window.scrollY>0)window.scrollTo(0,0);
+  present();
 }
 async function guide(){
   const token=generation,s=run.config;
@@ -391,7 +470,9 @@ function beginLoci(){
 function newRound(){
   const prev=run.round?.map(e=>e.trial)||[];
   run.i=0;run.audio.clear();
-  run.round=game.createRound(run.config,prev);
+  run.plan=run.rounds===0&&warm?.key===planKey(run.config)?warm.plan:game.planRound(run.config,prev);
+  warm=null;run.round=run.plan.entries;
+  run.plan.ensure(0);
   window.scrollTo(0,0);present();
 }
 function pause(){
@@ -404,9 +485,11 @@ function pause(){
     freeze();run.paused=true;restartAudio();render();
   }
 }
-function start(){
+function start(flowOnly=false){
   silence();
+  quickFlow=flowOnly;
   const s=settings();
+  if(flowOnly){s.interval=0;s.cadence='starts'}
   if(s.voice!=='off'&&(s.voice==='recorded'||['heart','emma'].includes(s.guide)))player.prepare();
   if(!history.state?.crossPlaying)history.pushState({crossPlaying:true},'');
   run={config:s,limit:s.duration*60000,elapsed:0,since:now(),paused:false,date:Date.now(),
@@ -444,10 +527,10 @@ function setup(){
 }
 function change(e){
   const id=e.target.id;
-  if(id==='volume'){volume();save();return}
+  if(id==='volume'){volume();saveSoon();return}
   if(run||!id)return;
   silence();$('feedback').textContent='';
-  refresh(id);save();
+  refresh(id);saveSoon();
 }
 $('app').addEventListener('input',e=>{
   const input=e.target;
@@ -461,9 +544,10 @@ $('app').addEventListener('input',e=>{
     entry.notes[p.subject+' '+p.relation+' '+p.object]=input.value;
   }
 });
-$('options').addEventListener('change',change);
+$('options').addEventListener('change',save);
 $('mute').onclick=()=>{$('volume').value=+$('volume').value?0:lastVolume;volume();save()};
 $('preview').onclick=()=>preview();
+$('quick-flow').onclick=()=>start(true);
 $('restore').onclick=()=>{
   for(const l of core.LETTERS)$('key-'+l).value=game.letterKey[l];
   silence();save();
@@ -476,7 +560,7 @@ $('app').addEventListener('click',e=>{
   if(b.dataset.example!==undefined){preview(+b.dataset.example);return}
   switch(b.dataset.do){
     case 'back':setup();if(history.state?.crossPlaying)history.back();break;
-    case 'again':start();break;
+    case 'again':start(quickFlow);break;
     case 'advance':advance();break;
     case 'replay':restartAudio();present();break;
     case 'pause':case 'retry':pause();break;
@@ -502,6 +586,7 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='r'&&run.config.voice!=='off'){restartAudio();present()}
 });
 window.addEventListener('popstate',()=>{if(run||!$('done').hidden)setup()});
-window.addEventListener('pagehide',()=>{if(run)setup();else silence()});
+window.addEventListener('pagehide',()=>{if(run)setup();else silence();clearTimeout(warmTimer);save()});
+$('history').addEventListener('toggle',historyView);
 restore();setup();
 })();

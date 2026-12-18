@@ -7,31 +7,60 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.__relationalSpeech = api;
 })(typeof window !== 'undefined' ? window : globalThis, () => {
-  // Group by direction, then by eight subjects, keeping each download under
-  // 640 kB. Each file starts with 185 little-endian offsets for 184 Ogg clips.
-  const { LETTERS: alphabet, DIRECTIONS: compass } = window.__relationalPremiseCore;
-  const banks = new Map();
-  const DATA = { letters: alphabet, directions: compass, sampleRate: 22050 };
-  async function getRecording(key) {
-    const [a, direction, b] = key.split('|');
-    const i = alphabet.indexOf(a), j = alphabet.indexOf(b);
-    if (i < 0 || j < 0 || i === j || !DIRECTIONS.includes(direction)) throw Error('Unknown recording');
-    const path = 'speech/' + direction + '-' + Math.floor(i / 8) + '.bin';
-    if (!banks.has(path)) {
-      const pending = fetch(path, { signal: globalThis.AbortSignal?.timeout?.(18000) })
-        .then(response => {
-          if (!response.ok) throw Error('Voice file unavailable');
-          return response.arrayBuffer();
-        }).then(bank => {
-          if (new DataView(bank).getUint32(184*4,true) !== bank.byteLength - 740) throw Error('Invalid voice file');
-          return bank;
-        });
-      banks.set(path, pending);
-      pending.catch(() => banks.delete(path));
+  const {LETTERS: alphabet, DIRECTIONS: compass} = window.__relationalPremiseCore;
+  const DATA = {letters:alphabet, directions:compass, sampleRate:22050};
+  // The old packs remain available to previously cached pages. Each new
+  // request carries four complete sentences. Test audio needs no network.
+  const files = new Map();
+  const unpack = encoded => {
+    const binary = atob(encoded), result = new Uint8Array(binary.length);
+    for (let i=0;i<result.length;i++) result[i]=binary.charCodeAt(i);
+    return result.buffer;
+  };
+  function readFile(path, priority='high'){
+    if(files.has(path)){
+      const item=files.get(path);files.delete(path);files.set(path,item);return item;
     }
-    const bank = await banks.get(path), index = new DataView(bank);
-    const id = (i % 8) * 23 + j - (j > i ? 1 : 0);
-    return bank.slice(740 + index.getUint32(4*id, true), 740 + index.getUint32(4*id+4, true));
+    const pending=(async()=>{
+      for(let i=0;i<2;i++){
+        const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),i?4200:2600);
+        try{
+          const response=await fetch(path,{signal:controller.signal,priority,cache:'force-cache'});
+          if(!response.ok)throw Error('Recording unavailable');
+          const bytes=await response.arrayBuffer();
+          if(!bytes.byteLength)throw Error('Empty recording');
+          return bytes;
+        }catch(e){if(i)throw e}
+        finally{clearTimeout(timeout)}
+      }
+    })();
+    files.set(path,pending);
+    if(files.size>80)files.delete(files.keys().next().value);
+    pending.catch(()=>{if(files.get(path)===pending)files.delete(path)});
+    return pending;
+  }
+  function locationFor(key){
+    const [a,direction,b]=key.split('|'), i=alphabet.indexOf(a),j=alphabet.indexOf(b);
+    if(i<0||j<0||i===j||!DIRECTIONS.includes(direction))throw Error('Unknown recording');
+    const id=i%8*23+j-Number(j>i);
+    return ['speech/fast/'+direction+'-'+Math.floor(i/8)+'/'+Math.floor(id/4)+'.bin',id%4];
+  }
+  async function getRecording(key){
+    if(window.EI_AUDIO_TEST?.[key])return unpack(window.EI_AUDIO_TEST[key]);
+    const [path,slot]=locationFor(key);
+    const encoded=new TextDecoder().decode(await readFile(path)).split('\n')[slot];
+    if(!encoded?.startsWith('T2dnUw'))throw Error('Invalid recording');
+    return unpack(encoded);
+  }
+  function preload(trial){
+    for(const p of trial.premises){
+      const key=p.subject+'|'+p.relation+'|'+p.object;
+      if(!window.EI_AUDIO_TEST?.[key])readFile(locationFor(key)[0],'low').catch(()=>{});
+    }
+    if(trial.numberPrefixes||trial.numberSuffixes)readFile('speech/small-digits.json','low').catch(()=>{});
+  }
+  function preloadGuide(voice){
+    if(voice==='heart'||voice==='emma')readFile('audio/palace-'+voice+'.mp3','low').catch(()=>{});
   }
   const LETTERS = Object.freeze(Array.from(DATA.letters));
   const DIRECTIONS = Object.freeze(DATA.directions.map(direction => direction.code));
@@ -79,24 +108,10 @@
     if (!defaultDecoder || defaultDecoder.state === 'closed') defaultDecoder = new AudioContext();
     return defaultDecoder;
   }
-  function numberRecording(digit) {
-    const environment = typeof window !== 'undefined' ? window : globalThis;
-    const data = environment.__numberSpeechData;
-    if (!Number.isInteger(digit) || digit < 1 || digit > 9 || !data || data.format !== 'pcm-s16le' ||
-      !Number.isInteger(data.sampleRate) || data.sampleRate < 8000 || data.sampleRate > 96000) throw new Error('Number audio is invalid or unavailable.');
-    const encoded = data.clips?.average?.[digit];
-    if (typeof encoded !== 'string' || !encoded.length) throw new Error('Number audio recording is missing.');
-    const binary = atob(encoded);
-    if (!binary.length || binary.length % 2) throw new Error('Number audio samples are invalid.');
-    const bytes = new ArrayBuffer(44 + binary.length), view = new DataView(bytes);
-    const label = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
-    label(0, 'RIFF'); view.setUint32(4, bytes.byteLength - 8, true); label(8, 'WAVE'); label(12, 'fmt ');
-    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-    view.setUint32(24, data.sampleRate, true); view.setUint32(28, data.sampleRate * 2, true);
-    view.setUint16(32, 2, true); view.setUint16(34, 16, true); label(36, 'data'); view.setUint32(40, binary.length, true);
-    const payload = new Uint8Array(bytes, 44);
-    for (let i = 0; i < binary.length; i++) payload[i] = binary.charCodeAt(i);
-    return bytes;
+  async function numberRecording(digit) {
+    if (!Number.isInteger(digit) || digit<1 || digit>9)throw Error('Invalid digit');
+    const data=JSON.parse(new TextDecoder().decode(await readFile('speech/small-digits.json')));
+    return unpack(data[digit]);
   }
   async function decodeClip(key, decoderContext, number = false) {
     const context = decoderFor(decoderContext), cacheKey = number ? `number:${key}` : key;
@@ -105,7 +120,7 @@
     if (cache.has(cacheKey)) {
       const found = cache.get(cacheKey); cache.delete(cacheKey); cache.set(cacheKey, found); return found;
     }
-    const recording = number ? numberRecording(key) : await getRecording(key);
+    const recording = await (number ? numberRecording(key) : getRecording(key));
     const pending = new Promise((resolve, reject) => {
       let settled = false;
       const timeout = setTimeout(() => finish(null, new Error('Relational audio decoding timed out. Tap Resume to retry.')), DECODE_TIMEOUT_MS);
@@ -200,15 +215,43 @@
     copyWindow(finalPosition, input.length - window, overlap);
     return output;
   }
+  // Pitch-preserving tempo adjustment used to monopolise the UI thread,
+  // especially at 3 premises with two number streams on a phone.
+  let tempoWorker, serial=0;
+  const jobs=new Map();
+  function stopWorker(){
+    tempoWorker?.terminate();tempoWorker=null;
+    for(const callback of jobs.values())callback();
+    jobs.clear();
+  }
+  function stretch(samples,hz,rate){
+    if(rate===1)return samples;
+    if(tempoWorker===undefined&&typeof Worker!=='undefined'){
+      try{
+        const script=timeStretch.toString()+';onmessage=({data:d})=>{const out=timeStretch(d.samples,d.hz,d.rate);postMessage({id:d.id,out},[out.buffer])}';
+        const url=URL.createObjectURL(new Blob([script],{type:'text/javascript'}));
+        tempoWorker=new Worker(url);URL.revokeObjectURL(url);
+        tempoWorker.onerror=stopWorker;
+        tempoWorker.onmessage=({data})=>{jobs.get(data.id)?.(data.out);jobs.delete(data.id)};
+      }catch{tempoWorker=null}
+    }
+    if(!tempoWorker)return timeStretch(samples,hz,rate);
+    return new Promise(resolve=>{
+      const id=++serial;
+      jobs.set(id,result=>resolve(result||timeStretch(samples,hz,rate)));
+      try{tempoWorker.postMessage({id,samples,hz,rate})}catch{stopWorker()}
+    });
+  }
   function processedClip(part, config, context) {
     let cache = processedByContext.get(context);
     if (!cache) { cache = new Map(); processedByContext.set(context, cache); }
     const key = `${part.type}:${part.key}@${config.rate}`;
     if (cache.has(key)) { const found = cache.get(key); cache.delete(key); cache.set(key, found); return found; }
-    const pending = decodeClip(part.key, context, part.type === 'number').then(buffer => {
+    const pending = decodeClip(part.key, context, part.type === 'number').then(async buffer => {
       const trimmed = trimEdgeSilence(monoSamples(buffer), buffer.sampleRate);
-      return { samples: timeStretch(trimmed.samples, buffer.sampleRate, config.rate), sampleRate: buffer.sampleRate,
-        originalSamples: buffer.length, trimmedSamples: trimmed.samples.length,
+      const size=trimmed.samples.length;
+      return { samples: await stretch(trimmed.samples, buffer.sampleRate, config.rate), sampleRate:buffer.sampleRate,
+        originalSamples:buffer.length, trimmedSamples:size,
         leadingRemoved: trimmed.leadingRemoved, trailingRemoved: trimmed.trailingRemoved };
     });
     cache.set(key, pending);
@@ -265,7 +308,7 @@
 
   function createPlayer(environment = typeof window !== 'undefined' ? window : globalThis) {
     let context = null, preparation = null, disposed = false, generation = 0, preparationGeneration = 0;
-    let progressTimer = null, pumping = false, nextId = 0, abortPreparation = null, contextListener = null;
+    let nextId = 0, abortPreparation = null, contextListener = null;
     let premiseGain = null, premisePeakControl = null, premiseVolume = .8, explicitPremiseVolume = false;
     const active = new Set(), drains = new Set();
     const diagnostics = { backend: 'persistent-webaudio', contextsCreated: 0, prepared: 0, scheduled: 0,
@@ -322,8 +365,8 @@
       try {
         if (!context || context.state === 'closed') {
           const AudioContext = environment.AudioContext || environment.webkitAudioContext;
-          try { context = new AudioContext({ latencyHint: 'playback', sampleRate: SAMPLE_RATE }); }
-          catch (_) { context = new AudioContext({ latencyHint: 'playback' }); }
+          try { context = new AudioContext({ latencyHint: 'interactive', sampleRate: SAMPLE_RATE }); }
+          catch (_) { context = new AudioContext({ latencyHint: 'interactive' }); }
           diagnostics.contextsCreated++;
           premiseGain = context.createGain();
           premisePeakControl = context.createWaveShaper();
@@ -376,6 +419,13 @@
       const hasNumbers = sequence.segments.some(segment => segment.type === 'number');
       const premiseBuffer = decoderContext.createBuffer(1, length, sampleRate);
       const numberBuffer = hasNumbers ? decoderContext.createBuffer(1, length, sampleRate) : null;
+      // Default listening needs no extra gain tracks or JS sample loops.
+      if(!hasNumbers){
+        premiseBuffer.copyToChannel(sequence.samples,0);
+        diagnostics.prepared++;
+        return {buffer:premiseBuffer,premiseBuffer,numberBuffer:null,sampleRate,duration:premiseBuffer.duration,
+          playbackDuration:premiseBuffer.duration,rate:config.rate,markers:sequence.markers,segments:sequence.segments,generation:token};
+      }
       const premiseSamples = premiseBuffer.getChannelData(0), numberSamples = numberBuffer?.getChannelData(0);
       let premisePeak = 0, numberPeak = 0;
       for (const segment of sequence.segments) {
@@ -410,15 +460,6 @@
         appliedGain: numberAppliedGain, numberAppliedGain, premiseSafetyGain,
         markers: sequence.markers, segments: sequence.segments, generation: token };
     }
-    function pump() {
-      clear(progressTimer); progressTimer = null;
-      if (!active.size || !context) return;
-      pumping = true;
-      const time = context.currentTime;
-      for (const item of [...active]) item.notify(time);
-      pumping = false;
-      if (active.size) progressTimer = later(pump, 12);
-    }
     function schedulePrepared(prepared, options = {}) {
       if (!available() || !context || context.state !== 'running') throw new Error('Audio is not ready. Tap Resume to retry.');
       if (!prepared?.buffer || !Number.isFinite(prepared.duration) || prepared.duration <= 0) throw new Error('Prepared audio is invalid.');
@@ -436,12 +477,14 @@
         numberSource.connect(context.destination);
       }
       let settled = false, started = false, nextMarker = 0, watchdog = null, resolveFinished, rejectFinished;
-      let remainingSources = sources.length;
+      let remainingSources = sources.length, notifyTimer;
       const finished = new Promise((resolve, reject) => { resolveFinished = resolve; rejectFinished = reject; });
       const item = {
         id: ++nextId, startTime, endTime,
         notify(time) {
-          if (settled || time < startTime) return;
+          if(settled)return;
+          clear(notifyTimer);
+          if(time<startTime){notifyTimer=later(()=>item.notify(context.currentTime),Math.max(5,(startTime-time)*1000));return}
           try {
             if (!started) { started = true; if (typeof options.onStart === 'function') options.onStart(ticket); }
             if (settled) return;
@@ -450,6 +493,8 @@
               if (typeof options.onStatement === 'function') options.onStatement(marker.index, marker.statement);
               if (settled) return;
             }
+            if(options.onStatement && nextMarker<prepared.markers.length)
+              notifyTimer=later(()=>item.notify(context.currentTime),Math.max(5,(startTime+prepared.markers[nextMarker].start-time)*1000));
           } catch (error) { item.finish(false, error); }
         },
         finish(ok, error) {
@@ -460,7 +505,7 @@
             if (!ok) { try { source.stop(); } catch (_) {} }
             try { source.disconnect(); } catch (_) {}
           }
-          if (!active.size) { clear(progressTimer); progressTimer = null; }
+          clear(notifyTimer);
           if (error) { diagnostics.failed++; diagnostics.lastError = error.message || String(error); rejectFinished(error); }
           else { diagnostics[ok ? 'completed' : 'cancelled']++; resolveFinished(ok); }
         },
@@ -484,7 +529,7 @@
         for (const source of sources) source.start(startTime);
         watchdog = later(() => item.finish(false, new Error('Audio did not finish. Tap Resume to retry.')),
           Math.max(0, endTime - context.currentTime) * 1000 + 10000);
-        if (progressTimer === null && !pumping) progressTimer = later(pump, 0);
+        if(options.onStart||options.onStatement)item.notify(context.currentTime);
       } catch (error) { item.finish(false, error); }
       return ticket;
     }
@@ -494,7 +539,7 @@
       preparation = null;
       for (const item of [...active]) item.finish(false);
       for (const drain of [...drains]) drain.finish(false);
-      clear(progressTimer); progressTimer = null;
+
     }
     function drainOutput() {
       // onended marks rendering completion. The device can still be emitting
@@ -538,12 +583,11 @@
       const token = generation;
       if (!await prepare() || token !== generation) return false;
       const decoder = context;
-      const response = await fetch(voice === 'emma' ? 'audio/palace-emma.mp3' : 'audio/palace-heart.mp3',
-        {signal: globalThis.AbortSignal?.timeout?.(10000)});
-      if (!response.ok) throw Error('Cue unavailable');
-      const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+      const bytes=await readFile(voice==='emma'?'audio/palace-emma.mp3':'audio/palace-heart.mp3');
+      const buffer=await decoder.decodeAudioData(bytes.slice(0));
       if (token !== generation) return false;
-      const samples = timeStretch(monoSamples(buffer), buffer.sampleRate, rate);
+      const samples = await stretch(monoSamples(buffer), buffer.sampleRate, rate);
+      if(token!==generation)return false;
       const cue = decoder.createBuffer(1, samples.length, buffer.sampleRate);
       cue.getChannelData(0).set(samples);
       const ticket = schedulePrepared({buffer:cue, duration:cue.duration, sampleRate:cue.sampleRate,
@@ -571,7 +615,7 @@
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
     return { prepare, prepareTrial, schedulePrepared, playTrial, playGuide, chime, drainOutput, audioTime, getState, setPremiseVolume, cancel, release, dispose, available };
   }
-  return Object.freeze({ createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
+  return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });
 });
 
