@@ -8,7 +8,7 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=1">
+<link rel="stylesheet" href="worlds.css?v=fast2">
 </head>
 <body class="cross">
 <header class="site-header">
@@ -23,6 +23,7 @@
     <p class="lead">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
     <form id="options" class="panel stack">
       <div class="quick-start"><span id="short" class="small"></span><button class="primary" type="submit">Start session</button></div>
+      <button id="quick-flow" type="button" hidden>Play continuously · skip the thinking pause</button>
       <div class="grid3">
         <div class="field"><label for="n">N-back level</label><select id="n"></select></div>
         <div class="field"><label for="count">Premises per trial</label><select id="count"></select></div>
@@ -105,10 +106,10 @@
   <section id="done" hidden></section>
 </main>
 <div id="toast" role="status"></div>
-<script src="relations.js?v=1"></script>
-<script src="speech/numbers.js?v=1"></script>
-<script src="speech.js?v=1"></script>
-<script src="davinci.js?v=1"></script>
-<script src="cross-domain.js?v=1"></script>
+<script defer src="relations.js?v=1"></script>
+<script defer src="speech/samples.js?v=fast2"></script>
+<script defer src="speech.js?v=fast2"></script>
+<script defer src="davinci.js?v=fast2"></script>
+<script defer src="cross-domain.js?v=fast2"></script>
 </body>
 </html>

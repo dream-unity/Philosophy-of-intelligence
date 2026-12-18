@@ -75,3 +75,47 @@ test('On-demand voice packs contain all 8,832 complete Ogg sentences',()=>{
   }
   assert.equal(count,8832);
 });
+
+test('Compact packs preserve every original premise and stay within the mobile budget',()=>{
+  for(const {code} of core.DIRECTIONS)for(let part=0;part<3;part++){
+    const group=code+'-'+part;
+    const bank=fs.readFileSync(path.join(root,'speech',group+'.bin'));
+    const start=n=>740+bank.readUInt32LE(n*4);
+    for(let n=0;n<46;n++){
+      const data=fs.readFileSync(path.join(root,'speech','fast',group,n+'.bin'),'utf8');
+      assert.ok(data.length<23000);
+      const lines=data.split('\n');
+      assert.equal(lines.length,4);
+      lines.forEach((line,k)=>{
+        const offset=n*4+k;
+        assert.deepEqual(Buffer.from(line,'base64'),bank.subarray(start(offset),start(offset+1)));
+      });
+    }
+  }
+});
+test('Test audio has local recordings for every selectable example layout',()=>{
+  vm.runInContext(fs.readFileSync(path.join(root,'speech','samples.js'),'utf8'),scope);
+  for(const count of [1,2,3])for(const directions of [4,8,16]){
+    const {trial}=game.audioSample({count,directions,mode:'free',prefix:true,suffix:true});
+    assert.equal(trial.numberPrefixes.length,count);
+    assert.equal(trial.numberSuffixes.length,count);
+    for(const p of trial.premises){
+      const key=[p.subject,p.relation,p.object].join('|');
+      assert.equal(Buffer.from(scope.EI_AUDIO_TEST[key],'base64').toString('ascii',0,4),'OggS');
+    }
+  }
+});
+test('Every word and rule for both narrators is individually available',()=>{
+  vm.runInContext(fs.readFileSync(path.join(root,'audio','index.js'),'utf8'),scope);
+  let count=0;
+  for(const [file,windows] of Object.entries(scope.IMAGINATION_AUDIO)){
+    if(file.startsWith('palace-'))continue;
+    Object.keys(windows).forEach((word,index)=>{
+      const group=file.slice(0,-4)+'-'+Math.floor(index/48);
+      const clip=Buffer.from(fs.readFileSync(path.join(root,'audio','clips',group,word+'.bin'),'utf8'),'base64');
+      assert.ok(clip.length>500 && clip[0]===255 && (clip[1]&224)===224);
+      count++;
+    });
+  }
+  assert.equal(count,468);
+});

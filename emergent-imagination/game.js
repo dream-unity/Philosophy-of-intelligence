@@ -25,7 +25,8 @@ function read(){
  return blank()
 }
 let data=read(),stage='setup',session=null,challenge=null,startedAt=0,thinkingMs=0,remaining=0,clockStart=null,timer=null,paused=false,replaying=false,replays=0,notice='',toastTimer=null,showPrompt=false;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('Progress could not be saved on this device.')}} 
+let settingsTimer;
+function save(){clearTimeout(settingsTimer);try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('Progress could not be saved on this device.')}} 
 function toast(msg){clearTimeout(toastTimer);toastEl.textContent=msg;toastEl.classList.add('visible');toastTimer=setTimeout(()=>toastEl.classList.remove('visible'),3500)}
 const randomSeed=()=> (window.crypto?.getRandomValues?window.crypto.getRandomValues(new Uint32Array(1))[0]:Math.floor(Math.random()*4294967296))>>>0;
 function deckFor(level){let d=data.decks[level];if(!d||!Number.isInteger(d.cursor)||d.cursor<0||d.cursor>1000||!Number.isInteger(d.seed))d=data.decks[level]={seed:level===90?Math.floor(randomSeed()/1000)*1000:randomSeed(),cursor:0,cycle:1};return d}
@@ -70,7 +71,7 @@ function readPrefs(){
  if(stage!=='setup')return;
  const $=id=>document.getElementById(id);
  if(!$('level'))return;
- data.prefs={level:+$('level').value,sessionMinutes:+$('sessionMinutes').value,minutes:+$('minutes').value,seconds:+$('seconds').value,voice:$('voice').value,gap:+$('gap').value,rate:+$('rate').value,hide:$('hide').checked,};$('narrativeSummary').textContent=durationLabel(data.prefs);save()
+ data.prefs={level:+$('level').value,sessionMinutes:+$('sessionMinutes').value,minutes:+$('minutes').value,seconds:+$('seconds').value,voice:$('voice').value,gap:+$('gap').value,rate:+$('rate').value,hide:$('hide').checked,};$('narrativeSummary').textContent=durationLabel(data.prefs);clearTimeout(settingsTimer);settingsTimer=setTimeout(save,180)
 }
 function stopClock(){if(timer){clearInterval(timer);timer=null}if(clockStart!==null){const elapsed=Math.max(0,performance.now()-clockStart);thinkingMs+=elapsed;if(data.prefs.seconds||stage==='loci')remaining=Math.max(0,remaining-elapsed);clockStart=null}}
 function updateTimer(){
@@ -78,12 +79,21 @@ function updateTimer(){
  const limit=stage==='loci'?(data.prefs.minutes*60000):data.prefs.seconds*1000;
  if(!limit)return;
  const ms=Math.max(0,remaining-(clockStart===null?0:performance.now()-clockStart));
- document.querySelector('#timer').textContent=formatTime(ms);
- document.querySelector('#timerBar').style.width=(ms/limit*100)+'%';
+ const counter=document.querySelector('#timer'),formatted=formatTime(ms);
+ if(counter.textContent!==formatted)counter.textContent=formatted;
+ document.querySelector('#timerBar').style.transform='scaleX('+Math.min(1,ms/limit)+')';
  if(!paused&&clockStart!==null&&ms===0){if(stage==='loci')finishMinute();else if(stage==='think')capture()}
 }
 function resumeClock(){stopClock();paused=false;clockStart=performance.now();timer=setInterval(updateTimer,100);updateTimer()}
-function cue(){try{let AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC(),o=ac.createOscillator(),g=ac.createGain();o.frequency.value=510;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.16);o.onended=()=>ac.close().catch(()=>{});}catch(_){}}
+function cue(){
+ try{
+  if(output?.state!=='running')return;
+  const ac=output,o=ac.createOscillator(),g=ac.createGain();
+  o.frequency.value=510;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);
+  o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.16);
+  o.onended=()=>{o.disconnect();g.disconnect()}
+ }catch{}
+}
 let audio=null,audioToken=0,poll=null;
 let gapTimer,clipURL,watchdog,output,sourceNode;
 const buffers=new Map();
@@ -143,23 +153,65 @@ function playLegacy(pieces,done,fail){
  }
  next()
 }
-// Decode one voice at a time. Compose a single track to avoid a seek between words.
-async function loadVoice(file){
- const response=await fetch(new URL('audio/'+file+'?v=sound8',document.baseURI));
- if(!response.ok)throw Error('Missing voice');
- const ctx=new OfflineAudioContext(1,1,24000);
- return (await ctx.decodeAudioData(await response.arrayBuffer())).getChannelData(0);
+// Separate words avoid loading and decoding a 5-minute narration for a
+// three-word trial. Each clip retains its original timing window.
+let decoder,warmTimer;
+const paths=new Map();
+for(const [file,values] of Object.entries(BANK)){
+ Object.keys(values).forEach((word,i)=>paths.set(file+'/'+word,file.startsWith('palace-')?'audio/'+file:
+   'audio/clips/'+file.slice(0,-4)+'-'+Math.floor(i/48)+'/'+word+'.bin'));
+}
+function wordClip([file,key],priority='high'){
+ const id=file+'/'+key;
+ if(buffers.has(id)){
+  const pending=buffers.get(id);buffers.delete(id);buffers.set(id,pending);return pending;
+ }
+ const request=(async()=>{
+  const path=paths.get(id);
+  if(!path)throw Error('Missing clip');
+  const res=await fetch(path,{priority,cache:'force-cache',signal:globalThis.AbortSignal?.timeout?.(5000)});
+  if(!res.ok)throw Error('Voice unavailable');
+  const raw=path.endsWith('.bin');
+  let bytes;
+  if(raw){
+    const data=atob(await res.text()),array=new Uint8Array(data.length);
+    for(let i=0;i<data.length;i++)array[i]=data.charCodeAt(i);
+    bytes=array.buffer;
+  }else bytes=await res.arrayBuffer();
+  if(!decoder)decoder=new OfflineAudioContext(1,1,24000);
+  const decoded=await decoder.decodeAudioData(bytes);
+  const samples=decoded.getChannelData(0),[a,b]=BANK[file][key];
+  // The short constant-rate MP3s have no Xing header. Discard the encoder
+  // delay, retaining the same window as the long source recording.
+  const start=raw?1105:0;
+  if(samples.length<=start)throw Error('Empty recording');
+  return samples.slice(start,start+Math.round((b-a)*24000));
+ })();
+ buffers.set(id,request);
+ if(buffers.size>64)buffers.delete(buffers.keys().next().value);
+ request.catch(()=>{if(buffers.get(id)===request)buffers.delete(id)});
+ return request;
+}
+function warmNext(){
+ clearTimeout(warmTimer);
+ warmTimer=setTimeout(()=>{
+  if(!['heart','emma'].includes(data.prefs.voice)||stage==='done')return;
+  const level=data.prefs.level,d=deckFor(level);
+  const pieces=d.cursor<1000?segments(P.make(level,P.order(d.seed,d.cursor))):[];
+  if(stage==='setup'&&level>=100&&!data.heardRules?.[level])pieces.unshift(['scenes-'+narrationFile(),String(level)]);
+  if(session?.results.length===9)pieces.unshift(['palace-'+narrationFile(),'cue']);
+  for(const piece of pieces)wordClip(piece,'low').catch(()=>{});
+ },stage==='setup'?220:90);
 }
 function wordTrack(banks,pieces,rate,gap){
  const hz=24000;
- const clips=pieces.map(([file,key])=>{
-  const samples=banks.get(file);
-  const [a,b]=BANK[file][key];
-  let start=Math.round(a*hz),end=Math.round(b*hz);
+ const clips=pieces.map((piece,i)=>{
+  const samples=banks[i];
+  let start=0,end=samples.length;
   if(gap>=0){
    while(start<end&&Math.abs(samples[start])<.0015)start++;
    while(end>start&&Math.abs(samples[end-1])<.0015)end--;
-   start-=120;end+=168;
+   start=Math.max(0,start-120);end=Math.min(samples.length,end+168);
   }
   if(start<0||end>samples.length||start>=end)throw Error('Invalid audio range');
   return samples.subarray(start,end)
@@ -167,6 +219,19 @@ function wordTrack(banks,pieces,rate,gap){
  // Compensate for playback rate so the requested silence stays constant.
  const rests=pieces.map((piece,i)=>i===0?0:Math.round(pauseBefore(piece,gap)*rate*hz/1000));
  const frames=clips.reduce((n,c,i)=>n+c.length+rests[i],0);
+ if(rate===1&&output?.state==='running'){
+  const buffer=output.createBuffer(1,frames,hz),out=buffer.getChannelData(0);
+  let offset=0;
+  clips.forEach((clip,i)=>{
+   offset+=rests[i];
+   out.set(clip,offset);
+   for(let k=0;k<Math.min(96,clip.length/2);k++){
+    out[offset+k]*=k/96;out[offset+clip.length-1-k]*=k/96;
+   }
+   offset+=clip.length;
+  });
+  return buffer;
+ }
  const buffer=new ArrayBuffer(44+frames*2),v=new DataView(buffer);
  const put=(i,x)=>v.setUint32(i,x,true);
  put(0,0x46464952);put(4,36+2*frames);put(8,0x45564157);put(12,0x20746d66);
@@ -188,20 +253,20 @@ function wordTrack(banks,pieces,rate,gap){
 async function playPieces(pieces,done,fail){
  stopAudio();
  const token=audioToken,{gap,rate}=data.prefs;
- const files=[...new Set(pieces.map(p=>p[0]))];
+
  const isGuide=stage==='guide';
  let backup=false,track;
  const end=()=>{if(token===audioToken){stopAudio();done?.()}};
  function legacy(){
   if(token!==audioToken)return;
-  for(const file of files)buffers.delete(file);
+
   playLegacy(pieces,done,fail)
  }
  async function fallback(){
   if(token!==audioToken||backup)return;
   backup=true;clearTimeout(watchdog);
   if(audio){audio.onerror=null;audio.onended=null;audio.pause()}
-  if(!track||output?.state!=='running')return legacy();
+  if(!track||track.getChannelData||output?.state!=='running')return legacy();
   try{
    arm(4000,legacy);
    const buffer=await output.decodeAudioData(await track.arrayBuffer());
@@ -213,15 +278,16 @@ async function playPieces(pieces,done,fail){
   }catch(_){legacy()}
  }
  try{
-  arm(12000,legacy);
-  // Keep only one narrator in memory. Rules and prompts are separate recordings.
-  for(const key of buffers.keys())if(!key.endsWith(narrationFile()))buffers.delete(key);
-  const banks=new Map(await Promise.all(files.map(async file=>{
-   if(!buffers.has(file))buffers.set(file,loadVoice(file));
-   return [file,await buffers.get(file)];
-  })));
+  arm(6500,legacy);
+  const banks=await Promise.all(pieces.map(piece=>wordClip(piece)));
   if(token!==audioToken)return;
   track=wordTrack(banks,pieces,rate,isGuide?250:gap);
+  if(track.getChannelData){
+   sourceNode=output.createBufferSource();sourceNode.buffer=track;
+   sourceNode.connect(output.destination);sourceNode.onended=end;
+   arm(track.duration*1000+2500,legacy);sourceNode.start(output.currentTime+.02);
+   return;
+  }
   clipURL=URL.createObjectURL(track);
   if(!audio)audio=new Audio();
   audio.src=clipURL;audio.preservesPitch=true;audio.playbackRate=rate;
@@ -289,7 +355,7 @@ function checkSession(){
  if(!active())return false;
  if(run.limit&&elapsed()>=run.limit){endRun();return true}
  const clock=document.getElementById('sessionTime');
- if(clock)clock.textContent=sessionLabel();
+ if(clock&&clock.textContent!==sessionLabel())clock.textContent=sessionLabel();
  return false
 }
 function checkpoint(){
@@ -325,7 +391,7 @@ function nextChallenge(){
  stage='listen';render();window.scrollTo({top:0,behavior:'instant'});playPrompt()
 }
 function playPrompt(){stage='listen';notice='';render();speak(challenge.spoken,segments(challenge),()=>beginThinking(),()=>{if(stage==='listen'){notice='Narration could not play. Read the prompt and choose Begin thinking, or try again using text mode in Settings.';render()}})}
-function beginThinking(){if(stage!=='listen')return;stopAudio();stage='think';notice='';replaying=false;paused=false;render();cue();resumeClock()}
+function beginThinking(){if(stage!=='listen')return;stopAudio();warmNext();stage='think';notice='';replaying=false;paused=false;render();cue();resumeClock()}
 function repeat(){if(stage!=='think')return;stopClock();replays++;replaying=true;playPrompt()}
 function pause(){if(stage!=='think'&&stage!=='loci')return;if(paused){paused=false;run.since=performance.now();render();resumeClock()}else{stopClock();freezeSession();paused=true;render()}}
 const duration=n=>n+(n===1?' minute':' minutes');
@@ -373,6 +439,7 @@ function refreshPrefs(e){
  const level=data.prefs.level;
  const selected=P.LEVELS.find(l=>l.level===level);
  document.querySelector('#rule').textContent=selected.rule;
+ if(['voice','level'].includes(e.target.id))warmNext();
  if(e.target.id==='level'){
   document.querySelector('#example-count').textContent='10 examples · '+label(level);
   document.querySelector('#examples').innerHTML=examplesHTML(selected);
@@ -387,7 +454,7 @@ app.addEventListener('toggle',e=>{
  document.querySelector('[data-action=show-examples]').textContent=document.querySelector('.example:not([open])')?'Expand all':'Collapse all'
 },true);
 app.addEventListener('input',refreshPrefs);
-app.addEventListener('change',refreshPrefs);
+app.addEventListener('change',save);
 app.addEventListener('click',e=>{
  const preset=e.target.closest('button[data-seconds]');
  if(preset){document.querySelector('#seconds').value=preset.dataset.seconds;readPrefs();return}
@@ -423,7 +490,7 @@ document.addEventListener('keydown',e=>{
  if((stage==='think'||stage==='loci')&&e.code==='Space'){e.preventDefault();pause()}
  if(stage==='think'&&e.key==='Enter'){e.preventDefault();capture()}
 });
-window.addEventListener('pagehide',()=>{stopAudio();stopClock()});
+window.addEventListener('pagehide',()=>{clearTimeout(warmTimer);stopAudio();stopClock();save()});
 window.addEventListener('pageshow',e=>{
  if(!e.persisted)return;
  if(checkSession())return;
@@ -432,5 +499,5 @@ window.addEventListener('pageshow',e=>{
  else if(stage==='guide')playGuide();
  else if((stage==='think'||stage==='loci')&&!paused)resumeClock();
 });
-render();
+render();warmNext();
 })();
