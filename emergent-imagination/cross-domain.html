@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#080e1b">
+<title>Cross-domain Worlds · Emergent Imagination</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css?v=worlds1">
+<link rel="stylesheet" href="worlds.css?v=1">
+</head>
+<body class="cross">
+<header class="site-header">
+  <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
+  <span class="module-name">Cross-domain Worlds</span>
+</header>
+<main id="app">
+  <noscript>Enable JavaScript to play Cross-domain Worlds.</noscript>
+  <section id="setup">
+    <nav class="session-nav"><a class="back-link" href="./">‹ Back to worlds</a><span class="overline">Da Vinci method</span></nav>
+    <h1>Cross-domain <em>Worlds</em></h1>
+    <p class="lead">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
+    <form id="options" class="panel stack">
+      <div class="quick-start"><span id="short" class="small"></span><button class="primary" type="submit">Start session</button></div>
+      <div class="grid3">
+        <div class="field"><label for="n">N-back level</label><select id="n"></select></div>
+        <div class="field"><label for="count">Premises per trial</label><select id="count"></select></div>
+        <div class="field"><label for="directions">Directions</label><select id="directions"><option value="4">4 · N, E, S, W</option><option value="8">8 · Diagonals</option><option value="16">16 · Full compass</option></select></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="probability">Whole-trial match (%)</label><input type="number" id="probability" step="any" min="0" max="100" required inputmode="decimal"></div>
+        <div class="field"><label for="mode">Letter worlds</label><select id="mode"><option value="free">Invent my own each trial</option><option value="key">Use my letter key</option><option value="shuffle">Shuffle my worlds each trial</option></select></div>
+      </div>
+      <div id="key-panel" hidden>
+        <details><summary>Edit my letter worlds</summary>
+          <p class="small">Choose a vivid setting from a different field for each letter. In shuffle mode these worlds change letters each trial. I and O are omitted from the recordings.</p>
+          <div class="world-list" id="key"></div>
+          <button type="button" class="small-btn" id="restore">Restore example worlds</button>
+        </details>
+        <label class="check-row" for="readKey"><span>Speak world cues first <small>Uses your device voice for the letter key.</small></span><input type="checkbox" id="readKey"></label>
+      </div>
+      <p class="small" id="rule"></p>
+      <details class="instructions" id="how">
+        <summary>How to play <span id="example-count"></span></summary>
+        <ol class="method">
+          <li><strong>Give each letter a world.</strong> Choose vivid settings from distant fields. Keep the same world for every use of that letter within this trial.</li>
+          <li><strong>Invent a meaning for each direction.</strong> In “B is north of C”, imagine B lending a pattern to C. Then “C is south of B” means C borrows that pattern. You choose the meanings afresh each trial. Keep opposites consistent within that trial. A diagonal can blend two ideas, with north-northeast leaning more towards north.</li>
+          <li><strong>Make one world.</strong> Imagine all the links working together. See what would change if one link broke. Directions can express a cycle of influence even when a literal map would be impossible.</li>
+          <li><strong>Let the images go.</strong> Compare the compass relationships with the trial N places back. Ignore the names of the worlds. Use one consistent replacement for each letter across all premises. Order can change. Reversing both the letters and direction preserves a link. Answer in your mind.</li>
+          <li><strong>Walk your route.</strong> After ten trials, place one scene and its connections at each of ten familiar stops. Try recalling the pattern before opening the review.</li>
+        </ol>
+        <h3>Would these match?</h3><div id="comparison"></div>
+        <h3>Ten ways to build a world</h3>
+        <p class="small">These are possible interpretations. Invent others as you play.</p>
+        <div id="examples"></div>
+      </details>
+      <h3>Timing</h3>
+      <div class="grid2">
+        <div class="field"><label for="cadence">Trial timing</label><select id="cadence"><option value="after">Time after narration</option><option value="starts">Time between trial starts</option><option value="manual">Untimed · advance by hand</option></select></div>
+        <div class="field" id="interval-field"><label for="interval">Seconds per trial</label><input id="interval" type="number" inputmode="decimal" min="0" max="300" step="any" required><div class="quick-times" id="presets"></div></div>
+      </div>
+      <p class="small" id="timing"></p>
+      <div class="grid2">
+        <div class="field"><label for="duration">Session duration</label><select id="duration"></select></div>
+        <div class="field"><label for="loci">Imagi Loci after 10 trials</label><select id="loci"></select></div>
+      </div>
+      <p class="small" id="session-help"></p>
+      <label class="check-row" for="carry"><span>Carry N-back across rounds<small>Leave off for a fresh warm-up every ten trials. The palace never counts as a trial.</small></span><input id="carry" type="checkbox"></label>
+      <h3>Narration</h3>
+      <div class="grid2">
+        <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select></div>
+        <div class="field"><label for="guide">Imagi Loci cue</label><select id="guide"><option value="heart">Heart · American English</option><option value="emma">Emma · British English</option><option value="device">Device voice</option><option value="off">Silent</option></select></div>
+        <div class="field"><label for="rate">Speech speed</label><select id="rate"></select></div>
+        <div class="field"><label for="gap">Pause between premises</label><select id="gap"></select></div>
+      </div>
+      <div id="master">
+        <label for="volume">Premise volume <output id="percent" for="volume"></output></label>
+        <div class="slider"><input type="range" id="volume" min="0" max="200" step="1"><button type="button" class="small-btn" id="mute">Mute</button></div>
+        <small id="volume-help">Above 100% boosts recorded speech. You can adjust this during play.</small>
+      </div>
+      <div id="master-home"></div>
+      <label class="check-row" for="hide"><span>Eyes-free imagination<small>Conceal the prompt while you think. Reveal it at any time.</small></span><input type="checkbox" id="hide"></label>
+      <h3>Number N-back <span class="small">Optional</span></h3>
+      <div class="grid2">
+        <label class="check-row" for="prefix">Number before each premise<input id="prefix" type="checkbox"></label>
+        <label class="check-row" for="suffix">Number after each premise<input id="suffix" type="checkbox"></label>
+      </div>
+      <div class="field" id="digits-panel" hidden><label for="digits">Number volume</label><select id="digits"></select><small>Digits 1–9 are independent. Compare each with the same position in its own stream N trials back. Match probability applies only to the premises.</small></div>
+      <button type="button" id="preview">Test audio</button>
+      <p id="feedback" class="small" role="status"></p>
+      <button class="primary" id="start">Begin Cross-domain Worlds</button>
+      <p class="small">Ten trials, then one Imagi Loci exercise. Rounds repeat until the session ends. No answer buttons or scores.</p>
+    </form>
+    <aside class="panel">
+      <details id="history"><summary>Training history</summary><div id="recents"></div></details>
+      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html" target="_blank" rel="noopener">Voice credits ↗</a></p>
+    </aside>
+  </section>
+  <section id="playing" hidden>
+    <nav class="session-nav"><button class="small-btn" data-do="back">‹ Back to settings</button><span class="small" id="sessionTime"></span></nav>
+    <div id="trial"></div>
+    <div id="live"></div>
+  </section>
+  <section id="done" hidden></section>
+</main>
+<div id="toast" role="status"></div>
+<script src="relations.js?v=1"></script>
+<script src="speech/numbers.js?v=1"></script>
+<script src="speech.js?v=1"></script>
+<script src="davinci.js?v=1"></script>
+<script src="cross-domain.js?v=1"></script>
+</body>
+</html>
