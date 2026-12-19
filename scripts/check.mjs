@@ -247,7 +247,7 @@ export function checkProject() {
   }
   const icon = readFileSync(resolve(projectRoot, 'icon.svg'), 'utf8');
   assertInertSvg(icon, 'icon.svg');
-  console.log(`Checked ${files.length} source scripts, ${references.size} DOM references and ${resources} local assets. Only the optional Suno player uses the network.`);
+  console.log(`Checked ${files.length} source scripts, ${references.size} DOM references and ${resources} local assets. The homepage song is served locally on demand.`);
   return { files: files.length, references: references.size, resources };
 }
 

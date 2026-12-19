@@ -61,5 +61,5 @@ The teaching follows the revised project manual and working conventions. Shapes 
 
 ### Homepage song
 
-The homepage includes the **Philosophy of Intelligence** song. Press Play to start. The player stays mounted while you practise. Return to the home page to pause or seek independently of the breathing bell. The provider footer is clipped and the separate provider link is removed. The iframe sandbox allows playback scripts but denies popups and top-level navigation, so its links cannot open Suno. Suno still serves the player and audio, so an internet connection is required. The offline editions show a short availability note instead of loading the remote player.
+The homepage streams **True Nature** from assets/true-nature.mp3 on demand. Press the compass to play or pause, and use the waveform to seek. Music stays independent of the breathing bell. The offline editions omit the recording.
 

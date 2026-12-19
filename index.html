@@ -42,7 +42,7 @@
   <template id="practice-base-style" data-local-assets>
     <link rel="stylesheet" href="src/training.css?v=ed1797f23180">
   </template>
-  <link rel="stylesheet" href="src/landing.css?v=c1488aca5244">
+  <link rel="stylesheet" href="src/landing.css?v=fb57363a64fc">
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
   <style id="practice-level-choices">
@@ -237,13 +237,28 @@
         <p id="portal-connections-description" class="visually-hidden">Surrender, Ascend and Awake.</p>
   <details id="site-music-panel" class="site-music-panel" open>
   <summary>Music</summary>
-  <aside class="site-music" aria-label="Philosophy of Intelligence music player">
+  <aside class="site-music" aria-label="True Nature music player">
     <div class="music-player-window">
     <template id="site-song-source">
-    <iframe id="site-song" data-online-player="suno" loading="lazy" title="Play Philosophy of Intelligence"
-      src="https://suno.com/embed/9d62272c-0a81-4f29-b6b0-52f03324b7b8"
-      width="340" height="148" sandbox="allow-scripts allow-same-origin"
-      allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <audio id="site-song" src="assets/true-nature.mp3" preload="none" title="True Nature"></audio>
+      <button class="nature-play" type="button" aria-label="Play True Nature">
+        <svg viewBox="0 0 70 70" aria-hidden="true" fill="none" stroke="currentColor">
+          <circle cx="35" cy="35" r="32" stroke-width=".65"/>
+          <circle cx="35" cy="35" r="29" stroke-width="4" stroke-dasharray=".7 2.55"/>
+          <path d="M35 0l3 8h-6zM35 70l3-8h-6zM0 35l8-3v6zM70 35l-8-3v6z" fill="currentColor" stroke="none"/>
+          <circle cx="35" cy="35" r="24" fill="currentColor"/>
+          <circle cx="35" cy="35" r="21" stroke="#d7bd85" stroke-width=".8"/>
+          <path class="play-symbol" d="M30 25l15 10-15 10z" fill="#fff2d2" stroke="none"/>
+          <path class="pause-symbol" d="M31 26v18m8-18v18" stroke="#fff2d2" stroke-width="5"/>
+        </svg>
+        <span>True Nature</span>
+      </button>
+      <span class="nature-clock">4:37</span>
+      <div class="nature-track">
+        <svg viewBox="0 0 216 24" preserveAspectRatio="none" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M1 9v6M4 9v6M7 9v6M10 9v6M13 8v8M16 8v8M19 9v6M22 7v10M25 8v8M28 8v8M31 8v8M34 6v12M37 6v12M40 6v12M43 7v10M46 5v14M49 6v12M52 6v12M55 6v12M58 5v14M61 6v12M64 4v16M67 4v16M70 4v16M73 4v16M76 6v12M79 5v14M82 5v14M85 6v12M88 6v12M91 5v14M94 6v12M97 6v12M100 5v14M103 4v16M106 3v18M109 5v14M112 2v20M115 1v22M118 3v18M121 4v16M124 4v16M127 4v16M130 3v18M133 3v18M136 1v22M139 2v20M142 4v16M145 3v18M148 1v22M151 8v8M154 8v8M157 8v8M160 6v12M163 6v12M166 5v14M169 3v18M172 5v14M175 7v10M178 7v10M181 7v10M184 3v18M187 3v18M190 3v18M193 1v22M196 3v18M199 3v18M202 1v22M205 2v20M208 8v8M211 7v10M214 9v6"/></svg>
+        <input type="range" aria-label="Seek in True Nature" min="0" max="276.67" value="0" step="0.1">
+      </div>
+      <span class="nature-error" role="status"></span>
     </template>
     <script id="site-song-loader">
       (() => {
@@ -271,6 +286,42 @@
           panel.removeEventListener('focusin', mount);
           panel.removeAttribute('tabindex');
           source.replaceWith(source.content);
+          const audio = panel.querySelector('#site-song');
+          if (!audio) return;
+          const toggle = panel.querySelector('button');
+          const seek = panel.querySelector('input');
+          const clock = panel.querySelector('.nature-clock');
+          const error = panel.querySelector('.nature-error');
+          const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+          function update() {
+            const playing = !audio.paused && !audio.ended;
+            const t = audio.ended ? 0 : audio.currentTime;
+            toggle.classList.toggle('playing', playing);
+            toggle.setAttribute('aria-label', (playing ? 'Pause' : 'Play') + ' True Nature');
+            if (Number.isFinite(audio.duration)) seek.max = audio.duration;
+            seek.value = t;
+            seek.setAttribute('aria-valuetext', time(t) + ' of 4:37');
+            clock.textContent = t || playing ? time(t) : '4:37';
+            seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
+          }
+          function failed() {
+            error.textContent = 'Unable to play. Press play to retry.';
+            update();
+          }
+          toggle.addEventListener('click', () => {
+            if (!audio.paused) return audio.pause();
+            error.textContent = '';
+            if (audio.error) audio.load();
+            audio.play().catch(e => { if (e.name !== 'AbortError') failed(); });
+          });
+          seek.addEventListener('input', () => {
+            audio.currentTime = Number(seek.value);
+            update();
+          });
+          for (const event of ['play','pause','timeupdate','loadedmetadata','ended']) audio.addEventListener(event, update);
+          audio.addEventListener('error', failed);
+          window.addEventListener('offline', () => audio.pause());
+          update();
         }
         // In the installed PWA, remove the online music player completely.
         if (isStandalone()) {
@@ -278,7 +329,7 @@
           return;
         }
         // The offline edition includes a local availability note in this slot.
-        if (!source.content.querySelector('iframe')) { mount(); return; }
+        if (!source.content.querySelector('audio')) { mount(); return; }
         if (isOffline() && details) {
           details.hidden = true;
         }
@@ -614,8 +665,8 @@
         if (musicPanel) {
           musicPanel.hidden = hideMusic;
           if (standalone) {
-            const iframe = document.getElementById('site-song');
-            if (iframe && typeof iframe.remove === 'function') iframe.remove();
+            const song = document.getElementById('site-song');
+            if (song && typeof song.remove === 'function') song.remove();
           }
         }
       }

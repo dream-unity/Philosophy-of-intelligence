@@ -12,11 +12,15 @@ const source = () => fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 function songPage({ hash, supportsObserver }) {
   const html = source();
   const template = html.match(/<template id="site-song-source">([\s\S]*?)<\/template>/);
-  assert.match(template[1], /<iframe\b[^>]+data-online-player="suno"/);
-  assert.doesNotMatch(html.replace(template[0], ''), /<iframe\b[^>]+data-online-player="suno"/);
+  assert.match(template[1], /<audio\b[^>]+src="assets\/true-nature\.mp3"/);
+  assert.doesNotMatch(html.replace(template[0], ''), /<audio\b[^>]+src="assets\/true-nature\.mp3"/);
 
+  assert.match(template[1], /<button [^>]*aria-label="Play True Nature"/);
+  assert.match(template[1], /type="range" aria-label="Seek in True Nature"/);
   const panel = new EventTarget(), page = new EventTarget();
   panel.removeAttribute = () => {};
+  panel.querySelector = () => null;
+  assert.doesNotMatch(html, /suno\.com|<audio[^>]+autoplay/);
   const content = { querySelector: () => ({}) };
   let mounts = 0, onVisibility;
   const slot = {
@@ -89,7 +93,7 @@ test('the introductory symbol retains its original noninteractive artwork', asyn
   const home = [...source().matchAll(/(<section\b[^>]*>)([\s\S]*?)<\/section\s*>/gi)]
     .find(match => attributes(match[1]).id === 'view-journey');
   assert.ok(home, 'the homepage section is present');
-  assert.doesNotMatch(home[2].split('<section id="stage-path"')[0], /<(?:a|button)\b|\brole\s*=\s*["'](?:button|link)["']/i);
+  assert.doesNotMatch(home[2].split('<section id="stage-path"')[0].replace(/<template id="site-song-source">[\s\S]*?<\/template>/, ''), /<(?:a|button)\b|\brole\s*=\s*["'](?:button|link)["']/i);
   assert.doesNotMatch(home[2], /\bonclick\s*=/i);
 });
 
