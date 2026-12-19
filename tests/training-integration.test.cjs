@@ -370,3 +370,17 @@ test('the page exposes shared training and theory without the retired studio, qu
   assert.ok(trainingIndex < scripts.indexOf('src/app.js'));
   for (const retired of ['src/lab.js','src/curriculum.js','src/session.js']) assert.equal(scripts.includes(retired), false);
 });
+
+test('legacy resources remain visible only while following a resource link', () => {
+  const app = harness({ hash: '#practice/beginner/wave/circle' });
+  const linked = () => app.document.body.classList.contains('resource-link');
+  assert.equal(linked(), false);
+  for (const route of ['#philosophy', '#palace']) {
+    app.navigate(route);
+    assert.equal(linked(), true);
+    app.navigate('#practice/beginner/wave/triangle');
+    assert.equal(linked(), false);
+  }
+  app.navigate('#journey');
+  assert.equal(linked(), false);
+});
