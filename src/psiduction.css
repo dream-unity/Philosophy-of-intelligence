@@ -637,3 +637,10 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
 #training-root .training-page-symbol:has(.form-shape--icosahedron) .signal-shape-label:nth-child(6) {margin-top:-4%}
 /* A collapsed practice question should not expose answers to text selection. */
 #training-root .lesson-tools details:not([open]) > :not(summary) { display:none }
+
+/* Let taps on switches, readers and links respond with no double-tap delay.
+   Vertical scroll and pinch zoom remain native. */
+#training-root :is(button, summary, a) { touch-action: manipulation; }
+@media screen {
+  #palace-entries .palace-entry { content-visibility:auto; contain-intrinsic-block-size:auto 220px; }
+}

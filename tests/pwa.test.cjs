@@ -135,12 +135,11 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
     skipWaiting: () => Promise.resolve(),
     clients: { claim: () => Promise.resolve() }
   };
-  let precached = [];
+  const precached = [];
   const cachesObj = {
     open: async () => ({
-      addAll: async urls => { precached = urls; },
       match: async () => new Response('ok'),
-      put: async () => {}
+      put: async url => { precached.push(url); }
     }),
     keys: async () => [],
     delete: async () => true,
@@ -165,7 +164,15 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
       assert.equal(fs.existsSync(diskPath), true, `Precached asset missing on disk: ${url}`);
     }
 
-    const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.equal(precached.length, new Set(precached).size, 'install each file once');
+    assert.ok(precached.includes('/') && !precached.includes('/index.html'));
+    assert.ok(!precached.some(url => /\.png$/.test(url)), 'platform icons are downloaded on demand');
+    const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+      .replace(/<template\b[^>]*\bdata-packed\b[^>]*>[\s\S]*?<\/template>/g, '');
+    for (const bundle of ['entry-base.css', 'entry-practice.css', 'entry-core.js', 'training.js', 'app.js']) {
+      const file = precached.find(url => url.startsWith('/src/' + bundle + '?v='));
+      assert.ok(file && page.includes(file.slice(1)), 'installed online bundle ' + bundle);
+    }
     for (const [, asset] of page.matchAll(/(?:src|href)="((?:src\/)?[^"?]+?\.(?:css|js)\?v=[a-f0-9]{12})"/g)) {
       if (!asset.startsWith('src/true-nature.js')) {
         assert.ok(precached.includes('/'+asset), 'The offline copy must share the page URL for '+asset);
@@ -187,6 +194,10 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
       'https://www.philosophyofintelligence.life/numbervision/game.mjs?v=nv1',
       'https://www.philosophyofintelligence.life/assets/true-nature.mp3',
       'https://www.philosophyofintelligence.life/assets/true-nature-stream.mp3',
+      'https://www.philosophyofintelligence.life/games/',
+      'https://www.philosophyofintelligence.life/appointments/',
+      'https://www.philosophyofintelligence.life/another-site/',
+      'https://www.philosophyofintelligence.life/src/true-nature.js',
       'https://example.org/player'
     ]) {
       let responded = false;
@@ -200,7 +211,7 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
     // Verify fetch handler DOES intercept PoI assets
     let poiResponded = false;
     fetchHandler({
-      request: { method: 'GET', url: 'https://www.philosophyofintelligence.life/styles.css?v=123', mode: 'no-cors' },
+      request: { method: 'GET', url: 'https://www.philosophyofintelligence.life/src/entry-base.css?v=123', mode: 'no-cors' },
       respondWith() { poiResponded = true; }, waitUntil() {}
     });
     assert.equal(poiResponded, true, 'SW should handle PoI asset requests');
@@ -376,10 +387,10 @@ test('hashed practice assets use the requested version with an offline fallback 
   });
   async function get(version){
     let pending;
-    handlers.get('fetch')({request:{url:origin+'/src/landing.css?v='+version,method:'GET',mode:'no-cors'},respondWith(p){pending=p},waitUntil(){}});
+    handlers.get('fetch')({request:{url:origin+'/src/entry-base.css?v='+version,method:'GET',mode:'no-cors'},respondWith(p){pending=p},waitUntil(){}});
     return (await pending).text;
   }
-  saved.set('/src/landing.css',{text:'installed'});
+  saved.set('/src/entry-base.css',{text:'installed'});
   assert.equal(await get('a'),'fresh');
   online=false;
   assert.equal(await get('a'),'fresh');
@@ -408,4 +419,87 @@ test('network responses reach practice before the offline write completes',async
   assert.ok(saved);
   release();
   await saved;
+});
+
+test('a stored release handles homepage aliases and deep links without waiting for an update or another HTML download', async t => {
+  const origin = 'https://www.philosophyofintelligence.life';
+  const listeners = new Map();
+  const page = {html: 'installed'};
+  const cache = {match: async key => key === '/' ? page : undefined};
+  let updates = 0, fetches = 0, release;
+  const check = new Promise(resolve => {release = resolve});
+  t.after(release);
+  const self = {
+    location: {origin},
+    registration: {update() { updates++; return check; }},
+    addEventListener(type, handler) {listeners.set(type, handler)}
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), {
+    self, URL, caches: {open: async () => cache}, fetch: async () => {fetches++; throw Error('offline')}
+  });
+
+  const pending = [];
+  function get(path, options = {}) {
+    let answer;
+    listeners.get('fetch')({
+      request: {url: origin + path, mode: 'navigate', method: 'GET', ...options},
+      respondWith(p) {answer = p}, waitUntil(p) {pending.push(p)}
+    });
+    return answer;
+  }
+  for (const path of ['/', '/index.html#practice/advanced/wave/sphere', '/#practice/beginner']) {
+    assert.equal(await Promise.race([get(path), new Promise(resolve => setImmediate(() => resolve('blocked')))]), page);
+  }
+  assert.equal(updates, 1, 'update checks should be shared across rapid revisits');
+  assert.equal(fetches, 0);
+  for (const path of ['/private', '/assets/true-nature-stream.mp3', '/src/true-nature.js?v=1',
+                      '/src/other.js', '/games/test.js', '/src/app.js?user=test']) {
+    assert.equal(get(path, {mode:'cors'}), undefined, 'ignore unlisted request ' + path);
+  }
+  assert.equal(get('/src/app.js', {mode:'cors', headers:new Headers({Range:'bytes=0-64'})}), undefined);
+  assert.equal(get('/', {method:'POST'}), undefined);
+  release();
+  await Promise.all(pending);
+});
+
+test('install reuses unchanged versioned files, limits concurrent transfers and does not activate a partial release', async () => {
+  const listeners = new Map(), installed = new Map(), fetched = [];
+  const previous = {match: async file => file.includes('/src/lessons/') ? {ok:true, reused:true} : undefined};
+  const current = {put: async (file, response) => installed.set(file, response)};
+  const self = {
+    addEventListener(type, handler) {listeners.set(type, handler)},
+    skipWaiting: async () => {activated++}
+  };
+  let active = 0, peak = 0, activated = 0, fail = false;
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), {
+    self, URL,
+    caches: {
+      keys: async () => ['poi-app-older', 'other-site'],
+      open: async key => key === 'poi-app-older' ? previous : current
+    },
+    fetch: async (url, options) => {
+      fetched.push(url);
+      assert.equal(options.priority, 'low');
+      if (url === '/') assert.equal(options.cache, 'no-cache');
+      if (url.includes('?v=')) assert.equal(options.cache, 'force-cache');
+      peak = Math.max(++active, peak);
+      await new Promise(resolve => setImmediate(resolve));
+      active--;
+      return {ok: !(fail && url === '/')};
+    }
+  });
+  const install = () => {
+    let pending;
+    listeners.get('install')({waitUntil(p) {pending = p}});
+    return pending;
+  };
+  await install();
+  assert.equal(activated, 1);
+  assert.ok(peak > 1 && peak <= 4);
+  assert.equal([...installed.values()].filter(res => res.reused).length, 9);
+  assert.ok(!fetched.some(file => file.includes('/src/lessons/')));
+  assert.equal(fetched.filter(file => file === '/').length, 1);
+  fail = true;
+  await assert.rejects(install(), /Incomplete practice download/);
+  assert.equal(activated, 1);
 });

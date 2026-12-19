@@ -2079,9 +2079,11 @@
       if(total<=12)return Array.from({length:total},(_,i)=>({label:'Relationship '+(i+1),pair:'Relationship '+(i+1),group:false}));
       return Array.from({length:Math.ceil(total/10)},(_,i)=>({label:'Relationships '+(10*i+1)+'–'+Math.min(total,10*i+10),pair:'Relationships '+(10*i+1)+'–'+Math.min(total,10*i+10),group:true}));
     }
+    const symbolEdges=new Map();
     function signalShapeLabels(svg){
       const items=modePairings();if(!items.length)return '';
-      const count=items.length, lines=[...svg.matchAll(/<line x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)"/g)].map(m=>m.slice(1).map(Number));
+      if(!symbolEdges.has(stage.id)) symbolEdges.set(stage.id,[...svg.matchAll(/<line x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)"/g)].map(m=>m.slice(1).map(Number)));
+      const count=items.length, lines=symbolEdges.get(stage.id);
       const point=i=>{
         if(stage.id==='circle')return [50,5];
         if(stage.id==='half-circle')return i===0?[50,2]:[50,91];
@@ -2183,11 +2185,15 @@
     }
     function rhythmLabel() { return inhaleSeconds+' seconds in · '+exhaleSeconds+' seconds out'; }
     function updateRhythmLabels() {
-      q('[data-paced-option]').textContent=rhythmLabel();
-      q('[data-rhythm-current]').textContent='Guide: '+rhythmLabel()+'.';
-      q('[data-bell-help]').textContent=isTransmutation()
+      const set=(selector,value)=>{
+        const el=sessionPanel.querySelector(selector);
+        if(el.textContent!==value)el.textContent=value;
+      };
+      set('[data-paced-option]',rhythmLabel());
+      set('[data-rhythm-current]','Guide: '+rhythmLabel()+'.');
+      set('[data-bell-help]',isTransmutation()
         ? 'The bell marks the beginning of each inhale and exhale.'
-        : 'Bells mark each inhale and exhale with the guide. Own rhythm keeps only the finish bell.';
+        : 'Bells mark each inhale and exhale with the guide. Own rhythm keeps only the finish bell.');
     }
     function applyBreathTiming() {
       const inhale=Number(q('[data-inhale]').value.trim()),exhale=Number(q('[data-exhale]').value.trim());
@@ -2756,6 +2762,82 @@
       }
     }
 
+    // Only the instructions and exercise artwork change between shapes.
+    // Keep native form controls and their handlers alive across transitions.
+    let sessionLayout, sessionPanel, durationChoices, controlsIdle = false;
+    function togglePractice() {
+      const status=clock?.snapshot().status;
+      if(status==='running')pause();
+      else if(status==='paused')resume();
+      else start();
+    }
+    function createSessionPanel() {
+      const holder=document.createElement('div');
+      holder.innerHTML=`
+        <div class="training-layout"><div class="training-primary"><section class="training-panel" aria-labelledby="exercise-title">
+          <div class="training-panel-heading"><div><p class="eyebrow">THE EXERCISE</p><h2 id="exercise-title"></h2></div><div class="training-panel-controls"><span data-session-state class="training-state">At your own pace</span></div></div>
+          <div data-live><div class="training-session-bar" data-session-bar><span data-timer aria-label="Time remaining" hidden>15:00</span><div><button type="button" class="text-button" data-start-toolbar>Start</button><button type="button" class="text-button" data-pause hidden>Pause</button><button type="button" class="text-button" data-end hidden>End practice</button></div></div>
+            <div class="training-exercise-preview" data-exercise-preview><button type="button" class="text-button training-live-pace" data-live-pace hidden>Use my own rhythm</button>
+            </div>
+            <div class="training-progress" role="progressbar" aria-label="Session time elapsed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span data-fill></span></div>
+            <p data-finished class="training-finish" hidden>Practice complete.</p></div>
+          <div class="training-config" aria-label="Practice settings">
+          <form class="training-rhythm" data-breath-form novalidate><div class="training-settings training-preset-grid"><label data-duration-field>Length<select data-duration></select></label><label>Breathing<select data-pacing><option data-natural-option value="natural" ${(exercise==='body'||isTransmutation())?'disabled hidden':''} ${pacing==='natural'?'selected':''}>My own rhythm</option><option data-paced-option value="paced" ${pacing==='paced'?'selected':''}>${rhythmLabel()}</option></select></label><label>Inhale (seconds)<input data-inhale type="number" inputmode="decimal" min="0.1" step="any" required value="${inhaleSeconds}" aria-describedby="rhythm-help"></label><label>Exhale (seconds)<input data-exhale type="number" inputmode="decimal" min="0.1" step="any" required value="${exhaleSeconds}" aria-describedby="rhythm-help"></label></div><p id="rhythm-help" class="training-fine">Choose your rhythm, then Start.</p><button type="submit" class="button secondary" data-apply-rhythm hidden>Apply rhythm</button><p class="training-fine training-rhythm-current" data-rhythm-current hidden>Guide: ${rhythmLabel()}.</p><p class="training-fine" data-rhythm-status role="status"></p></form>
+          <div class="training-sound-row"><details class="training-sound"><summary>Sound settings <span data-sound-summary>${soundSummary()}</span></summary><label class="training-check"><input type="checkbox" data-bell ${bell?'checked':''}> Enable bell sound</label><label class="training-check"><input type="checkbox" data-sound ${sound?'checked':''}> Enable ambient sound</label><div class="training-settings"><label>Ambient pulse<select data-frequency>${[0,1,2,3,8,10,12].map(f=>`<option value="${f}" ${f===frequency?'selected':''}>${f===0?'Off · bells only':f+' Hz'}</option>`).join('')}</select></label><label>Bell volume <output data-volume-label>${Math.round(bellVolume*100)}%</output><input data-volume type="range" min="0" max="1.5" step="0.01" value="${bellVolume}" aria-label="Bell volume"></label></div><button type="button" class="text-button" data-test-sound>Test bell</button><p class="training-fine" data-sound-status role="status"></p><p class="training-fine" data-bell-help>Bells mark each inhale and exhale with the guide. Own rhythm keeps only the finish bell.</p></details><button type="button" class="text-button training-bell-toggle" data-bell-toggle aria-pressed="${bell}" aria-label="${bell?'Mute bell sound':'Enable bell sound'}">Bell: ${bell?'on':'off'}</button></div>
+
+          </div>
+        </section>
+        </div></div>`;
+      sessionLayout=holder.children[0];
+      sessionPanel=sessionLayout.querySelector('.training-primary');
+      const q=selector=>sessionPanel.querySelector(selector);
+      q('[data-duration]').addEventListener('change',e=>{duration=Number(e.target.value);tick();});
+      q('[data-pacing]').addEventListener('change',e=>setPacing(e.target.value));
+      q('[data-breath-form]').addEventListener('submit',event=>{event.preventDefault();applyBreathTiming();});
+      q('[data-start-toolbar]').addEventListener('click',start);
+      q('[data-pause]').addEventListener('click',()=>clock.snapshot().status==='running'?pause():resume());
+      q('[data-end]').addEventListener('click',end);
+      q('[data-live-pace]').addEventListener('click',()=>setPacing(pacing==='natural'?'paced':'natural'));
+      q('[data-bell-toggle]').addEventListener('click',()=>setBell(!bell));
+      q('[data-bell]').addEventListener('change',e=>setBell(e.target.checked));
+      q('[data-sound]').addEventListener('change',e=>{sound=e.target.checked;refreshAudio();q('[data-sound-summary]').textContent=soundSummary();});
+      q('[data-frequency]').addEventListener('change',e=>{frequency=Number(e.target.value);bellVolume=volumes[frequency];q('[data-volume]').value=bellVolume;q('[data-volume-label]').textContent=Math.round(bellVolume*100)+'%';refreshAudio();});
+      q('[data-volume]').addEventListener('input',e=>{bellVolume=Number(e.target.value);volumes[frequency]=bellVolume;q('[data-volume-label]').textContent=Math.round(bellVolume*100)+'%';refreshAudio();});
+      q('[data-test-sound]').addEventListener('click',()=>{
+        if(bellVolume<=0){soundStatus('Bell volume is at 0%. Raise it, then test again.');return;}
+        soundStatus('');
+        if(sessionAudioFailed && clock?.snapshot().status==='running' && audioEnabled())startAudio();
+        if(!testAudio.start({frequency:0,bellVolume})){soundFailure();return;}
+        if(testAudio.preview()===false)soundFailure();
+      });
+    }
+    function refreshSessionPanel() {
+      const q=selector=>sessionPanel.querySelector(selector);
+      const title=exercise==='heart'?'Frequency Psiduction · Heart Activation':exercise==='frequency'&&frequencyModule==='transmutation'?'Frequency Psiduction · Transmutation':exerciseNames[exercise];
+      if (q('#exercise-title').textContent!==title) q('#exercise-title').textContent=title;
+      const choices=(exercise==='stream'||exercise==='open'?E.STREAM_DURATIONS:(exercise==='heart'||exercise==='unitive')?E.HEART_DURATIONS:E.BODY_DURATIONS);
+      const length=q('[data-duration]');
+      if (durationChoices!==choices) {
+        length.innerHTML=choices.map(m=>`<option value="${m}" ${m===duration?'selected':''}>${m<60?m+' minutes':m/60+(m===60?' hour':' hours')}</option>`).join('');
+        durationChoices=choices;
+      }
+      if(length.value!==String(duration)) length.value=String(duration);
+      const natural=q('[data-natural-option]');
+      const pacedOnly=exercise==='body'||isTransmutation();
+      if(natural.disabled!==pacedOnly) natural.disabled=natural.hidden=pacedOnly;
+      if(q('[data-pacing]').value!==pacing) q('[data-pacing]').value=pacing;
+      for (const [field,seconds] of [['[data-inhale]',inhaleSeconds],['[data-exhale]',exhaleSeconds]]) {
+        const input=q(field);
+        if(input.value!==String(seconds))input.value=String(seconds);
+        if(input.getAttribute('aria-invalid')==='true')input.setAttribute('aria-invalid','false');
+      }
+      const soundPanel=q('.training-sound');
+      if(soundPanel.open) soundPanel.open=false;
+      for (const selector of ['[data-rhythm-status]', '[data-sound-status]']) {
+        const status=q(selector);
+        if(status.textContent) status.textContent='';
+      }
+    }
     function render() {
       if (agencyMap) agencyMap.destroy();
       agencyMap=null;
@@ -2785,37 +2867,40 @@
         ${wave?'<section data-wp aria-label="Wave practice and examples"></section>':''}
         ${exercise==='unitive'?`<div class="loci-progression" data-loci-progression aria-label="Shape-by-shape memory progression"></div>`:''}
         ${isTransmutation()?`<section data-transmutation-map aria-label="Agency hexagram"></section>`:''}
-        <header ${isTransmutation()?'hidden':''} class="training-symbol-header${wave?' wave-header':''}"><h1 class="visually-hidden">${exercise==='open'?'Synchronised Psiduction':esc(stage.name)+(wave?' · '+esc(wave.name):'')}</h1><div class="training-page-symbol${stage.id==='open-streaming'?' training-page-symbol--open':stage.id==='half-circle'?' training-page-symbol--half-circle':''}"><span class="training-shape-ink" aria-hidden="true">${shapeIcon.replace('viewBox="0 0 240 240"',stage.id==='half-circle'?'viewBox="24 59 192 106"':'viewBox="24 24 192 192"')}</span>${exercise==='open'?'':signalShapeLabels(shapeIcon)}<div class="training-pacer" data-pacer><div data-orb class="training-orb" aria-hidden="true"></div>${wave?`<span class="wave-medallion"><small>${esc(stage.name)}</small><strong>${esc(wave.name)}</strong></span>`:''}<button type="button" class="training-pacer-start" data-start-orb aria-label="Start practice">Start</button><div class="training-breath-readout" data-breath-readout hidden><span data-breath-label aria-live="polite">Ready</span><small data-breath-count aria-hidden="true"></small></div></div></div><aside class="training-signal-explanation" data-signal-explanation hidden aria-label="${exercise==='open'?'Synchronised Psiduction guidance':'Shape pairing explanation'}"><div data-pair-details>${exercise==='open'?`<p class="eyebrow training-current-step">A RETURN TO THE STREAM</p><p class="training-prompt">Come back to this practice whenever you like. Notice what now arises naturally, without trying to use every skill.</p><p class="training-fine">You can begin here, or return after practising the other categories.</p>`:''}${wave?`<div data-wp-chair><p class="eyebrow training-current-step">The teaching chair</p>${basicChair}<p class="training-prompt">${esc(wave.example)}</p></div><h3 data-wp-current hidden></h3><p data-wp-whole hidden></p><button type="button" class="text-button" data-wp-restore hidden>Check the original links</button><div class="wave-selected-relationship" data-wave-relationship ${stage.relationCount>12?'hidden':''} aria-live="polite"><span class="visually-hidden" data-wave-selected></span>`:''}<p class="eyebrow training-current-step" data-signal-pair></p><div class="training-prompt" data-signal-pairing></div><p class="training-fine" data-signal-example></p>${wave?'</div>':''}</div><div class="training-heart-instructions" data-heart-instructions hidden aria-label="Heart activation guidance"><p class="eyebrow training-current-step" data-heart-step></p><p class="training-prompt" data-heart-prompt aria-live="polite"></p><div class="training-body-instructions" data-unitive-body hidden aria-label="Body sensation guidance"><p class="eyebrow training-current-step" data-unitive-body-label></p><p class="training-prompt" data-unitive-body-prompt></p></div></div></aside></header>
+        <header ${isTransmutation()?'hidden':''} class="training-symbol-header${wave?' wave-header':''}"><h1 class="visually-hidden">${exercise==='open'?'Synchronised Psiduction':esc(stage.name)+(wave?' · '+esc(wave.name):'')}</h1><div class="training-page-symbol${stage.id==='open-streaming'?' training-page-symbol--open':stage.id==='half-circle'?' training-page-symbol--half-circle':''}"><span class="training-shape-ink" aria-hidden="true">${shapeIcon.replace('viewBox="0 0 240 240"',stage.id==='half-circle'?'viewBox="24 59 192 106"':'viewBox="24 24 192 192"')}</span>${exercise==='open'?'':signalShapeLabels(shapeIcon)}<div class="training-pacer" data-pacer><div data-orb class="training-orb" aria-hidden="true"></div>${wave?`<span class="wave-medallion"><small>${esc(stage.name)}</small><strong>${esc(wave.name)}</strong></span>`:''}<button type="button" class="training-pacer-start" data-start-orb aria-label="Start practice">Start</button><div class="training-breath-readout" data-breath-readout hidden><span data-breath-label aria-live="polite">Ready</span><small data-breath-count aria-hidden="true"></small></div></div></div><aside class="training-signal-explanation" data-signal-explanation hidden aria-label="${exercise==='open'?'Synchronised Psiduction guidance':'Shape pairing explanation'}"><div data-pair-details>${exercise==='open'?`<p class="eyebrow training-current-step">A RETURN TO THE STREAM</p><p class="training-prompt">Come back to this practice whenever you like. Notice what now arises naturally, without trying to use every skill.</p><p class="training-fine">You can begin here, or return after practising the other categories.</p>`:''}${wave?`<div data-wp-chair><p class="eyebrow training-current-step">The teaching chair</p>${basicChair}<p class="training-prompt">${esc(wave.example)}</p></div><h3 data-wp-current hidden></h3><p data-wp-whole hidden></p><button type="button" class="text-button" data-wp-restore hidden>Check the original links</button><div class="wave-selected-relationship" data-wave-relationship ${stage.relationCount>12?'hidden':''} aria-live="polite"><span class="visually-hidden" data-wave-selected></span>`:''}<p class="eyebrow training-current-step" data-signal-pair></p><div class="training-prompt" data-signal-pairing></div><p class="training-fine" data-signal-example></p>${wave?'</div>':''}</div><div class="training-heart-instructions" data-heart-instructions hidden aria-label="Heart activation guidance"><p class="eyebrow training-current-step" data-heart-step></p><p class="training-prompt" data-heart-prompt aria-live="polite"></p><div class="training-body-instructions" data-unitive-body hidden aria-label="Body sensation guidance"><p class="eyebrow training-current-step" data-unitive-body-label></p><p class="training-prompt" data-unitive-body-prompt></p></div></div></aside><div class="training-cue"><p data-step-label class="eyebrow training-current-step"></p><h3 data-dimension class="training-dimension" hidden></h3><p data-prompt class="training-prompt" aria-live="polite" aria-atomic="true"></p><ul data-signal-questions class="signal-reflection-questions" aria-label="Questions for reflection" hidden></ul><p data-next-step class="training-fine"></p>${wave?`<div data-wp-controls></div><details data-wp-pad></details><details class="wave-detail"><summary>Explore ${esc(wave.name)}</summary><p>${esc(wave.note)}</p>${wave.stream?`<p><strong>In your stream:</strong> ${esc(wave.stream)}</p>`:''}${wave.teacherNote?`<p><strong>Not this:</strong> ${esc(wave.teacherNote)}</p>`:''}</details><details class="wave-detail wave-abstract"><summary>Abstract</summary><p>${esc(wave.abstract.definition)}</p><p><strong>${esc(wave.abstract.label)}:</strong> ${esc(wave.abstract.check)}</p></details>`:''}</div></header>
         ${wave?`<details class="wave-chair-study"><summary>Compare the two chairs</summary><div class="wave-chair-comparison">${comparisonChairs}<p class="wave-comparison-example"><strong>${esc(stage.name)} · ${esc(wave.name)}</strong> ${esc(wave.next)}</p>${wave.bridge?`<p>${esc(wave.bridge)}</p>`:''}${stage.id==='sphere'?`<details class="wave-circuit-key"><summary>One complete loop on Chair B</summary><p>Read each arrow as “passes in front of.” Count the horizontals from the top and the uprights from the left.</p><p>Top horizontal → third upright → third horizontal → second upright → second horizontal → rightmost upright → lowest horizontal → leftmost upright → top horizontal.</p></details>`:''}${furtherChairs}</div></details>`:''}
         <div data-storage class="training-notice" role="status" hidden></div><p data-message class="training-message" role="status">${esc(announcement)}</p>
-        <div class="training-layout"><div class="training-primary"><section class="training-panel" aria-labelledby="exercise-title">
-          <div class="training-panel-heading"><div><p class="eyebrow">THE EXERCISE</p><h2 id="exercise-title">${exercise==='heart'?'Frequency Psiduction · Heart Activation':exercise==='frequency'&&frequencyModule==='transmutation'?'Frequency Psiduction · Transmutation':exerciseNames[exercise]}</h2></div><div class="training-panel-controls"><span data-session-state class="training-state">At your own pace</span></div></div>
-          <div data-live><div class="training-session-bar" data-session-bar><span data-timer aria-label="Time remaining" hidden>15:00</span><div><button type="button" class="text-button" data-start-toolbar>Start</button><button type="button" class="text-button" data-pause hidden>Pause</button><button type="button" class="text-button" data-end hidden>End practice</button></div></div>
-            <div class="training-exercise-preview" data-exercise-preview>
-
-              <div class="training-cue"><p data-step-label class="eyebrow training-current-step"></p><h3 data-dimension class="training-dimension" hidden></h3><p data-prompt class="training-prompt" aria-live="polite" aria-atomic="true"></p><ul data-signal-questions class="signal-reflection-questions" aria-label="Questions for reflection" hidden></ul><p data-next-step class="training-fine"></p>${wave?`<div data-wp-controls></div><details data-wp-pad></details><details class="wave-detail"><summary>Explore ${esc(wave.name)}</summary><p>${esc(wave.note)}</p>${wave.stream?`<p><strong>In your stream:</strong> ${esc(wave.stream)}</p>`:''}${wave.teacherNote?`<p><strong>Not this:</strong> ${esc(wave.teacherNote)}</p>`:''}</details><details class="wave-detail wave-abstract"><summary>Abstract</summary><p>${esc(wave.abstract.definition)}</p><p><strong>${esc(wave.abstract.label)}:</strong> ${esc(wave.abstract.check)}</p></details>`:''}</div><button type="button" class="text-button training-live-pace" data-live-pace hidden>Use my own rhythm</button>
-            </div>
-            <div class="training-progress" role="progressbar" aria-label="Session time elapsed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span data-fill></span></div>
-            <p data-finished class="training-finish" hidden>Practice complete.</p></div>
-          <div class="training-config" aria-label="Practice settings">
-          <form class="training-rhythm" data-breath-form novalidate><div class="training-settings training-preset-grid"><label data-duration-field>Length<select data-duration>${(exercise==='stream'||exercise==='open'?E.STREAM_DURATIONS:(exercise==='heart'||exercise==='unitive')?E.HEART_DURATIONS:E.BODY_DURATIONS).map(m=>`<option value="${m}" ${m===duration?'selected':''}>${m<60?m+' minutes':m/60+(m===60?' hour':' hours')}</option>`).join('')}</select></label><label>Breathing<select data-pacing><option value="natural" ${(exercise==='body'||isTransmutation())?'disabled hidden':''} ${pacing==='natural'?'selected':''}>My own rhythm</option><option data-paced-option value="paced" ${pacing==='paced'?'selected':''}>${rhythmLabel()}</option></select></label><label>Inhale (seconds)<input data-inhale type="number" inputmode="decimal" min="0.1" step="any" required value="${inhaleSeconds}" aria-describedby="rhythm-help"></label><label>Exhale (seconds)<input data-exhale type="number" inputmode="decimal" min="0.1" step="any" required value="${exhaleSeconds}" aria-describedby="rhythm-help"></label></div><p id="rhythm-help" class="training-fine">Choose your rhythm, then Start.</p><button type="submit" class="button secondary" data-apply-rhythm hidden>Apply rhythm</button><p class="training-fine training-rhythm-current" data-rhythm-current hidden>Guide: ${rhythmLabel()}.</p><p class="training-fine" data-rhythm-status role="status"></p></form>
-          <div class="training-sound-row"><details class="training-sound"><summary>Sound settings <span data-sound-summary>${soundSummary()}</span></summary><label class="training-check"><input type="checkbox" data-bell ${bell?'checked':''}> Enable bell sound</label><label class="training-check"><input type="checkbox" data-sound ${sound?'checked':''}> Enable ambient sound</label><div class="training-settings"><label>Ambient pulse<select data-frequency>${[0,1,2,3,8,10,12].map(f=>`<option value="${f}" ${f===frequency?'selected':''}>${f===0?'Off · bells only':f+' Hz'}</option>`).join('')}</select></label><label>Bell volume <output data-volume-label>${Math.round(bellVolume*100)}%</output><input data-volume type="range" min="0" max="1.5" step="0.01" value="${bellVolume}" aria-label="Bell volume"></label></div><button type="button" class="text-button" data-test-sound>Test bell</button><p class="training-fine" data-sound-status role="status"></p><p class="training-fine" data-bell-help>Bells mark each inhale and exhale with the guide. Own rhythm keeps only the finish bell.</p></details><button type="button" class="text-button training-bell-toggle" data-bell-toggle aria-pressed="${bell}" aria-label="${bell?'Mute bell sound':'Enable bell sound'}">Bell: ${bell?'on':'off'}</button></div>
-
-          </div>
-        </section>
+        ${exercise==='unitive'?'</div>':''}
+        <section class="training-reference" aria-label="${esc(stage.name)} worked reference" data-reference hidden><details class="training-examples" data-examples><summary>More detail · four practice turns</summary><div data-example-content></div></details></section>
+        <details hidden class="training-record"><summary>Your practice record <span data-record-count></span></summary><p class="training-fine">Downloads include your private notes.</p><div data-record></div><div class="training-record-actions"><button type="button" class="text-button" data-export>Download practice record (includes notes)</button><button type="button" class="text-button" data-original hidden>Download original saved data</button><button type="button" class="text-button" data-reload hidden>Load saved version</button><button type="button" class="text-button" data-reset>Clear this practice record</button></div></details>
+        <p hidden class="training-attribution"><a href="#palace">Earlier saved observations →</a></p>`;
+      const footer=document.createElement('div');
+      footer.innerHTML=`
         ${exercise==='unitive' && lociStep<LOCI_COURSE.length-1?`<div class="loci-step-next"><button type="button" class="button secondary" data-loci-continue>Continue to ${esc(LOCI_COURSE[lociStep+1].title)} →</button></div>`:''}
         ${stage.id==='open-streaming'?'':'<div class="lab-open-wrap"><button type="button" class="button secondary" data-review-examples>Review the five examples ↑</button></div>'}
         <p class="practice-poem">${esc(PRACTICE_POEMS[category])}</p>
         <details hidden data-return class="training-panel training-return"><summary>Private notes</summary><p class="training-fine">Pause to write. Entries, not timer breaths, set the return distance.</p><form data-return-form><div data-fields></div><button type="submit" class="button primary" data-keep>Keep this entry</button><p class="training-fine">Saved in this browser.</p></form></details>
         <section data-readiness class="training-panel training-readiness"></section>
-        </div></div>
-        ${exercise==='unitive'?'</div>':''}
-        <section class="training-reference" aria-label="${esc(stage.name)} worked reference" data-reference hidden><details class="training-examples" data-examples><summary>More detail · four practice turns</summary><div data-example-content></div></details></section>
-        <details hidden class="training-record"><summary>Your practice record <span data-record-count></span></summary><p class="training-fine">Downloads include your private notes.</p><div data-record></div><div class="training-record-actions"><button type="button" class="text-button" data-export>Download practice record (includes notes)</button><button type="button" class="text-button" data-original hidden>Download original saved data</button><button type="button" class="text-button" data-reload hidden>Load saved version</button><button type="button" class="text-button" data-reset>Clear this practice record</button></div></details>
-        <p hidden class="training-attribution"><a href="#palace">Earlier saved observations →</a></p>`;
+      `;
+      if (!sessionLayout) createSessionPanel();
+      refreshSessionPanel();
+      for(const child of [...sessionPanel.children].slice(1)) child.remove();
+      sessionPanel.append(...footer.children);
       for (const previous of taskPanels) previous.remove();
       taskPanels=[...panels.children];
-      surface.append(...taskPanels);
+      const parent=exercise==='unitive'?panels.querySelector('#loci-panel'):surface;
+      // Keep the session attached where possible so the browser can reuse
+      // its layout. Oscillatory places the controls inside its tab panel.
+      if(parent===surface) {
+        const index=taskPanels.indexOf(panels.querySelector('[data-reference]'));
+        const before=taskPanels.slice(0,index);
+        if(sessionLayout.parentElement===surface && sessionLayout.before) sessionLayout.before(...before);
+        else surface.append(...before,sessionLayout);
+        surface.append(...taskPanels.slice(index));
+      } else {
+        parent.appendChild(sessionLayout);
+        surface.append(...taskPanels);
+      }
       wavePractice = wave && root.FormWavePractice ? root.FormWavePractice.mount({
         host,stage,level,pairing:wave,settings:waveSettings,
         onUpdate(index){
@@ -2857,27 +2942,16 @@
       bindTeachingGuide();
       bindWorkedExample();
       all('[data-frequency-module]').forEach(el=>el.addEventListener('click',()=>{const next=el.dataset.frequencyModule;if((next==='heart'&&exercise==='heart')||(exercise==='frequency'&&frequencyModule===next))return;end();clock=null;exercise=next==='heart'?'heart':'frequency';frequencyModule=next;onExerciseChange(routeMode());shapeFocus=0;pacing=pacingByExercise[exercise];duration=15;peek=null;lastPrompt='';announcement='';render();q('[data-frequency-module="'+next+'"]').focus();}));
-      q('[data-duration]').addEventListener('change',e=>{duration=Number(e.target.value);tick();});
-      q('[data-pacing]').addEventListener('change',e=>setPacing(e.target.value));
-      q('[data-breath-form]').addEventListener('submit',event=>{event.preventDefault();applyBreathTiming();});
-      q('[data-start-orb]').addEventListener('click',()=>{const status=clock?.snapshot().status;if(status==='running')pause();else if(status==='paused')resume();else start();});
-      q('[data-start-toolbar]').addEventListener('click',start);
-      q('[data-pause]').addEventListener('click',()=>clock.snapshot().status==='running'?pause():resume());
-      q('[data-end]').addEventListener('click',end);
-      q('[data-live-pace]').addEventListener('click',()=>setPacing(pacing==='natural'?'paced':'natural'));
-      q('[data-bell-toggle]').addEventListener('click',()=>setBell(!bell));
-      q('[data-bell]').addEventListener('change',e=>setBell(e.target.checked));
-      q('[data-sound]').addEventListener('change',e=>{sound=e.target.checked;refreshAudio();q('[data-sound-summary]').textContent=soundSummary();});
-      q('[data-frequency]').addEventListener('change',e=>{frequency=Number(e.target.value);bellVolume=volumes[frequency];q('[data-volume]').value=bellVolume;q('[data-volume-label]').textContent=Math.round(bellVolume*100)+'%';refreshAudio();});
-      q('[data-volume]').addEventListener('input',e=>{bellVolume=Number(e.target.value);volumes[frequency]=bellVolume;q('[data-volume-label]').textContent=Math.round(bellVolume*100)+'%';refreshAudio();});
-      q('[data-test-sound]').addEventListener('click',()=>{
-        if(bellVolume<=0){soundStatus('Bell volume is at 0%. Raise it, then test again.');return;}
-        soundStatus('');
-        if(sessionAudioFailed && clock?.snapshot().status==='running' && audioEnabled())startAudio();
-        if(!testAudio.start({frequency:0,bellVolume})){soundFailure();return;}
-        if(testAudio.preview()===false)soundFailure();
-      });
-      all('[data-signal-vector]').forEach(el=>el.addEventListener('click',()=>{if(exercise==='body'&&runningSession())return;if(exercise==='body')signalFocus=Number(el.dataset.signalVector);else shapeFocus=Number(el.dataset.signalVector);if(exercise==='unitive')previewLociCue=true;lastPrompt='';tick();if(exercise==='stream'&&q('[data-wp-restore]').hidden)q('[data-wave-relationship]').hidden=false;}));
+      q('[data-start-orb]').addEventListener('click',togglePractice);
+      all('[data-signal-vector]').forEach(el=>el.addEventListener('click',()=>{
+        if(exercise==='body'&&runningSession())return;
+        if(exercise==='body')signalFocus=Number(el.dataset.signalVector);
+        else shapeFocus=Number(el.dataset.signalVector);
+        if(exercise==='unitive')previewLociCue=true;
+        if(exercise==='stream'&&q('[data-wp-restore]').hidden)q('[data-wave-relationship]').hidden=false;
+        lastPrompt='';
+        tick();
+      }));
       q('[data-return]').addEventListener('toggle',()=>{if(q('[data-return]').open){pause();renderFields();}});
       q('[data-return-form]').addEventListener('submit',saveObservation);
       q('[data-export]').addEventListener('click',()=>download(store.exportJSON(),'practice-private'));
@@ -2892,7 +2966,6 @@
         }
       });
       renderFields(savedPractice.entries);renderReadiness(savedPractice.readiness);renderRecord(savedPractice);renderStorage();updateRhythmLabels();tick();
-      q('[data-sound-summary]').textContent=soundSummary();
     }
     function renderFields(entries) {
       const d=draft(), h=history(entries), old=target(h), stale=staleReference(h), draftKey=key(), generation=++fieldsGeneration;
@@ -2977,29 +3050,34 @@
       q('[data-record]').innerHTML=`<p>${data.sessions.length} recorded practice period${data.sessions.length===1?'':'s'} · ${data.entries.length} private observation${data.entries.length===1?'':'s'}</p>${entries.map(e=>`<details class="training-saved-entry"><summary>${esc(D.getStage(e.stageId).name)} · ${exerciseNames[e.exercise]} · ${esc(new Date(e.createdAt).toLocaleString())}</summary><h4>Original observation</h4><p>${esc(e.source)}</p>${e.referenceId?`<h4>Recollection before reveal</h4><p>${esc(e.recollection||'No recollection recorded.')}</p><h4>Original ${e.lag} observation${e.lag===1?'':'s'} back</h4><p>${esc(e.referenceSource)}</p>`:''}${e.relation?`<h4>My comparison</h4><p>${esc(e.relation)}</p>`:''}${e.revision?`<h4>Appended correction</h4><p>${esc(e.revision)}</p>`:''}</details>`).join('')}`;
     }
     function updateSessionControls(s, idle, active, finished) {
-      const symbolHeader=q('.training-symbol-header'),cue=q('.training-cue');
-      if(cue.parentElement!==symbolHeader)symbolHeader.appendChild(cue);
-      cue.hidden=false;
+      const symbolHeader=q('.training-symbol-header');
       symbolHeader.classList.add('has-live-cue','has-signal-layout');
       q('[data-signal-explanation]').hidden=exercise!=='open'&&stage.id==='open-streaming'&&!(active&&exercise==='unitive');
       q('[data-pair-details]').hidden=exercise!=='open'&&stage.id==='open-streaming';
       symbolHeader.classList.toggle('has-heart-guidance',false);
       q('[data-heart-instructions]').hidden=true;
       q('[data-unitive-body]').hidden=true;
-      q('[data-live]').hidden=false;
-      q('[data-session-bar]').hidden=false;q('[data-timer]').hidden=idle;
-      const orbButton=q('[data-start-orb]');orbButton.hidden=false;orbButton.textContent=active?'':'Start';orbButton.setAttribute('aria-label',s.status==='running'?'Pause practice':s.status==='paused'?'Resume practice':'Start practice');q('[data-start-toolbar]').hidden=active;
+      const orbButton=q('[data-start-orb]');orbButton.hidden=false;orbButton.textContent=active?'':'Start';orbButton.setAttribute('aria-label',s.status==='running'?'Pause practice':s.status==='paused'?'Resume practice':'Start practice');
       q('[data-breath-readout]').hidden=!active;
-      q('[data-duration-field]').hidden=active;
-      q('[data-apply-rhythm]').hidden=!active;
-      q('[data-rhythm-current]').hidden=!active;
-      q('#rhythm-help').textContent=active?'Apply changes to begin a new inhale; the practice timer continues.':'Choose your rhythm, then Start.';
-      q('[data-exercise-preview]').classList.toggle('training-preview-body',exercise==='body'&&pacing==='natural');
-      q('.training-progress').hidden=!active;
-      q('[data-session-state]').textContent=idle?'Ready':s.status==='running'?'Practising':s.status==='paused'?'Paused':s.status==='completed'?'Complete':'Ended';
-      q('[data-pause]').textContent=s.status==='paused'?'Resume':'Pause';q('[data-pause]').hidden=!active;q('[data-end]').hidden=!active;
-      q('[data-finished]').hidden=!finished;q('[data-finished]').textContent=s.status==='completed'?'Practice complete.':'Practice ended.';
-      q('[data-live-pace]').hidden=!active||exercise==='body'||isTransmutation();q('[data-live-pace]').textContent=pacing==='natural'?'Use my '+inhaleSeconds+' / '+exhaleSeconds+' guide':'Use my own rhythm';
+      // The timer panel stays in the document. Avoid writing identical text
+      // and visibility attributes on every idle shape switch.
+      if (!idle || !controlsIdle) {
+        const q=selector=>sessionPanel.querySelector(selector);
+        q('[data-start-toolbar]').hidden=active;
+        q('[data-live]').hidden=false;
+        q('[data-session-bar]').hidden=false;q('[data-timer]').hidden=idle;
+        q('[data-duration-field]').hidden=active;
+        q('[data-apply-rhythm]').hidden=!active;
+        q('[data-rhythm-current]').hidden=!active;
+        q('#rhythm-help').textContent=active?'Apply changes to begin a new inhale; the practice timer continues.':'Choose your rhythm, then Start.';
+        q('[data-exercise-preview]').classList.toggle('training-preview-body',exercise==='body'&&pacing==='natural');
+        q('.training-progress').hidden=!active;
+        q('[data-session-state]').textContent=idle?'Ready':s.status==='running'?'Practising':s.status==='paused'?'Paused':s.status==='completed'?'Complete':'Ended';
+        q('[data-pause]').textContent=s.status==='paused'?'Resume':'Pause';q('[data-pause]').hidden=!active;q('[data-end]').hidden=!active;
+        q('[data-finished]').hidden=!finished;q('[data-finished]').textContent=s.status==='completed'?'Practice complete.':'Practice ended.';
+        q('[data-live-pace]').hidden=!active||exercise==='body'||isTransmutation();q('[data-live-pace]').textContent=pacing==='natural'?'Use my '+inhaleSeconds+' / '+exhaleSeconds+' guide':'Use my own rhythm';
+        controlsIdle=idle;
+      }
       // Switching shapes ends and records the old period in setStage().
       const locked=s.status==='running';
       for (const button of taskButtons) {
@@ -3072,13 +3150,17 @@
           }
           if(exercise==='stream'){
             const guided=wavePractice?.register(shapeFocus);
-            const examples=guided?.lines||waveRelationshipText();
-            const selectedLabel=item.pair+(guided?' in the situation. ':item.group?' in the reference mesh. ':' in the teaching chair. ');
-            if(q('[data-wave-selected]').textContent!==selectedLabel)q('[data-wave-selected]').textContent=selectedLabel;
-            q('[data-signal-pair]').textContent=item.group ? item.pair : '';
-            const selectedText=item.group?'<ol start="'+(shapeFocus*10+1)+'">'+examples.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>':esc(examples[0]);
-            if(q('[data-signal-pairing]').innerHTML!==selectedText)q('[data-signal-pairing]').innerHTML=selectedText;
-            q('[data-signal-example]').textContent=guided?guided.summary:item.group?(WAVE[stage.id]?.meshNote||'The numbers refer to edges, vertices and faces in the geometric reference model.'):'';
+            // A closed free-practice mesh needs no adjacency index or list.
+            // Guided recall still prepares its answer for the restore button.
+            if(guided || !item.group || !q('[data-wave-relationship]').hidden) {
+              const examples=guided?.lines||waveRelationshipText();
+              const selectedLabel=item.pair+(guided?' in the situation. ':item.group?' in the reference mesh. ':' in the teaching chair. ');
+              if(q('[data-wave-selected]').textContent!==selectedLabel)q('[data-wave-selected]').textContent=selectedLabel;
+              q('[data-signal-pair]').textContent=item.group ? item.pair : '';
+              const selectedText=item.group?'<ol start="'+(shapeFocus*10+1)+'">'+examples.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>':esc(examples[0]);
+              if(q('[data-signal-pairing]').innerHTML!==selectedText)q('[data-signal-pairing]').innerHTML=selectedText;
+              q('[data-signal-example]').textContent=guided?guided.summary:item.group?(WAVE[stage.id]?.meshNote||'The numbers refer to edges, vertices and faces in the geometric reference model.'):'';
+            }
           }
           all('[data-signal-vector]').forEach(el=>{const focus=Number(el.dataset.signalVector)===shapeFocus;el.hidden=firstLociEntry && active && stage.id!=='circle';el.setAttribute('aria-pressed',String(focus));el.classList.toggle('is-current',focus);});
         }

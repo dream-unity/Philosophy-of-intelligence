@@ -219,20 +219,35 @@
     </details>`;
 
   // Reorient an actual mesh edge towards the reader, with its two incident faces above and below.
-  function diagram(data, index) {
+  // The two largest shapes share the same topology. Keep a small set of
+  // recent projections for the common case of stepping backwards or
+  // trying a new situation from the same edge.
+  const projections=new WeakMap();
+  function diagram(data,index) {
+    if(!data.mesh) return drawDiagram(data,index);
+    let recent=projections.get(data.mesh);
+    if(!recent) projections.set(data.mesh,recent=new Map());
+    if(!recent.has(index)){
+      if(recent.size>=8) recent.delete(recent.keys().next().value);
+      recent.set(index,drawDiagram(data,index));
+    }
+    return recent.get(index);
+  }
+  function drawDiagram(data,index) {
     const {mesh,edges,key} = data, [a,b]=edges[index];
     const n=data.examples[0].roles.length;
     let xy, labels='', fills='', hidden=()=>false;
     const text=([x,y],s,cls='')=>`<text x="${x}" y="${y}" dy=".34em" class="${cls}" text-anchor="middle">${s}</text>`;
     if(mesh) {
-      const unit=v=>v.map(x=>x/Math.hypot(...v));
-      const dot=(p,q)=>p.reduce((s,x,i)=>s+x*q[i],0);
+      const unit=v=>{const length=Math.hypot(...v);return v.map(x=>x/length)};
+      const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
       const points=mesh.vertices.map(unit);
       const z=unit(points[a].map((x,k)=>x+points[b][k]));
       const h=unit(points[b].map((x,k)=>x-points[a][k]));
       const v=z.map((_,k)=>z[(k+1)%3]*h[(k+2)%3]-z[(k+2)%3]*h[(k+1)%3]);
       xy=points.map(p=>[140+108*dot(h,p),120+108*dot(v,p)]);
-      hidden=([i,j])=>dot(points[i],z)+dot(points[j],z)<0;
+      const depths=points.map(p=>dot(p,z));
+      hidden=([i,j])=>depths[i]+depths[j]<0;
       mesh.borders[index].forEach((f,j)=>{
         const face=mesh.faces[f-1].map(i=>xy[i]);
         fills+=`<polygon points="${face.join(' ')}" fill="${j?'#dcc18b':'#95bdb5'}" opacity=".72"/>`;
@@ -248,9 +263,10 @@
         return [140+r*Math.sin(t),120-r*Math.cos(t)];
       });
     }
+    const positions=xy.map(point=>point.join(','));
     const lines=edges.map(([i,j],k)=>{
       const curve=n===2&&edges.length===2?`Q140 ${k?228:12} `:'L';
-      return `<path d="M${xy[i]} ${curve}${xy[j]}" class="${k===index?'chosen':hidden([i,j])?'rear':''}"/>`;
+      return `<path d="M${positions[i]} ${curve}${positions[j]}" class="${k===index?'chosen':hidden([i,j])?'rear':''}"/>`;
     });
     const active=lines.splice(index,1)[0];
     xy.forEach(([x,y],i)=>{
@@ -262,11 +278,29 @@
     return `<svg class="wp-figure" viewBox="0 0 280 240" role="img" aria-label="Link ${index+1} between ${key(a)} and ${key(b)}${mesh?' bordering faces '+mesh.borders[index].join(' and '):''}">${lines.join('')}${fills}${active}${labels}</svg>`;
   }
 
+  // Keep only inert, unfilled templates. Notes, reveal state, events and
+  // selections belong to a fresh copy for each practice. No shared live nodes.
+  const templates=new Map();
+  function fill(container,key,markup) {
+    let content=templates.get(key);
+    if(!content){
+      const template=document.createElement('template');
+      if(!template.content){container.innerHTML=markup();return;}
+      template.innerHTML=markup();
+      content=template.content;
+      templates.set(key,content);
+    }
+    container.appendChild(content.cloneNode(true));
+  }
+
   function mount({host,stage,pairing,settings,onUpdate,level='beginner'}){
     const [pattern,hold,change]=root.FormWaveModels.instructions[stage.id];
     let data,edges,examples,mesh,key;
+    // The header can contain hundreds of SVG elements. Reuse the stable
+    // controls while the step bar itself changes on each Next / Back.
+    const header=host.querySelector('.wave-header');
     const q=s=>host.querySelector(s);
-    const area=q('[data-wp]');
+    const area=host.querySelector('[data-wp]');
     const pick=s=>area.querySelector(s);
     const each=(s,cb)=>area.querySelectorAll(s).forEach(cb);
     const count=stage.relationCount;
@@ -302,8 +336,8 @@
         cue:returnCue(level,settings.lag,snapshot,pacing)
       };
     };
-    area.innerHTML=`<div class="wp-breaths">
-      <label>Wave N-back<select data-wp-lag aria-describedby="wp-distance">${distances.map(n=>`<option value="${n}" ${n===settings.lag?'selected':''}>${n}-back</option>`).join('')}</select></label>
+    fill(area,'breaths/'+level,()=>`<div class="wp-breaths">
+      <label>Wave N-back<select data-wp-lag aria-describedby="wp-distance">${distances.map(n=>`<option value="${n}">${n}-back</option>`).join('')}</select></label>
       <div><p><b>Inhale</b> · ${lesson.inhale}</p>
       <p><b>Exhale</b> · ${lesson.compare}</p>
       <p id="wp-distance" aria-live="polite"></p></div>
@@ -312,9 +346,10 @@
       <div class="wp-modes" role="group" aria-label="How to display example links">${Object.keys(modes).map(m=>button(`data-wp-mode="${m}"`,m)).join('')}</div>
       ${button('data-wp-open aria-controls="wp-reader" aria-expanded="false"','5 interactive Wave examples','wp-strong')}
       </div><div class="wp-intro"><p data-wp-intro></p>${keyHelp}</div>
-      <section id="wp-reader" aria-label="Worked examples" hidden></section>`;
+      <section id="wp-reader" aria-label="Worked examples" hidden></section>`);
     const reader=pick('#wp-reader'), open=pick('[data-wp-open]');
     const lag=pick('[data-wp-lag]');
+    lag.value=String(settings.lag);
     const refreshDistance=()=>{
       const n=settings.lag;
       pick('#wp-distance').textContent=`Go back ${breaths(n)}. Compare breath ${n+1} with 1, then ${n+2} with 2.`;
@@ -337,14 +372,13 @@
       intermediate:'Both coverings slow heat loss. Only one travels with what it protects.',
       advanced:'S = sunlight, W = water left. S↑ ⇒ W↓'
     }[level];
-    pad.innerHTML=`<summary>${level==='advanced'?'Practise with your own symbols':'My practice notes'}</summary>
+    fill(pad,'notes/'+level,()=>`<summary>${level==='advanced'?'Practise with your own symbols':'My practice notes'}</summary>
       <p>${level==='advanced'?'After practising, try a line for the earlier pattern X, one for the present pattern Y and one for the rule relating them.':level==='intermediate'?'Name the earlier link and the present link. Explain one change in their roles.':'Write a few words about one connection you remember.'} Switch steps to keep the original and the change separate. Notes stay here until you reload or leave the page.</p>
       <div class="wp-tools" role="group" aria-label="Insert a symbol">${['↑','↓','→','⇒','↔','≈','=','≠','Δ','?',...(level==='advanced'?['X','Y','−','×','÷','₁','₂','₃']:[])].map(s=>button('data-wp-symbol="'+s+'"',s)).join('')}</div>
       <label><span data-wp-note-label></span><textarea rows="3" data-wp-note placeholder="${safe(noteExample)}"></textarea></label>
-      <details><summary>Compare my six steps</summary><div data-wp-review></div></details>`;
-    const note=q('[data-wp-note]');
-    const reviewArea=q('[data-wp-review]');
-    reviewArea.innerHTML=steps.map(s=>`<p><b>${s}</b> <span></span></p>`).join('');
+      <details><summary>Compare my six steps</summary><div data-wp-review>${steps.map(s=>`<p><b>${s}</b> <span>—</span></p>`).join('')}</div></details>`);
+    const note=pad.querySelector('[data-wp-note]');
+    const reviewArea=pad.querySelector('[data-wp-review]');
     const reviewLines=reviewArea.querySelectorAll('span');
     function review(){
       const draft=notes();
@@ -358,6 +392,15 @@
       note.setRangeText(el.textContent,note.selectionStart,note.selectionEnd,'end');
       notes()[step]=note.value;review();note.focus();
     }));
+    const chair=q('[data-wp-chair]'), study=host.querySelector('.wave-chair-study');
+    const restore=q('[data-wp-restore]'), relation=q('[data-wave-relationship]');
+    const whole=q('[data-wp-whole]'), title=q('[data-wp-current]');
+    const noteLabel=pad.querySelector('[data-wp-note-label]');
+    restore.onclick=()=>{
+      relation.hidden=false;
+      whole.hidden=spoken();
+      restore.hidden=true;
+    };
     function sync(){
       each('[data-wp-mode]',el=>el.setAttribute('aria-pressed',String(el.textContent===mode())));
       pick('[data-wp-intro]').textContent='Example display · '+modes[mode()];
@@ -366,30 +409,24 @@
         ${button('data-wp-next',step===5?'Start again':steps[step+1]+' →','wp-strong')}</div>
         ${current&&step>=2?`<details><summary>Check this step</summary><p>${safe([null,null,current.answer,current.reverse,current.fold,current.fold][step])}</p></details>`:''}
         ${current?button('data-wp-free','Return to my own stream','wp-reset'):''}`;
-      q('[data-wp-note-label]').textContent=steps[step];
+      noteLabel.textContent=steps[step];
       note.value=notes()[step];review();
       const move=delta=>{step=(step+delta)%steps.length;sync();onUpdate();q(step&&delta<0?'[data-wp-back]':'[data-wp-next]').focus({preventScroll:true})};
-      q('[data-wp-next]').addEventListener('click',()=>move(1));
-      q('[data-wp-back]').addEventListener('click',()=>move(-1));
-      q('[data-wp-free]')?.addEventListener('click',()=>{current=null;step=0;sync();onUpdate(0);q('[data-wp-next]').focus()});
-      q('[data-wp-chair]').hidden=!!current;
-      q('[data-wp-whole]').hidden=!current||spoken()||step===5;
-      q('[data-wp-whole]').textContent=current?(mesh?'Use each numbered group to inspect ten links. Start with link '+(current.focus+1)+'.':current.links.map(([s])=>s).join('  ·  ')):'';
-      q('[data-wp-restore]').hidden=!current||step!==5;
-      q('[data-wp-restore]').onclick=()=>{
-        q('[data-wave-relationship]').hidden=false;
-        q('[data-wp-whole]').hidden=spoken();
-        q('[data-wp-restore]').hidden=true;
-      };
-      q('.wave-chair-study').hidden=!!current;
-      q('[data-wave-relationship]').hidden=current?step===5:count>12;
-      q('[data-wp-current]').hidden=!current;
-      q('[data-wp-current]').textContent=current?current.title:'';
+      controls.querySelector('[data-wp-next]').addEventListener('click',()=>move(1));
+      controls.querySelector('[data-wp-back]').addEventListener('click',()=>move(-1));
+      controls.querySelector('[data-wp-free]')?.addEventListener('click',()=>{current=null;step=0;sync();onUpdate(0);q('[data-wp-next]').focus()});
+      chair.hidden=study.hidden=!!current;
+      whole.hidden=!current||spoken()||step===5;
+      whole.textContent=current?(mesh?'Use each numbered group to inspect ten links. Start with link '+(current.focus+1)+'.':current.links.map(([s])=>s).join('  ·  ')):'';
+      restore.hidden=!current||step!==5;
+      relation.hidden=current?step===5:count>12;
+      title.hidden=!current;
+      title.textContent=current?current.title:'';
     }
 
     // A free practice only needs the cues. Build the five situations and
     // their (up to 600) worked links on first opening the example reader.
-    let jumps,roles,shownEdge;
+    let jumps,roles,shownEdge,listedCase,listedMode;
     function mountReader(){
       data=root.FormWaveModels.model(stage.id);
       ({edges,examples,mesh,key}=data);
@@ -440,7 +477,7 @@
       pick('[data-wp-use]').addEventListener('click',()=>{
         current=examples[choice];step=0;toggle(false,false);sync();onUpdate(mesh?Math.floor(edge/10):edge);
         q('[data-wp-next]').focus({preventScroll:true});
-        q('.wave-header').scrollIntoView({block:'start'});
+        header.scrollIntoView({block:'start'});
       });
     }
     function reveal(show){
@@ -491,15 +528,17 @@
         chain.hidden=spoken();
         chain.textContent=spoken()?'':ex.links.map(([s])=>s).join('  ·  ');
       }
-      roles?.forEach((label,i)=>{label.textContent=role(ex,i)});
+      if(listedCase!==ex) roles?.forEach((label,i)=>{label.textContent=role(ex,i)});
       const list=pick('.wp-register');
       if(list) {
         list.open=false;
-        jumps.forEach((el,i)=>{
+        if(listedCase!==ex || listedMode!==mode()) jumps.forEach((el,i)=>{
           const [a,b]=edges[i];
           el.textContent=`${i+1}. ${key(a)}–${key(b)}   ${pair(ex,i)}`;
         });
       }
+      listedCase=ex;
+      listedMode=mode();
       pick('[data-wp-answer]').textContent='';
       reveal(false);
       collapse(false);

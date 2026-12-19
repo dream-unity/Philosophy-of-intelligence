@@ -6,7 +6,7 @@
   // Notes, choices and session state always stay with the active practice.
   function immutable(value) {
     if (value && typeof value==='object' && !Object.isFrozen(value)) {
-      for (const child of Object.values(value)) immutable(child);
+      for (const child of Array.isArray(value) ? value : Object.values(value)) immutable(child);
       Object.freeze(value);
     }
     return value;
@@ -17,12 +17,14 @@
     if (meshes.has(shape)) return meshes.get(shape);
     const mesh=root.FormGeometry.meshFor(shape);
     // Index each face once, in the same order as the live edge register.
-    const key=(a,b)=>a<b?a+'/'+b:b+'/'+a;
+    const width=mesh.vertices.length;
+    const key=(a,b)=>a<b?a*width+b:b*width+a;
     const adjacent=new Map();
     mesh.faces.forEach((face,i)=>face.forEach((a,j)=>{
       const edge=key(a,face[(j+1)%face.length]);
-      if (!adjacent.has(edge)) adjacent.set(edge,[]);
-      adjacent.get(edge).push(i+1);
+      const pair=adjacent.get(edge);
+      if (pair) pair.push(i+1);
+      else adjacent.set(edge,[i+1]);
     }));
     const borders=mesh.edges.map(([a,b])=>adjacent.get(key(a,b)));
     const result=immutable({...mesh,borders});
@@ -121,6 +123,16 @@
     });
   }
 
+  // A large mesh has 120 links per situation. Build only the situation
+  // being read. The cached rows are immutable just like the smaller sets.
+  function detailedCase(fields,buildLinks) {
+    let links;
+    Object.freeze(fields.roles);
+    return Object.freeze({...fields,get links(){
+      return links ||= immutable(buildLinks());
+    }});
+  }
+
   function resolution(m) {
     // The first twelve samples are original corners. Each added vertex bisects one old edge.
     const cases = [
@@ -156,11 +168,11 @@
       const focus=m.edges.findIndex(e=>e.includes(mid)&&e.includes(ends[0]));
       const values=m.vertices.map((_,k)=>k===mid?peak:base);
       const [a,b]=ends.map(vertex);
-      return {title,focus,scene:`${story} Trace ${a}–${vertex(mid)}–${b}. V1–V12 are original corners. V13–V42 are added midpoint samples of ${metric}. The two ends read ${base} ${unit} and the midpoint reads ${peak} ${unit}.`,
+      return detailedCase({title,focus,scene:`${story} Trace ${a}–${vertex(mid)}–${b}. V1–V12 are original corners. V13–V42 are added midpoint samples of ${metric}. The two ends read ${base} ${unit} and the midpoint reads ${peak} ${unit}.`,
         roles:values.map(v=>v+' '+unit), change,answer,reverse,
         fold:`X = ${a}–${b} at the coarse scale. Open X at ${vertex(mid)} and reconstruct both changes. Find all six links touching that midpoint.`,
-        links:m.edges.map(([a,b])=>[`${vertex(a)} ${values[a]===values[b]?'=':values[a]>values[b]?'>':'<'} ${vertex(b)}`,
-          `${metric} at ${vertex(a)} is ${values[a]} ${unit} and at ${vertex(b)} is ${values[b]} ${unit}. ${a<12||b<12?'This is half an original edge.':'This joins two midpoints inside an original triangle.'}`])};
+      },()=>m.edges.map(([a,b])=>[`${vertex(a)} ${values[a]===values[b]?'=':values[a]>values[b]?'>':'<'} ${vertex(b)}`,
+          `${metric} at ${vertex(a)} is ${values[a]} ${unit} and at ${vertex(b)} is ${values[b]} ${unit}. ${a<12||b<12?'This is half an original edge.':'This joins two midpoints inside an original triangle.'}`]));
     });
   }
 
@@ -211,11 +223,10 @@
        'X = 12 × 5 + 30 × 6 = 240 strand ends. Pair the ends locally and locate the twelve leftovers.',
        i=>i<12?'5 strands':'6 strands', (a,b)=>[`${vertex(a)}–${vertex(b)}`,'One strand contributes one end at each knot. Count both ends once.']]
     ];
-    return cases.map(([title,noun,scene,change,answer,reverse,fold,role,link],i)=>({
+    return cases.map(([title,noun,scene,change,answer,reverse,fold,role,link],i)=>detailedCase({
       title,scene,change,answer,reverse,fold,focus:[0,0,1,0,61][i],
       roles:m.vertices.map((_,k)=>noun+' · '+role(k)),
-      links:m.edges.map(([a,b])=>link(a,b))
-    }));
+    },()=>m.edges.map(([a,b])=>link(a,b))));
   }
 
   function flatEdges(n,count) {

@@ -17,7 +17,7 @@ import {
   evaluateTierProgression,
 } from './curriculum.mjs?v=manifold4';
 import { ANIMATION_CATALOG_SIZE } from './animations.mjs?v=manifold4';
-import { FlowScene } from './scene.mjs?v=manifold4';
+
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -159,34 +159,82 @@ const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: redu
 const isSessionRunning = () => Boolean(session && session.phase === 'running' && !session.paused);
 const isSessionPaused = () => Boolean(session && session.phase === 'running' && session.paused);
 
-// Instantiate N-tropy-grade 3D WebGL Morphing Relational Sanctuary
-const scene = new FlowScene(
-  $('scene-mount'),
-  action => handleActionSelect(action),
-  pinned => {
-    if (pinned !== null) announce(`Pinned ${LOCUS_IDENTITIES[pinned].shortName} as plan bookmark.`);
-    else announce('Plan bookmark cleared.');
-  },
-  metrics => {
-    setText('form-name', metrics.formLabel);
-    const tier = getTier(activeTierId);
-    const couplingPct = Math.round(tier.manifold.coupling * 100);
-    setText(
-      'form-sub',
-      `${ANIMATION_CATALOG_SIZE} kinetic worlds · ${couplingPct > 0 ? `${couplingPct}% manifold coupling` : 'Free crystal drift'}`
+// The guide, tier chooser and controls are usable while WebGL loads.
+// No clock advances until the view is mounted and ready to draw.
+let scene = null;
+let queuedStart = null;
+let sceneFailed = false;
+function cancelPending() {
+  if (!queuedStart) return;
+  queuedStart = null;
+  clearFeedback();
+  syncUI();
+}
+function waitForView(action) {
+  if (scene) return false;
+  if (sceneFailed) { location.reload(); return true; }
+  if (queuedStart) { cancelPending(); return true; }
+  // Preserve the input gesture required for audio on touch devices.
+  try { prepareSound(); } catch {}
+  closeModals();
+  toggleDrawer(false);
+  queuedStart = action;
+  setText('play-btn', 'Cancel');
+  setFeedback('Preparing the scene. Your timer will start when it is ready.');
+  return true;
+}
+async function mountScene() {
+  setText('form-name', 'Loading…');
+  try {
+    const { FlowScene } = await import('./scene.mjs?v=quick1');
+    scene = new FlowScene(
+      $('scene-mount'),
+      action => handleActionSelect(action),
+      pinned => {
+        if (pinned !== null) announce(`Pinned ${LOCUS_IDENTITIES[pinned].shortName} as plan bookmark.`);
+        else announce('Plan bookmark cleared.');
+      },
+      metrics => {
+        setText('form-name', metrics.formLabel);
+        const tier = getTier(activeTierId);
+        const couplingPct = Math.round(tier.manifold.coupling * 100);
+        setText(
+          'form-sub',
+          `${ANIMATION_CATALOG_SIZE} kinetic worlds · ${couplingPct > 0 ? `${couplingPct}% manifold coupling` : 'Free crystal drift'}`
+        );
+      },
     );
-  },
-);
+    scene.setTheme(document.documentElement.dataset.theme);
+    syncManifoldConfig();
+  } catch {
+    scene = null;
+    sceneFailed = true;
+    queuedStart = null;
+    setText('form-name', 'Unavailable');
+    syncUI();
+    setFeedback('The 3D view could not load. Check your connection and select Reload.');
+    return;
+  }
+  const action = queuedStart;
+  queuedStart = null;
+  if (action) {
+    clearFeedback();
+    if (!document.hidden && !activeModal && !drawerOpen) action();
+    else syncUI();
+  }
+  lastFrameMs = performance.now();
+  requestAnimationFrame(stepLoop);
+}
 
 function applyTheme(theme) {
   const next = theme === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = next;
-  scene.setTheme(next);
+  scene?.setTheme(next);
   writeStore(KEYS.theme, next);
 }
 
 function syncManifoldConfig() {
-  scene.configureManifold({
+  scene?.configureManifold({
     morphSpeed: manifoldPrefs.morphSpeed,
     rotationSpeed: manifoldPrefs.rotationSpeed,
     rotationChaos: manifoldPrefs.rotationChaos,
@@ -195,13 +243,18 @@ function syncManifoldConfig() {
   });
 }
 
+function prepareSound() {
+  if (!settings.sound || settings.volume <= 0) return false;
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!Audio) return false;
+  if (!audioCtx) audioCtx = new Audio();
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return true;
+}
+
 function playTone(freq = 440, duration = 0.09, type = 'sine', gainPeak = 0.06) {
-  if (!settings.sound || settings.volume <= 0) return;
   try {
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!Audio) return;
-    if (!audioCtx) audioCtx = new Audio();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!prepareSound()) return;
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -354,6 +407,7 @@ function toggleDrawer(force) {
   show('settings-drawer', drawerOpen);
   $('drawer-toggle')?.setAttribute('aria-expanded', String(drawerOpen));
   if (drawerOpen) {
+    cancelPending();
     if (isSessionRunning()) {
       pauseSession(session);
       syncUI();
@@ -503,6 +557,7 @@ function updateCoachBox(trial) {
    ========================================================================== */
 
 function startFreshStream() {
+  if (waitForView(startFreshStream)) return;
   closeModals();
   toggleDrawer(false);
   inspectState = null;
@@ -527,6 +582,7 @@ function startFreshStream() {
 }
 
 function handlePlayPause() {
+  if (waitForView(handlePlayPause)) return;
   if (!session || session.phase === 'results') {
     startFreshStream();
     return;
@@ -704,6 +760,7 @@ function buildInspectSnapshot() {
    ========================================================================== */
 
 function openModal(id) {
+  cancelPending();
   closeModals();
   activeModal = id;
   show('modal-backdrop', true);
@@ -854,7 +911,7 @@ function syncUI() {
   const bodyState = running ? 'playing' : paused ? 'paused' : 'ready';
   document.body.dataset.state = bodyState;
 
-  setText('play-btn', bodyState === 'playing' ? 'Pause' : bodyState === 'paused' ? 'Resume' : 'Play');
+  setText('play-btn', sceneFailed ? 'Reload' : queuedStart ? 'Cancel' : bodyState === 'playing' ? 'Pause' : bodyState === 'paused' ? 'Resume' : 'Play');
 
   if (!session || session.phase === 'results') {
     const tier = getTier(activeTierId);
@@ -1321,4 +1378,7 @@ syncManifoldConfig();
 syncDrawerInputs();
 bindEvents();
 syncUI();
-requestAnimationFrame(stepLoop);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cancelPending();
+});
+mountScene();

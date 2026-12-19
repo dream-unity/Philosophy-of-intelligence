@@ -48,6 +48,13 @@
       townId=t.id;tab='roster';key='';slotId=book?.current().id;target='';order='attack';known=[];ticket++;picked.clear();status.textContent='';
       if(!dialog.open)dialog.showModal();paint(true);
     }
+    function flightReady(){
+      if(root.EarthFlight3D)return true;
+      notify(doc.readyState==='complete'
+        ?'3D flight could not load. Reload the game to retry.'
+        :'3D flight is still loading. Try again in a moment.',true);
+      return false;
+    }
     function enlist(s,b){
       const list=el('div',null,'base-list');
       for(const [id,u] of Object.entries(domain.units)){
@@ -68,7 +75,7 @@
       const flyJetBtn=btn(jets.length?'Fly Fighter Jet (3D Runway Takeoff)':'Research Flight to Fly Jets',()=>{
         if(!jets.length){showTab('research');return;}
         const firstJet=jets[0];
-        if(!root.EarthFlight3D){notify('3D flight engine is loading.',true);return;}
+        if(!flightReady())return;
         dialog.close();
         root.EarthFlight3D.launch({
           mode:'jet',
@@ -116,7 +123,7 @@
         const controls=el('div',null,'base-unit-controls');
         if(u.type==='jet'){
           const pilot=btn('Fly in 3D',()=>{
-            if(!root.EarthFlight3D)return;
+            if(!flightReady())return;
             dialog.close();
             root.EarthFlight3D.launch({
               mode:'jet',site:s,world:sim.state,jet:u,runwayTakeoff:true,
