@@ -122,6 +122,28 @@
   color: #564f43;
 }
 #practice-loading a { display: inline-block; padding: .6em; text-decoration: underline; text-underline-offset: .2em; }
+/* The side columns share the artwork row. Keep their margins from
+   pushing the level choices below the player on laptop screens. */
+@media screen and (min-width: 701px) {
+  .portal-hero > .creation-intro { margin-block: 12px; }
+  .portal-hero > .universe-tattoo { margin-bottom: 60px; }
+  .level-chooser { margin-block: 8px 0; }
+  .level-chooser h2 { margin-bottom: 9px; }
+  .level-chooser p { margin-top: 7px; }
+}
+@media screen and (min-width: 701px) and (max-height: 790px) {
+  .portal-page .portal-hero {
+    --hero-logo-height: max(230px, calc(100vh - 252px));
+    --hero-logo-height: max(230px, calc(100svh - clamp(252px, calc(50svh - 83px), 312px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+  }
+  .portal-hero > .creation-intro {
+    width: min(90%, 340px);
+    font-size: clamp(12px, min(1.35vw, 2.5vh), 16px);
+    line-height: 1.45;
+  }
+  .portal-hero > .creation-intro::before { margin-bottom: 12px; }
+  .level-choice { padding-block: 10px; }
+}
 @media (min-width: 701px) and (max-width: 885px) {
   .level-choices .level-choice { grid-template-columns: auto minmax(0, 1fr); }
   .level-choices .level-arrow { display: none; }
