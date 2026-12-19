@@ -5,6 +5,7 @@
   'use strict';
   const C = window.FormShapePractice, P = window.FormProgress, G = window.FormGeometry;
   if (!C || !P || !G) {
+    document.body.classList.toggle('resource-link', true);
     document.getElementById('practice-resources').hidden = false;
     document.getElementById('archive-panel').open = true;
     document.getElementById('storage-warning').hidden = false;
@@ -275,7 +276,9 @@
     hasSelectedShape=nextView==='practice'||(hasSelectedShape&&nextView!=='journey');
     $('view-journey').hidden=hasSelectedShape;
     $('view-practice').hidden=!hasSelectedShape;
-    $('practice-resources').hidden=!hasSelectedShape&&!['palace','philosophy'].includes(nextView);
+    const resourceLink = nextView==='palace' || nextView==='philosophy';
+    document.body.classList.toggle('resource-link',resourceLink);
+    $('practice-resources').hidden=!hasSelectedShape&&!resourceLink;
     if(nextView==='palace')$('archive-panel').open=true;
     if(nextView==='philosophy')$('philosophy-panel').open=true;
     renderCurrent();updateArchiveVisibility();
