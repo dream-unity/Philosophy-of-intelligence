@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { STAGES } = require('../src/shape-practice.js');
 const checks = import('../scripts/check.mjs');
 const root = path.join(__dirname, '..');
 const source = () => fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -62,32 +61,27 @@ test('the song is available on a shape deep link without IntersectionObserver', 
   assert.equal(song.mounts, 1);
 });
 
-// Inspect the committed HTML without running its application or preparer:
-// the shape destinations must be usable before the practice software arrives.
-test('homepage ships every curriculum shape as a native practice link with its drawing', async () => {
+// Native links let the visitor choose a level before the app finishes loading.
+test('homepage offers only three level choices and no task or shape shortcuts', async () => {
   const { attributes } = await checks;
   const html = source();
-  const gallery = html.match(/(<section\b[^>]*\bid="stage-path"[^>]*>)([\s\S]*?)<\/section\s*>/i);
-  assert.ok(gallery, 'the shape gallery is present in the HTML');
-  const cards = [...gallery[2].matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a\s*>/gi)];
-  assert.equal(cards.length, 14, 'all fourteen shapes render before JavaScript runs');
-  assert.doesNotMatch(gallery[2], /<button\b|\bon(?:click|keydown)\s*=/i);
-  for (const [index, card] of cards.entries()) {
-    const stage = STAGES[index];
-    const attrs = attributes(card[1]);
-    assert.equal(attrs['data-stage'], stage.id);
-    assert.equal(attrs.href, '#practice/' + stage.id);
-    assert.equal(attrs['aria-label'], stage.name);
-    for (const name of ['tabindex', 'aria-controls']) {
-      assert.equal(Object.hasOwn(attrs, name), false, stage.id + ' has no ' + name);
-    }
-    assert.ok((attrs.class || '').split(/\s+/).includes('stage-tile'));
-    assert.ok(card[2].includes(stage.name), stage.id + ' has its visible name');
-    const drawing = card[2].match(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/i);
-    assert.ok(drawing, stage.id + ' includes an SVG, not a script-created placeholder');
-    assert.match(drawing[0], /<(?:path|circle|ellipse|line|polyline|polygon|rect)\b/i,
-      stage.id + ' contains actual drawing geometry');
+  const home = html.slice(html.indexOf('<section id="view-journey"'), html.indexOf('<section id="view-practice"'));
+  const chooser = home.match(/(<section\b[^>]*\bid="stage-path"[^>]*>)([\s\S]*?)<\/section\s*>/i);
+  assert.ok(chooser);
+  assert.doesNotMatch(home, /data-stage=|data-exercise=|\bstage-tile\b|\bform-shape\b|Psiduction/i);
+  assert.doesNotMatch(chooser[2], /<button\b|\bon(?:click|keydown)\s*=/i);
+  const links = [...chooser[2].matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a\s*>/gi)];
+  assert.equal(links.length, 3);
+  for (const [index, level] of ['Beginner', 'Intermediate', 'Advanced'].entries()) {
+    const attrs = attributes(links[index][1]);
+    assert.equal(attrs['data-level'], level.toLowerCase());
+    assert.equal(attrs.href, '#practice/' + level.toLowerCase());
+    assert.equal(attrs['aria-label'], level);
+    assert.equal(Object.hasOwn(attrs, 'tabindex'), false);
+    assert.ok(links[index][2].includes(level));
+    assert.ok(links[index][2].includes('id="' + attrs['aria-describedby'] + '"'));
   }
+  assert.equal([...html.matchAll(/<a\b[^>]*href="#practice\//gi)].length, 3);
 });
 
 test('the introductory symbol retains its original noninteractive artwork', async () => {

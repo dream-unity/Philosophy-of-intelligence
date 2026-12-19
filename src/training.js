@@ -1873,10 +1873,23 @@
   "unitive": []
 };
 
-  function mount({root: host, stageId, onStageChange, initialExercise, onExerciseChange}) {
+  function mount({root: host, level = 'beginner', stageId, onStageChange, initialExercise, onExerciseChange}) {
     const D = root.FormShapePractice, E = root.FormExercises, G = root.FormGeometry;
     let storage; try { storage = root.localStorage; } catch (_) { storage = null; }
-    const store = root.FormTrainingStore.createStore(storage);
+    const levelNames = {beginner:'Beginner', intermediate:'Intermediate', advanced:'Advanced'};
+    const profiles = new Map();
+    function profileFor(tier) {
+      if (!profiles.has(tier)) profiles.set(tier, {
+        store:root.FormTrainingStore.createStore(storage,tier),
+        drafts:new Map(), unsaved:false,
+        waveSettings:{mode:{beginner:'Intuitive',intermediate:'Integrated',advanced:'Symbolic'}[tier],byStage:{}}
+      });
+      return profiles.get(tier);
+    }
+    let profile = profileFor(level);
+    let {store,drafts,waveSettings} = profile;
+    // Cache the small drawings, which are identical across tasks and levels.
+    const pathIcons = D.STAGES.map(shape => G.miniIcon(shape.id,54));
     const resolveStage = id => id === 'open-streaming' ? {__proto__:D.getStage('circle'), id:'open-streaming', name:'Open Streaming'} : D.getStage(id);
     const routeExercise = mode => ({
       __proto__: null,
@@ -1886,7 +1899,7 @@
     })[mode] || 'body';
     let stage = resolveStage(stageId), exercise = routeExercise(initialExercise), clock = null, audio = new E.ExerciseAudio({onError:sessionSoundFailure});
     let sessionAudioFailed = false;
-    let unsaved = false, fieldsGeneration = 0, modelState = 0, selectedRelationship = '', walkthroughStep = 0, walkthroughGeneration = 0;
+    let fieldsGeneration = 0, modelState = 0, selectedRelationship = '', walkthroughStep = 0, walkthroughGeneration = 0;
     const testAudio = new E.ExerciseAudio({onError:soundFailure});
     let interval = null, clockElements, recordOpened = false;
     let recorded = false, peek = null, lastCue = '', lastPrompt = '', announcement = '';
@@ -1898,7 +1911,7 @@
     const exerciseNames = {stream:'Wave Psiduction', frequency:'Frequency Psiduction', heart:'Heart Activation', body:'Signal Psiduction', unitive:'Oscillatory Psiduction', open:'Synchronised Psiduction'};
 
     const exerciseOrder = ['body','frequency','stream','unitive','open'];
-    const volumes = {0:1,1:.48,2:.48,3:.48,8:1,10:1,12:1}, drafts = new Map();
+    const volumes = {0:1,1:.48,2:.48,3:.48,8:1,10:1,12:1};
     const q = selector => host.querySelector(selector);
     const all = selector => [...host.querySelectorAll(selector)];
     const guideId = () => exercise==='unitive'||exercise==='frequency'||exercise==='open'?'stream':exercise;
@@ -1948,12 +1961,15 @@
         }
       });
       element.querySelector('[data-agency-pacer]').appendChild(q('.training-page-symbol'));
+      // The map replaces the ordinary pacer header, so keep the level cue beside it.
+      const agencyCue=element.querySelector('[data-agency-phase-cue]');
+      if(agencyCue)agencyCue.parentElement.appendChild(q('[data-next-step]'));
     }
     let frequencyModule=['transmutation','heart'].includes(initialExercise) ? initialExercise : 'integrated', signalFocus=0, shapeFocus=0, signalCycleBase=0;
-    const lociProgressKey = 'form-oscillatory-steps-v1';
+    const lociProgressKey = () => 'form-oscillatory-steps-v1' + (level==='beginner'?'':'.'+level);
     function readLociProgress() {
       try {
-        const saved = Number(storage?.getItem(lociProgressKey));
+        const saved = Number(storage?.getItem(lociProgressKey()));
         return Number.isInteger(saved) && saved >= 0 && saved < LOCI_COURSE.length ? saved : 0;
       } catch (_) { return 0; }
     }
@@ -2052,7 +2068,6 @@
       };
       return '<div class="signal-shape-labels" role="group" aria-label="Explore the shape pairings">'+items.map((d,i)=>{const [x,y]=point(i),name=d.label,focus=exercise==='body'?signalFocus:shapeFocus;return `<button type="button" class="signal-shape-label" data-signal-vector="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" aria-label="${esc(d.pair+(name!==d.label?' · '+name:''))}" title="${esc(d.pair)}" aria-pressed="${i===focus}">${esc(name)}</button>`;}).join('')+'</div>';
     }
-    const waveSettings = { mode:'Integrated', byStage:{} };
     let wavePractice = null;
     const waveMeshRegisters = new Map();
     function waveRegister() {
@@ -2089,10 +2104,10 @@
     function history(entries=store.data.entries) { const d = draft(); return entries.filter(e => e.streamId === d.streamId && e.stageId === stage.id && e.exercise === exercise); }
     function target(h) { const d=draft(); if(d.locked)return d.reference; return h.length>=d.lag?h[h.length-d.lag]:null; }
     function staleReference(h) { const d=draft(); if(!d.locked||!d.reference)return false; const exact=h[h.length-d.lag]; return !exact||exact.id!==d.reference.id||exact.source!==d.reference.source; }
-    function dirty() { return [...drafts.values()].some(d => ['source','recollection','relation','revision'].some(k => d[k].trim())); }
+    function dirty() { return [...profiles.values()].some(item => item.unsaved || [...item.drafts.values()].some(d => ['source','recollection','relation','revision'].some(k => d[k].trim()))); }
     function runningSession() { return clock && ['running','paused'].includes(clock.snapshot().status); }
     function message(text) { announcement = text; const el=q('[data-message]'); if(el) el.textContent=text; }
-    function save(data) { const result = store.save(data); unsaved = !result.ok; if (!result.ok) message(result.error + ' Your existing record is preserved. Practice can continue without saving.'); renderStorage(); return result; }
+    function save(data) { const result = store.save(data); profile.unsaved = !result.ok; if (!result.ok) message(result.error + ' Your existing record is preserved. Practice can continue without saving.'); renderStorage(); return result; }
     function renderStorage() {
       const el=q('[data-storage]'); if (!el) return;
       el.hidden = !store.warning;
@@ -2111,7 +2126,7 @@
       // at capacity and let the exercise continue without adding another period.
       if(store.data.sessions.length>=root.FormTrainingStore.LIMITS.sessions)return;
       const data=store.data,id=uid();
-      data.sessions.push({id,stageId:exercise==='open'?'open-streaming':stage.id,exercise,endedAt:new Date().toISOString(),seconds:snapshot.elapsedSeconds,completed:snapshot.status==='completed'});
+      data.sessions.push({id,stageId:stage.id,exercise,endedAt:new Date().toISOString(),seconds:snapshot.elapsedSeconds,completed:snapshot.status==='completed'});
       save(data);recorded=store.data.sessions.some(period=>period.id===id);renderRecord();
       if(!recorded)message('This '+time(snapshot.elapsedSeconds)+' practice period could not be added to the saved record. Your earlier records are preserved. You can keep practising.');
     }
@@ -2525,46 +2540,33 @@
       }
       draw(false);
     }
+    function taskGuide(focus) {
+      if (exercise==='stream' || stage.id==='open-streaming') return null;
+      return root.FormPracticeLevels.guide({level,exercise,stage,frequencyModule,lociStep,signalFocus:focus});
+    }
+
+    function shapePath() {
+      return `<section class="shape-path" aria-label="Choose a shape">
+        <div class="shape-path-heading">
+          <label class="training-shape-picker">Shape <select data-shape aria-label="Choose a shape">${D.STAGES.map((s,i)=>`<option value="${esc(s.id)}" ${s.id===stage.id?'selected':''}>${String(i+1).padStart(2,'0')} · ${esc(s.name)}</option>`).join('')}</select></label>
+          <span data-path-count role="status"></span>
+        </div>
+        <div class="shape-sequence" role="group" aria-label="Circle to Sphere">
+        ${D.STAGES.map((s,i)=>`<button type="button" title="${esc(s.name)}" aria-label="${i+1}. ${esc(s.name)}" data-pick-shape="${esc(s.id)}" aria-pressed="${s.id===stage.id}">
+          <span class="shape-index">${String(i+1).padStart(2,'0')}</span>
+          <span class="shape-ink" aria-hidden="true">${pathIcons[i]}</span>
+          <span class="shape-caption">${esc(s.name)}</span>
+        </button>`).join('')}
+        </div>
+      </section>`;
+    }
+
     function practiceInstructions() {
-      const waveGuide=WAVE[stage.id];
       switch (exercise) {
         case 'stream':
-          return `<ol style="list-style: none; padding-left: 0">
-              <li>
-                <h3>Stage 1. Establish your baseline</h3>
-                <p>Start in your own stream. Choose <strong>Intuitive</strong> to follow a scene freely, <strong>Symbolic</strong> to name links in shorthand or <strong>Integrated</strong> to do both. Try the five worked examples above for ${esc(stage.name)}. You can switch modes any time.</p>
-                <p>Gently close your eyes, breathe normally and let your inner world unfold. You may notice an image, a memory, a word, a feeling or a sensation. Stay with what you sense, however faint, and let its vividness deepen naturally. If you need somewhere to begin, picture a familiar place and let the next detail emerge. See how the stream develops on its own.</p>
-                <p>Whether your stream is naturally unfolding, chaotic or orderly, or you’re still struggling to find it, step by step, the later stages offer ways to practise and refine the skills that enrich it. The shapes teach you to reason about relationships in the stream and recognise patterns. The breath gives you a rhythm for pairing and comparing those patterns across time. The method of loci invites you to store information as patterns, imagine ways to compress it, and discover relationships across what you have stored.</p>
-                <p>With practice, these movements can become more automatic. If you already have the joystick, enjoy the ride. If you are still learning, enjoy the training just as much, until you too can feel the wind in your hair. See how far you can go here before entering the next stage, if and when you choose.</p>
-              </li>
-              <li>
-                <h3>Stage 2. Notice patterns in the stream</h3>
-                <p>Give the first two parts letters. H crosses V is one link. H is in front of V is a second. For a change, try S↑ ⇒ W↓. Say “sunlight up, water left down” for matching puddles after the same time under the same conditions. That predicts a direction, not an exact amount.</p>
-                <p>As you follow the stream, notice a relationship as it appears. On the teaching chair, the upper horizontal strip meets the wider upright. Its pale line carries on through the crossing. If another part draws your eye, let the stream follow it.</p>
-                <p>See how far you can go before entering the next stage.</p>
-              </li>
-              <li>
-                <h3>Stage 3. Bring in the breath</h3>
-                <p>Inhale with the scene, then exhale with one precise link. On the next breath keep that link while you add another. Advance with the buttons at your own pace. Stay for several breaths or use your own rhythm. The six steps are independent of the clock.</p>
-                <p>When relationships are easy to notice, tap <strong>Start</strong> in the shape. In the paced guide, inhale as the circle expands. As it contracts, you can silently name the relationship already present. With <strong>My own rhythm</strong>, let your breath continue naturally. Turn on the bell if you want the paced guide with your eyes closed.</p>
-                <p>If you want to practise returning, each full breath gives you a place in time. A one-breath return brings back the preceding exhale. A three-breath return reaches three exhales back. You can also stay with what is present.</p>
-                <p>On exhale 1, the upper horizontal strip covers the left upright. On exhale 2, the right upright covers that horizontal. On exhale 3, the left upright covers the lower horizontal. On exhale 4, the lower horizontal covers the right upright. Looking <strong>one breath back</strong> from exhale 4 to exhale 3, the same lower strip has changed from behind to in front across the row. Looking <strong>three breaths back</strong> from exhale 4 to exhale 1, the horizontal strip is in front at both corners of a diagonal.</p>
-                <p>See how far you can go before entering the next stage.</p>
-              </li>
-              <li>
-                <h3>Stage 4. Build your reasoning through the shapes</h3>
-                <p><strong>${esc(stage.name)} · ${esc(waveGuide.name)}.</strong> ${esc(waveGuide.why)} ${esc(waveGuide.check)}</p>
-                <p>Hold the links together. Change one detail, follow its effects and mark unknowns with ?. Trace a result backwards and try a second explanation. Compress related links into X, then combine X and Y. Hide the links and reopen them from memory. Test the same pattern in another setting.</p>
-                <p>Choose <strong>Practise this situation</strong> inside an example to put its links on the numbered controls. For large shapes explore one patch at a time. A group of ten is a page of links. You can hold a smaller group. <strong>Return to my own stream</strong> restores the chair and reference mesh.</p>
-                <p>Circle cues one relationship in what you see. On the teaching chair, a horizontal strip crosses an upright. Half-circle keeps that pair in view as a second relationship appears: the horizontal lies in front at their crossing. Triangle brings a third part into the relationship. In your own stream, keep the detail that naturally appears. An unpictured detail can wait.</p>
-                <p>See how far you can go before entering the next stage.</p>
-              </li>
-              <li>
-                <h3>Stage 5. Add the method of loci</h3>
-                <p>When you want to practise memory as well, open <strong>Oscillatory Psiduction</strong>. Give a relationship a place along a familiar route. The upper-left crossing might go at the first place, the lower-left crossing at the next. Returning to each place helps you recall which strip appeared in front.</p>
-                <p>See how far you can go with this stage before exploring what comes next.</p>
-              </li>
-            </ol>`;
+          return stage.id==='open-streaming'
+            ? '<p>Notice the next event in your stream. Choose a shape to start Wave N-back.</p>'
+            : root.FormWavePractice.guide(level,stage);
         case 'unitive':
           return `<p>${esc(LOCI_COURSE[lociStep].description)}</p>
             <p>Begin with placement at Circle. On later shapes, build the pattern one connection at a time across breaths.</p>
@@ -2605,13 +2607,19 @@
       const comparisonChairs = wave ? document.getElementById('wave-chair-comparison')?.innerHTML || '' : '';
       const furtherChairs = wave && stage.id === 'sphere' ? document.getElementById('wave-chair-further')?.innerHTML || '' : '';
       const category = frequencyActive() ? 'frequency' : exercise;
-      const guideKey = stage.id + '/' + routeMode();
+      const lesson = taskGuide();
+      const guideKey = level + '/' + stage.id + '/' + routeMode();
       const previousGuide = q('.practice-guide');
       const keepGuideOpen = previousGuide?.open && previousGuide.dataset.guideKey === guideKey;
-      const shapeIcon=exercise==='open'||stage.id==='open-streaming'?'':G.miniIcon(stage.id,65);
-      host.innerHTML=`<div data-practice-surface><div class="training-topline"><a class="back-link" href="#stage-path">↑ All shapes</a><label class="training-shape-picker" ${exercise==='open'?'hidden':''}>Shape <select data-shape aria-label="Choose a shape">${D.STAGES.map((s,i)=>`<option value="${esc(s.id)}" ${s.id===stage.id?'selected':''}>${String(i+1).padStart(2,'0')} · ${esc(s.name)}</option>`).join('')}</select></label></div>
+      const shapeIcon=stage.id==='open-streaming'?'':G.miniIcon(stage.id,65);
+      host.innerHTML=`<div data-practice-surface data-practice-level="${level}">
+        <div class="training-topline">
+          <a class="back-link" href="#stage-path">← Back to levels</a>
+          <strong class="current-level">${levelNames[level]}</strong>
+        </div>
         <h2 class="training-category-title" id="unity-psiduction-title">Unity Psiduction</h2>
         <div class="training-exercises" role="group" aria-labelledby="unity-psiduction-title">${['body','frequency','stream','unitive','open'].map(name=>`<button type="button" data-exercise="${name}" aria-pressed="${name==='frequency'?frequencyActive():exercise===name}">${exerciseNames[name]} <small hidden>${ready[name]?'Self-assessed: ready':''}</small></button>`).join('')}</div>
+        ${shapePath()}
         ${wave?'<section data-wp aria-label="Wave practice and examples"></section>':''}
         <p class="practice-poem">${esc(PRACTICE_POEMS[category])}</p>
         ${frequencyActive()?`<div class="training-body-steps training-frequency-modules" role="group" aria-label="Frequency Psiduction modules">${['heart','transmutation','integrated'].map(name=>`<button type="button" data-frequency-module="${name}" aria-pressed="${name==='heart'?exercise==='heart':exercise==='frequency'&&frequencyModule===name}">${name==='integrated'?'Frequency Practice':name==='heart'?'Heart Activation':'Transmutation'}</button>`).join('')}</div>`:''}
@@ -2620,13 +2628,15 @@
             ${LOCI_COURSE.map((step,i)=>`<button type="button" id="loci-tab-${i}" role="tab" data-loci-tab="${i}" aria-selected="${i===lociStep}" aria-controls="loci-panel" tabindex="${i===lociStep?0:-1}" ${i>unlockedLoci?'disabled':''}>${i+1} · ${esc(step.title)}</button>`).join('')}
           </div>
           <div id="loci-panel" role="tabpanel" aria-labelledby="loci-tab-${lociStep}">`:''}
+        ${lesson?`<section class="task-guide" aria-label="${levelNames[level]} guidance"><h3>${esc(lesson.title)}</h3><p>${esc(lesson.summary)}</p></section>`:''}
         <details class="practice-guide open-introduction${wave ? ' wave-guide' : ''}" data-guide-key="${esc(guideKey)}"${keepGuideOpen ? ' open' : ''}>
           <summary>How to practise ${esc(frequencyActive()?labModuleNames[exercise==='heart'?'heart':frequencyModule]:exerciseNames[category])}</summary>
+          ${lesson?`<p class="task-example"><strong>${levelNames[level]} · ${esc(stage.name)}</strong> ${esc(lesson.example)}</p>`:''}
           ${practiceInstructions()}
         </details>
         ${exercise==='unitive'?`<div class="loci-progression" data-loci-progression aria-label="Shape-by-shape memory progression"></div>`:''}
         ${isTransmutation()?`<section data-transmutation-map aria-label="Agency hexagram"></section>`:''}
-        <header ${isTransmutation()?'hidden':''} class="training-symbol-header${wave?' wave-header':''}"><h1 class="visually-hidden">${exercise==='open'?'Synchronised Psiduction':esc(stage.name)+(wave?' · '+esc(wave.name):'')}</h1><div class="training-page-symbol${exercise==='open'||stage.id==='open-streaming'?' training-page-symbol--open':stage.id==='half-circle'?' training-page-symbol--half-circle':''}"><span class="training-shape-ink" aria-hidden="true">${shapeIcon.replace('viewBox="0 0 240 240"',stage.id==='half-circle'?'viewBox="24 59 192 106"':'viewBox="24 24 192 192"')}</span>${exercise==='open'?'':signalShapeLabels(shapeIcon)}<div class="training-pacer" data-pacer><div data-orb class="training-orb" aria-hidden="true"></div>${wave?`<span class="wave-medallion"><small>${esc(stage.name)}</small><strong>${esc(wave.name)}</strong></span>`:''}<button type="button" class="training-pacer-start" data-start-orb aria-label="Start practice">Start</button><div class="training-breath-readout" data-breath-readout hidden><span data-breath-label aria-live="polite">Ready</span><small data-breath-count aria-hidden="true"></small></div></div></div><aside class="training-signal-explanation" data-signal-explanation hidden aria-label="${exercise==='open'?'Synchronised Psiduction guidance':'Shape pairing explanation'}"><div data-pair-details>${exercise==='open'?`<p class="eyebrow training-current-step">A RETURN TO THE STREAM</p><p class="training-prompt">Come back to this practice whenever you like. Notice what now arises naturally, without trying to use every skill.</p><p class="training-fine">You can begin here, or return after practising the other categories.</p>`:''}${wave?`<div data-wp-chair><p class="eyebrow training-current-step">The teaching chair</p>${basicChair}<p class="training-prompt">${esc(wave.example)}</p></div><h3 data-wp-current hidden></h3><p data-wp-whole hidden></p><button type="button" class="text-button" data-wp-restore hidden>Check the original links</button><div class="wave-selected-relationship" data-wave-relationship ${stage.relationCount>12?'hidden':''} aria-live="polite"><span class="visually-hidden" data-wave-selected></span>`:''}<p class="eyebrow training-current-step" data-signal-pair></p><div class="training-prompt" data-signal-pairing></div><p class="training-fine" data-signal-example></p>${wave?'</div>':''}</div><div class="training-heart-instructions" data-heart-instructions hidden aria-label="Heart activation guidance"><p class="eyebrow training-current-step" data-heart-step></p><p class="training-prompt" data-heart-prompt aria-live="polite"></p><div class="training-body-instructions" data-unitive-body hidden aria-label="Body sensation guidance"><p class="eyebrow training-current-step" data-unitive-body-label></p><p class="training-prompt" data-unitive-body-prompt></p></div></div></aside></header>
+        <header ${isTransmutation()?'hidden':''} class="training-symbol-header${wave?' wave-header':''}"><h1 class="visually-hidden">${exercise==='open'?'Synchronised Psiduction':esc(stage.name)+(wave?' · '+esc(wave.name):'')}</h1><div class="training-page-symbol${stage.id==='open-streaming'?' training-page-symbol--open':stage.id==='half-circle'?' training-page-symbol--half-circle':''}"><span class="training-shape-ink" aria-hidden="true">${shapeIcon.replace('viewBox="0 0 240 240"',stage.id==='half-circle'?'viewBox="24 59 192 106"':'viewBox="24 24 192 192"')}</span>${exercise==='open'?'':signalShapeLabels(shapeIcon)}<div class="training-pacer" data-pacer><div data-orb class="training-orb" aria-hidden="true"></div>${wave?`<span class="wave-medallion"><small>${esc(stage.name)}</small><strong>${esc(wave.name)}</strong></span>`:''}<button type="button" class="training-pacer-start" data-start-orb aria-label="Start practice">Start</button><div class="training-breath-readout" data-breath-readout hidden><span data-breath-label aria-live="polite">Ready</span><small data-breath-count aria-hidden="true"></small></div></div></div><aside class="training-signal-explanation" data-signal-explanation hidden aria-label="${exercise==='open'?'Synchronised Psiduction guidance':'Shape pairing explanation'}"><div data-pair-details>${exercise==='open'?`<p class="eyebrow training-current-step">A RETURN TO THE STREAM</p><p class="training-prompt">Come back to this practice whenever you like. Notice what now arises naturally, without trying to use every skill.</p><p class="training-fine">You can begin here, or return after practising the other categories.</p>`:''}${wave?`<div data-wp-chair><p class="eyebrow training-current-step">The teaching chair</p>${basicChair}<p class="training-prompt">${esc(wave.example)}</p></div><h3 data-wp-current hidden></h3><p data-wp-whole hidden></p><button type="button" class="text-button" data-wp-restore hidden>Check the original links</button><div class="wave-selected-relationship" data-wave-relationship ${stage.relationCount>12?'hidden':''} aria-live="polite"><span class="visually-hidden" data-wave-selected></span>`:''}<p class="eyebrow training-current-step" data-signal-pair></p><div class="training-prompt" data-signal-pairing></div><p class="training-fine" data-signal-example></p>${wave?'</div>':''}</div><div class="training-heart-instructions" data-heart-instructions hidden aria-label="Heart activation guidance"><p class="eyebrow training-current-step" data-heart-step></p><p class="training-prompt" data-heart-prompt aria-live="polite"></p><div class="training-body-instructions" data-unitive-body hidden aria-label="Body sensation guidance"><p class="eyebrow training-current-step" data-unitive-body-label></p><p class="training-prompt" data-unitive-body-prompt></p></div></div></aside></header>
         ${wave?`<details class="wave-chair-study"><summary>Compare the two chairs</summary><div class="wave-chair-comparison">${comparisonChairs}<p class="wave-comparison-example"><strong>${esc(stage.name)} · ${esc(wave.name)}</strong> ${esc(wave.next)}</p>${wave.bridge?`<p>${esc(wave.bridge)}</p>`:''}${stage.id==='sphere'?`<details class="wave-circuit-key"><summary>One complete loop on Chair B</summary><p>Read each arrow as “passes in front of.” Count the horizontals from the top and the uprights from the left.</p><p>Top horizontal → third upright → third horizontal → second upright → second horizontal → rightmost upright → lowest horizontal → leftmost upright → top horizontal.</p></details>`:''}${furtherChairs}</div></details>`:''}
         <div data-storage class="training-notice" role="status" hidden></div><p data-message class="training-message" role="status">${esc(announcement)}</p>
         <div class="training-layout"><div class="training-primary"><section class="training-panel" aria-labelledby="exercise-title">
@@ -2647,7 +2657,7 @@
         ${exercise==='unitive' && lociStep<LOCI_COURSE.length-1?`<div class="loci-step-next"><button type="button" class="button secondary" data-loci-continue>Continue to ${esc(LOCI_COURSE[lociStep+1].title)} →</button></div>`:''}
         <div class="lab-open-wrap"><button type="button" class="button secondary" data-open-lab disabled><span>Learn more</span><span class="lab-coming-soon">Coming Soon</span></button></div>
         <details hidden data-return class="training-panel training-return"><summary>Private notes</summary><p class="training-fine">Pause to write. Entries, not timer breaths, set the return distance.</p><form data-return-form><div data-fields></div><button type="submit" class="button primary" data-keep>Keep this entry</button><p class="training-fine">Saved in this browser.</p></form></details>
-        <section hidden data-readiness class="training-panel training-readiness"></section>
+        <section data-readiness class="training-panel training-readiness"></section>
         </div></div>
         ${exercise==='unitive'?'</div>':''}
         <section class="training-reference" aria-label="${esc(stage.name)} worked reference" data-reference hidden><details class="training-examples" data-examples><summary>More detail · four practice turns</summary><div data-example-content></div></details></section>
@@ -2664,7 +2674,7 @@
           <section id="lab-theory" class="lab-theory" data-lab-theory aria-label="Theory and research"></section>
         </section>`;
       wavePractice = wave && root.FormWavePractice ? root.FormWavePractice.mount({
-        host,stage,pairing:wave,settings:waveSettings,
+        host,stage,level,pairing:wave,settings:waveSettings,
         onUpdate(index){
           if(index!==undefined)shapeFocus=index;
           lastPrompt='';tick();
@@ -2698,13 +2708,17 @@
         if (runningSession() || lociStep === LOCI_COURSE.length-1) return;
         const next = lociStep+1;
         unlockedLoci = Math.max(unlockedLoci, readLociProgress(), next);
-        try { storage?.setItem(lociProgressKey, String(unlockedLoci)); } catch (_) {}
+        try { storage?.setItem(lociProgressKey(), String(unlockedLoci)); } catch (_) {}
         openLociStep(next);
       });
       q('[data-open-lab]').addEventListener('click',openLab);
       q('[data-close-lab]').addEventListener('click',closeLab);
       q('[data-lab-research-jump]').addEventListener('click',()=>q('[data-lab-theory]').scrollIntoView({behavior:'smooth',block:'start'}));
       q('[data-shape]').addEventListener('change',e=>onStageChange(e.target.value,routeMode()));
+      all('[data-pick-shape]').forEach(button => button.addEventListener('click',()=>{
+        const id = button.dataset.pickShape;
+        if(id!==stage.id)onStageChange(id,routeMode(),'[data-pick-shape="'+id+'"]');
+      }));
       bindWorkedExample();
       all('[data-exercise]').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.exercise===exercise||(el.dataset.exercise==='frequency'&&frequencyActive()))return;end();clock=null;exercise=el.dataset.exercise;if(exercise==='frequency'&&frequencyModule==='heart')frequencyModule='integrated';onExerciseChange(routeMode());shapeFocus=0;pacing=pacingByExercise[exercise];duration=15;peek=null;lastPrompt='';announcement='';render();q('[data-exercise="'+exercise+'"]').focus();}));
       all('[data-frequency-module]').forEach(el=>el.addEventListener('click',()=>{const next=el.dataset.frequencyModule;if((next==='heart'&&exercise==='heart')||(exercise==='frequency'&&frequencyModule===next))return;end();clock=null;exercise=next==='heart'?'heart':'frequency';frequencyModule=next;onExerciseChange(routeMode());shapeFocus=0;pacing=pacingByExercise[exercise];duration=15;peek=null;lastPrompt='';announcement='';render();q('[data-frequency-module="'+next+'"]').focus();}));
@@ -2733,8 +2747,8 @@
       q('[data-return-form]').addEventListener('submit',saveObservation);
       q('[data-export]').addEventListener('click',()=>download(store.exportJSON(),'practice-private'));
       q('[data-original]').addEventListener('click',()=>download(store.originalRaw,'original-recovery'));
-      q('[data-reload]').addEventListener('click',()=>{if(!root.confirm('Load the saved version from this browser? Download this tab’s record first to keep any work that could not be saved. Unfinished notes stay in this tab.'))return;pause();const result=store.reload();if(result.ok){unsaved=false;renderStorage();renderReadiness();renderRecord();renderFields();message('Saved version loaded.');}else message(result.error);});
-      q('[data-reset]').addEventListener('click',()=>{if(!root.confirm('Clear this browser’s new practice record, including private notes and self-assessments? Earlier archive data is kept. Download a copy first if you want to keep it.'))return;end();const result=store.reset();if(!result.ok){message(result.error);return;}clock=null;unsaved=false;drafts.clear();message('This practice record has been cleared.');render();});
+      q('[data-reload]').addEventListener('click',()=>{if(!root.confirm('Load the saved version from this browser? Download this tab’s record first to keep any work that could not be saved. Unfinished notes stay in this tab.'))return;pause();const result=store.reload();if(result.ok){profile.unsaved=false;renderStorage();renderReadiness();renderRecord();renderFields();message('Saved version loaded.');}else message(result.error);});
+      q('[data-reset]').addEventListener('click',()=>{if(!root.confirm('Clear this browser’s new practice record, including private notes and self-assessments? Earlier archive data is kept. Download a copy first if you want to keep it.'))return;end();const result=store.reset();if(!result.ok){message(result.error);return;}clock=null;profile.unsaved=false;drafts.clear();message('This practice record has been cleared.');render();});
       const records=q('.training-record');
       records.addEventListener('toggle',()=>{
         if (records.open && !recordOpened) {
@@ -2787,8 +2801,31 @@
       const el=q('[data-readiness]');if(!el)return;
       const next=D.STAGES[D.STAGES.indexOf(stage)+1];
       const other=exerciseOrder[(exerciseOrder.indexOf(exercise)+1)%exerciseOrder.length];
-      el.innerHTML=`<label class="training-check"><input type="checkbox" data-ready ${ready[exercise]?'checked':''}> I can recover the relationships and make an exact return.</label><p class="training-fine">Your self-assessment · ${exerciseNames[exercise]}</p><div class="training-ready-actions"><button type="button" class="text-button" data-other>Try ${exerciseNames[other]} →</button>${next?`<a class="text-link" href="#practice/${esc(next.id)}${routeMode()?'/'+routeMode():''}">${esc(next.name)} →</a>`:''}</div>`;
-      q('[data-ready]').addEventListener('change',e=>{const data=store.data;data.readiness[stage.id]={stream:!!ready.stream,frequency:!!ready.frequency,heart:!!ready.heart,body:!!ready.body,unitive:!!ready.unitive,[exercise]:e.target.checked};save(data);renderReadiness();renderRecord();all('[data-exercise]').forEach(button=>{const name=button.dataset.exercise;button.querySelector('small').textContent=store.data.readiness[stage.id]?.[name]?'Self-assessed: ready':'';});q('[data-ready]').focus();});
+      const progress=store.data.readiness;
+      const task=frequencyActive()?'frequency':exercise;
+      const count=D.STAGES.filter(s=>progress[s.id]?.[task]).length;
+      const complete=count===D.STAGES.length;
+      const subject=levelNames[level]+' · '+exerciseNames[task];
+      q('[data-path-count]').textContent=complete?'All 14 mastered':count+' of 14 mastered';
+      all('[data-pick-shape]').forEach((button,index)=>{
+        const s=D.STAGES[index],done=!!progress[s.id]?.[task];
+        button.classList.toggle('mastered',done);
+        button.setAttribute('aria-label',(index+1)+'. '+s.name+(done?', mastered':''));
+      });
+      el.hidden=stage.id==='open-streaming';
+      el.innerHTML=`<div class="shape-result">
+        <label class="training-check"><input type="checkbox" data-ready ${ready[task]?'checked':''}> I’ve mastered ${esc(stage.name)} · ${esc(subject)}</label>
+        ${complete?`<a class="text-link" href="#stage-path">Level complete · Back to levels →</a>`:next?`<button type="button" class="text-button" data-next-shape>Next shape · ${esc(next.name)} →</button>`:'<a class="text-link" href="#stage-path">Back to levels →</a>'}
+        <button type="button" data-other hidden>Try ${exerciseNames[other]} →</button>
+      </div>`;
+      q('[data-next-shape]')?.addEventListener('click',()=>onStageChange(next.id,routeMode(),''));
+      q('[data-ready]').addEventListener('change',e=>{
+        if(e.target!==q('[data-ready]'))return;
+        const data=store.data;
+        data.readiness[stage.id]={heart:false,body:false,...ready,[task]:e.target.checked};
+        if(task==='frequency')data.readiness[stage.id].heart=e.target.checked;
+        save(data);renderReadiness();renderRecord();q('[data-ready]').focus();
+      });
       q('[data-other]').addEventListener('click',()=>{end();clock=null;exercise=other;onExerciseChange(routeMode());pacing=pacingByExercise[exercise];duration=15;peek=null;lastPrompt='';render();q('[data-exercise="'+exercise+'"]').focus();q('[data-live]').scrollIntoView({block:'start'});});
     }
     function renderRecord(data=store.data) {
@@ -2820,9 +2857,8 @@
       q('[data-pause]').textContent=s.status==='paused'?'Resume':'Pause';q('[data-pause]').hidden=!active;q('[data-end]').hidden=!active;
       q('[data-finished]').hidden=!finished;q('[data-finished]').textContent=s.status==='completed'?'Practice complete.':'Practice ended.';
       q('[data-live-pace]').hidden=!active||exercise==='body'||isTransmutation();q('[data-live-pace]').textContent=pacing==='natural'?'Use my '+inhaleSeconds+' / '+exhaleSeconds+' guide':'Use my own rhythm';
-      // Switching shapes ends and records the old period in setStage(), just
-      // like choosing another card in the always-visible shape grid.
-      q('[data-shape]').disabled=false;all('[data-exercise], [data-frequency-module]').forEach(el=>el.disabled=active);
+      // Switching shapes ends and records the old period in setStage().
+      q('[data-shape]').disabled=false;all('[data-exercise], [data-frequency-module]').forEach(el=>el.disabled=s.status==='running');
       if (exercise === 'unitive') {
         all('[data-loci-tab]').forEach(tab => {tab.disabled=active || Number(tab.dataset.lociTab)>unlockedLoci;});
         const proceed=q('[data-loci-continue]');
@@ -2864,11 +2900,12 @@
       updateAgencyPractice(s,periodic);
       if(exercise==='body'&&active)signalFocus=(signalCycleBase+(s.breathCycleIndex||0))%signalLimit();
       const firstLociEntry=exercise==='unitive'&&(idle||(active&&s.breathPhaseIndex<2));
-      const promptKey=s.status+':'+exercise+':'+stage.id+':'+lociStep+':'+frequencyModule+':'+signalFocus+':'+shapeFocus+':'+(pacing==='paced'?s.breathPhase:'natural')+':'+(firstLociEntry?'first':'later');
+      const promptKey=(exercise==='stream'&&pacing==='paced'?s.breathCycleIndex:0)+':'+s.status+':'+exercise+':'+stage.id+':'+lociStep+':'+frequencyModule+':'+signalFocus+':'+shapeFocus+':'+(pacing==='paced'?s.breathPhase:'natural')+':'+(firstLociEntry?'first':'later');
       if(promptKey!==lastPrompt){
         lastPrompt=promptKey;
         const story=FEELING_AND_STORY[stage.id];
         const phase=pacing==='paced'?s.breathPhase:'natural';
+        const lesson=taskGuide(signalFocus);
         if(exercise!=='open'&&exercise!=='body'&&!isTransmutation()&&stage.id!=='open-streaming'){
           const items=modePairings(),item=items[Math.min(shapeFocus,items.length-1)];
           q('[data-signal-pair]').textContent=stage.name+' · '+item.pair;
@@ -2901,7 +2938,7 @@
           q('[data-step-label]').textContent='Synchronised Psiduction';
           q('[data-dimension]').hidden=true;
           q('[data-prompt]').textContent='Let images, thoughts, sensations, feelings or meanings arise as they are. Follow what unfolds and respond naturally.';
-          q('[data-next-step]').textContent='There is no shape to follow or particular experience to achieve.';
+          q('[data-next-step]').textContent=lesson?.natural || 'Follow whatever comes into awareness.';
         }else if(exercise==='frequency'){
           q('[data-step-label]').textContent=exerciseNames.frequency;
           q('[data-dimension]').hidden=true;
@@ -2935,8 +2972,8 @@
           q('[data-step-label]').textContent='Wave Psiduction · '+stage.name;
           const pairing=WAVE[stage.id];
           q('[data-dimension]').hidden=false;
-          q('[data-dimension]').textContent=pairing.name;
-          const reading=wavePractice?.prompt(active && phase==='inhale');
+          const reading=wavePractice?.prompt(s,pacing);
+          q('[data-dimension]').textContent=reading?.label||pairing.name;
           q('[data-prompt]').textContent=reading?.prompt||pairing.why;
           q('[data-next-step]').textContent=reading?.cue||pairing.check;
         }else{
@@ -2948,6 +2985,7 @@
           q('[data-prompt]').textContent=firstLociEntry ? step.first : lesson.prompt;
           q('[data-next-step]').textContent=firstLociEntry || stage.id==='circle' ? '' : 'Choose one cue on the shape to practise on this visit.';
         }
+        if(lesson && active && !firstLociEntry)q('[data-next-step]').textContent=lesson[phase];
         if(finished){
           q('[data-signal-questions]').hidden=true;
           q('[data-prompt]').textContent=stage.id==='open-streaming'||exercise!=='unitive'?'Rest in your own rhythm.':'Keep your last entry. Rest in your own rhythm.';
@@ -2966,22 +3004,30 @@
         progressBar.setAttribute('aria-valuenow',percent);
       }
     }
-    function setStage(id,mode) {
+    function setStage(id,mode,tier=level) {
       const next=resolveStage(id);
-      if (next.id===stage.id) {
+      if (next.id===stage.id && tier===level) {
         if (mode!==undefined) showRoute(mode);
         return;
       }
       end();clock=null;stage=next;
+      if(tier!==level) {
+        level=tier;
+        profile=profileFor(level);
+        ({store,drafts,waveSettings}=profile);
+        unlockedLoci=readLociProgress();
+        lociStep=permittedLociStep(mode);
+        frequencyModule=mode==='transmutation'||mode==='heart'?mode:'integrated';
+      }
       lociExampleIndex=Math.max(0,D.STAGES.findIndex(item=>item.id===stage.id));
       resetSignalSelection();peek=null;lastPrompt='';announcement='';
       if (mode===undefined) render();
       else showRoute(mode,true);
     }
-    function storageChanged(event){if(event.key===root.FormTrainingStore.STORAGE_KEY||event.key===null){pause();save(store.data);renderStorage();message('Another tab changed the saved record. Your existing data is preserved; practice can continue without saving.');}}
+    function storageChanged(event){if(event.key===root.FormTrainingStore.storageKey(level)||event.key===null){pause();save(store.data);renderStorage();message('Another tab changed the saved record. Your existing data is preserved; practice can continue without saving.');}}
     if (exercise === 'unitive' && initialExercise !== routeMode()) onExerciseChange(routeMode());
     render();root.addEventListener('storage',storageChanged);
-    return {setStage,pause,showRoute,routeMode,showWave(){if(exercise!=='stream')q('[data-exercise="stream"]').click();},showOpen(){if(exercise!=='open')q('[data-exercise="open"]').click();},hasDraft:()=>dirty()||unsaved,destroy(){walkthroughGeneration++;pause();if(agencyMap)agencyMap.destroy();clearInterval(interval);audio.destroy();testAudio.destroy();root.removeEventListener('storage',storageChanged);}};
+    return {get level(){return level;},setStage,pause,showRoute,routeMode,showWave(){if(exercise!=='stream')q('[data-exercise="stream"]').click();},showOpen(){if(exercise!=='open')q('[data-exercise="open"]').click();},hasDraft:dirty,destroy(){walkthroughGeneration++;pause();if(agencyMap)agencyMap.destroy();clearInterval(interval);audio.destroy();testAudio.destroy();root.removeEventListener('storage',storageChanged);}};
   }
   root.FormTraining = Object.freeze({mount});
 })(typeof window !== 'undefined' ? window : globalThis);

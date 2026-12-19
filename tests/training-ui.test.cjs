@@ -143,7 +143,7 @@ function harness(options = {}) {
     removeEventListener(type, callback) { events.get(type)?.delete(callback); }
   });
   vm.runInContext('window = globalThis;', browser);
-  for (const filename of ['wave-examples.js', 'wave-models.js', 'wave-practice.js', 'agency-practice.js', 'agency-map.js', 'relational-models.js', 'model-view.js', 'shape-practice.js', 'exercises.js', 'training-store.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', filename), 'utf8'), browser, { filename });
+  for (const filename of ['practice-levels.js', 'wave-examples.js', 'wave-models.js', 'wave-practice.js', 'agency-practice.js', 'agency-map.js', 'relational-models.js', 'model-view.js', 'shape-practice.js', 'exercises.js', 'training-store.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', filename), 'utf8'), browser, { filename });
   if (options.loadReference) {
     const models = browser.FormRelationalModels, view = browser.FormModelView;
     browser.FormRelationalModels = undefined;
@@ -158,7 +158,7 @@ function harness(options = {}) {
   browser.FormGeometry = { meshFor, miniIcon: (stageId, size) => '<svg aria-hidden="true" data-stage="'+stageId+'" width="'+size+'"></svg>' };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/training.js'), 'utf8'), browser, { filename: 'training.js' });
   const host = new Element(), changes = [], routes = [];
-  const app = browser.FormTraining.mount({ root: host, stageId: options.stageId || 'circle', initialExercise: options.initialExercise ?? 'wave', onStageChange: id => changes.push(id), onExerciseChange: route => routes.push(route) });
+  const app = browser.FormTraining.mount({ root: host, level:options.level, stageId: options.stageId || 'circle', initialExercise: options.initialExercise ?? 'wave', onStageChange: id => changes.push(id), onExerciseChange: route => routes.push(route) });
   const q = selector => { const element = host.querySelector(selector); assert.ok(element, 'Missing UI control: ' + selector); return element; };
   function type(selector, value) { const element = q(selector); assert.equal(element.readOnly, false, 'Cannot type into a committed field'); element.value = value; element.dispatch('input'); }
   function choose(selector, value) { const element = q(selector); element.value = value; element.dispatch('change'); }
@@ -561,9 +561,10 @@ test('all fourteen shapes expose all three applications and readiness remains re
     for (const exercise of ['stream', 'heart', 'body']) {
       page.selectExercise(exercise);
       assert.equal(page.q(exercise === 'heart' ? '[data-frequency-module="heart"]' : '[data-exercise="' + exercise + '"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(page.q('[data-readiness]').hidden, false);
       const check = page.q('[data-ready]'); check.checked = true; check.dispatch('change');
       assert.equal(page.data().readiness[id][exercise], true);
-      for (const selector of ['[data-return]', '[data-readiness]', '.training-record', '.training-attribution']) {
+      for (const selector of ['[data-return]', '.training-record', '.training-attribution']) {
         assert.equal(page.q(selector).hidden, true, id + ' / ' + exercise + ': removed section stays out of the rendered UI');
       }
 
@@ -1653,4 +1654,113 @@ test('Wave modes and independent notes can change while the practice clock runs'
   click('[data-wp-free]');
   assert.equal(q('[data-wp-note]').value,'S↑ ⇒ W↓');
   page.app.destroy();
+});
+
+test('three levels share the full sequence beneath the five tasks, with level-specific teaching', () => {
+  const {STAGES}=require('../src/shape-practice.js');
+  const page=harness({initialExercise:''});
+  const {q,host}=page;
+  const examples=new Map();
+  for(const tier of ['beginner','intermediate','advanced']) {
+    for(const route of ['','frequency','heart','transmutation','wave','oscillatory','open']){
+      for(const [index,stage] of STAGES.entries()){
+        page.app.setStage(stage.id,route,tier);
+        assert.equal(page.app.level,tier);
+        assert.equal(q('[data-practice-surface]').dataset.practiceLevel,tier);
+        const sections=q('[data-practice-surface]').children;
+        assert.ok(sections.indexOf(q('.training-exercises'))<sections.indexOf(q('.shape-path')));
+        assert.equal(host.querySelectorAll('[data-exercise]').length,5);
+        const path=host.querySelectorAll('[data-pick-shape]');
+        assert.deepEqual(path.map(b=>b.dataset.pickShape),STAGES.map(s=>s.id));
+        assert.equal(path[index].getAttribute('aria-pressed'),'true');
+        assert.equal(q('[data-shape]').value,stage.id);
+        assert.equal(q('.training-page-symbol').querySelector('svg').dataset.stage,stage.id);
+        const instruction=q(route==='wave'?'.wp-breaths':'.task-guide').textContent;
+        assert.doesNotMatch(instruction,/undefined|NaN/);
+        const key=route+':'+stage.id;
+        if(!examples.has(key))examples.set(key,new Set());
+        examples.get(key).add(instruction);
+      }
+    }
+  }
+  for(const [key,set] of examples)assert.equal(set.size,3,key);
+  page.app.destroy();
+});
+
+test('Wave changes the operation at each level and counts guided breaths independently of the shape, examples and study steps',()=>{
+  const page=harness(),{q,click,choose,advance}=page;
+  for(const [tier,mode] of [['beginner','Intuitive'],['intermediate','Integrated'],['advanced','Symbolic']]){
+    page.app.setStage('cube','wave',tier);
+    assert.equal(q('[data-wp-mode="'+mode+'"]').getAttribute('aria-pressed'),'true');
+    choose('[data-wp-lag]','2');
+    click('[data-wp-open]');click('[data-wp-check]');
+    const example=q('[data-wp-comparison]').textContent;
+    assert.match(example,/Exhale 3 · Return to breath 1/);
+    assert.equal(example.includes('X = '),tier==='advanced');
+    click('[data-wp-use]');
+    click('[data-start-orb]');
+    assert.equal(q('[data-wp-lag]').disabled,true);
+    assert.match(q('[data-next-step]').textContent,/Breath 1 · Inhale/);
+    click('[data-wp-next]');
+    advance(5);
+    assert.match(q('[data-next-step]').textContent,/First comparison on breath 3/);
+    advance(10);
+    assert.match(q('[data-next-step]').textContent,/Breath 2 · Exhale/);
+    advance(10);
+    const comparison=q('[data-next-step]').textContent;
+    assert.match(comparison,/Compare breath 3 with breath 1/);
+    assert.equal(comparison.includes('equation'),tier==='advanced');
+    click('[data-pause]');advance(180);
+    assert.equal(q('[data-next-step]').textContent,comparison);
+    click('[data-pause]');advance(10);
+    assert.match(q('[data-next-step]').textContent,/Compare breath 4 with breath 2/);
+    click('[data-live-pace]');advance(30);
+    assert.match(q('[data-next-step]').textContent,/Inhale.*Exhale/);
+    click('[data-live-pace]');
+    assert.match(q('[data-next-step]').textContent,/Breath 1 · Inhale/);
+    click('[data-end]');
+    assert.equal(q('[data-wp-lag]').disabled,false);
+    assert.equal(q('[data-path-count]').textContent,'0 of 14 mastered');
+  }
+  page.app.destroy();
+});
+
+test('mastery, guided distances and drafts stay with the chosen level and task, including after a return home',()=>{
+  const page=harness(),{q,choose,type,app}=page;
+  const toggle=()=>{const check=q('[data-ready]');check.checked=!check.checked;check.dispatch('change');};
+  type('[data-wp-note]','One link');
+  choose('[data-wp-lag]','3');
+  for(const shape of require('../src/shape-practice.js').STAGES){
+    app.setStage(shape.id,'wave','beginner');
+    toggle();
+  }
+  assert.equal(q('[data-path-count]').textContent,'All 14 mastered');
+  assert.match(q('.shape-result').textContent,/Level complete/);
+  app.setStage('sphere','open','beginner');
+  assert.equal(q('[data-ready]').checked,false);
+  toggle();
+  app.setStage('sphere','wave','beginner');
+  toggle();
+  assert.equal(q('[data-path-count]').textContent,'13 of 14 mastered');
+  assert.equal(page.data().readiness.sphere.open,true);
+  app.setStage('circle','wave','advanced');
+  assert.equal(q('[data-ready]').checked,false);
+  assert.equal(q('[data-wp-note]').value,'');
+  assert.equal(q('[data-wp-lag]').value,'1');
+  toggle();
+  type('[data-wp-note]','R₃ = T(R₁)');
+  app.setStage('circle','','advanced');
+  assert.equal(q('[data-ready]').checked,false);
+  app.setStage('circle','wave','intermediate');
+  assert.equal(q('[data-path-count]').textContent,'0 of 14 mastered');
+  app.setStage('circle','wave','beginner');
+  assert.equal(q('[data-wp-note]').value,'One link');
+  assert.equal(q('[data-wp-lag]').value,'3');
+  app.setStage('circle','wave','advanced');
+  assert.equal(q('[data-wp-note]').value,'R₃ = T(R₁)');
+  const fresh=harness({records:page.raw,level:'advanced'});
+  assert.equal(fresh.q('[data-ready]').checked,true);
+  assert.equal(fresh.q('[data-path-count]').textContent,'1 of 14 mastered');
+  assert.equal(fresh.q('[data-wp-note]').value,'');
+  app.destroy();fresh.app.destroy();
 });

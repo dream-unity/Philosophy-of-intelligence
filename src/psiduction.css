@@ -396,3 +396,76 @@
 #training-root [data-wp-whole],#training-root p.wp-chain {font:500 18px/1.6 var(--serif);color:#224e49;white-space:normal}
 #training-root .wp-roles {margin:14px 0}
 #training-root [data-wp-restore] {min-height:44px}
+
+/* Unity Psiduction · level, task and shape */
+#main:has(#view-journey[hidden]) .home-download-nav {display:none}
+#view-practice {padding-top:max(10px,env(safe-area-inset-top));scroll-margin-top:0}
+#view-practice::before {display:none}
+#training-root .training-topline {align-items:center;margin:0 0 6px}
+#training-root .training-topline .back-link {display:inline-flex;align-items:center;min-height:44px;font:16px var(--serif);color:#463e30}
+#training-root .current-level {font:600 14px/1.25 var(--serif);text-transform:uppercase;letter-spacing:.13em;color:#224e49}
+#training-root [data-practice-surface] > .training-exercises {border-color:#a29882;margin-bottom:16px;border-radius:4px}
+#training-root [data-exercise] {font:16px/1.3 var(--serif);padding:11px 7px;background:#fffaf42b}
+#training-root [data-exercise][aria-pressed=true] {color:#fffbf1;background:#284c46;box-shadow:none}
+#training-root [data-exercise]:not([aria-pressed=true]):hover {background:#f9f4e5}
+#training-root :is([data-pick-shape],[data-exercise]):focus-visible {outline:2px solid #8b4b23;outline-offset:-3px}
+#training-root [data-exercise][aria-pressed=true]:focus-visible {outline-color:#fff}
+.shape-path {padding-bottom:12px;border-bottom:1px solid var(--line);margin:auto}
+.shape-path-heading,.shape-result {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.shape-path-heading {margin-bottom:8px}
+#training-root .shape-path-heading [data-shape] {font:16px/1.3 var(--serif);width:218px;min-height:40px;padding:7px 6px;background:#fff9ed54;border:1px solid #aba089;color:var(--ink)}
+.shape-path-heading [data-path-count] {font:15px/1.4 var(--serif);color:#594e3b;font-variant-numeric:tabular-nums}
+.shape-sequence {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.shape-sequence button {
+  display:grid;position:relative;grid-template-columns:auto minmax(0,1fr);align-items:center;justify-items:start;
+  padding:5px 4px 5px 1px;min-width:0;min-height:54px;border:1px solid transparent;
+  background:transparent;border-radius:3px;cursor:pointer;color:var(--ink);font:14px/1.15 var(--serif);text-align:left
+}
+.shape-sequence .shape-ink {display:block;width:clamp(34px,4.1vw,50px);aspect-ratio:1}
+.shape-ink svg {display:block;width:100%;height:100%}
+.shape-sequence .shape-index {display:none}
+.shape-sequence .shape-caption {overflow-wrap:anywhere}
+.shape-sequence button:hover {background:#fff9e767;border-color:#c0b69d}
+.shape-sequence button[aria-pressed=true] {box-shadow:inset 0 -2px #284c46;border-color:#708579;background:#fbf8eb;color:#1a4340}
+.shape-sequence .mastered::after {content:'✓';position:absolute;right:1px;top:1px;font-size:12px;line-height:1.1;color:#224e49;font-weight:bold}
+#training-root .task-guide {max-width:72ch;margin:20px auto 14px;text-align:center;text-wrap:pretty}
+#training-root .task-guide h3 {margin:0 0 6px;font:600 21px/1.2 var(--serif);color:#224e49}
+#training-root .task-guide p {margin:0;font:17px/1.5 var(--serif)}
+#training-root .task-example {padding:12px 16px;border-left:2px solid #54736b;background:#fffaeb55}
+#training-root .task-example strong {display:block;margin-bottom:5px;color:#224e49}
+#training-root .shape-result {border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+#training-root .shape-result .training-check {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font:16px/1.35 var(--serif)}
+#training-root .shape-result input {accent-color:#224e49;width:18px;height:18px;flex-shrink:0;margin:0}
+#training-root .shape-result :is(.text-button,.text-link) {font:16px/1.35 var(--serif);color:#224e49;min-height:44px;text-decoration:underline;text-underline-offset:4px}
+#training-root .training-body-steps {justify-content:center}
+@media(max-width:1080px) {
+  .shape-sequence button {grid-template-columns:1fr;justify-items:center;padding:3px 0 5px;text-align:center;align-content:start}
+  .shape-sequence .shape-ink {width:42px}
+  .shape-sequence .shape-caption {font-size:13px}
+}
+@media(max-width:850px) {
+  .shape-sequence .shape-caption {display:none}
+  .shape-sequence .shape-index {display:block;font:12px/1.1 var(--serif);font-variant-numeric:tabular-nums;order:2}
+  .shape-sequence .shape-ink {width:min(100%,45px)}
+  .shape-sequence button {align-content:center;justify-items:center;padding:0 0 5px}
+  .shape-sequence .mastered::after {font-size:11px;top:0;right:0}
+  #training-root [data-exercise] {font-size:clamp(14px,2vw,16px)}
+}
+@media(max-width:580px) {
+  #view-practice {padding-inline:14px}
+  #training-root .current-level {font-size:12px}
+  #training-root .training-topline .back-link {font-size:15px}
+  #training-root .training-category-title {font-size:18px;letter-spacing:.16em}
+  #training-root .shape-path-heading [data-shape] {font-size:15px;width:min(49vw,190px);min-height:44px}
+  .shape-sequence {gap:2px}
+  .shape-path-heading [data-path-count] {font-size:13px}
+  .shape-sequence .shape-ink {width:min(100%,40px)}
+  #training-root .practice-poem {font-size:16px;line-height:1.45;margin:20px auto}
+  #training-root .training-cue .training-fine {font-size:14px!important}
+  #training-root .task-guide p {font-size:16px}
+  #training-root .shape-result {justify-content:center}
+}
+@media(max-width:355px) {
+  #training-root [data-exercise] {font-size:13px;padding-inline:2px}
+  .shape-path-heading [data-path-count] {font-size:12px}
+}

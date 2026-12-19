@@ -112,7 +112,13 @@
     return { schemaVersion: 1, entries, sessions, readiness };
   }
 
-  function createStore(storage) {
+  // Keep the original local record intact and available on the entry path.
+  function storageKey(level) {
+    return ['intermediate','advanced'].includes(level) ? STORAGE_KEY + '.' + level : STORAGE_KEY;
+  }
+
+  function createStore(storage, level) {
+    const key = storageKey(level);
     let data = empty(), baseline = null, originalRaw = null, warning = '', writable = false, blocked = false;
     const available = !!storage && typeof storage.getItem === 'function' && typeof storage.setItem === 'function';
     function result(ok, error) { return { ok, error: error || null }; }
@@ -124,7 +130,7 @@
     function reload() {
       if (!available) return memoryWarning('Browser storage is unavailable.');
       let raw;
-      try { raw = storage.getItem(STORAGE_KEY); }
+      try { raw = storage.getItem(key); }
       catch (_) { return memoryWarning('Browser storage could not be read.'); }
       if (raw === undefined) raw = null;
       originalRaw = raw;
@@ -157,7 +163,7 @@
       if (blocked) return result(false, warning);
       if (!available) return memoryWarning('Browser storage is unavailable.');
       let current;
-      try { current = storage.getItem(STORAGE_KEY); }
+      try { current = storage.getItem(key); }
       catch (_) { return memoryWarning('Browser storage could not be checked before saving.'); }
       if (current === undefined) current = null;
       if (current !== baseline) {
@@ -166,7 +172,7 @@
         return result(false, warning);
       }
       const encoded = JSON.stringify(data);
-      try { storage.setItem(STORAGE_KEY, encoded); }
+      try { storage.setItem(key, encoded); }
       catch (_) { return memoryWarning('Browser storage did not save this change; it may be full or unavailable.'); }
       baseline = encoded; originalRaw = encoded; warning = ''; writable = true;
       return result(true);
@@ -176,8 +182,8 @@
       // No other key (including the old quiz progress) is ever removed.
       if (available) {
         try {
-          if (typeof storage.removeItem === 'function') storage.removeItem(STORAGE_KEY);
-          else storage.setItem(STORAGE_KEY, JSON.stringify(empty()));
+          if (typeof storage.removeItem === 'function') storage.removeItem(key);
+          else storage.setItem(key, JSON.stringify(empty()));
         } catch (_) { return memoryWarning('Manual practice could not be erased from browser storage.'); }
         baseline = typeof storage.removeItem === 'function' ? null : JSON.stringify(empty());
         data = empty(); originalRaw = baseline; blocked = false; writable = true; warning = '';
@@ -197,5 +203,5 @@
       save, exportJSON: () => JSON.stringify(data, null, 2), reset, reload
     };
   }
-  return { STORAGE_KEY, STAGE_IDS, EXERCISES, LIMITS, createStore };
+  return { STORAGE_KEY, STAGE_IDS, EXERCISES, LIMITS, storageKey, createStore };
 });

@@ -4,46 +4,36 @@ A manual practice of organising relationships in the stream of consciousness.
 
 [Open the site](https://www.philosophyofintelligence.life/) · [Practice guide](docs/PRACTICE_GUIDE.md) · [Offline edition](dist/Philosophy-of-Intelligence-Offline.html)
 
-The fourteen shapes reveal one shared practice section beneath the homepage introduction for **Consciousness Stream**, **Heart-Coherence** and **Body-Sensation Mapping**. The metronome stays hidden until a shape is selected. The logo, song, shape grid and introduction remain on the page; the shape selector changes the same practice in place. Brief teaching appears directly beside the metronome: inhale selects the shape's relationships; exhale stores the current selection before recall, comparison and annotation. Settings and Start sit below it.
+## Start a practice
 
-Changing shapes ends the previous practice period and keeps its shape attribution, while preserving unfinished notes and timing/sound choices. Selecting the same shape scrolls back to it without restarting. Earlier observations and the theory are expandable sections below practice; existing shape links still open the corresponding inline section.
+Choose **Beginner**, **Intermediate** or **Advanced** on the home page. Under **Unity Psiduction**, choose a task and then one of the fourteen shapes beneath it. **Back to levels** returns to the three choices. You can practise [Beginner Wave at Circle](https://www.philosophyofintelligence.life/#practice/beginner/wave/circle) and [Advanced Signal at Triangle](https://www.philosophyofintelligence.life/#practice/advanced/signal/triangle) independently.
 
-The optional **Explore the example · four entries** reference sits below the exercise. Its guided rehearsal and entry selector update the full diagram and relationship register together. Advance when ready; the pacer never advances the rehearsal or records an observation. Own rhythm shows both phase instructions together. Heart and body prompts retain their exercise context alongside the selected shape's instruction.
+Each level runs from Circle through Sphere. Beginner starts with noticing, Intermediate asks you to identify relationships deliberately, and Advanced invites you to develop symbols for those relationships. The shape sets the structure within each task. Mark a shape as mastered when you can do the exercise comfortably. You can undo that choice. Completing all fourteen marks the level complete for that task. All levels and shapes are available from the start.
 
-## The method
+| Task | What to practise |
+| --- | --- |
+| Signal Psiduction | Follow bodily sensations. Each shape adds a dimension of attention to the sequence. |
+| Frequency Psiduction | Explore a felt state through Heart Activation, Transmutation and Frequency Practice. |
+| Wave Psiduction | Compare relationships in your stream across breaths. Each shape has five worked situations. |
+| Oscillatory Psiduction | Place experiences in a memory palace, connect their cues and practise returning. |
+| Synchronised Psiduction | Let these skills arise together as your stream unfolds. The selected shape supplies an optional cue. |
 
-1. **Inhale: receive and choose.** Select the current meaningful relationship or relational model.
-2. **Exhale: encode first.** Preserve that selection at a distinct memory-palace address.
-3. **Then retrieve.** Return to the exact earlier entry selected by the chosen lag.
-4. **Compare and annotate.** Keep the current source, earlier source and interpretation distinguishable. Preserve both entries.
+### Wave N-back
 
-Circle is one explicit meaningful relationship: **ocean contains boat**. Two participants make one relationship, not two. At Half-circle, select two meanings together: **ocean contains boat** and **boat enables passage across ocean**. The circular frame adds no self-loop. Later forms use a declared number and organisation of substantive relationships; lists of objects or properties do not complete them. Palace addresses, retrieval and historical comparison do not add to the current source's shape count. All shapes remain available; readiness is a reversible personal assessment, not an automatic award.
+Set the distance from 1 to 10 breaths before starting. A full inhale and exhale count as one breath. At 2-back, keep the first two experiences. On the third exhale compare the third relationship with the first. On the fourth, compare the fourth with the second. Look for what holds, changes or reverses, even when the objects differ.
 
-## Three practice settings
+At Beginner, let a scene arise on the inhale and notice its connections on the exhale. At Intermediate, find the relationships on the inhale. At Advanced, express them symbolically on the inhale, then hold both structures together on the exhale and express their relationship as a transformation or equation. The [practice guide](docs/PRACTICE_GUIDE.md) walks through a complete example.
 
-| Setting | Material and timing | Available minutes |
-| --- | --- | --- |
-| Consciousness Stream | Inner images, words, remembered sounds and other mental contents; optional paced or natural breathing. | 15, 30, 60 |
-| Heart-Coherence | Retained heart-focused, heart-feeling and deepening phases; transitions at 33% and 66%. | 15, 30, 60, 120, 180 |
-| Body-Sensation Mapping | Seven dimensions, each lasting 30 seconds before the sequence repeats. | 15, 30, 60 |
+The paced guide shows the current breath and the earlier one to retrieve. With **My own rhythm**, count silently. The **Intuitive**, **Integrated** and **Symbolic** controls change how the examples appear. The six study steps advance manually and leave the breath count alone.
 
-Every exercise opens with its first instruction visible before the timer starts. Set the length, breathing mode and inhale/exhale timing directly below the preview; expand Sound settings for ambient sound and bell volume. One **Start** button applies these settings and starts practice. Stream and heart default to a five-second phase guide (or your saved timing); body defaults to natural breathing. Bells and ambient sound are enabled but stay silent until Start or Test bell. Pause, end or follow your own rhythm; the task does not require finishing a thought within one breath.
+## Development notes
 
-Larger worked models are prepared constructions, not instructions to discover thirty or 120 new relationships in one breath. Their registers make the declared contents inspectable.
-
-Honest partial selections can be encoded and compared without claiming completion of the selected shape.
-
-## Returns and private notes
-
-The app uses **N-back over committed observations**, with a distance of one to four entries in the same shape, exercise and stream. A timer does not count actual breaths or create observations. One-entry-back coincides with one-breath-back only when one complete entry is made on every consecutive breath.
-
-When history exists, the form first locks the current source and lag. Only then can the recollection be recorded; revealing the original locks that recollection. Comparison and correction follow. Draft locks are not a save: the complete entry is committed afterwards. Initial entries seed history without inventing a target.
-
-Current records use `poi.manual-practice.v1`. Existing heart/body records remain compatible; loading them does not automatically rewrite storage. Observations are append-only, with limits of 500 observations, 500 practice periods and 3,000 characters per text field. Overflow is rejected rather than silently trimmed.
-
-The practice-record download includes committed private notes and assessments, not drafts or active timers. Drafts survive in-app navigation, not a reload. Export accepted in-tab work if persistence fails. Corrupt data and competing tab versions retain recovery/export paths. Reload and reset are explicit controls. If a saved reload removes a locked return's exact target, a separate recovery download preserves that unfinished return before new history begins; the target is never silently substituted. There is no current-practice import or individual observation deletion.
-
-The separate **Archive** retains its `form.progress.v1` data and backup controls. Removing old lesson engines does not erase those records or resume an archived mission.
+- The practice route is `#practice/<level>/<task>/<shape>`. A level alone opens Signal at Circle. Earlier bookmarks such as `#practice/circle/wave` open the same task and shape at Beginner. The engine loads separately from the landing page.
+- `src/training.js` manages the shared practice controller, task selection, breath guide and mastery. `src/practice-levels.js` supplies cues for the other four tasks. `src/wave-practice.js` connects the breath count to the reader, with examples and mesh models in `src/wave-examples.js` and `src/wave-models.js`.
+- Mastery is keyed by level, task and shape. Frequency modules share a mastery mark, as do Oscillatory steps. Oscillatory lesson unlocks are separate for each level. Breath timing is shared across levels.
+- Beginner retains the original `poi.manual-practice.v1` browser record. Intermediate and Advanced append `.intermediate` and `.advanced` respectively. Older heart and body records load without an automatic rewrite. The earlier observations archive uses `form.progress.v1` with its own backup controls. These records stay on the device.
+- The visible Wave symbol pad holds temporary notes for each level, shape, situation and step. Reloading clears them. The older private notebook, practice record controls and four-turn rehearsal are hidden. The **Learn more** button is currently disabled.
+- The retained notebook code counts one to four committed entries within the same shape, exercise and stream. It locks the current source and lag before recall, then locks recollection before revealing the earlier source. Saved observations are append-only. Validation protects the exact target and preserves existing records on conflicts or invalid input. Each level allows up to 500 observations and 500 sessions, with 3,000 characters per text field. At session capacity, timed practice continues without adding another period.
 
 ## Run and develop
 
@@ -53,7 +43,7 @@ No account, API key or npm installation is required. Use Node.js 20 or later for
 python3 -m http.server 8000
 ```
 
-Open [http://localhost:8000](http://localhost:8000), or use the offline edition. Browser profiles and origins have separate storage; export before moving between them.
+Open [http://localhost:8000](http://localhost:8000), or use the offline edition. Browser profiles and origins have separate storage.
 
 ```bash
 npm test
@@ -71,5 +61,5 @@ The teaching follows the revised project manual and working conventions. Shapes 
 
 ### Homepage song
 
-The homepage includes the **Philosophy of Intelligence** song. Press Play to start; it does not autoplay on arrival. The same player stays mounted during shape navigation, with pause and seeking independent of the breathing bell. The provider footer is clipped and the separate provider link is removed. The iframe sandbox allows playback scripts but denies popups and top-level navigation, so its links cannot open Suno. Suno still serves the player and audio, so an internet connection is required. The offline editions show a short availability note instead of loading the remote player.
+The homepage includes the **Philosophy of Intelligence** song. Press Play to start. The player stays mounted while you practise. Return to the home page to pause or seek independently of the breathing bell. The provider footer is clipped and the separate provider link is removed. The iframe sandbox allows playback scripts but denies popups and top-level navigation, so its links cannot open Suno. Suno still serves the player and audio, so an internet connection is required. The offline editions show a short availability note instead of loading the remote player.
 

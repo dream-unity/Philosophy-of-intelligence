@@ -1,99 +1,102 @@
-# Practising relationships through the shapes
+# Practising Unity Psiduction
 
-Choose a shape and Consciousness Stream, Heart-Coherence or Body-Sensation Mapping. Read the theory and four worked cycles. All fourteen shapes remain available.
+Choose **Beginner**, **Intermediate** or **Advanced** on the [home page](https://www.philosophyofintelligence.life/). Under **Unity Psiduction**, select a task. Choose a shape from the drawings beneath the tasks or use the **Shape** menu. Open **How to practise** for the current example and instructions.
 
-## Wave Psiduction
+You can change tasks within a level. To change levels, choose **Back to levels**. For example, you can practise Beginner Wave and Advanced Signal in the same visit. Every level includes the full sequence from Circle through Sphere.
 
-Choose a shape and **Wave Psiduction**. Begin with your own stream or select **See 5 worked examples**. Each of the fourteen shapes offers five different situations. Open a situation, inspect its labelled diagram and try predicting the change before you reveal the worked answer.
+## Find your task
 
-- **Intuitive** follows the experience in words and imagery.
-- **Symbolic** gives each participant a short name and each link a compact expression. Open **Read aloud** to check the meaning.
-- **Integrated** presents both readings together. This is the starting mode.
+| Task | Try this |
+| --- | --- |
+| Signal Psiduction | Notice your feet on the floor. Follow the highlighted dimension of bodily experience on each breath. Circle begins with awareness. Half-circle adds attention. Later shapes gradually extend the sequence to fourteen dimensions. |
+| Frequency Psiduction | In **Heart Activation**, attend to a feeling of love. In **Transmutation**, follow the highlighted qualities as their emphasis changes. In **Frequency Practice**, notice how qualities such as warmth and tenderness coexist or change. |
+| Wave Psiduction | Compare relationships in your stream with those from an earlier breath. Try the exercise below. |
+| Oscillatory Psiduction | Give an experience a place in your memory palace and practise retrieving it from a cue. |
+| Synchronised Psiduction | Follow your stream freely. A memory may bring a bodily response, a change in feeling and another connection. Use the selected shape as a cue if it fits. |
 
-For Circle, compare two matching puddles after the same time under the same conditions except for light. In the example the sunnier one has less water left. Call sunlight S and water left W. Read S↑ ⇒ W↓ as “S up, W down under this rule”. This does not establish a proportional law, and less water alone cannot identify the cause. For Half-circle, keep both participants and find a second independent relation.
+At Beginner, notice what arises. At Intermediate, deliberately identify a relationship. At Advanced, invent shorthand to express the pattern and how it changes. For instance, you might first notice pressure on your shoulder, then compare its strength at the beginning and end of a breath, then express the easing as **P(end) < P(start)**.
 
-Select **Practise this situation** to move its links to the numbered controls. You can use the clock or work at your own pace. The six steps advance manually, so that you decide how long to spend on each.
+## Your first Wave N-back
+
+Open [Beginner Wave at Circle](https://www.philosophyofintelligence.life/#practice/beginner/wave/circle). Choose **1-back**. Let a scene, sound, feeling or thought arise. Keep one connection from the first breath. On the second exhale, hold the new connection alongside the first. How are they alike? Where do they differ? On the third, compare with the second. Continue one breath at a time.
+
+**Wave N-back** sets the distance from 1 to 10 breaths independently of the shape and level. Each inhale and exhale together count as one breath. Keep the first N experiences before trying a return. The paced guide names the breaths to compare. With **My own rhythm**, count silently. If you lose the earlier link, let it pass and keep the present one.
+
+| Level | Inhale | Exhale |
+| --- | --- | --- |
+| Beginner | Let the moment unfold freely. | Notice a connection. Once you have enough history, compare it with the one N breaths ago. |
+| Intermediate | Deliberately identify the parts and how they relate. | Keep the current link in mind. Recover the earlier one, pair the roles and find what holds, changes or reverses. |
+| Advanced | Give the current relationships symbols and keep their meanings together. | Hold both expressions at once. Represent the relationship between them with your own rule, transformation or equation. |
+
+### Four breaths at 2-back
+
+1. Picture a house on a cold morning. Its insulation slows heat loss.
+2. Hear a bell grow quieter as the sound fades. Keep this connection too.
+3. Picture a dog in winter. On the exhale, return to the house. Fur and insulation both slow heat loss. One grows with the animal and the other is fitted to a building.
+4. Watch ripples weaken after a stone lands. On the exhale, return to the bell. Both diminish over time, though one change is heard and the other seen.
+
+At Advanced, let H and F stand for the thicknesses of insulation and fur. Let L be heat lost over a fixed time, holding other conditions steady within each example. On breath 1 form **X = (H↑ ⇒ L↓)**. On breath 3 form **Y = (F↑ ⇒ L↓)**. On that exhale express the comparison as **Y = T(X)**, where T substitutes F for H and preserves the direction of change. The losses may differ in size. Try defining a transformation for the bell and the ripples.
+
+### Compare two returns at once
+
+For an Advanced variation, imagine more sunlight with less water left, then more rain with more water collected, then a wider drain with less water left. Hold the starting amounts and observation times fixed within each comparison. Use −1 for opposing changes and +1 for changes in the same direction. The signs for the three breaths are **−1, +1, −1**.
+
+On the third exhale, multiply the current sign by the sign from N breaths earlier. Call the result C(N). The 2-back pair agrees, so **C(2) = +1**. The 1-back pair differs, so **C(1) = −1**. One equation describes how the two comparisons relate on this breath, **C(2) = −C(1)**. Which change to the middle scene would make the comparisons agree?
+
+### Explore the five situations for any shape
+
+Choose **See 5 worked examples**. Inspect a link, predict the change, then select **Reveal worked answer** to see a comparison at your level and distance. **Intuitive** shows words, **Integrated** pairs words with symbols and **Symbolic** shows shorthand with a **Read aloud** explanation. These displays initially correspond to Beginner, Intermediate and Advanced respectively. You can switch displays while keeping your level.
+
+In **Two puddles at noon**, the puddles start with equal amounts of water. After ten minutes under otherwise equal conditions, the sunnier one holds less. With S for sunlight and W for water left, **S↑ ⇒ W↓** captures the direction of this comparison. What changes if you shade that puddle instead?
+
+Choose **Practise this situation** to place its links on the numbered controls. Advance the six study steps whenever you wish. They run independently of the breath count.
 
 1. **Notice** one precise relationship.
-2. **Hold together** the parts and then the connected links. Retain each relationship as you introduce another.
-3. **Change** one part. Follow the consequences, including what stays fixed or uncertain.
-4. **Trace back** from the result. Consider more than one possible explanation.
-5. **Compress** links into a short name X. Try combining X with a second group Y.
-6. **Reopen** your model from memory. Check the original links and transfer the structure to a new scene.
+2. **Hold together** the connected links as you introduce another.
+3. **Change** one part. Follow what changes, what stays fixed and what remains uncertain.
+4. **Trace back** from a result. Could another starting point also fit?
+5. **Compress** a group of links into a name such as X.
+6. **Reopen** the group from memory and check its original links.
 
-The optional writing area keeps separate notes for each step, shape and situation during this page visit. Reloading clears these practice notes. **Return to my own stream** restores the teaching chair and original register.
+**Practise with your own symbols** keeps temporary notes separately for each level, shape, situation and step. Copy anything you want to keep before reloading or leaving the page. **Return to my own stream** restores the teaching chair and original links.
 
-The small diagrams show selected relationships, so a connection need not imply causation. For large models each numbered control on the practice shape selects a group of ten edges. In the reader choose any individual link to bring it to the front. Its V labels are endpoints and its F labels identify the two adjoining faces. A Dodecahedron links adjacent regions through a shared boundary. An Icosahedron lets you switch between following and crossing an edge. A Geodesic sphere resolves details between original samples. Sphere uses the same mesh to test a rule across the entire system. Work on one patch at a time and expand only as far as you can still reconstruct the links.
+## Wave shapes
 
-## One complete return in Oscillatory Psiduction
+The counts describe the links within one scene. A comparison with a previous breath or a place in your memory palace adds no extra link to that scene.
 
-1. **Inhale: receive and choose** the meaningful relationship or relational model actually available.
-2. **Exhale: encode first** at a distinct address in your imagined home or another palace.
-3. **Then retrieve** the exact earlier entry required by the chosen lag.
-4. **Compare and annotate**, keeping both sources unchanged and uncertainty explicit.
-
-The first entry seeds history when there is no earlier target. Every shape uses this complete procedure.
-
-At Circle, ocean and boat can remain in the same imagined scene. On the first inhale, select **ocean contains boat**; encode that one relationship at the doorway on the exhale. On the next inhale, select **boat enables passage across ocean**; encode it at the hallway shelf before retrieving the doorway entry. Compare: the participants remain, but the selected meaning changes from containment to traversal function. The first relationship stays in its original record and may remain true. Two participants do not turn Circle into a two-relationship task.
-
-## Relationship tasks
-
-| Shape | Working count | Selected organisation |
+| Shape | Links | What to look for |
 | --- | ---: | --- |
-| Circle | 1 | Two identified participants joined by one explicit meaningful relationship. |
-| Half-circle | 2 | Two distinct conceptual meanings connecting the same two participants. |
-| Triangle | 3 | Three roles with all three connections represented. |
-| Square | 4 | Four-role closed cycle. |
-| Pentagon | 5 | Five-role closed cycle. |
-| Hexagon | 6 | Six-role closed cycle. |
-| Heptagon | 7 | Seven-role closed cycle. |
-| Octagon | 8 | Eight-role closed cycle. |
-| Triangular prism | 9 | Two three-link cycles plus three bridges. |
-| Cube | 12 | Two four-link cycles plus four bridges. |
-| Dodecahedron | 30 | Twenty roles in pentagonal organisation. |
-| Icosahedron | 30 | Twelve roles in triangular organisation. |
-| Geodesic sphere | 120 | The specified 42-role triangulated mesh. |
-| Sphere | 120 | The declared model held as an inspectable, revisable whole. |
+| Circle | 1 | One relationship between two participants. |
+| Half-circle | 2 | Two distinct meanings connecting the same pair. |
+| Triangle | 3 | Three roles, each linked to both others. |
+| Square | 4 | Two paths with the same start and end. |
+| Pentagon | 5 | A fixed part seen against two neighbours in a closed cycle. |
+| Hexagon | 6 | A middle part that passes a change along a loop. |
+| Heptagon | 7 | A detail whose context changes its meaning. |
+| Octagon | 8 | Two aligned sequences traced in the same direction. |
+| Triangular prism | 9 | Two triangles joined by three corresponding roles. |
+| Cube | 12 | Two four-link cycles joined by four bridges. |
+| Dodecahedron | 30 | A shared boundary and its two neighbouring pentagons. |
+| Icosahedron | 30 | An edge read along its endpoints and across its two faces. |
+| Geodesic sphere | 120 | Midpoints that reveal detail hidden between earlier samples. |
+| Sphere | 120 | A rule for the whole mesh tested one patch at a time. |
 
-The last two counts belong to these worked models, not universally to those shape names. Later graph assignments are working practice conventions. Equal counts can have different organisations. Properties can identify participants, but they do not replace the conceptual relationships selected for the exercise.
+At Half-circle, “the ocean contains the boat” and “the boat enables passage across the ocean” give two meanings. “The boat is contained by the ocean” repeats the first. Keep only the links you can reconstruct.
 
-For Half-circle, select **ocean contains boat** and **boat enables passage across ocean** together. Containment and traversal function are two meanings. “Boat is contained by ocean” only restates containment and cannot be counted again. A later sky/aircraft scene can preserve the same two meanings under the corresponding roles; a harbour/boat scene may preserve containment while replacing traversal with shelter. Keep the exact earlier target and identify which meaning actually changes.
+From Dodecahedron onwards, each numbered control opens ten links. Inspect an individual link in the example reader. V marks an endpoint and F marks an adjoining face. Build larger models over many breaths. The final two shapes use the same 42-vertex mesh for different purposes.
 
-## Reading the four-cycle examples
+## Oscillatory Psiduction
 
-The guided rehearsal shows one action at a time. Receive the selected relationships, continue to encoding, then explicitly confirm the current entry is encoded. Retrieve the stated previous address before revealing the worked comparison. The first entry instead seeds history. **Next entry** updates the diagram and full register to that same entry. You can step back, select an entry directly or expand all four worked entries. These are demonstration controls; they do not save notes, count breaths or assess readiness.
+Begin with **Encode an entry**. Picture a pencil with its point touching your doorstep. Revisit the step and recall the pencil. Choose **Continue** to open **Connect palace entries**, then **Combined practice**. The app remembers which steps you have opened at each level.
 
-Example contents are demonstrations, not images or sensations you must produce. Deliberate constructions are labelled rehearsal material. In a compact one-entry-per-breath sequence, each return after the first entry addresses the immediately preceding entry, after securing the current source.
+For a return, place the present experience at its own location before recalling an earlier one. For example, place “the ocean contains the boat” at the doorway. On a later breath place “the boat enables passage across the ocean” at the shelf. Retrieve the doorway entry. The participants remain the same and their roles differ. Keep both original meanings.
 
-Larger examples require a prepared, recoverable model. Inspect its register and learn it over as many ordinary breaths as needed. A model's name is not a substitute for its thirty or 120 links. The short trace demonstrates working with that prepared structure; it does not impose a four-breath learning deadline. If a record takes several breaths, use record-paced returns and describe the actual work honestly.
+As an optional mental exercise, try [da Vinci reconstruction](https://mike-stack1982364.github.io/Ontological-Worlds/#mode-one-guide). Map ocean and boat to sky and aircraft. Check whether the same relationships hold under that mapping. Keep this comparison distinct from your return to an earlier place.
 
-If fewer relationships are available than the shape calls for, preserve that partial selection and its actual count. It can support a return while remaining an incomplete example of the intended shape. Do not supply unsupported links just to finish the outline.
+## Timing and progress
 
-## Optional da Vinci reconstruction
+Choose **Length** and the breathing guide before **Start**. The guide begins at five seconds in and five seconds out or uses your saved timing. Signal and Transmutation use paced breathing. Synchronised starts with your own rhythm. **Sound settings** lets you adjust the bell and ambient sound separately.
 
-Declare this mode before a fresh run. Fix and encode the source; build a distinct counterpart; explicitly map the roles and check the selected relationships; then make the scheduled historical return. For Circle, ocean containing boat can become sky containing aircraft under a stated environmental-containment meaning. For Half-circle, also preserve the vessel's passage through that environment. Higher forms require the whole declared graph under one consistent correspondence.
+**Pause** and **Resume** preserve the current turn. Restarting the paced guide or changing its timing restarts the breath count. Pause or end a practice to switch tasks. End the practice to change the Wave N-back distance. Switching shapes ends the previous period. Returning home pauses an active session.
 
-Source versus counterpart and current versus historical entry are separate comparisons. Mapping roles does not add source links. Use extra ordinary breaths as needed. This extension is taught as mental practice; the app's walkthrough and notebook remain core breath-back, without a separate paired-record tracker. Label written sources, counterparts and mappings explicitly, and keep them in a separate fresh stream. [Original da Vinci method](https://mike-stack1982364.github.io/Ontological-Worlds/#mode-one-guide).
-
-## Three settings
-
-Consciousness Stream uses inner images, words, remembered sounds and other selected contents. It opens with a silent preview and an optional breathing guide. Heart-Coherence retains heart-focused attention, heart feeling and deepening. Body-Sensation Mapping repeats location, quality, intensity, movement, direction, coherence and meaning-tone, with 30 seconds per dimension.
-
-The exercise is visible before starting. Choose length, breathing mode and phase timing below the preview, adjust the expandable sound settings if wanted, then select **Start**. Stream and heart initially use five seconds in and five seconds out, or your saved timing. Body uses natural breathing. Bell and ambient controls are independent; opening the page starts neither sound nor a practice timer. Pause or end whenever needed. The guide does not detect breathing, measure a heart state or guarantee a feeling.
-
-The compact exercise area keeps the current instruction beside the breathing guide. Body mapping shows its current dimension; you can preview the dimensions before starting. Rhythm and sound remain adjustable during practice. Your own entry advances when its work is finished, independently of the timer.
-
-## A written return
-
-The form's N counts committed observations in the same shape, exercise and stream. Choose one to four entries back. This is not an automatic breath-indexed return.
-
-Write the current source first. When history exists, **Encode current entry, then retrieve** locks the source, lag and exact target. Record your recollection before revealing the original; “I do not recall” is valid. Reveal locks the recollection and enables comparison and correction. Commit the complete entry to save it. A draft lock alone is not a save.
-
-Accurately recalling that an earlier source was uncertain differs from failing to retrieve it. Preserve that distinction. A fresh stream resets working history while retaining saved entries.
-
-## Keeping your work
-
-Readiness is your reversible assessment for each setting, without gating. The practice-record download includes committed private notes and assessments, not drafts or active timers. Drafts survive navigation within the open page, not a reload.
-
-The record permits 500 observations and 500 practice periods, with 3,000 characters per text field. At the practice-period limit, starting another recorded timer is blocked; untimed practice remains possible. Export before explicitly clearing it at capacity. There is no individual observation deletion or current-practice import. Older heart/body data and the separate Archive remain available. If persistence fails or a conflict occurs, export the work in the current tab before leaving. If loading a saved version removes a locked return's exact target, use the separate unfinished-return recovery download before beginning new history with the same current source; it preserves the original target snapshot and unfinished fields.
-
+When you can reproduce the exercise, tick **I’ve mastered** for that shape. You can clear the tick or revisit any shape. **Next shape** moves along the sequence. All fourteen marks complete that level for the selected task. The three Frequency modules share a count, as do the three Oscillatory steps. Progress stays in this browser when local storage is available.
