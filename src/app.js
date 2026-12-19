@@ -19,13 +19,14 @@
   let state = loaded.state;
   // Earlier sessions are opaque archive data. No retired lesson engine runs
   // or rewrites them; private exports retain the validated original record.
-  let selectedStage = 'circle';
+  let practiceLevel = 'beginner';
+  let practiceMode = '';
   let training = null;
   let mountedStage = null;
   let currentView = '';
-  let practiceStage = selectedStage;
+  let practiceStage = 'circle';
   let hasSelectedShape = false;
-  let focusShapePicker = false;
+  let focusShapePicker = '';
   let palaceFilter = 'all';
   let toastTimer = null;
   let confirmResolver = null;
@@ -102,20 +103,18 @@
   });
 
   function applyMotion() { document.body.classList.toggle('reduced-motion',state.preferences.reducedMotion); }
-  const stageLinks = $('stage-path').querySelectorAll('a[data-stage]');
-  function renderJourney(){
-    const mode = currentView === 'practice' ? location.hash.split('/')[2] : training?.routeMode();
-    const suffix = ['wave','open','frequency','heart','transmutation','oscillatory','oscillatory-connections','oscillatory-combined'].includes(mode) ? '/' + mode : '';
-    for (const link of stageLinks) {
-      const stage = link.dataset.stage;
-      const href = '#practice/' + stage + suffix;
-      if (link.getAttribute('href') !== href) link.setAttribute('href', href);
-      const selected = hasSelectedShape && stage === selectedStage;
-      if (selected === link.classList.contains('selected')) continue;
-      link.classList.toggle('selected', selected);
-      if (selected) link.setAttribute('aria-current', 'true');
-      else link.removeAttribute('aria-current');
-    }
+  // The landing page has no implicit level. Older shape-first bookmarks
+  // still work, using Beginner for the level they did not specify.
+  const levels = ['beginner', 'intermediate', 'advanced'];
+  function practicePath(mode=practiceMode, id=practiceStage) {
+    return '#practice/' + practiceLevel + '/' + (mode || 'signal') + '/' + id;
+  }
+  function readPractice(parts) {
+    const tiered = levels.includes(parts[1]);
+    const level = tiered ? parts[1] : 'beginner';
+    const stage = stageById(tiered ? parts[3] : parts[1]);
+    const mode = parts[2] || '';
+    return {level, stage:stage.id, mode:mode === 'signal' ? '' : mode};
   }
 
   function sourceHTML(source, className){
@@ -129,32 +128,31 @@
     root.hidden=false;
     openRoot.hidden=true;
     if(!window.FormTraining){
-      root.innerHTML='<div class="empty-state"><h1>Practice could not load.</h1><p>Reload this page to load the practice files.</p><a class="button secondary" href="#journey">Return to the shapes</a></div>';
+      root.innerHTML='<div class="empty-state"><h1>Practice could not load.</h1><p>Reload this page to load the practice files.</p><a class="button secondary" href="#journey">Back to levels</a></div>';
       return;
     }
     if(!training){
       training=window.FormTraining.mount({
-        root,
-        stageId:practiceStage,
-        initialExercise:location.hash.split('/')[2] || '',
+        root, level:practiceLevel, stageId:practiceStage, initialExercise:practiceMode,
         onExerciseChange(name){
-          const path='#practice/'+practiceStage;
-          window.history.replaceState(null,'',path+(name?'/'+name:''));renderJourney();
+          practiceMode=name;
+          window.history.replaceState(null,'',practicePath());
         },
-        onStageChange(id,mode){
+        onStageChange(id,mode,focus='[data-shape]'){
           const stage=stageById(id);
-          const target='#practice/'+stage.id+(mode?'/'+mode:'');
-          focusShapePicker=true;
-          if(location.hash!==target)location.hash=target;else route();
+          focusShapePicker=focus;
+          // A browser Back from anywhere in a level returns to the level chooser.
+          window.history.replaceState(null,'',practicePath(mode,stage.id));
+          route();
         }
       });
-      mountedStage=practiceStage;
-    }else if(mountedStage!==practiceStage){
-      training.setStage(practiceStage, location.hash.split('/')[2] || '');
-      mountedStage=practiceStage;
+    }else if(mountedStage!==practiceStage || training.level!==practiceLevel){
+      training.setStage(practiceStage,practiceMode,practiceLevel);
     }else {
-      training.showRoute(location.hash.split('/')[2] || '');
+      training.showRoute(practiceMode);
     }
+    mountedStage=practiceStage;
+    practiceMode=training.routeMode();
   }
 
   function allEntries(){return [...state.palace.map(p=>({...p,_type:'principle'})),...state.journal.map(p=>({...p,_type:'personal'}))].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));}
@@ -163,7 +161,7 @@
     // Archive edits replace the arrays. Navigating between shapes or receiving
     // a second details-toggle event leaves the existing list and focus intact.
     if (renderedPalace && renderedPalace.journal === state.journal && renderedPalace.palace === state.palace && renderedPalace.filter === palaceFilter) {
-      const href = '#practice/' + selectedStage;
+      const href = training ? practicePath() : '#stage-path';
       const link = renderedPalace.emptyLink;
       if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
       return;
@@ -171,7 +169,7 @@
     const entries=allEntries(),visible=entries.filter(e=>palaceFilter==='all'||e._type===palaceFilter);
     $('palace-rooms').innerHTML=['Atrium','Window','Alcove','Bridge','Garden'].map(room=>`<div class="room-card"><span>${room}</span><small>${entries.filter(e=>(e.locus||'Atrium')===room).length.toString().padStart(2,'0')}</small></div>`).join('');
     document.querySelectorAll('[data-filter]').forEach(b=>{b.classList.toggle('active',b.dataset.filter===palaceFilter);b.setAttribute('aria-pressed',String(b.dataset.filter===palaceFilter));});
-    $('palace-entries').innerHTML=visible.length?visible.map(entry=>`<button class="palace-entry" data-entry="${esc(entry.id)}"><span class="entry-meta"><span>${esc(String(entry.locus||'Atrium').toUpperCase())} · ${entry._type==='personal'?'PRIVATE OBSERVATION':'PRINCIPLE'}</span><span>${esc(dateLabel(entry.createdAt))}</span></span><h3>${esc(entry.title||String(entry.source||'An observation').slice(0,72))}</h3><p>${esc(entry._type==='personal'?entry.relation||entry.source:entry.body)}</p><span class="entry-footer">${esc(stageById(entry.stageId).name)} · Open & revisit →</span></button>`).join(''):`<div class="empty-state">${G.miniIcon('prism',75)}<h2>A place for the connections.</h2><p>${palaceFilter==='all'?'Your saved observations and principles are kept here. Open practice to continue exploring a shape.':'No '+(palaceFilter==='personal'?'observations':'principles')+' here yet.'}</p><a class="button primary" href="#practice/${esc(selectedStage)}">Open practice ↗</a></div>`;
+    $('palace-entries').innerHTML=visible.length?visible.map(entry=>`<button class="palace-entry" data-entry="${esc(entry.id)}"><span class="entry-meta"><span>${esc(String(entry.locus||'Atrium').toUpperCase())} · ${entry._type==='personal'?'PRIVATE OBSERVATION':'PRINCIPLE'}</span><span>${esc(dateLabel(entry.createdAt))}</span></span><h3>${esc(entry.title||String(entry.source||'An observation').slice(0,72))}</h3><p>${esc(entry._type==='personal'?entry.relation||entry.source:entry.body)}</p><span class="entry-footer">${esc(stageById(entry.stageId).name)} · Open & revisit →</span></button>`).join(''):`<div class="empty-state">${G.miniIcon('prism',75)}<h2>A place for the connections.</h2><p>${palaceFilter==='all'?'Your saved observations and principles are kept here. Open practice to continue exploring a shape.':'No '+(palaceFilter==='personal'?'observations':'principles')+' here yet.'}</p><a class="button primary" href="${training?esc(practicePath()):'#stage-path'}">Open practice ↗</a></div>`;
     renderedPalace = {journal:state.journal, palace:state.palace, filter:palaceFilter, emptyLink:visible.length ? null : $('palace-entries').querySelector('.empty-state a')};
   }
   function findEntry(id){return state.palace.find(e=>e.id===id)||state.journal.find(e=>e.id===id);}
@@ -220,7 +218,6 @@
     if ($('philosophy-panel').open && !sphere.children.length) sphere.innerHTML=G.shapeSVG('sphere',{size:280,progress:1});
   }
   function renderCurrent(){
-    renderJourney();
     if(currentView==='practice')renderPractice();
     if($('archive-panel').open)renderPalace();
     renderPhilosophy();
@@ -241,39 +238,40 @@
   }
   $('archive-panel').addEventListener('toggle',updateArchiveVisibility);
   $('philosophy-panel').addEventListener('toggle',renderPhilosophy);
-  $('main').addEventListener('click',event=>{
-    const link=event.target.closest('a[href="#stage-path"], a[href="#journey"], a.stage-tile[data-stage]');
-    if(!link||event.button>0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-    if(link.dataset.stage && location.hash!==link.getAttribute('href'))return;
-    event.preventDefault();
-    if(location.hash===link.getAttribute('href'))route();else location.hash=link.getAttribute('href');
-  });
   function route(){
     const parts=location.hash.replace(/^#/,'').split('/');
     const requested=parts[0]==='studio'?'practice':parts[0];
     const nextView=['practice','palace','philosophy'].includes(requested)?requested:'journey';
-    const nextStage=nextView==='practice'?stageById(parts[0]==='studio'?selectedStage:parts[1]||selectedStage).id:practiceStage;
-    if(training&&(nextView!=='practice'||nextStage!==practiceStage))training.pause();
-    currentView=nextView;practiceStage=nextStage;
-    if(nextView==='practice'){selectedStage=practiceStage;hasSelectedShape=true;}
-    if(parts[0]==='studio')window.history.replaceState(null,'','#practice/'+practiceStage);
-    // The logo, song, shapes and introduction always stay on the same page.
-    document.body.dataset.view='journey';
-    $('view-journey').hidden=false;
+    const next=parts[0]==='studio'
+      ? {level:practiceLevel, stage:practiceStage, mode:practiceMode}
+      : readPractice(parts);
+    if(training && (nextView!=='practice' || next.stage!==practiceStage || next.level!==practiceLevel))training.pause();
+    currentView=nextView;
+    if(nextView==='practice'){
+      practiceLevel=next.level;
+      practiceStage=next.stage;
+      practiceMode=next.mode;
+      if(parts[0]==='studio')window.history.replaceState(null,'',practicePath());
+    }
+    // Keep the landing artwork and music mounted. Hide the exercise completely
+    // on return, including its shape controls and any paused session.
+    hasSelectedShape=nextView==='practice'||(hasSelectedShape&&nextView!=='journey');
+    $('view-journey').hidden=hasSelectedShape;
     $('view-practice').hidden=!hasSelectedShape;
     $('practice-resources').hidden=!hasSelectedShape&&!['palace','philosophy'].includes(nextView);
     if(nextView==='palace')$('archive-panel').open=true;
     if(nextView==='philosophy')$('philosophy-panel').open=true;
     renderCurrent();updateArchiveVisibility();
     if(nextView==='practice'){
-      if(focusShapePicker)$('training-root').querySelector('[data-shape]')?.focus({preventScroll:true});
+      const picker=focusShapePicker && $('training-root').querySelector(focusShapePicker);
+      if(picker)picker.focus({preventScroll:true});
       else scrollToSection($('view-practice'));
     }else if(nextView==='palace'||nextView==='philosophy'){
       scrollToSection($(nextView==='palace'?'archive-panel':'philosophy-panel'));
     }else if(parts[0]==='journey'||parts[0]==='stage-path'){
       scrollToSection($('stage-path'));
     }
-    focusShapePicker=false;
+    focusShapePicker='';
     document.title='Philosophy of Intelligence';
   }
   window.addEventListener('hashchange',route);

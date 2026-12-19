@@ -91,7 +91,7 @@
       const focus=[2,7,12,18,26][i];
       const [a,b]=m.edges[focus].map(vertex),[p,q]=m.borders[focus].map(n=>'F'+n);
       const fill=s=>s.replaceAll('{a}',a).replaceAll('{b}',b).replaceAll('{p}',p).replaceAll('{q}',q);
-      return {title,focus,scene:`V marks a ${node} and F a ${face}. ${scene}`,
+      return {title,focus,scene:`V marks a ${node}. F marks ${/^[aeiou]/.test(face)?'an':'a'} ${face}. ${scene}`,
         change:fill(change),answer:fill(answer),reverse:fill(reverse),
         fold:`X = edge ${focus+1}. Read X as ${a}–${b} along the ${edge}, then ${p}–${q} across it. Switch back without changing the edge.`,
         roles:m.vertices.map((_,j)=>node+' '+(j+1)),

@@ -103,13 +103,14 @@ function harness({ hash = '#journey', archive = null, missingModule = null } = {
   };
   const location = { hash };
   function renderController() {
-    elements.get('training-root').innerHTML = '<a class="back-link" href="#stage-path">All shapes</a><select data-shape="" aria-label="Choose a shape"></select>';
+    elements.get('training-root').innerHTML = '<a class="back-link" href="#stage-path">Back to levels</a><select data-shape="" aria-label="Choose a shape"></select>';
   }
   let currentMode = hash.split('/')[2] || '';
   const controller = {
+    level: 'beginner',
     routeMode() { return currentMode; },
     showRoute(mode) { currentMode = mode; },
-    setStage(id, mode) { if (mode !== undefined) currentMode = mode; calls.stages.push(id); renderController(); },
+    setStage(id, mode, level) { this.level = level; if (mode !== undefined) currentMode = mode; calls.stages.push(id); renderController(); },
     pause() { calls.pauses++; },
     hasDraft() { return calls.drafts; },
     destroy() { throw new Error('Selecting shapes must preserve the shared controller and its drafts'); }
@@ -125,7 +126,7 @@ function harness({ hash = '#journey', archive = null, missingModule = null } = {
     matchMedia: () => ({ matches: false }), scrollTo(options) { calls.scrolls.push({ options }); },
     addEventListener(type, handler) { events.set(type, handler); },
     history: { replaceState(state, title, nextHash) { location.hash = nextHash; } },
-    FormTraining: { mount(options) { calls.mounts.push(options); renderController(); return controller; } },
+    FormTraining: { mount(options) { controller.level=options.level; currentMode=options.initialExercise; calls.mounts.push(options); renderController(); return controller; } },
     FormLab: { mount() { throw new Error('The retired laboratory must not mount'); } },
     FormBreath: { BreathGuide: class { constructor() { throw new Error('The app must not create a second breath clock'); } } }
   });
@@ -136,7 +137,7 @@ function harness({ hash = '#journey', archive = null, missingModule = null } = {
   if (missingModule) context[missingModule] = undefined;
   vm.runInContext(appSource, context, { filename: 'app.js' });
   return {
-    calls, document, elements, records, location,
+    calls, document, elements, records, location, controller,
     navigate(nextHash) { location.hash = nextHash; events.get('hashchange')(); },
     click(element) {
       const event = { target: element, button:0, preventDefault() { this.defaultPrevented = true; } };
@@ -162,14 +163,15 @@ function earlierArchive() {
   return JSON.stringify(state, null, 2);
 }
 
-test('the initial page keeps the metronome hidden until a shape is selected', () => {
+test('the initial page offers three level choices and keeps tasks and shapes hidden', () => {
   for (const hash of ['', '#journey']) {
     const app = harness({ hash });
     assert.equal(app.document.body.dataset.view, 'journey');
     assert.equal(app.elements.get('view-journey').hidden, false);
     assert.equal(app.elements.get('view-practice').hidden, true);
-    assert.equal(app.calls.mounts.length, 0, 'no practice clock or settings are mounted before choosing a shape');
-    assert.equal(app.document.querySelectorAll('#stage-path .selected').length, 0, 'the initial screen does not imply an active shape');
+    assert.equal(app.calls.mounts.length, 0, 'no practice clock or settings are mounted before choosing a level');
+    assert.equal(app.document.querySelectorAll('#stage-path [data-stage]').length, 0);
+    assert.deepEqual(app.document.querySelectorAll('#stage-path a').map(a=>a.dataset.level),['beginner','intermediate','advanced']);
   }
 });
 
@@ -197,18 +199,16 @@ test('old theory and archive links do not reveal the metronome before shape sele
   }
 });
 
-test('all fourteen selections retain the homepage and share one training controller', () => {
+test('all fourteen legacy selections hide the level chooser and share one training controller', () => {
   const archive = earlierArchive(), app = harness({ archive });
   const song = app.elements.get('site-song');
   for (const stage of STAGES) {
     app.navigate('#practice/' + stage.id);
     assert.equal(app.document.body.dataset.view, 'journey');
     assert.equal(app.elements.get('view-practice').hidden, false);
-    assert.equal(app.elements.get('view-journey').hidden, false, 'the logo, song, shape cards and introduction stay on the page');
+    assert.equal(app.elements.get('view-journey').hidden, true, 'the chooser leaves the screen until the visitor returns');
     assert.equal(app.elements.get('site-song'), song, 'selection does not replace the music player');
-    const selected = app.document.querySelectorAll('#stage-path .selected');
-    assert.equal(selected.length, 1);
-    assert.equal(selected[0].dataset.stage, stage.id);
+    assert.equal(app.controller.level,'beginner');
   }
   assert.equal(app.calls.mounts.length, 1);
   assert.equal(app.calls.mounts[0].root, app.elements.get('training-root'));
@@ -223,77 +223,72 @@ test('all fourteen selections retain the homepage and share one training control
   assert.deepEqual(app.calls.writes, [], 'navigation must not migrate or rewrite the legacy archive');
 });
 
-test('shape selection and legacy deep links reveal the same inline practice', () => {
-  const app = harness({ hash: '#practice/circle' });
-  assert.equal(app.elements.get('view-journey').hidden, false);
+test('shape selection keeps the active level and task and focuses the replacement selector', () => {
+  const app = harness({ hash: '#practice/advanced/wave/circle' });
+  assert.equal(app.elements.get('view-journey').hidden, true);
   assert.equal(app.elements.get('view-practice').hidden, false);
-  app.calls.mounts[0].onStageChange('cube');
-  assert.equal(app.location.hash, '#practice/cube');
-  app.fire('hashchange');
+  app.calls.mounts[0].onStageChange('cube','wave');
+  assert.equal(app.location.hash, '#practice/advanced/wave/cube');
   assert.deepEqual(app.calls.stages, ['cube']);
-  assert.equal(app.document.activeElement, app.elements.get('training-root').querySelector('[data-shape]'), 'changing the shape retains keyboard focus on its selector');
+  assert.equal(app.document.activeElement, app.elements.get('training-root').querySelector('[data-shape]'));
   app.navigate('#philosophy');
   app.navigate('#studio');
-  assert.equal(app.location.hash, '#practice/cube');
-  assert.equal(app.document.body.dataset.view, 'journey');
+  assert.equal(app.location.hash, '#practice/advanced/wave/cube');
   assert.equal(app.calls.mounts.length, 1);
   assert.deepEqual(app.calls.stages, ['cube'], 'returning to the same stage preserves its mounted state');
 });
 
-test('the gallery keeps its drawings and responds when the current shape is selected again', () => {
-  const app = harness();
-  const cards = app.document.querySelectorAll('#stage-path a[data-stage]');
-  assert.equal(cards.length, STAGES.length);
-  const drawings = cards.map(card => card.querySelector('svg'));
-  const triangle = cards.find(card => card.dataset.stage === 'triangle');
-  app.click(triangle);
-  app.calls.mounts[0].onExerciseChange('transmutation');
-  assert.equal(triangle.getAttribute('href'), '#practice/triangle/transmutation');
-  const before = app.calls.scrolls.length;
-  app.click(triangle.querySelector('svg'));
-  assert.equal(app.calls.scrolls.length, before + 1);
-  assert.equal(app.calls.scrolls.at(-1).element, app.elements.get('view-practice'));
-  assert.equal(app.calls.scrolls.at(-1).options.behavior, 'instant');
-  const current = app.document.querySelectorAll('#stage-path a[data-stage]');
-  for (const [i, card] of current.entries()) {
-    assert.equal(card, cards[i]);
-    assert.equal(card.querySelector('svg'), drawings[i]);
-    assert.equal(card.getAttribute('aria-current'), card === triangle ? 'true' : null);
-  }
-});
-
-test('shape links on the homepage open practice and preserve a selected module', () => {
-  for (const mode of ['', 'heart', 'transmutation', 'oscillatory']) {
-    const app = harness({ hash: mode ? '#practice/triangle/' + mode : '#journey' });
-    for (const stage of STAGES) {
-      const card = app.document.querySelector('#stage-path .stage-tile[data-stage="' + stage.id + '"]');
-      const href = '#practice/' + stage.id + (mode ? '/' + mode : '');
-      assert.equal(card.tagName, 'a');
-      assert.equal(card.getAttribute('href'), href);
-      app.click(card.querySelector('svg'));
-      assert.equal(app.location.hash, href);
-      assert.equal(app.calls.mounts.length, 1);
-      assert.equal(app.elements.get('view-journey').hidden, false);
-      assert.equal(app.elements.get('view-practice').hidden, false);
-      assert.equal(app.document.querySelector('#stage-path .selected').dataset.stage, stage.id);
+test('the three home choices each open Signal at Circle and keep subsequent exercises within the chosen level', () => {
+  for (const level of ['beginner','intermediate','advanced']) {
+    const app=harness();
+    app.click(app.document.querySelector('#stage-path [data-level="'+level+'"]'));
+    const controller=app.calls.mounts[0];
+    assert.equal(controller.level, level);
+    assert.equal(controller.stageId, 'circle');
+    assert.equal(controller.initialExercise, '');
+    assert.equal(app.elements.get('view-journey').hidden,true);
+    assert.equal(app.elements.get('view-practice').hidden,false);
+    for(const mode of ['','wave','frequency','heart','transmutation','oscillatory','open']){
+      controller.onExerciseChange(mode);
+      assert.ok(app.location.hash.startsWith('#practice/'+level+'/'+(mode||'signal')+'/'));
+      for (const stage of STAGES) {
+        controller.onStageChange(stage.id,mode);
+        assert.equal(app.location.hash,'#practice/'+level+'/'+(mode||'signal')+'/'+stage.id);
+        assert.equal(app.controller.level,level);
+        assert.equal(app.controller.routeMode(),mode);
+      }
     }
+    assert.equal(app.calls.mounts.length,1);
   }
 });
 
-test('repeated All shapes clicks still pause and return to the grid at the same address', () => {
-  const app = harness({ hash:'#practice/cube' });
-  app.navigate('#stage-path');
-  const pausesBefore = app.calls.pauses, scrollsBefore = app.calls.scrolls.length;
-  const link = app.elements.get('training-root').querySelector('.back-link');
+test('a beginner Wave session can return home and enter advanced Signal even at the same shape', () => {
+  const app=harness({hash:'#practice/beginner/wave/circle'});
+  assert.equal(app.controller.routeMode(),'wave');
+  const link=app.elements.get('training-root').querySelector('.back-link');
   app.click(link);
-  assert.equal(app.location.hash, '#stage-path');
-  assert.equal(app.calls.pauses, pausesBefore + 1);
-  assert.equal(app.calls.scrolls.length, scrollsBefore + 1);
-  assert.equal(app.calls.scrolls.at(-1).element, app.elements.get('stage-path'));
-  assert.equal(app.document.activeElement, app.elements.get('stage-path'));
-  assert.equal(app.elements.get('view-practice').hidden, false);
-  assert.equal(app.calls.mounts.length, 1);
-  assert.deepEqual(app.calls.stages, []);
+  assert.equal(app.location.hash,'#stage-path');
+  assert.equal(app.elements.get('view-journey').hidden,false);
+  assert.equal(app.elements.get('view-practice').hidden,true);
+  assert.equal(app.elements.get('practice-resources').hidden,true);
+  assert.ok(app.calls.pauses>0);
+  assert.equal(app.document.activeElement,app.elements.get('stage-path'));
+  app.click(app.document.querySelector('[data-level="advanced"]'));
+  assert.equal(app.controller.level,'advanced');
+  assert.equal(app.controller.routeMode(),'');
+  assert.deepEqual(app.calls.stages,['circle']);
+  assert.equal(app.calls.mounts.length,1);
+});
+
+test('old shape-first bookmarks select their original module at Beginner',()=>{
+  for(const mode of ['wave','transmutation','oscillatory','open']){
+    const app=harness({hash:'#practice/triangle/'+mode});
+    assert.equal(app.controller.level,'beginner');
+    assert.equal(app.controller.routeMode(),mode);
+    assert.equal(app.calls.mounts[0].stageId,'triangle');
+    app.calls.mounts[0].onStageChange('sphere',mode);
+    assert.equal(app.location.hash,'#practice/beginner/'+mode+'/sphere');
+  }
 });
 
 test('theory and archive open below practice without replacing the main page', () => {
@@ -301,14 +296,14 @@ test('theory and archive open below practice without replacing the main page', (
   for (const [hash, panel] of [['#philosophy','philosophy-panel'], ['#palace','archive-panel']]) {
     app.navigate(hash);
     assert.equal(app.elements.get(panel).open, true);
-    assert.equal(app.elements.get('view-journey').hidden, false);
+    assert.equal(app.elements.get('view-journey').hidden, true);
     assert.equal(app.elements.get('view-practice').hidden, false);
     assert.equal(app.document.body.dataset.view, 'journey');
   }
   assert.match(app.elements.get('palace-entries').innerHTML, /Keep this original source/);
   assert.match(app.elements.get('philosophy-sphere').innerHTML, /<svg/);
   app.navigate('#journey');
-  assert.equal(app.elements.get('view-practice').hidden, false, 'returning to the shape list keeps the selected practice available below it');
+  assert.equal(app.elements.get('view-practice').hidden, true, 'returning to levels hides the practice and shape list');
   assert.equal(app.calls.mounts.length, 1);
 });
 
@@ -323,7 +318,7 @@ test('opening inline details renders their content without changing the selected
   assert.deepEqual(app.calls.stages, []);
 });
 
-test('returning to the shape list and hiding the page pause practice while preserving its draft guard', () => {
+test('returning to the level chooser and hiding the page pause practice while preserving its draft guard', () => {
   const app = harness({ hash: '#practice/circle', archive: earlierArchive() });
   app.navigate('#practice/triangle');
   const afterSelection = app.calls.pauses;

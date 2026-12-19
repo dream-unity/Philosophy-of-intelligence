@@ -12,6 +12,7 @@ body[data-view="journey"] .site-header,
 body[data-view="journey"] .site-footer,
 body[data-view="journey"] .skip-link { display: none; }
 #view-journey { max-width: none; padding: 0; }
+#view-journey[hidden] { display: none !important; }
 .portal-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100svh; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) max(12px, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px); }
 .portal-artwork { position: relative; isolation: isolate; pointer-events: none; container-type: inline-size; flex: none; width: min(100%, calc(100vh - 172px), 1254px); width: min(100%, calc(100svh - 172px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 1254px); aspect-ratio: 1; }
 /* A small copy of the artwork fills the reserved square while the full engraving arrives. */
@@ -46,20 +47,99 @@ body[data-view="journey"] .skip-link { display: none; }
 .bridge-spine { stroke-width: 2.4; opacity: .94; }
 .bridge-arrow { fill: currentColor; stroke: none; }
 .bridge-arrow-etch { fill: none; stroke: #e4dccb; stroke-width: .85; opacity: .8; }
-/* Keep the fourteen shapes visible as a noninteractive gallery. */
-.portal-page > .stage-path { flex: none; width: min(calc(100% - 32px), 1440px); }
-.portal-page .stage-tile { text-align: center; cursor: pointer; }
-/* The ink occupies about 72% of the SVG viewBox. Size the box generously
-   enough for the visible shape, and cap it to the card on narrow screens. */
-.portal-page .stage-tile .stage-icon { flex: none; width: min(120px, 100%); height: auto; aspect-ratio: 1; }
-.portal-page .stage-tile .stage-icon svg { width: 100%; height: 100%; }
+/* The level links share the engraving’s paper and double ink border. */
+.level-chooser {
+  flex: none;
+  width: min(calc(100% - 36px), 980px);
+  margin: 20px auto 14px;
+  text-align: center;
+}
+.level-chooser h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1em;
+  margin: 0 0 13px;
+  font: 600 13px/1.3 var(--serif);
+  letter-spacing: .2em;
+  text-transform: uppercase;
+}
+.level-chooser h2::before, .level-chooser h2::after {
+  content: "";
+  width: min(20%, 124px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #83745a);
+}
+.level-chooser h2::after { transform: rotate(180deg); }
+.level-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.45vw, 19px);
+}
+.level-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: clamp(8px, 1.3vw, 17px);
+  row-gap: 3px;
+  padding: 14px clamp(12px, 1.7vw, 20px);
+  color: var(--ink);
+  border: 1px solid #796f59;
+  border-radius: 3px;
+  background-color: #faf3e566;
+  box-shadow: inset 0 0 0 3px #ebe4d5, inset 0 0 0 4px #b5aa9399;
+  text-align: left;
+  font: 14px/1.3 var(--serif);
+  transition: background-color .16s ease, border-color .16s ease;
+}
+.level-choice strong {
+  font-size: clamp(19px, 2.2vw, 24px);
+  line-height: 1.15;
+  font-weight: 400;
+}
+.level-choice span[id] { color: #5c5445; text-wrap: balance; }
+.level-mark, .level-arrow {
+  grid-row: 1 / 3;
+  color: #6b573b;
+  text-align: center;
+}
+.level-mark {
+  grid-column: 1;
+  min-width: 1.7em;
+  font-size: 16px;
+  letter-spacing: .07em;
+}
+.level-arrow { grid-column: 3; font-size: 22px; }
+.level-choice:hover, .level-choice:focus-visible { background-color: #fff9e9c9; border-color: #453922; }
+.level-choice:focus-visible, #practice-loading a:focus-visible { outline: 3px solid #244b40; outline-offset: 3px; }
+.level-chooser p {
+  margin: 12px auto 0;
+  font: 15px/1.45 var(--serif);
+  text-wrap: balance;
+  color: #564f43;
+}
+#practice-loading a { display: inline-block; padding: .6em; text-decoration: underline; text-underline-offset: .2em; }
+@media (min-width: 701px) and (max-width: 885px) {
+  .level-choices .level-choice { grid-template-columns: auto minmax(0, 1fr); }
+  .level-choices .level-arrow { display: none; }
+  .level-choices .level-mark { font-size: 13px; }
+}
+@media (max-width: 700px) {
+  .level-chooser { max-width: 420px; }
+  .level-choices { grid-template-columns: minmax(0, 1fr); }
+  .level-choice { padding: 11px 16px; column-gap: 15px; }
+  .level-choice strong { font-size: 21px; }
+}
+@media (max-width: 340px) {
+  .level-choice { column-gap: 8px; padding-inline: 10px; }
+}
 /* The introduction sits to the left of the symbol on wide screens. */
 .creation-intro { flex: none; width: min(calc(100% - 40px), 440px); margin: 28px auto; color: var(--ink); font-family: var(--serif); font-size: 16px; line-height: 1.65; text-align: center; text-wrap: pretty; }
 .creation-intro::before { content: ""; display: block; width: 72px; height: 1px; margin: 0 auto 20px; background: linear-gradient(to right, transparent, #8b795c, transparent); }
 .creation-intro p { margin: 0 0 1em; }
 .creation-intro p:last-child { margin-bottom: 0; }
 .creation-intro em { color: inherit; }
-/* One continuous page: the shared practice is revealed after the introduction. */
+/* Home and practice share the same document and preserve focus on return. */
 #stage-path, #view-practice, .practice-resource { scroll-margin-top: 24px; }
 #view-practice { padding-top: 28px; }
 #view-practice::before { content: ""; display: block; width: min(100%, 1080px); height: 1px; margin: 0 auto 28px; background: linear-gradient(to right, transparent, #b5a78f, transparent); }
@@ -73,7 +153,6 @@ body[data-view="journey"] .skip-link { display: none; }
   #view-practice { padding-right: 20px; padding-left: 20px; }
   .practice-resources { width: calc(100% - 40px); }
 }
-@media (max-width: 1100px) { .portal-page .stage-tile .stage-icon { width: min(96px, 100%); } }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 420px) { .portal--machine .portal-caption, .portal--maker .portal-caption { width: 64%; } .portal--world .portal-caption { width: 67%; } .portal-title { letter-spacing: .2em; padding-left: .2em; } }
 
@@ -82,9 +161,9 @@ body[data-view="journey"] .skip-link { display: none; }
 }
 @media print { .portal-page { min-height: auto; break-inside: avoid; } .portal-artwork { width: 400px; } }
 
-@media (prefers-reduced-motion: reduce) { .portal-page .stage-tile { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .level-choice { transition: none; } }
 @media (forced-colors: active) {
-  .portal-page .stage-tile { border-color: CanvasText; color: CanvasText; }
+  .level-choice { border-color: CanvasText; color: CanvasText; }
   .portal-caption { background: Canvas; color: CanvasText; }
 }
 
@@ -94,19 +173,18 @@ body[data-view="journey"] .skip-link { display: none; }
 .music-player-window { height: 108px; overflow: hidden; overflow: clip; border: 1px solid #b5a78f; border-radius: 10px; background: #1b1b1b; }
 .site-music iframe { display: block; width: 116.27907%; height: 148px; border: 0; background: #ebe4d5; transform: scale(.86); transform-origin: top left; }
 .music-offline { margin: 16px; color: #f8f4ec; font: 13px/1.5 var(--sans); }
-/* Preserve a generous symbol while reserving 4px for the player gap,
-   108px for the player and 16px of clearance inside the initial viewport. */
+/* Keep all three choices in view below the artwork and music player
+   on desktop. In short windows, allow scrolling rather than shrinking the art. */
 body[data-view="journey"] .portal-page { justify-content: flex-start; }
-.portal-hero { --hero-logo-height: calc(100vh - 128px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 1800px; margin-inline: auto; }
+.portal-hero { --hero-logo-height: max(380px, calc(100vh - 312px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 1800px; margin-inline: auto; }
 @supports (height: 100svh) {
-  .portal-hero { --hero-logo-height: calc(100svh - 128px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  .portal-hero { --hero-logo-height: max(380px, calc(100svh - 312px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
 }
 .portal-visual { order: 1; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
 .portal-visual > .portal-artwork { width: min(100%, 840px, var(--hero-logo-height)); }
 .portal-visual > .site-music-panel { width: 100%; }
 .portal-visual .site-music { margin: 4px auto 0; }
 .portal-hero > .creation-intro { order: 2; margin-top: 28px; }
-body[data-view="journey"] .portal-page > .stage-path { margin-top: 28px; }
 @media (min-width: 900px) {
   .portal-hero { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 8px; padding-inline: 24px; align-items: start; }
   .portal-hero > .creation-intro { grid-column: 1; grid-row: 1; align-self: center; width: min(calc(100% - 24px), 280px); margin: 24px auto 136px; }
@@ -123,7 +201,7 @@ body[data-view="journey"] .portal-page > .stage-path { margin-top: 28px; }
   .portal-hero { display: flex; }
   .portal-hero > .creation-intro { margin: 28px auto; }
   .portal-visual > .portal-artwork { width: 400px; }
-  body[data-view="journey"] .portal-page > .stage-path { margin-top: 0; }
+  .level-chooser { margin-top: 0; }
 }
 
 /* A quiet, hand-inked inscription in the open right-hand margin.
@@ -236,14 +314,14 @@ html.pwa-standalone .portal-hero,
 body.pwa-standalone .portal-hero,
 html.pwa-offline .portal-hero,
 body.pwa-offline .portal-hero {
-  --hero-logo-height: calc(100vh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  --hero-logo-height: max(380px, calc(100vh - 200px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
 }
 @supports (height: 100svh) {
   html.pwa-standalone .portal-hero,
   body.pwa-standalone .portal-hero,
   html.pwa-offline .portal-hero,
   body.pwa-offline .portal-hero {
-    --hero-logo-height: calc(100svh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    --hero-logo-height: max(380px, calc(100svh - 200px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
   }
 }
 html.pwa-standalone .portal-hero > .creation-intro,
@@ -263,7 +341,7 @@ body.pwa-offline .universe-tattoo {
     display: none !important;
   }
   .portal-hero {
-    --hero-logo-height: calc(100vh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    --hero-logo-height: max(380px, calc(100vh - 200px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
   }
   .portal-hero > .creation-intro,
   .universe-tattoo {
