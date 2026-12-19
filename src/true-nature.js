@@ -1086,12 +1086,12 @@ function seaRelief(c,s,q) {
   c.restore();
 }
 
-// Lens effects are drawn on the moving instrument. A falling drop leaves
-// its socket and returns to world coordinates before it touches the ocean.
-function dial(c,s,rig) {
+// The plate stays still. Only the light, water and objects passing through
+// it move. Leave the aperture clear for the three different refrains.
+function dial(c,s) {
   const {t,star,storm,mirror,core,near,crystal}=s;
   if(t>=153.04 || (t>55.88 && t<134.92)) return;
-  c.save(); if(rig)rig.mount(c);else c.translate(X,Y);
+  c.save(); c.translate(X,Y);
   if(t<43) {
     const a=span(t,8.7,14.5,36,43);
     wash(c,0,0,37,28,'#dba149',.37*a+.29*star);
@@ -1124,12 +1124,10 @@ function dial(c,s,rig) {
       c.restore();
     }
   }
-  c.restore(); c.save();c.translate(X,Y);
   const drop=span(t,25.93,27.69,29.02,29.33);
   if(drop) {
     const u=step(25.94,27.6,t), v=unit((t-27.6)/1.56);
-    const [px,py]=rig?.pin(-1,109)??[X-109,Y];
-    const x=mix(px-X,-99,v), y=(py-Y)*(1-v)+26+17*u+103*v*v;
+    const x=-109+10*v, y=26+17*u+103*v*v;
     c.beginPath();c.moveTo(x,y-15+6*v);
     c.bezierCurveTo(x+18,y+6,x-16,y+11,x,y-15+6*v);
     fill(c,'#689190',drop*.82);line(c,wood,1,drop*.81);
@@ -1145,7 +1143,7 @@ function dial(c,s,rig) {
     // A reflection seen in strips of moving water. Each strip refracts
     // the one above it, then flattens back into the path of light.
     const u=step(49.08,53.46,t);
-    c.save(); c.translate((rig?.x??X)-X,121+19*u+3*sin(t*1.85));
+    c.save(); c.translate(0,121+19*u+3*sin(t*1.85));
     c.scale(1.17,.81-.6*u);
     for(let j=-6;j<=6;j++) {
       const y=j*3, x=sin(t*2.23+j*.86)*(2.2+u*14);
@@ -1917,7 +1915,7 @@ function skiff(c,s) {
 
 // Two filaments from opposite shores find the same frequency. The final
 // note closes the paths into the bright pupil, then folds into the wings.
-function tuning(c,s,rig) {
+function tuning(c,s) {
   const {t,drift,ember,hum,air}=s;
   const converge=step(212.46,218.17,t);
   const fade=1-step(218.89,225.12,t);
@@ -1929,8 +1927,8 @@ function tuning(c,s,rig) {
     if(!length)continue;
     const x0=sunward?1230-75*hum:455+238*step(205.55,219,t);
     const y0=sunward?364:447;
-    const y1=mix(Y-42,rig?.y??Y,converge);
-    const x1=(rig?.x??X)+side*(1-converge)*90;
+    const y1=mix(Y-42,Y,converge);
+    const x1=X+side*(1-converge)*90;
     for(let j=0;j<4;j++) {
       c.beginPath();
       let x,y;
@@ -1946,29 +1944,29 @@ function tuning(c,s,rig) {
     }
   }
   if(converge>0) {
-    wash(c,rig?.x??X,rig?.y??Y,166,156,'#ffda72',.53*converge*fade);
-    spark(c,rig?.x??X,rig?.y??Y,34*converge,pearl,converge*fade);
+    wash(c,X,Y,166,156,'#ffda72',.53*converge*fade);
+    spark(c,X,Y,34*converge,pearl,converge*fade);
   }
   c.restore();
 }
-function passage(c,s,rig) {
+function passage(c,s) {
   const {t}=s;
-  mounted(c,rig,goldSeams,s);
+  goldSeams(c,s);
   skiff(c,s);
-  tuning(c,s,rig);
+  tuning(c,s);
   // One spark sinks from the pupil at the first call. The wind-borne
   // seed comes to rest on the opposite lid as the singer answers it.
   const root=span(t,260.35,261.56,263.1,265.15);
   if(root) {
     const depth=step(260.35,261.56,t);
-    const x=(rig?.x??X)-4*sin(PI*depth),y=(rig?.y??Y)+24*depth;
+    const x=X-4*sin(PI*depth),y=Y+24*depth;
     wash(c,x,y,66,49,'#ffdb83',.76*root);
     spark(c,x,y,11*root,pearl,root);
   }
   const u=step(260.86,265.15,t), a=span(t,260.35,260.95,265.15,266.23);
   if(a) {
-    const x=mix(1377,rig?.x??X,u)+9*sin(u*tau);
-    const y=mix(167,(rig?.y??Y)-23,u)-99*sin(PI*u)+26*sin(PI*2*u);
+    const x=mix(1377,X,u)+9*sin(u*tau);
+    const y=mix(167,Y-23,u)-99*sin(PI*u)+26*sin(PI*2*u);
     const land=span(t,264.4,265.15,265.42,266.23);
     wash(c,x,y,52,39,'#ffe3a0',.81*land);
     spark(c,x,y,10*land,pearl,land);
@@ -2607,7 +2605,7 @@ const drawWings=(()=>{
     c.drawImage(plate,0,top,width,height,-9,-38,540,146);
     c.restore();
   }
-  return function drawWings(c,s,q,rig){
+  return function drawWings(c,s,q){
     const t=s.t;
     if(t<228 || t>=263.5) return;
     // Warm one row at a time during the held note. Direct seeks finish
@@ -2622,9 +2620,7 @@ const drawWings=(()=>{
         .94*span(v,254.73,257.05,257.34,261.82);
     }
     for(const d of [-1,1]) {
-      const [x,y,z]=rig?.pin(d)??[X+182*d,Y,0];
-      c.save(); c.translate(x,y); c.rotate((rig?.roll||0)*.28);
-      c.scale(d*(1+z/1150),1+z/1150);
+      c.save(); c.translate(X+182*d,Y); c.scale(d,1);
       const hinge=t+.11*d*sin((t-240.05)*.59);
       const hint=step(228.94,232.88,t);
       const open=step(229.36,240.05,hinge);
@@ -3462,17 +3458,7 @@ const codaTree=(()=>{
   };
 })();
 
-// Keep local engravings in the plane of the moving instrument. The sky,
-// water and animal paths remain fixed in shoreline coordinates.
-function mounted(c,rig,draw,s,q) {
-  if(!rig)return draw(c,s,q);
-  c.save();
-  rig.mount(c);
-  c.translate(-X,-Y);
-  draw(c,s,q);
-  c.restore();
-}
-function paint(c,s,q,rig) {
+function paint(c,s,q) {
   const {t}=s;
   const light=step(0,13.11,t);
   atmosphere(c,s,q);
@@ -3484,22 +3470,21 @@ function paint(c,s,q,rig) {
   water(c,s,q);
   riverLace(c,s,q);
   if(t<100) seaRelief(c,s,q);
-  if(t>51.4 && t<96.2) mounted(c,rig,innerValley,s,q);
-  rig?.draw();
-  dial(c,s,rig);
+  if(t>51.4 && t<96.2) innerValley(c,s,q);
+  dial(c,s,q);
   foreshore(c,s,q);
   undergrowth(c,s,q);
   if(t<100) tidemark(c,s,q);
   if(t<127) forest(c,s,q);
   inkStory(c,s,q);
-  passage(c,s,rig);
+  passage(c,s,q);
   bridge(c,s,q);
   if(t>67.5 && t<101.5) drawGarden(c,s,q);
   if(t>144 && t<191.8) shoal(c,s,q);
   if(t>158 && t<185.7) drawWhale(c,s,q);
-  if(t>216.64 && t<261.9) mounted(c,rig,armillary,s,q);
-  if(t>228 && t<263.5) drawWings(c,s,q,rig);
-  if(t>261.56) mounted(c,rig,codaTree,s,q);
+  if(t>216.64 && t<261.9) armillary(c,s,q);
+  if(t>228 && t<263.5) drawWings(c,s,q);
+  if(t>261.56) codaTree(c,s,q);
   c.globalAlpha=1;
   drawGulls(c,t,q);
 }

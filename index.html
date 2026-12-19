@@ -529,8 +529,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         observer.observe(panel);
       })();
     </script><template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=0cdb070e0d3a"></script>
-      <style media="(prefers-reduced-motion: reduce)">.coast-frame canvas { display:none }</style>
+      <script src="src/true-nature.js?v=43d22b8291f0"></script>
     </template><script data-online-only>
 (() => {
 'use strict';
@@ -871,458 +870,67 @@ function makeAirPair(print) {
   };
 }
 
-// True Nature • the engraved instrument, built in local xyz coordinates.
-// The page contains the rig and its tempo map so a cold play never waits
-// for the optional orchestration. Positive z points out of the page.
-function makeInstrument(print) {
-  const {cos,sin,min,max,PI,exp}=Math, tau=2*PI;
-  const ink='#39281c', dark='#53341f', ochre='#a06429', gold='#e4ac57',
-    ivory='#fff1ca', pearl='#fffced';
+// The iris follows specific objects as they cross the plate. Keep both
+// eyelids fixed to the original engraving and let them occlude the iris.
+function makeGaze(print) {
+  const {cos,sin,min,max,PI,exp}=Math;
   const scale=print.naturalWidth/1819;
-  const clamp=x=>max(0,min(1,x));
-  function ease(x){x=clamp(x);return x*x*(3-2*x);}
-  const mix=(a,b,u)=>a+(b-a)*u;
-  // Recorded bar attacks, seconds from the decoded stream. The two
-  // subdivisions let the rim answer the slower beat in the axle.
-  const bars=[
-    .165,3.765,7.38,11.04,14.697,18.302,21.882,25.477,29.047,32.652,
-    36.257,39.852,43.437,46.997,50.542,54.102,57.657,61.197,64.737,
-    68.282,71.822,75.357,78.902,82.437,85.98,89.517,93.047,96.58,
-    100.112,103.642,107.172,110.702,114.232,117.757,121.287,124.817,
-    128.342,131.877,135.407,138.932,142.462,145.987,149.512,153.042,
-    156.567,160.092,163.617,167.137,170.657,174.177,177.702,181.218,
-    184.732,188.247,191.757,195.282,198.857,202.437,206.027,209.597,
-    213.167,216.727,220.297,223.857,227.45,231.027,234.587,238.142,
-    241.692,245.242,248.787,252.327,255.867,259.412,262.962,266.547,
-    270.002,273.6,277.2
+  const eye=new Path2D('M869 252 Q909 222 948 252 Q908 295 869 252 Z');
+  const points=[
+    [0,0,0],[1.32,4,-1],[4.13,4,-1],[6.72,1,-2],[10.4,-4,-2],
+    [13.11,-6,1],[15.75,-5,2],[17.24,0,0],[20.8,0,0],[22.22,-4,1],
+    [25.64,-4,1],[27.22,6,-1],[30.31,5,-1],[32.5,0,-2],[34.15,-6,1],
+    [40,-5,2],[45.64,0,2],[49.08,0,0],[52.6,0,2],[56.24,0,0],
+    [63.56,-2,-2],[70.11,-5,0],[77.21,5,-1],[84.53,0,2],[92.35,3,0],
+    [99,0,0],[106,6,-2],[110,6,-2],[113.5,-6,1],[120,-5,1],[130,0,0],
+    [141,0,-2],[146,1,-2],[149,-4,1],[153,0,-2],[157,5,0],
+    [164,5,-1],[169,1,-2],[177,-6,0],[183,-6,2],[190,4,1],
+    [199,-1,0],[205.55,-5,2],[208,-4,2],[210,4,1],[217,0,0],
+    [225,4,-1],[234.58,0,-2],[241,-4,0],[254,0,0],[259,5,-1],
+    [265.15,0,-1],[269.03,0,0],[276.64,0,0]
   ];
-  // Time, yaw, pitch, bank (degrees), lift, eye target x/y. These are
-  // phrasing marks, independent of the percussion. A gull, for example,
-  // leads the glance, the axle follows, then the rim settles behind it.
-  const poses=[
-    [0,0,0,0,0,0,0],[1.32,7,4,-3,3,3,-1],[3.76,-9,-5,4,-3,1,-2],
-    [7.38,12,7,-5,5,-2,-2],[11.04,-10,2,4,0,-4,0],
-    [13.11,-14,-8,-5,-4,-5,2],[16.86,2,7,3,8,0,0],[18.78,9,5,0,3,0,0],
-    [21.88,-8,9,-5,-3,-3,1],[25.48,-15,-10,-9,-6,-5,2],
-    [27.6,3,-5,2,-1,4,-1],[30.31,21,8,10,9,5,-2],[32.65,6,3,-1,2,-1,0],
-    [34.15,-10,-10,-4,-4,-5,3],[39.85,-19,-15,-7,-9,-4,3],
-    [43.44,8,7,4,7,0,2],[46.99,0,-17,0,14,0,3],[49.08,0,0,0,0,0,0],
-    [50.89,0,-10,-4,-4,0,3],[54.1,-15,13,7,11,0,0],
-    // Valley. The two calls open opposite banks, then bend together.
-    [56.24,19,9,-6,-1,3,0],[57.657,-2,-6,1,12,0,0],[59.79,-23,8,9,4,-3,-1],
-    [63.56,6,15,-4,9,0,-3],[66.23,-9,18,-7,17,-3,-2],
-    [70.11,-24,-6,-11,4,-5,0],[74.1,-7,7,5,10,1,-2],
-    [77.21,24,4,11,0,5,-1],[81.22,9,-11,4,-5,1,1],
-    [84.53,-19,6,-10,12,-3,1],[88.07,17,11,8,3,3,-1],
-    [91.88,27,-16,20,-9,4,3],[94.39,-9,17,-9,18,1,-2],[98,1,0,1,2,0,0],
-    // Moonlit river, pine and wound.
-    [103.64,17,8,5,3,5,-2],[108.48,22,13,-6,12,5,-2],[112.59,-7,2,3,-2,-4,1],
-    [116.98,-21,6,-8,4,-5,0],[121.92,-8,-8,3,-2,-4,3],
-    [126.98,-16,-11,-6,-5,-4,2],[130.04,0,-15,0,-7,0,2],[132.94,8,1,3,0,0,0],
-    [136.9,-8,9,-4,9,0,-2],[141.75,0,15,0,12,0,-3],[145.27,9,0,5,-3,2,-1],
-    // Ocean. Follow the shoal down, then trace the whale's breach.
-    [148.01,-23,-11,-12,-6,-4,2],[151.55,16,12,9,10,3,-2],
-    [155.35,27,-13,3,-5,5,2],[158.07,14,12,-12,7,5,-1],
-    [161.94,24,16,9,14,5,-2],[166.85,0,19,0,17,0,-3],
-    [168.99,-19,12,-8,6,-4,-2],[172.6,-27,-7,-16,-5,-5,1],
-    [176.24,-9,-14,5,-11,-3,3],[179.76,18,11,13,5,4,-1],
-    [183.54,-24,-12,-22,-10,-4,2],[186.13,11,19,10,16,2,-3],
-    // Flood, seed, the two hands and the converging filaments.
-    [191.75,0,-8,0,-4,0,2],[195.28,-19,-21,-12,-14,-2,3],
-    [198.86,16,-10,13,0,2,1],[201.92,9,12,0,14,0,-1],[203.93,-7,4,-3,4,-3,2],
-    [206.38,-23,-7,-11,0,-5,2],[210.73,23,2,11,6,5,1],
-    [215.65,0,0,0,1,0,0],[218.89,0,0,0,0,0,0],
-    // Exposed voices, eclipse and flight. Return to the print on guitar.
-    [222.45,13,9,-5,6,3,-1],[226.32,-16,-9,8,-3,-3,1],
-    [228.94,-6,11,-4,8,-1,-2],[232.88,6,-10,2,-7,0,-2],
-    [234.587,0,0,0,1,0,-3],[238.14,17,15,8,16,3,-2],
-    [240.05,6,-8,0,-3,1,1],[243.45,-20,11,-12,11,-4,0],
-    [247.38,11,-10,7,-5,3,2],[250.94,22,14,12,14,4,-2],
-    [254.73,-17,-17,-16,-11,-3,2],[257.05,10,20,7,19,4,-3],
-    [260.35,0,0,0,0,0,0],[261.56,-7,-4,1,-2,3,1],[265.15,1,3,-1,0,0,-2],
-    [269.03,-5,8,1,3,0,-3],[273.2,0,0,0,0,0,0],[276.67,0,0,0,0,0,0]
-  ];
-  const blinks=[5.67,12.48,20.67,26.19,33.1,41.28,49.8,55.78,62.3,75.71,
-    83.16,93.16,101.17,112.02,120.6,129.88,136.18,146.43,153.44,163.7,175.32,
-    185.18,192.2,197.01,204.52,212.58,221.1,231.03,239.08,246.12,255.64,263.59,272.05];
-  // Reconstruct the light and engraved horizon formerly hidden by the metal.
-  // The old artwork stays untouched underneath. Only this little disk is
-  // composited and its paper grain is prepared once, never read back.
-  function ground(){
-    const a=document.createElement('canvas');a.width=a.height=464;
-    const c=a.getContext('2d');c.translate(232,232);
-    const g=c.createRadialGradient(0,4,4,0,0,233);
-    g.addColorStop(0,'#fff7e1');g.addColorStop(.7,'#f7ebd3');g.addColorStop(1,'#efe3cd');
-    c.fillStyle=g;c.fillRect(-232,-232,464,464);
-    c.globalAlpha=.26;
-    c.drawImage(print,1155*scale,0,37*scale,245*scale,-232,-232,464,232);
-    c.globalAlpha=.42;
-    c.drawImage(print,1118*scale,254*scale,67*scale,81*scale,-232,0,464,130);
-    c.globalAlpha=.8;
-    c.drawImage(print,484*scale,426*scale,184*scale,78*scale,-232,130,464,102);
-    const path=c.createLinearGradient(-174,0,174,0);
-    path.addColorStop(0,'#fff2cd00');path.addColorStop(.5,'#fff5dcee');path.addColorStop(1,'#fff2cd00');
-    c.fillStyle=path;c.fillRect(-190,0,380,232);
-    for(let i=0;i<3;i++){
-      c.beginPath();
-      for(let j=i;j<300;j+=3){
-        const angle=j*tau/300+.008*sin(j*15),x=cos(angle),y=sin(angle);
-        const r=47+67*cos(68*j);
-        c.moveTo(x*r,y*r); c.lineTo(x*231,y*231);
-      }
-      c.strokeStyle=i===1?pearl:ochre;c.globalAlpha=i===1?.55:.13;
-      c.lineWidth=i===1?1.4:.61;c.stroke();
-    }
-    c.globalAlpha=1;c.globalCompositeOperation='destination-in';
-    const cut=c.createRadialGradient(0,0,199,0,0,232);
-    cut.addColorStop(0,'#000');cut.addColorStop(1,'#0000');
-    c.fillStyle=cut;c.fillRect(-232,-232,464,464);
-    return a;
-  }
-  const sky=ground();
-  // Fine divisions are fixed in model space, so even a reduced resolution
-  // only needs one path per family of etched strokes.
-  function graduations(r,count,depth){
-    const path=new Path2D();
-    for(let i=0;i<count;i++){
-      const a=i*tau/count, x=cos(a),y=sin(a),end=r-depth*(i%12===0?3:i%3===0?1.7:1);
-      path.moveTo(r*x,r*y);path.lineTo(x*end,y*end);
-    }
-    return path;
-  }
-  const ticks=graduations(171,144,3.6),grooves=graduations(69,108,4), iris=graduations(20,84,4.1);
-  const spokes=new Path2D();
-  for(let j=0;j<46;j++){
-    const a=tau*j/46,r=10.2+2*sin(j*71);
-    spokes.moveTo(r*cos(a),r*sin(a));spokes.lineTo(19*cos(a+.061),19*sin(a+.061));
-  }
-  function pose(t,s,drift) {
-    let i=0;
-    while(i<bars.length-2&&t>=bars[i+1])i++;
-    const beat=4*(i+(t-bars[i])/(bars[i+1]-bars[i]));
-    const phase=beat*tau;
-    const at=(a,b)=>ease((t-a)/(b-a));
-    const swell=(a,b,c,d)=>at(a,b)*(1-at(c,d));
-    const attack=(offset)=>max(0,cos(phase-offset))**4;
-    const pulse=attack(0), reply=attack(PI);
-    const groove=1-at(260.35,272.4), rest=1-at(269.03,273.63);
-    const rise=s?.rise||0, bass=s?.bass||0, air=s?.air||0, chorus=s?.chorus||0;
-    const lift=swell(56.24,57.65,88.07,98)+swell(148.01,149.51,182,191)+swell(232.88,234.587,254.73,261.56);
-    const power=(.43+.19*air+.17*bass+.56*lift+.12*rise)*groove;
-    const pan=sin(phase/4), step=cos(phase/2), off=sin(phase/2-.62);
-    const dance=power*(1-.75*swell(214,217,219,222))*(1-.93*swell(232.88,234.5,234.6,236));
-    const ready=1-exp(-4*drift);
-    let j=1;
-    while(j<poses.length-1&&poses[j][0]<t)j++;
-    const a=poses[j-1],b=poses[j],u=ease((t-a[0])/(b[0]-a[0]));
-    const key=k=>mix(a[k],b[k],u);
-    const lean=1+.41*swell(23,27.24,37.6,43)+.45*swell(55,63.56,96,105)
-      +.44*swell(108,112,121,129)+.44*swell(148,155,212,218)+.29*swell(236,240,255,259);
-    // The breeze can start the bearings while the audio is buffering,
-    // but the first beat, every lyric and each blink remain on media time.
-    const turn=ready*(key(1)*lean*PI/180+.086*dance*off+.036*sin(drift*1.42)*rest);
-    const pitch=ready*(key(2)*lean*PI/180+.072*dance*sin(phase-.4));
-    const roll=ready*(key(3)*PI/180+dance*(.091*step+.043*pan)+.027*sin(drift*2.04)*rest);
-    const x=909+ready*(.42*key(1)+dance*(7.6*off+4.2*pan)+rest*2*sin(drift*1.18));
-    const y=252+ready*(-key(4)+dance*(5.1*cos(phase-.18)+2.35*pulse+2*pan)+rest*1.9*sin(1.62*drift));
-    const size=1+ready*(.028*lift+.022*dance*(.54*cos(phase-.51)+.46*pulse)+.009*rest*sin(drift*2.1));
-    // Rz(bank) Ry(yaw) Rx(pitch). Project the three basis vectors and
-    // retain depth for the two pivots, bevels, wing joints and well sockets.
-    const A=cos(roll),B=sin(roll),C=cos(turn),D=sin(turn),E=cos(pitch),F=sin(pitch);
-    const xx=A*C, xy=B*C, xz=-D;
-    const yx=A*D*F-B*E, yy=B*D*F+A*E;
-    const zx=A*D*E+B*F,zy=B*D*E-A*F;
-    const pin=(side,r=182)=>[x+xx*size*side*r,y+xy*size*side*r,xz*size*side*r];
-    function mount(c,z=0) {
-      c.translate(x,y);c.scale(size,size);
-      c.transform(xx,xy,yx,yy,z*zx,z*zy);
-    }
-    const kx=(zx*yy-zy*yx)/(C*E), ky=(zy*xx-zx*xy)/(C*E);
-    // True bearing around the shared x axle. Each chorus has its own travel.
-    const wheel=ready*(.24*sin(phase/8)+.13*sin(drift*.69)+dance*.24*off
-      +.62*swell(26,29.9,31.3,35)-.68*swell(41,46.9,49.08,54)
-      +.52*swell(58,63.56,66.23,70.11)-.65*swell(77.21,84.53,88.07,94.39)
-      +.83*swell(102,112.59,114.2,121)-.89*swell(133,141.75,145,149)
-      -.84*swell(192,196.9,199,204)+.83*swell(205,210.73,212,218)
-      -.93*swell(247.38,254.73,257.05,261.56))*rest+PI*at(148.01,158.07)+PI*at(175,186.13)+tau*at(222.45,240.05);
-    const look=t+.32;
-    if(j<poses.length-1 && look>b[0])j++;
-    const from=poses[j-1],to=poses[j],v=ease((look-from[0])/(to[0]-from[0]));
-    let shut=0;
-    for(const time of blinks) {
-      if(t<time-.11)break;
-      if(t<time+.21)shut=swell(time-.11,time,time+.016,time+.21);
-    }
-    const gazeX=ready*(mix(from[5],to[5],v)-turn*2.5+.43*dance*off);
-    const gazeY=ready*(mix(from[6],to[6],v)+pitch*1.8+.34*dance*sin(phase));
-    const irisSize=9.5+.87*air+.86*power*cos(phase-.65)+1.3*(s?.night||0)-1.3*(s?.shine||0);
-    const socket=ready*(.22*sin(phase/4)+.12*reply+.29*chorus+.23*(s?.hum||0));
-    return {mount,pin,x,y,size,kx,ky,wheel,shut,gazeX,gazeY,irisSize,socket,phase,
-      pulse,turn,pitch,roll,drift,t,power};
-  }
-  function arc(c,r,w,col,a=1,from=0,to=tau){
-    c.beginPath();c.arc(0,0,r,from,to);c.strokeStyle=col;c.lineWidth=w;c.globalAlpha=a;c.stroke();
-  }
-  function disk(c,x,y,r,col,a=1){
-    c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=col;c.globalAlpha=a;c.fill();
-  }
-  function etch(c,path,w,col,a=1){
-    c.lineWidth=w;c.strokeStyle=col;c.globalAlpha=a;c.stroke(path);
-  }
-  function ramp(g,colors){
-    colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));
-    return g;
-  }
-  function shine(c,p,r,side){
-    const a=.74+p.turn*1.5+p.roll+.23*sin(p.drift*.84+side),x=cos(a)*r,y=sin(a)*r;
-    return ramp(c.createLinearGradient(-x,-y,x,y),
-      [dark,'#c48c48',ivory,'#995427','#efd49d','#fff7dc','#b3763c',dark,'#dcaa66']);
-  }
-  // Four reusable pieces instead of restroking hundreds of cuts per frame.
-  // Their light turns in world space while their engraving turns with the dial.
-  function stamp(r,paint) {
-    const a=document.createElement('canvas');
-    a.width=a.height=r*2;
-    const g=a.getContext('2d');g.translate(r,r);paint(g);
-    return (c,angle)=>{
-      c.save();c.rotate(angle);c.globalAlpha=1;c.drawImage(a,-r,-r);c.restore();
-    };
-  }
-  const faces=new Map();
-  function bezel(c,p,r,w,h,side=0) {
-    // Back flange and cylindrical walls, projected along the local normal.
-    const dx=-p.kx*h,dy=-p.ky*h;
-    c.save();c.translate(dx,dy);
-    arc(c,r,w+2,ink);
-    arc(c,r,w-.7,'#85532e');
-    c.translate(-dx*.47,-dy*.47);
-    arc(c,r,w+.5,'#673817');
-    arc(c,r,w-2,'#b47b39');
-    c.restore();
-    if(!faces.has(r)) faces.set(r,stamp(r+10,g=>{
-      const metal=ramp(g.createLinearGradient(-r,0,r,0),
-        [dark,'#c48c48',ivory,'#995427','#efd49d','#fff7dc','#b3763c',dark,'#dcaa66']);
-      arc(g,r,w+2,ink);arc(g,r,w,metal);
-      arc(g,r+.26*w,.92,pearl,.95);
-      arc(g,r-.24*w,.99,ink,.73);
-      arc(g,r-w*.5-2.6,.82,dark,.93);
-    }));
-    faces.get(r)(c,.74+p.turn*1.5+p.roll+.23*sin(p.drift*.84+side));
-    const angle=-2.3-p.turn*1.7-p.roll+.3*sin(p.phase/4+side);
-    arc(c,r,1.6,pearl,.89,angle-.24,angle+.24);
-    arc(c,r+1,1.1,ivory,.83,angle+2.85,angle+3.18);
-  }
-  // The iris has an engraved limbus, radial fibres, a pupil and corneal
-  // reflections. Both lids close over it, never squeezing the whole globe.
-  function eye(c,p,s) {
-    const {gazeX:x,gazeY:y,shut,irisSize:r,pulse}=p;
-    const cold=clamp((s?.night||0)*1.5);
+  function smooth(x){x=min(1,max(0,x));return x*x*(3-2*x);}
+  return function gaze(c,t,gust,q) {
+    if(!t)return;
+    let i=1;
+    while(i<points.length-1 && t>points[i][0])i++;
+    const a=points[i-1], b=points[i], u=smooth((t-a[0])/(b[0]-a[0]));
+    const shift=a[1]+(b[1]-a[1])*u, y=a[2]+(b[2]-a[2])*u;
+    const x=908.6+shift+.48*sin(2.35*t);
+    const pupil=10+.58*sin(t*2.1)+1.27*sin(t*.62)+.72*cos(.27*t);
+    const focus=1-exp(-3.2*t);
     c.save();
-    const face=ramp(c.createRadialGradient(-11,-15,3,0,1,63),
-      ['#fffaf0','#f7ebd2','#e1c599','#94683b']);
-    disk(c,0,0,67,face);
-    bezel(c,p,69,7.5,14);
-    c.save();c.rotate(-p.phase/48);
-    etch(c,grooves,.9,ink,.72);
+    c.clip(eye);
+    c.globalAlpha=focus;
+    c.fillStyle='#e7d9c1';
+    c.fillRect(885,230,47,47);
+    c.beginPath();c.arc(x,254+y,20.96,0,2*PI);c.clip();
+    c.drawImage(print,887.5*scale,233*scale,42*scale,42*scale,x-21,233+y,42,42);
+    c.fillStyle='#2e251b';
+    c.beginPath();c.arc(x,254+y,pupil,0,PI*2);c.fill();
+    c.fillStyle='#fff9e5';
+    c.beginPath();c.arc(x-5+.92*sin(1.4*t),249+y*.5,2.33,0,2*PI);c.fill();
     c.restore();
-    arc(c,60,1.25,ink,.95);arc(c,56.7,.93,ivory);arc(c,47.3,2.4,ink,.88);
-    arc(c,49.8,.95,ochre);arc(c,44.5,1.6,ivory);
-    for(let d of [-1,1]){
-      c.save();c.scale(1,d);
-      c.beginPath();
-      for(let j=0;j<6;j++){
-        c.moveTo(-41+j*1.75,4+j*3);
-        c.bezierCurveTo(-19,32+j*3,19,32+j*3,41-j*1.75,4+j*3);
-      }
-      c.strokeStyle=dark;c.globalAlpha=.48;c.lineWidth=.76;c.stroke();c.restore();
-    }
-    const upper=-25.6-2*p.power*sin(p.phase-.34)+3*y/5;
-    const top=mix(upper,4.4,shut),bottom=mix(30.2,4.4,shut);
-    function lid(h){c.moveTo(-43,0);c.bezierCurveTo(-16,h,16,h,43,0);}
-    c.save();
-    c.beginPath();lid(top);c.bezierCurveTo(16,bottom,-16,bottom,-43,0);
-    c.closePath();c.clip();
-    const globe=ramp(c.createRadialGradient(3,6,1,0,0,43),[pearl,'#fff9e7','#c4ab86',dark]);
-    disk(c,0,0,45,globe);
-    c.save();c.translate(x,y+1);c.scale(1-.001*x*x,1-.0009*y*y);
-    const lens=ramp(c.createRadialGradient(0,0,5,0,0,21),['#f5c25d','#bb873c','#8e733c','#5b482c',ink]);
-    disk(c,0,0,21,lens);
-    if(cold)disk(c,0,0,21,ramp(c.createRadialGradient(0,0,5,0,0,21),
-        [gold,'#a6c4b0','#467578','#28454e',ink]),cold);
-    c.rotate(.19*sin(p.phase/4)+.3*p.turn);
-    etch(c,spokes,1.1,ivory,.65);etch(c,iris,.88,ink,.83);
-    arc(c,20.9,1.5,ink);arc(c,r+.87,1.2,gold,.92);
-    disk(c,0,0,r,'#211b16');c.restore();
-    c.beginPath();lid(top);c.lineWidth=10;c.strokeStyle=ink;c.globalAlpha=.28;c.stroke();
-    disk(c,x*.68-5-3*p.turn,y*.42-5,2.75+.55*pulse,pearl);
-    disk(c,x*.74-1,y*.42-8,1.3,pearl,.94);
-    disk(c,x+8,y+8,1.22,ivory,.76);
-    c.restore();
-    c.beginPath();lid(bottom);c.lineWidth=2.45;c.globalAlpha=.97;c.strokeStyle=dark;c.stroke();
-    c.beginPath();lid(top);c.lineWidth=3.36;c.strokeStyle=ink;c.stroke();
-    c.beginPath();lid(top-6);c.lineWidth=1.13;c.strokeStyle=dark;c.stroke();
-    c.restore();
-  }
-  function glass(c,p,s,d) {
-    c.save();c.translate(109*d,0);
-    const blue=d<0, t=p.t;
-    const glass=ramp(c.createRadialGradient(-7,-8,2,0,1,34),
-      blue?['#fffae4','#bfdbcd','#719791','#2a4952']:['#fff9d8','#ffe8b0','#df9b41','#7e4320']);
-    disk(c,0,0,44,ivory);
-    bezel(c,p,44,6,12,d);
-    arc(c,37.8,1.08,ochre);arc(c,30,1.35,ink);
-    disk(c,0,0,27,glass);
-    // A reflected headland on the left, breakers on the right. The
-    // reflections travel against the glass as the instrument turns.
-    if(t<22){
-      const pan=ease(t/18), sx=blue?206+191*pan:1688-176*pan;
-      const sy=blue?66+288*pan:245+153*pan, r=(blue?66:95)+19*cos(t*.32+d);
-      c.save();c.beginPath();c.arc(0,0,26,0,tau);c.clip();
-      c.globalAlpha=.84*(1-ease((t-15)/7));
-      c.drawImage(print,(sx-r)*scale,(sy-r)*scale,2*r*scale,2*r*scale,-33-9*p.turn,-33+8*p.pitch,66,66);
-      c.restore();
-    }
-    // Each well remembers a different shore. Keep the liquid level
-    // against gravity while the rim banks around it.
-    if(t>25 && t<221){
-      c.save();c.rotate(-p.roll);c.beginPath();c.arc(0,0,26,0,tau);c.clip();
-      const fade=ease((t-25)/5)*(1-ease((t-216)/5));
-      const water=(s?.swell||0), moon=s?.moon||0, flame=s?.ember||0;
-      const high=10-17*water+d*3.8*sin(.5*p.phase)+p.pitch*8;
-      const tone=blue?'#224555':'#89401d';
-      if(moon && !blue){
-        disk(c,4-10*p.turn,-6,11,pearl,moon);
-        disk(c,8-10*p.turn,-9,9,'#bb8951',moon*.82);
-      }
-      if(blue && s?.pine) {
-        c.beginPath();c.moveTo(0,-20);
-        for(const dir of [1,-1]){
-          for(let j=0;j<4;j++){
-            const y=-18+6*j;
-            c.moveTo(0,y);c.lineTo(dir*(6+j*2),y+10);c.lineTo(0,y+8);
-          }
-        }
-        c.fillStyle=tone;c.globalAlpha=s.pine*.91;c.fill();
-      }
-      if(flame && !blue){
-        for(let j=0;j<3;j++){
-          const x=5*sin(5*t+j),y=-20+4*j+3*cos(t*8+j),w=17-5*j;
-          c.beginPath();c.moveTo(0,14);
-          c.bezierCurveTo(-w,9,-w,-3,x,y);c.bezierCurveTo(x-2,-8,w,5,0,14);
-          c.fillStyle=['#ba4117','#ffb02b',pearl][j];c.globalAlpha=.88*flame;c.fill();
-        }
-      }
-      for(let j=0;j<2;j++){
-        c.beginPath();
-        for(let k=-28;k<=28;k+=4)c.lineTo(k,high+4*j+2.8*sin(k*.114+2.6*t+j*d)+.9*sin(.41*k-t*4));
-        c.lineTo(28,29);c.lineTo(-28,29);c.closePath();
-        c.globalAlpha=fade*(.31+.21*water);c.fillStyle=tone;c.fill();
-        c.globalAlpha=.88*fade;c.strokeStyle=ivory;c.lineWidth=1.33;c.stroke();
-      }
-      c.restore();
-    }
-    arc(c,27.4,2,ink);arc(c,24.2,1.3,ivory,.72);
-    const a=-2.26+1.4*p.turn+.33*sin(p.phase/4+d);
-    arc(c,20.3,3.2,pearl,.92,a-.45,a+.33);
-    arc(c,18,1.24,pearl,.89,a+.21,a+.52);
-    // Hinged pointer for the answering upbeat.
-    c.rotate(d*(p.phase/16+p.socket));
-    disk(c,34,0,3.4,ink);disk(c,34,0,2.15,blue?'#9fc3c4':gold);
-    disk(c,33.5,-.62,1.14,pearl);
-    c.restore();
-  }
-  const compass=stamp(196,c=>{
-    arc(c,193.6,.85,dark,.78);arc(c,167,.9,dark,.69);
-    arc(c,160,.8,ochre,.67);
-    etch(c,ticks,1.35,ink,.87);
-    for(let j=0;j<8;j++){
-      c.rotate(PI/4);
-      c.beginPath();c.moveTo(176,0);c.lineTo(168,-4);c.lineTo(j%2?158:148,0);
-      c.lineTo(168,4);c.closePath();c.fillStyle=j%2?ochre:ink;c.fill();
-      disk(c,167,0,1.7,ivory);
-    }
-  });
-  function body(c,p,s) {
-    c.save();p.mount(c);
-    const {wheel,phase,turn}=p;
-    // A second physical hoop pivots on the axle. Rear and front arcs
-    // pass on opposite sides of the eye when it rolls through edge-on.
-    function band(front) {
-      const u=cos(wheel),v=sin(wheel),dx=v*p.kx,dy=u+v*p.ky;
-      const start=front===(v>=0)?0:PI;
-      // The two halves have equal weight at the instant they exchange depth.
-      const depth=(front?1:-1)*min(1,Math.abs(v)*6);
+    // During the opening, two small curved mirrors scan the headwater
+    // and its destination. They empty as rain gathers in the brass cups.
+    if(t>=22)return;
+    for(let j=0;j<2;j++) {
+      const age=j?smooth((t-.32)/5.6):smooth(t/4.3);
+      const alpha=age*(1-smooth((t-15.15-j)/5.72));
+      if(!alpha)continue;
+      const pan=smooth(t/18), cx=j?1018:800;
+      const sx=j?1688-176*pan:206+191*pan;
+      const sy=j?245+153*pan:66+288*pan;
+      const r=(j?95:66)+19*cos(.32*t+j);
       c.save();
-      if(front && Math.abs(dy)<.4) {
-        c.beginPath();c.rect(-260,-240,520,480);c.moveTo(47,0);c.arc(0,0,47,0,tau);
-        c.clip('evenodd');
-      }
-      c.beginPath();
-      for(let j=0;j<=40;j++){
-        const a=start+j*PI/40;
-        c.lineTo(154*(cos(a)+dx*sin(a)),154*dy*sin(a));
-      }
-      c.lineWidth=3.95+.85*depth;c.strokeStyle=ink;c.globalAlpha=.745+.145*depth;c.stroke();
-      c.lineWidth=2.35+.55*depth;c.strokeStyle=shine(c,p,154,0);c.stroke();
-      c.lineWidth=.84;c.strokeStyle=pearl;c.stroke();
-      for(let i=1;i<12;i++){
-        const a=start+i*PI/12,h=sin(a), x=154*(cos(a)+dx*h),y=154*dy*h;
-        const r=(i%3===0?3.9:1.85)*(1+.16*v*h);
-        disk(c,x,y,r,ink);disk(c,x,y,r*.64,i===6?pearl:gold);
-      }
+      c.beginPath();c.arc(cx,252,24,0,2*PI);c.clip();
+      c.globalAlpha=.78*alpha;
+      c.drawImage(print,(sx-r)*scale,(sy-r)*scale,2*r*scale,2*r*scale,cx-25,227,50,50);
+      c.beginPath();c.arc(cx,252,21,3.36+.09*sin(t),4.6+.24*sin(.8*t));
+      c.lineWidth=2.4;c.globalAlpha=.92*alpha;c.strokeStyle='#fffcee';c.stroke();
       c.restore();
     }
-    compass(c,.034*phase-.5*turn+.27*sin(phase/8));
-    band(false);
-    bezel(c,p,183,10,21);
-    // The axle is one continuous spindle. Its four visible pieces meet
-    // the jewel sockets at the same projected depth as the moving lids.
-    const rod=ramp(c.createLinearGradient(0,-4,0,5),[ink,pearl,gold,dark,ink]);
-    for(const d of [-1,1]){
-      c.save();c.scale(d,1);
-      c.globalAlpha=1;c.fillStyle=ink;c.fillRect(40,-4.7,152,9.4);
-      c.fillStyle=rod;c.fillRect(40,-3.8,152,7.6);
-      disk(c,182,0,7.4,ink);disk(c,182,0,5.9,gold);disk(c,181,-1.4,2.7,pearl);
-      c.restore();
-      glass(c,p,s,d);
-    }
-    eye(c,p,s);
-    for(const d of [-1,1]){
-      c.save();c.scale(d,1);c.globalAlpha=1;
-      c.fillStyle=ink;c.fillRect(43,-4.5,39,9);c.fillStyle=rod;c.fillRect(43,-3.5,39,7);
-      c.fillStyle=dark;c.fillRect(46,-5,1.6,10);c.fillRect(78,-5,1.6,10);
-      c.restore();
-    }
-    band(true);
-    c.restore();
-  }
-  function prepare(c,t,drift,s,q) {
-    const p=pose(t,s,drift);
-    c.save();
-    c.globalAlpha=1;c.drawImage(sky,677,20);
-    // Cast a broken, foreshortened reflection under the two trunnions.
-    // The projection moves opposite the lift of the axle.
-    for(const side of [-1,1]){
-      const [x,y]=p.pin(side,109);
-      c.beginPath();
-      for(let j=0;j<8+8*q;j++){
-        const u=j/16, f=sin(3.6*drift+j*2.9+side);
-        const a=x+(13+29*u)*f, b=436+55*u+.14*(252-y)+2*cos(drift*4+j);
-        c.moveTo(a-9,b);c.lineTo(a+13+8*f,b+1.5*f);
-      }
-      c.globalAlpha=.21+.16*p.pulse;c.strokeStyle=side<0?'#456565':ochre;c.lineWidth=1.8;c.stroke();
-    }
-    c.lineWidth=1;c.strokeStyle=dark;c.globalAlpha=.64;c.beginPath();
-    for(const d of [-1,1]){
-      const [x,y]=p.pin(d);
-      c.moveTo(909+246*d,252); c.bezierCurveTo(909+222*d,252,x+18*d,y,x,y);
-    }
-    c.stroke();
-    c.restore();
-    p.draw=()=>body(c,p,s);
-    return p;
-  }
-  return prepare;
+  };
 }
 
 // Wind and swell are sampled in media seconds. Water packets accelerate
@@ -1625,19 +1233,14 @@ function attach(audio,frame) {
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0';
   frame.appendChild(canvas);
   const print=frame.querySelector('.coast-print');
-  let layers=[], music, source, thumbnail, instrument;
+  let layers=[], music, source, thumbnail;
   // The inline paper preview can itself come alive before the large print
   // arrives. Read the original pixels only when preparing a new resolution.
   function prepare(image) {
     if(!image?.naturalWidth || image===source)return;
     source=image;
     layers=[];
-    try { instrument=makeInstrument(image); }
-    catch (err) {
-      instrument=null;
-      console.warn('True Nature could not prepare the instrument',err);
-    }
-    for(const build of [makeBanks,makeBoughs,makeAirPair]) {
+    for(const build of [makeBanks,makeBoughs,makeAirPair,makeGaze]) {
       try { layers.push(build(image)); }
       catch (err) {
         // A browser with canvas privacy protection can limit image drawing.
@@ -1678,7 +1281,6 @@ function attach(audio,frame) {
     // event is ever advanced by loading time or by a dropped frame.
     const t=media+lead*(1-smooth(media/8));
     const s=music?.score(media);
-    const rig=instrument?.(c,media,t,s,quality);
     const gust=.65+.14*sin(t*1.31)+.11*cos(t*.45)+.08*sin(t*2.7)+.41*(s?.wind??.14);
     const surge=s?.swell??0;
     for(const draw of layers) draw(c,t,gust,quality);
@@ -1690,8 +1292,7 @@ function attach(audio,frame) {
     // different speeds; neither has to wait for the first sung line.
     drawBreaker(c,.68*t+.13*sin(.81*t)+.09*sin(.27*t),quality,surge,gust);
     c.globalAlpha=1;
-    if(s)music.paint(c,s,quality,rig);
-    else rig?.draw();
+    if(s)music.paint(c,s,quality);
     c.globalAlpha=1;
     // Fade into the untouched paper behind the player.
     c.save();
@@ -1767,13 +1368,10 @@ function attach(audio,frame) {
             cadence=stable=0;
           } else if(ms>=8 || interval>=37) stable=0;
         } else if(interval>20 && canvas.width>900) {
-          // Reduce fine spray before the next resize. Never decimate
-          // bearing, eyelid or lyric motion when reducing particle count.
-          quality=min(quality,.75);
-          limit=canvas.width>1200?1088:896;
+          limit=canvas.width>1200?1160:canvas.width>1020?996:896;
           resizing=true;
           stable=0;
-        } else if(ms>8 || interval>19) {
+        } else if(ms>8 || interval>21) {
           quality=max(.25,quality-.25);
           if(ms>13 || interval>31) cadence=30;
           stable=0;
@@ -1845,8 +1443,6 @@ function start(event) {
     document.addEventListener('play',start,{capture:true});
   };
   script.mountNature=(paint,score)=>connect?.({paint,score});
-  const css=slot.content.firstElementChild.nextElementSibling;
-  if(!connect && css)slot.before(document.importNode(css,true));
   slot.before(script);
   const frame=document.querySelector?.('.coast-frame');
   if(!connect && frame)connect=attach(event.target,frame);
