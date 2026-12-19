@@ -2052,6 +2052,8 @@
       };
       return '<div class="signal-shape-labels" role="group" aria-label="Explore the shape pairings">'+items.map((d,i)=>{const [x,y]=point(i),name=d.label,focus=exercise==='body'?signalFocus:shapeFocus;return `<button type="button" class="signal-shape-label" data-signal-vector="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" aria-label="${esc(d.pair+(name!==d.label?' · '+name:''))}" title="${esc(d.pair)}" aria-pressed="${i===focus}">${esc(name)}</button>`;}).join('')+'</div>';
     }
+    const waveSettings = { mode:'Integrated', byStage:{} };
+    let wavePractice = null;
     const waveMeshRegisters = new Map();
     function waveRegister() {
       if (stage.relationCount <= 12) return WAVE[stage.id].relationships;
@@ -2427,7 +2429,7 @@
       );
       streamTheory.unshift(
         {title:'Wave Psiduction and Open Streaming',paragraphs:[
-          'Unity Psiduction brings together Signal, Frequency, Wave, Oscillatory and Synchronised Psiduction. Wave follows the consciousness stream and, when a shape is selected, explores the relationships within it.',
+          'Unity Psiduction brings together Signal, Frequency, Wave, Oscillatory and Synchronised Psiduction. Wave lets you represent a scene in symbols, change one part and follow the consequences. Wave follows the consciousness stream and, when a shape is selected, explores the relationships within it.',
           'Open Streaming offers a way to follow experience without a prescribed shape or relationship count. The stream can include imagery, inner speech, sound, sensation, emotion, movement and meaning; visual vividness is not required.'
         ],refs:['zeman']},
         {title:'Relationship, interdependence and inference',paragraphs:[
@@ -2524,22 +2526,26 @@
       draw(false);
     }
     function practiceInstructions() {
+      const waveGuide=WAVE[stage.id];
       switch (exercise) {
         case 'stream':
           return `<ol style="list-style: none; padding-left: 0">
               <li>
                 <h3>Stage 1. Establish your baseline</h3>
+                <p>Start in your own stream. Choose <strong>Intuitive</strong> to follow a scene freely, <strong>Symbolic</strong> to name links in shorthand or <strong>Integrated</strong> to do both. Try the five worked examples above for ${esc(stage.name)}. You can switch modes any time.</p>
                 <p>Gently close your eyes, breathe normally and let your inner world unfold. You may notice an image, a memory, a word, a feeling or a sensation. Stay with what you sense, however faint, and let its vividness deepen naturally. If you need somewhere to begin, picture a familiar place and let the next detail emerge. See how the stream develops on its own.</p>
                 <p>Whether your stream is naturally unfolding, chaotic or orderly, or you’re still struggling to find it, step by step, the later stages offer ways to practise and refine the skills that enrich it. The shapes teach you to reason about relationships in the stream and recognise patterns. The breath gives you a rhythm for pairing and comparing those patterns across time. The method of loci invites you to store information as patterns, imagine ways to compress it, and discover relationships across what you have stored.</p>
                 <p>With practice, these movements can become more automatic. If you already have the joystick, enjoy the ride. If you are still learning, enjoy the training just as much, until you too can feel the wind in your hair. See how far you can go here before entering the next stage, if and when you choose.</p>
               </li>
               <li>
                 <h3>Stage 2. Notice patterns in the stream</h3>
+                <p>Give the first two parts letters. H crosses V is one link. H is in front of V is a second. For a change, try S↑ ⇒ W↓. Say “sunlight up, water left down” for matching puddles after the same time under the same conditions. That predicts a direction, not an exact amount.</p>
                 <p>As you follow the stream, notice a relationship as it appears. On the teaching chair, the upper horizontal strip meets the wider upright. Its pale line carries on through the crossing. If another part draws your eye, let the stream follow it.</p>
                 <p>See how far you can go before entering the next stage.</p>
               </li>
               <li>
                 <h3>Stage 3. Bring in the breath</h3>
+                <p>Inhale with the scene, then exhale with one precise link. On the next breath keep that link while you add another. Advance with the buttons at your own pace. Stay for several breaths or use your own rhythm. The six steps are independent of the clock.</p>
                 <p>When relationships are easy to notice, tap <strong>Start</strong> in the shape. In the paced guide, inhale as the circle expands. As it contracts, you can silently name the relationship already present. With <strong>My own rhythm</strong>, let your breath continue naturally. Turn on the bell if you want the paced guide with your eyes closed.</p>
                 <p>If you want to practise returning, each full breath gives you a place in time. A one-breath return brings back the preceding exhale. A three-breath return reaches three exhales back. You can also stay with what is present.</p>
                 <p>On exhale 1, the upper horizontal strip covers the left upright. On exhale 2, the right upright covers that horizontal. On exhale 3, the left upright covers the lower horizontal. On exhale 4, the lower horizontal covers the right upright. Looking <strong>one breath back</strong> from exhale 4 to exhale 3, the same lower strip has changed from behind to in front across the row. Looking <strong>three breaths back</strong> from exhale 4 to exhale 1, the horizontal strip is in front at both corners of a diagonal.</p>
@@ -2547,6 +2553,9 @@
               </li>
               <li>
                 <h3>Stage 4. Build your reasoning through the shapes</h3>
+                <p><strong>${esc(stage.name)} · ${esc(waveGuide.name)}.</strong> ${esc(waveGuide.why)} ${esc(waveGuide.check)}</p>
+                <p>Hold the links together. Change one detail, follow its effects and mark unknowns with ?. Trace a result backwards and try a second explanation. Compress related links into X, then combine X and Y. Hide the links and reopen them from memory. Test the same pattern in another setting.</p>
+                <p>Choose <strong>Practise this situation</strong> inside an example to put its links on the numbered controls. For large shapes explore one patch at a time. A group of ten is a page of links. You can hold a smaller group. <strong>Return to my own stream</strong> restores the chair and reference mesh.</p>
                 <p>Circle cues one relationship in what you see. On the teaching chair, a horizontal strip crosses an upright. Half-circle keeps that pair in view as a second relationship appears: the horizontal lies in front at their crossing. Triangle brings a third part into the relationship. In your own stream, keep the detail that naturally appears. An unpictured detail can wait.</p>
                 <p>See how far you can go before entering the next stage.</p>
               </li>
@@ -2603,6 +2612,7 @@
       host.innerHTML=`<div data-practice-surface><div class="training-topline"><a class="back-link" href="#stage-path">↑ All shapes</a><label class="training-shape-picker" ${exercise==='open'?'hidden':''}>Shape <select data-shape aria-label="Choose a shape">${D.STAGES.map((s,i)=>`<option value="${esc(s.id)}" ${s.id===stage.id?'selected':''}>${String(i+1).padStart(2,'0')} · ${esc(s.name)}</option>`).join('')}</select></label></div>
         <h2 class="training-category-title" id="unity-psiduction-title">Unity Psiduction</h2>
         <div class="training-exercises" role="group" aria-labelledby="unity-psiduction-title">${['body','frequency','stream','unitive','open'].map(name=>`<button type="button" data-exercise="${name}" aria-pressed="${name==='frequency'?frequencyActive():exercise===name}">${exerciseNames[name]} <small hidden>${ready[name]?'Self-assessed: ready':''}</small></button>`).join('')}</div>
+        ${wave?'<section data-wp aria-label="Wave practice and examples"></section>':''}
         <p class="practice-poem">${esc(PRACTICE_POEMS[category])}</p>
         ${frequencyActive()?`<div class="training-body-steps training-frequency-modules" role="group" aria-label="Frequency Psiduction modules">${['heart','transmutation','integrated'].map(name=>`<button type="button" data-frequency-module="${name}" aria-pressed="${name==='heart'?exercise==='heart':exercise==='frequency'&&frequencyModule===name}">${name==='integrated'?'Frequency Practice':name==='heart'?'Heart Activation':'Transmutation'}</button>`).join('')}</div>`:''}
         ${exercise==='unitive'?`
@@ -2616,7 +2626,7 @@
         </details>
         ${exercise==='unitive'?`<div class="loci-progression" data-loci-progression aria-label="Shape-by-shape memory progression"></div>`:''}
         ${isTransmutation()?`<section data-transmutation-map aria-label="Agency hexagram"></section>`:''}
-        <header ${isTransmutation()?'hidden':''} class="training-symbol-header${wave?' wave-header':''}"><h1 class="visually-hidden">${exercise==='open'?'Synchronised Psiduction':esc(stage.name)+(wave?' · '+esc(wave.name):'')}</h1><div class="training-page-symbol${exercise==='open'||stage.id==='open-streaming'?' training-page-symbol--open':stage.id==='half-circle'?' training-page-symbol--half-circle':''}"><span class="training-shape-ink" aria-hidden="true">${shapeIcon.replace('viewBox="0 0 240 240"',stage.id==='half-circle'?'viewBox="24 59 192 106"':'viewBox="24 24 192 192"')}</span>${exercise==='open'?'':signalShapeLabels(shapeIcon)}<div class="training-pacer" data-pacer><div data-orb class="training-orb" aria-hidden="true"></div>${wave?`<span class="wave-medallion"><small>${esc(stage.name)}</small><strong>${esc(wave.name)}</strong></span>`:''}<button type="button" class="training-pacer-start" data-start-orb aria-label="Start practice">Start</button><div class="training-breath-readout" data-breath-readout hidden><span data-breath-label aria-live="polite">Ready</span><small data-breath-count aria-hidden="true"></small></div></div></div><aside class="training-signal-explanation" data-signal-explanation hidden aria-label="${exercise==='open'?'Synchronised Psiduction guidance':'Shape pairing explanation'}"><div data-pair-details>${exercise==='open'?`<p class="eyebrow training-current-step">A RETURN TO THE STREAM</p><p class="training-prompt">Come back to this practice whenever you like. Notice what now arises naturally, without trying to use every skill.</p><p class="training-fine">You can begin here, or return after practising the other categories.</p>`:''}${wave?`<p class="eyebrow training-current-step">The teaching chair</p>${basicChair}<p class="training-prompt">${esc(wave.example)}</p><div class="wave-selected-relationship" data-wave-relationship ${stage.relationCount>12?'hidden':''} aria-live="polite"><span class="visually-hidden" data-wave-selected></span>`:''}<p class="eyebrow training-current-step" data-signal-pair></p><div class="training-prompt" data-signal-pairing></div><p class="training-fine" data-signal-example></p>${wave?'</div>':''}</div><div class="training-heart-instructions" data-heart-instructions hidden aria-label="Heart activation guidance"><p class="eyebrow training-current-step" data-heart-step></p><p class="training-prompt" data-heart-prompt aria-live="polite"></p><div class="training-body-instructions" data-unitive-body hidden aria-label="Body sensation guidance"><p class="eyebrow training-current-step" data-unitive-body-label></p><p class="training-prompt" data-unitive-body-prompt></p></div></div></aside></header>
+        <header ${isTransmutation()?'hidden':''} class="training-symbol-header${wave?' wave-header':''}"><h1 class="visually-hidden">${exercise==='open'?'Synchronised Psiduction':esc(stage.name)+(wave?' · '+esc(wave.name):'')}</h1><div class="training-page-symbol${exercise==='open'||stage.id==='open-streaming'?' training-page-symbol--open':stage.id==='half-circle'?' training-page-symbol--half-circle':''}"><span class="training-shape-ink" aria-hidden="true">${shapeIcon.replace('viewBox="0 0 240 240"',stage.id==='half-circle'?'viewBox="24 59 192 106"':'viewBox="24 24 192 192"')}</span>${exercise==='open'?'':signalShapeLabels(shapeIcon)}<div class="training-pacer" data-pacer><div data-orb class="training-orb" aria-hidden="true"></div>${wave?`<span class="wave-medallion"><small>${esc(stage.name)}</small><strong>${esc(wave.name)}</strong></span>`:''}<button type="button" class="training-pacer-start" data-start-orb aria-label="Start practice">Start</button><div class="training-breath-readout" data-breath-readout hidden><span data-breath-label aria-live="polite">Ready</span><small data-breath-count aria-hidden="true"></small></div></div></div><aside class="training-signal-explanation" data-signal-explanation hidden aria-label="${exercise==='open'?'Synchronised Psiduction guidance':'Shape pairing explanation'}"><div data-pair-details>${exercise==='open'?`<p class="eyebrow training-current-step">A RETURN TO THE STREAM</p><p class="training-prompt">Come back to this practice whenever you like. Notice what now arises naturally, without trying to use every skill.</p><p class="training-fine">You can begin here, or return after practising the other categories.</p>`:''}${wave?`<div data-wp-chair><p class="eyebrow training-current-step">The teaching chair</p>${basicChair}<p class="training-prompt">${esc(wave.example)}</p></div><h3 data-wp-current hidden></h3><p data-wp-whole hidden></p><button type="button" class="text-button" data-wp-restore hidden>Check the original links</button><div class="wave-selected-relationship" data-wave-relationship ${stage.relationCount>12?'hidden':''} aria-live="polite"><span class="visually-hidden" data-wave-selected></span>`:''}<p class="eyebrow training-current-step" data-signal-pair></p><div class="training-prompt" data-signal-pairing></div><p class="training-fine" data-signal-example></p>${wave?'</div>':''}</div><div class="training-heart-instructions" data-heart-instructions hidden aria-label="Heart activation guidance"><p class="eyebrow training-current-step" data-heart-step></p><p class="training-prompt" data-heart-prompt aria-live="polite"></p><div class="training-body-instructions" data-unitive-body hidden aria-label="Body sensation guidance"><p class="eyebrow training-current-step" data-unitive-body-label></p><p class="training-prompt" data-unitive-body-prompt></p></div></div></aside></header>
         ${wave?`<details class="wave-chair-study"><summary>Compare the two chairs</summary><div class="wave-chair-comparison">${comparisonChairs}<p class="wave-comparison-example"><strong>${esc(stage.name)} · ${esc(wave.name)}</strong> ${esc(wave.next)}</p>${wave.bridge?`<p>${esc(wave.bridge)}</p>`:''}${stage.id==='sphere'?`<details class="wave-circuit-key"><summary>One complete loop on Chair B</summary><p>Read each arrow as “passes in front of.” Count the horizontals from the top and the uprights from the left.</p><p>Top horizontal → third upright → third horizontal → second upright → second horizontal → rightmost upright → lowest horizontal → leftmost upright → top horizontal.</p></details>`:''}${furtherChairs}</div></details>`:''}
         <div data-storage class="training-notice" role="status" hidden></div><p data-message class="training-message" role="status">${esc(announcement)}</p>
         <div class="training-layout"><div class="training-primary"><section class="training-panel" aria-labelledby="exercise-title">
@@ -2624,7 +2634,7 @@
           <div data-live><div class="training-session-bar" data-session-bar><span data-timer aria-label="Time remaining" hidden>15:00</span><div><button type="button" class="text-button" data-start-toolbar>Start</button><button type="button" class="text-button" data-pause hidden>Pause</button><button type="button" class="text-button" data-end hidden>End practice</button></div></div>
             <div class="training-exercise-preview" data-exercise-preview>
 
-              <div class="training-cue"><p data-step-label class="eyebrow training-current-step"></p><h3 data-dimension class="training-dimension" hidden></h3><p data-prompt class="training-prompt" aria-live="polite" aria-atomic="true"></p><ul data-signal-questions class="signal-reflection-questions" aria-label="Questions for reflection" hidden></ul><p data-next-step class="training-fine"></p>${wave?`<details class="wave-detail"><summary>Explore ${esc(wave.name)}</summary><p>${esc(wave.note)}</p>${wave.stream?`<p><strong>In your stream:</strong> ${esc(wave.stream)}</p>`:''}${wave.teacherNote?`<p><strong>Not this:</strong> ${esc(wave.teacherNote)}</p>`:''}</details><details class="wave-detail wave-abstract"><summary>Abstract</summary><p>${esc(wave.abstract.definition)}</p><p><strong>${esc(wave.abstract.label)}:</strong> ${esc(wave.abstract.check)}</p></details>`:''}</div><button type="button" class="text-button training-live-pace" data-live-pace hidden>Use my own rhythm</button>
+              <div class="training-cue"><p data-step-label class="eyebrow training-current-step"></p><h3 data-dimension class="training-dimension" hidden></h3><p data-prompt class="training-prompt" aria-live="polite" aria-atomic="true"></p><ul data-signal-questions class="signal-reflection-questions" aria-label="Questions for reflection" hidden></ul><p data-next-step class="training-fine"></p>${wave?`<div data-wp-controls></div><details data-wp-pad></details><details class="wave-detail"><summary>Explore ${esc(wave.name)}</summary><p>${esc(wave.note)}</p>${wave.stream?`<p><strong>In your stream:</strong> ${esc(wave.stream)}</p>`:''}${wave.teacherNote?`<p><strong>Not this:</strong> ${esc(wave.teacherNote)}</p>`:''}</details><details class="wave-detail wave-abstract"><summary>Abstract</summary><p>${esc(wave.abstract.definition)}</p><p><strong>${esc(wave.abstract.label)}:</strong> ${esc(wave.abstract.check)}</p></details>`:''}</div><button type="button" class="text-button training-live-pace" data-live-pace hidden>Use my own rhythm</button>
             </div>
             <div class="training-progress" role="progressbar" aria-label="Session time elapsed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span data-fill></span></div>
             <p data-finished class="training-finish" hidden>Practice complete.</p></div>
@@ -2653,6 +2663,13 @@
           <article class="lab-lesson" data-lab-content></article>
           <section id="lab-theory" class="lab-theory" data-lab-theory aria-label="Theory and research"></section>
         </section>`;
+      wavePractice = wave && root.FormWavePractice ? root.FormWavePractice.mount({
+        host,stage,pairing:wave,settings:waveSettings,
+        onUpdate(index){
+          if(index!==undefined)shapeFocus=index;
+          lastPrompt='';tick();
+        }
+      }) : null;
       mountAgencyPractice();
       clockElements = {
         timer:q('[data-timer]'), orb:q('[data-orb]'), label:q('[data-breath-label]'),
@@ -2869,13 +2886,14 @@
             }
           }
           if(exercise==='stream'){
-            const examples=waveRelationshipText();
-            const selectedLabel=item.pair+(item.group?' in the reference mesh. ':' in the teaching chair. ');
+            const guided=wavePractice?.register(shapeFocus);
+            const examples=guided?.lines||waveRelationshipText();
+            const selectedLabel=item.pair+(guided?' in the situation. ':item.group?' in the reference mesh. ':' in the teaching chair. ');
             if(q('[data-wave-selected]').textContent!==selectedLabel)q('[data-wave-selected]').textContent=selectedLabel;
             q('[data-signal-pair]').textContent=item.group ? item.pair : '';
             const selectedText=item.group?'<ol start="'+(shapeFocus*10+1)+'">'+examples.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>':esc(examples[0]);
             if(q('[data-signal-pairing]').innerHTML!==selectedText)q('[data-signal-pairing]').innerHTML=selectedText;
-            q('[data-signal-example]').textContent=item.group?(WAVE[stage.id]?.meshNote||'The numbers refer to edges, vertices and faces in the geometric reference model.'):'';
+            q('[data-signal-example]').textContent=guided?guided.summary:item.group?(WAVE[stage.id]?.meshNote||'The numbers refer to edges, vertices and faces in the geometric reference model.'):'';
           }
           all('[data-signal-vector]').forEach(el=>{const focus=Number(el.dataset.signalVector)===shapeFocus;el.hidden=firstLociEntry && active && stage.id!=='circle';el.setAttribute('aria-pressed',String(focus));el.classList.toggle('is-current',focus);});
         }
@@ -2918,8 +2936,9 @@
           const pairing=WAVE[stage.id];
           q('[data-dimension]').hidden=false;
           q('[data-dimension]').textContent=pairing.name;
-          q('[data-prompt]').textContent=pairing.why;
-          q('[data-next-step]').textContent=active && phase==='inhale' ? 'Let the relationship come into view as you breathe in.' : pairing.check;
+          const reading=wavePractice?.prompt(active && phase==='inhale');
+          q('[data-prompt]').textContent=reading?.prompt||pairing.why;
+          q('[data-next-step]').textContent=reading?.cue||pairing.check;
         }else{
           const step=LOCI_COURSE[lociStep];
           const lesson=currentLociLesson();

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v6';
+const CACHE_NAME = 'poi-app-v7';
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
@@ -23,6 +23,9 @@ const PRECACHE_URLS = [
   '/src/training-store.js',
   '/src/agency-practice.js',
   '/src/agency-map.js',
+  '/src/wave-examples.js',
+  '/src/wave-models.js',
+  '/src/wave-practice.js',
   '/src/training.js',
   '/src/app.js',
   '/src/pwa-helpers.js',

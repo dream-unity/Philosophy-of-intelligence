@@ -143,7 +143,7 @@ function harness(options = {}) {
     removeEventListener(type, callback) { events.get(type)?.delete(callback); }
   });
   vm.runInContext('window = globalThis;', browser);
-  for (const filename of ['agency-practice.js', 'agency-map.js', 'relational-models.js', 'model-view.js', 'shape-practice.js', 'exercises.js', 'training-store.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', filename), 'utf8'), browser, { filename });
+  for (const filename of ['wave-examples.js', 'wave-models.js', 'wave-practice.js', 'agency-practice.js', 'agency-map.js', 'relational-models.js', 'model-view.js', 'shape-practice.js', 'exercises.js', 'training-store.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', filename), 'utf8'), browser, { filename });
   if (options.loadReference) {
     const models = browser.FormRelationalModels, view = browser.FormModelView;
     browser.FormRelationalModels = undefined;
@@ -1576,4 +1576,81 @@ test('only a running practice schedules clock refreshes', () => {
   page.click('[data-start-orb]');
   page.click('[data-end]');
   assert.equal(page.intervals.size,0);
+});
+
+test('Wave offers five independent inspectable problems on every shape, with active recall and a return to free practice', () => {
+  const seen=new Set();
+  for(const stage of require('../src/shape-practice.js').STAGES){
+    const page=harness({stageId:stage.id,initialExercise:'wave'});
+    const {q,host,click}=page;
+    assert.equal(q('#wp-reader').hidden,true);
+    for(let i=0;i<5;i++){
+      click('[data-wp-open]');
+      assert.equal(host.querySelectorAll('[data-wp-case]').length,5);
+      click('[data-wp-case="'+i+'"]');
+      const title=q('.wp-scene').querySelector('h4').textContent;
+      assert.ok(title&&!seen.has(title),stage.id+' '+title);
+      seen.add(title);
+      assert.equal(q('[data-wp-answer]').hidden,true);
+      const n=stage.relationCount;
+      assert.equal(q('[data-wp-link]').querySelectorAll('option').length,n);
+      assert.equal(q('.wp-figure').querySelectorAll('path').length,n);
+      assert.doesNotMatch(q('[data-wp-story]').innerHTML,/undefined|NaN|\{[pqab]\}/);
+      if(n>1){
+        assert.equal(host.querySelectorAll('[data-wp-jump]').length,n);
+        click('[data-wp-jump="'+(n-1)+'"]');
+        assert.equal(+q('[data-wp-link]').value,n-1);
+        click('[data-wp-forward]');
+        assert.equal(+q('[data-wp-link]').value,0);
+        click('[data-wp-prev]');
+        assert.equal(+q('[data-wp-link]').value,n-1);
+      }
+      click('[data-wp-check]');
+      assert.equal(q('[data-wp-answer]').hidden,false);
+      assert.equal(q('[data-wp-answer]').querySelectorAll('h5').length,3);
+      click('[data-wp-collapse]');
+      assert.equal(q('[data-wp-visible]').hidden,true);
+      assert.equal(q('[data-wp-answer]').hidden,true);
+      click('[data-wp-use]');
+      assert.equal(q('#wp-reader').hidden,true);
+      assert.equal(q('[data-wp-current]').textContent,title);
+      assert.equal(q('[data-wp-chair]').hidden,true);
+      assert.ok(q('[data-signal-pairing]').textContent);
+      for(let k=1;k<=5;k++)click('[data-wp-next]');
+      assert.equal(q('[data-wave-relationship]').hidden,true);
+      assert.equal(q('[data-wp-restore]').hidden,false);
+      click('[data-wp-free]');
+      assert.equal(q('[data-wp-chair]').hidden,false);
+    }
+    page.selectExercise('body');
+    assert.equal(host.querySelector('[data-wp]'),null);
+    page.app.destroy();
+  }
+  assert.equal(seen.size,70);
+});
+
+test('Wave modes and independent notes can change while the practice clock runs',()=>{
+  const page=harness(),{click,q,type}=page;
+  type('[data-wp-note]','S↑ ⇒ W↓');
+  click('[data-wp-open]');
+  click('[data-wp-use]');
+  assert.equal(q('[data-wp-note]').value,'');
+  click('[data-start-orb]');
+  click('[data-wp-mode="Symbolic"]');
+  assert.equal(q('[data-signal-pairing]').textContent,'A↑ ⇒ B↓');
+  type('[data-wp-note]','A↑ <test>');
+  click('[data-wp-next]');
+  assert.equal(q('[data-wp-note]').value,'');
+  click('[data-wp-back]');
+  assert.equal(q('[data-wp-note]').value,'A↑ <test>');
+  assert.equal(q('[data-wp-review]').querySelector('test'),null);
+  click('[data-wp-mode="Intuitive"]');
+  assert.doesNotMatch(q('[data-signal-pairing]').textContent,/⇒/);
+  click('[data-wp-mode="Integrated"]');
+  assert.match(q('[data-signal-pairing]').textContent,/⇒.*water/);
+  page.advance(5);
+  assert.equal(q('[data-breath-label]').textContent,'Exhale');
+  click('[data-wp-free]');
+  assert.equal(q('[data-wp-note]').value,'S↑ ⇒ W↓');
+  page.app.destroy();
 });
