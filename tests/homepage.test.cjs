@@ -12,9 +12,10 @@ const source = () => fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 function songPage({ hash, supportsObserver }) {
   const html = source();
   const template = html.match(/<template id="site-song-source">([\s\S]*?)<\/template>/);
-  assert.match(template[1], /<audio\b[^>]+src="assets\/true-nature\.mp3"/);
-  assert.doesNotMatch(html.replace(template[0], ''), /<audio\b[^>]+src="assets\/true-nature\.mp3"/);
+  assert.match(template[1], /<audio\b[^>]+data-src="assets\/true-nature\.mp3"/);
+  assert.doesNotMatch(html.replace(template[0], ''), /<audio\b[^>]+data-src="assets\/true-nature\.mp3"/);
 
+  assert.doesNotMatch(template[1], /<audio[^>]+\ssrc=/);
   assert.match(template[1], /<button [^>]*aria-label="Play True Nature"/);
   assert.match(template[1], /type="range" aria-label="Seek in True Nature"/);
   const panel = new EventTarget(), page = new EventTarget();

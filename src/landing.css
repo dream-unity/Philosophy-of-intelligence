@@ -100,7 +100,7 @@ body[data-view="journey"] .skip-link { display: none; }
 .nature-play:hover, .nature-play.playing { color: #865119; }
 .nature-play.playing .play-symbol, .nature-play:not(.playing) .pause-symbol { display: none; }
 .nature-clock { position: absolute; top: 17px; right: 15px; font: 13px var(--serif); font-variant-numeric: tabular-nums; }
-.nature-track { position: absolute; left: 85px; right: 15px; bottom: 0; height: 36px; }
+.nature-track { position: absolute; left: 85px; right: 15px; top: 38px; height: 36px; }
 .nature-track svg { width: 100%; height: 22px; margin-top: 5px; color: #846e49; }
 .nature-track::after { content: ''; position: absolute; left: var(--position,0%); top: 2px; height: 28px; width: 2px; background: #44240e; }
 .nature-track input { position: absolute; inset: 0; margin: 0; padding: 0; height: 100%; opacity: 0; cursor: pointer; z-index: 1; }

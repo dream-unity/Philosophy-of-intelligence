@@ -42,7 +42,7 @@
   <template id="practice-base-style" data-local-assets>
     <link rel="stylesheet" href="src/training.css?v=ed1797f23180">
   </template>
-  <link rel="stylesheet" href="src/landing.css?v=fb57363a64fc">
+  <link rel="stylesheet" href="src/landing.css?v=2fce75f48ba9">
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
   <style id="practice-level-choices">
@@ -240,7 +240,7 @@
   <aside class="site-music" aria-label="True Nature music player">
     <div class="music-player-window">
     <template id="site-song-source">
-      <audio id="site-song" src="assets/true-nature.mp3" preload="none" title="True Nature"></audio>
+      <audio id="site-song" data-src="assets/true-nature.mp3" preload="none" title="True Nature"></audio>
       <button class="nature-play" type="button" aria-label="Play True Nature">
         <svg viewBox="0 0 70 70" aria-hidden="true" fill="none" stroke="currentColor">
           <circle cx="35" cy="35" r="32" stroke-width=".65"/>
@@ -304,6 +304,10 @@
             clock.textContent = t || playing ? time(t) : '4:37';
             seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
           }
+          function connectSong() {
+            if (!audio.hasAttribute('src')) audio.src = audio.dataset.src;
+            else if (audio.error) audio.load();
+          }
           function failed() {
             error.textContent = 'Unable to play. Press play to retry.';
             update();
@@ -311,10 +315,11 @@
           toggle.addEventListener('click', () => {
             if (!audio.paused) return audio.pause();
             error.textContent = '';
-            if (audio.error) audio.load();
+            connectSong();
             audio.play().catch(e => { if (e.name !== 'AbortError') failed(); });
           });
           seek.addEventListener('input', () => {
+            connectSong();
             audio.currentTime = Number(seek.value);
             update();
           });
