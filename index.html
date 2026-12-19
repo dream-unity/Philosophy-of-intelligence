@@ -520,91 +520,926 @@ body.pwa-offline #site-music-panel { display: none !important; }
         observer.observe(panel);
       })();
     </script><template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=4634b2d1aff8"></script>
-      <svg viewBox="0 0 1819 676" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden" fill="none" stroke-linecap="round">
-        <g stroke="#fffbed" stroke-width="2.6">
-          <path pathLength="100" stroke-dasharray="18 82" d="M 371 291 Q 396 346 389 406 M 378 307 Q 407 381 396 419"/>
-          <path pathLength="100" stroke-dasharray="15 85" d="M1819 232 C1641 195 1513 286 1468 399 M1471 404 C1510 293 1641 218 1799 246"/>
-          <path pathLength="100" stroke-dasharray="12 88" d="M637 400 Q700 390 838 397 T995 398 T1191 404"/>
-        </g>
-        <g stroke="#fff9dd" stroke-width="2">
-          <ellipse rx="79" ry="11"/><ellipse rx="56" ry="7"/>
-        </g>
-        <g fill="#fffbe7">
-          <path d="M-12 0L-2 -1.7 0 -11 2 -1.7 12 0 2 1.7 0 11 -2 1.7Z"/>
-          <circle r="2.6" cx="6" cy="-4"/>
-        </g>
-      </svg>
+      <script src="src/true-nature.js?v=43d22b8291f0"></script>
     </template><script data-online-only>
-      // Playback never waits for the illustration. Keep the offline and
-      // installed versions, and visitors who never play, free of its cost.
-      (() => {
-        const slot = document.getElementById('nature-motion');
-        // The first note has no network dependency. A few moving cuts in
-        // the print start with the audio, even if the full score is in flight.
-        let wake;
-        function firstLight(audio) {
-          const plate = slot.content.querySelector?.('svg');
-          if (!plate) return;
-          const scene = document.querySelector('.coast-frame');
-          const art = document.importNode(plate, true);
-          const [surf, pool, iris] = art.children;
-          const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-          art.style.opacity = '0';
-          scene.appendChild(art);
-          let pending = 0, last = -1, visible = true;
-          function paint() {
-            pending = 0;
-            const t = audio.currentTime;
-            if (still.matches || audio.ended || t >= 17 || document.hidden || !visible) {
-              art.style.opacity = '0';
-              last = -1;
-              return;
-            }
-            if (last !== t) {
-              last = t;
-              const {sin, cos, exp} = Math;
-              const fade = Math.min(1,(17-t)/6);
-              art.style.opacity = String((1-exp(-13*t))*(.51+.25*sin(.23*t))*fade*fade*(3-2*fade));
-              surf.children[0].setAttribute('stroke-dashoffset', 8-56*t);
-              surf.children[1].setAttribute('stroke-dashoffset', 3-17*t);
-              surf.children[2].setAttribute('stroke-dashoffset', -39-12*t);
-              for (let i=0;i<2;i++) {
-                const v=(t*.34+.17+.5*i)%1, ring=pool.children[i];
-                ring.setAttribute('transform','translate(392 417) scale('+(.18+v)+')');
-                ring.setAttribute('opacity',sin(v*Math.PI));
-              }
-              const x=900+9*sin(t*1.09), y=245-4*sin(t*.84);
-              iris.setAttribute('transform','translate('+x+' '+y+') scale('+(.72+.21*cos(t*2.6))+')');
-            }
-            if (!audio.paused && !audio.seeking && audio.readyState>=3) schedule();
-          }
-          function schedule() {
-            if (!pending) pending=requestAnimationFrame(paint);
-          }
-          for (const name of ['play','playing','pause','seeking','seeked','ended']) audio.addEventListener(name,schedule);
-          document.addEventListener('visibilitychange',schedule);
-          still.addEventListener?.('change',schedule);
-          if ('IntersectionObserver' in window) new IntersectionObserver(entries => {
-            visible = entries[entries.length-1].isIntersecting;
-            schedule();
-          }).observe(scene);
-          schedule();
-          return schedule;
+(() => {
+'use strict';
+// Separate the high banks and low scud along the contours of the engraving.
+// Each has its own wind and altitude; the plate fixes the occluding ridges.
+function makeBanks(print) {
+  const {sin,cos,exp,min,tanh}=Math;
+  const scale=print.naturalWidth/1819;
+  function tile(w,h) {
+    const el=document.createElement('canvas');
+    el.width=w;el.height=h;
+    return el.getContext('2d');
+  }
+  // A downsampled stencil gives a soft, stippled margin without a blur pass.
+  function edge(x,y,w,h,d,f) {
+    const g=tile(Math.ceil(w/f),Math.ceil(h/f));
+    g.scale(g.canvas.width/w,g.canvas.height/h);
+    g.translate(-x,-y);
+    g.fill(new Path2D(d));
+    return g.canvas;
+  }
+  function layer(x,y,w,h,d,f) {
+    const g=tile(w,h);
+    g.drawImage(print,x*scale,y*scale,w*scale,h*scale,0,0,w,h);
+    g.globalCompositeOperation='destination-in';
+    g.drawImage(edge(x,y,w,h,d,f),0,0,w,h);
+    // Disperse trailing edges into the incoming air well before the crop.
+    if(x+w===1819){
+      const tail=g.createLinearGradient(w-116,0,w,0);
+      tail.addColorStop(0,'#000');tail.addColorStop(.78,'#0000');
+      g.fillStyle=tail;g.fillRect(0,0,w,h);
+    }
+    return g.canvas;
+  }
+  const alto=layer(253,0,434,148,
+    'M275 -25H666L650 128L546 114L402 92L313 48Z',15);
+  const tower=layer(1301,0,518,211,
+    'M1356 150Q1386 150 1401 100L1454 73L1450 -40H1791L1801 131L1676 100Q1564 171 1384 209L1328 198Z',10);
+  const shelf=layer(1240,105,579,146,
+    'M1272 238L1308 199Q1389 141 1428 142L1421 193L1559 164L1649 120L1781 118L1732 170L1596 202L1514 238L1290 245Z',12);
+  const wisp=layer(1253,132,238,101,
+    'M1270 211L1335 174L1384 141L1449 155L1467 184L1383 201L1299 220Z',9);
+  const cloudlet=layer(1380,69,180,108,
+    'M1391 137Q1417 68 1470 83L1539 119L1472 157L1398 159Z',9);
+  // The wind uncovers paper and sky hatching sampled from the same page.
+  function sky(x,w,h,d) {
+    const clean=tile(w,h);
+    const ink=x>700?1250:0;
+    clean.fillStyle='#e8d8bb';clean.fillRect(0,0,w,h);
+    const hatch=layer(ink,0,127,43,'M'+(ink+7)+' 6h113v31h-113Z',6);
+    for(let i=0;i<h;i+=39) {
+      for(let j=0;j<w;j+=144) clean.drawImage(hatch,j-22,i-10,184,57);
+    }
+    const veil=clean.createLinearGradient(0,0,0,h);
+    veil.addColorStop(0,'#e2ceb160');
+    veil.addColorStop(1,'#fff0d0e9');
+    clean.fillStyle=veil;clean.fillRect(0,0,w,h);
+    // Bake the occlusion matte once. Drawing the clouds into the same
+    // output canvas avoids synchronising two other contexts on every frame.
+    const mask=edge(x,0,w,h,d,13), trim=tile(w,h);
+    if(x+w===1819) {
+      const e=mask.getContext('2d');
+      e.setTransform(1,0,0,1,0,0);
+      e.globalCompositeOperation='destination-in';
+      const fade=e.createLinearGradient(mask.width-10,0,mask.width,0);
+      fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000');
+      e.fillStyle=fade;e.fillRect(0,0,mask.width,mask.height);
+    }
+    trim.drawImage(print,x*scale,0,w*scale,h*scale,0,0,w,h);
+    trim.globalCompositeOperation='destination-out';
+    trim.drawImage(mask,0,0,w,h);
+    clean.globalCompositeOperation='destination-in';
+    clean.drawImage(mask,0,0,w,h);
+    return (c,paint,a)=>{
+      c.save();
+      c.translate(x,0);
+      c.beginPath();c.rect(0,0,w,h);c.clip();
+      c.globalAlpha=a;
+      c.drawImage(clean.canvas,0,0);
+      paint(c);
+      c.globalAlpha=1;
+      c.drawImage(trim.canvas,0,0);
+      c.restore();
+    };
+  }
+  const west=sky(249,438,183,
+    'M279 -30H675L645 175L578 171L497 139L457 119L401 139L367 119L314 53L268 29Z');
+  const east=sky(1229,590,254,
+    'M1228 220L1350 183L1363 114L1380 60L1415 -36H1880V182L1697 173L1569 219L1517 242L1269 248Z');
+  const shade=tile(162,96);
+  const penumbra=shade.createRadialGradient(81,48,0,81,48,46);
+  penumbra.addColorStop(0,'#765337');
+  penumbra.addColorStop(1,'#76533700');
+  shade.fillStyle=penumbra;shade.fillRect(0,0,162,96);
+  return function banks(c,t,gust,q) {
+    if(t<=0)return;
+    const a=1-exp(-6*t);
+    const rain=exp(-(((t-24)/8)**2)), flood=exp(-(((t-196)/11)**2));
+    const lift=exp(-(((t-140)/12)**2));
+    const front=42*sin(.183*t)+39*sin(.068*t)+16*sin(.241*t);
+    const high=66*sin(.112*t)+28*sin(.253*t)+39*sin(.051*t);
+    const billow=9*(1-cos(t*.32))+6*(1-cos(t*.197));
+    const scud=73*sin(t*.25)+47*sin(t*.122)+17*sin(t*.37);
+    c.save();
+    west(c,g=>{
+      const x=4+69*tanh(front/69)+16*rain-27*flood;
+      g.drawImage(alto,x,-billow*.53);
+      g.globalAlpha=a*min(.73,.36+.31*rain+.29*flood)*min(1,t*.23);
+      g.drawImage(wisp,103+scud,30+7*sin(t*.51),232,89);
+      g.globalAlpha=1;
+    },a);
+    east(c,g=>{
+      const x=72-61*tanh(high/61)+36*lift;
+      g.drawImage(tower,x,-billow*(1-.58*rain));
+      // Detached billows rise into the higher airflow, dissipating in sunlight.
+      for(let i=0;i<4;i++) {
+        const u=(t*(.034+.004*i)+.246*i)%1;
+        const w=173+82*u+34*sin(i*4.83);
+        g.globalAlpha=a*min(1,t*.29)*(.47+.23*rain+.1*gust)*sin(Math.PI*u)**2;
+        g.drawImage(cloudlet,568-416*u-40*i,98-109*u+15*sin(t*.41+2*i),w,w*(.53+.15*u));
+      }
+      g.globalAlpha=a*(.83+.17*cos(t*.14));
+      g.drawImage(shelf,11-78*tanh(scud/78),105-8*(1-cos(t*.24)));
+      g.globalAlpha=1;
+    },a);
+    // Soft moving cloud shadows travel over the pass and out to sea.
+    c.globalAlpha=a*min(1,t*.61)*(.13+.08*gust+.06*rain);
+    c.drawImage(shade.canvas,-142+1.23*front+133*sin(t*.079),-24+26*sin(t*.28),769,306);
+    c.drawImage(shade.canvas,1130-high*1.45,143+scud*.39,764,249);
+    c.restore();
+  };
+}
+
+// Cut individual fans of needles from the print once. Each has a parent
+// hinge in the trunk and a more flexible joint farther along the branch.
+function makeBoughs(print) {
+  const parts=[
+    // trunk, joint x/y, flexibility, outline around the ink
+    [0,111,343,.9,[64,325,102,307,133,311,151,326,149,336,122,335,119,343,100,342,77,342,65,336]],
+    [0,109,362,.8,[100,341,119,341,127,359,120,372,114,373,105,378,98,376,94,357]],
+    [0,101,365,1.06,[43,360,51,350,71,349,74,343,100,341,101,369,100,373,86,378,62,375,58,368,46,368]],
+    [0,118,368,.98,[119,342,121,335,160,337,165,345,188,353,196,364,182,370,162,368,139,373,115,371,121,359]],
+    [0,118,373,1.28,[114,371,140,370,161,367,181,374,181,383,161,389,141,386,128,380,113,373]],
+    [1,53,405,.99,[0,385,12,383,22,374,43,369,74,375,94,386,96,399,87,398,78,399,65,405,58,408,52,414,43,412,31,410,14,411,0,411]],
+    [2,209,407,.74,[178,396,194,380,197,371,227,367,253,378,268,387,287,402,282,412,262,415,233,408,221,410,202,406,183,399]],
+    [2,183,429,.46,[110,425,127,417,143,406,147,399,159,399,177,394,186,399,203,404,227,409,222,424,202,432,174,440,168,435,150,433,138,440,115,441]],
+    [3,220,437,.46,[208,428,223,411,249,408,264,416,281,423,272,433,255,432,249,443,228,440,220,438,213,432]],
+    [3,251,444,.85,[243,440,255,431,276,435,300,432,321,445,339,454,335,464,318,464,311,474,269,472,245,458,245,451]],
+    [4,202,467,1.39,[204,466,226,464,247,477,241,486,215,480,204,470]]
+  ];
+  const {sin,cos,min,max}=Math;
+  // Tufts at the ends of the sunlit twigs turn after the woody stem.
+  const tips=[
+    [78,329,102,318,119,318,139,328],[],[51,360,63,355,85,347],
+    [150,343,166,355,183,360],[168,378],
+    [42,378,24,382,11,403,86,390],[206,379,238,387,265,398,275,405],
+    [124,428,151,403,175,403],[265,426],[297,440,318,454,329,457],[232,477]
+  ];
+  function surface(w,h) {
+    const a=document.createElement('canvas'); a.width=w; a.height=h;
+    return a.getContext('2d');
+  }
+  const paper=surface(345,185), scale=print.naturalWidth/1819;
+  // Borrow the grain from a strip of unbroken mist above the pines.
+  const fog=paper.createLinearGradient(0,305,0,470);
+  fog.addColorStop(0,'#deceb5');fog.addColorStop(.5,'#e2d2bd');fog.addColorStop(1,'#e8d9c0');
+  paper.translate(0,-305); paper.fillStyle=fog;
+  const fans=parts.map(([n,px,py,flex,border],j)=>{
+    let x=345,y=490,w=0,h=0;
+    const outline=new Path2D();
+    for(let i=0;i<border.length;i+=2) {
+      const u=border[i],v=border[i+1];
+      outline.lineTo(u,v);
+      x=min(x,u);y=min(y,v);w=max(w,u);h=max(h,v);
+    }
+    outline.closePath();
+    w-=x;h-=y;
+    paper.save();
+    paper.clip(outline);
+    paper.fillRect(x,y,w,h);
+    paper.globalAlpha=.62;
+    for(let k=0;k<h;k+=17) {
+      paper.drawImage(print,(22+(j*7+k)%20)*scale,279*scale,50*scale,17*scale,x,y+k,w,17);
+    }
+    paper.restore();
+    const sprite=surface(w,h);
+    sprite.translate(-x,-y);
+    sprite.clip(outline);
+    sprite.drawImage(print,x*scale,y*scale,w*scale,h*scale,x,y,w,h);
+    return {n,px,py,flex,x,y,sprite:sprite.canvas};
+  });
+
+  const spray=new Path2D();
+  for(let i=0;i<17;i++) {
+    const d=6+2.7*sin(i*5.27), a=i*.18;
+    spray.moveTo(i*.3-2.4,0);
+    spray.quadraticCurveTo(2*cos(a),-3*sin(a),d*cos(a),-d*sin(a));
+  }
+  const forks=[[105,377],[53,412],[172,437],[220,437],[202,467]];
+  return function boughs(c,t,gust,q) {
+    if(!t)return;
+    const fade=1-Math.exp(-4*t), rest=Math.exp(-1.8*t);
+    const breeze=.57+.57*gust+.13*sin(.64*t);
+    const wind=sin(1.77*t)+.42*sin(3.23*t)+.34*sin(.67*t);
+    c.save();
+    c.globalAlpha=1;
+    c.strokeStyle='#574125'; c.lineCap='round';
+    c.drawImage(paper.canvas,0,305);
+    // Narrow secondary twigs sit behind the flexible tips.
+    c.beginPath(); c.lineWidth=1.22;
+    c.moveTo(55,415); c.quadraticCurveTo(50,411,49,404);
+    c.moveTo(95,403); c.quadraticCurveTo(89,398,85,394);
+    c.moveTo(132,442); c.quadraticCurveTo(135,435,143,430);
+    c.moveTo(209,411); c.quadraticCurveTo(220,399,224,398);
+    c.moveTo(238,442); c.quadraticCurveTo(249,439,256,444);
+    c.globalAlpha=fade*.8;c.stroke();
+    c.globalAlpha=1; c.lineWidth=.71;
+    for(let j=0;j<fans.length;j++) {
+      const {n,px,py,flex,x,y,sprite}=fans[j];
+      const [rx,ry]=forks[n];
+      const delay=.006*(rx-105);
+      const bend=wind*.68+.41*(sin(2.21*t-delay)+rest*sin(delay));
+      const branch=.53*wind+.38*(sin(2.9*t-delay+.82*j)-rest*sin(.82*j-delay))+
+        .22*(sin(4.17*t+j)-rest*sin(j));
+      c.save(); c.translate(rx,ry);
+      c.rotate((n===0?.051:n===1?.029:n===2?.023:.021)*breeze*bend);
+      c.translate(px-rx,py-ry);
+      c.rotate(.066*breeze*flex*branch);
+      c.drawImage(sprite,x-px,y-py);
+      const tuft=tips[j];
+      c.globalAlpha=.46*fade;
+      for(let i=0;i<tuft.length;i+=q<.5?4:2) {
+        const u=tuft[i],v=tuft[i+1], size=.64+.33*sin(2*u);
+        c.save();
+        c.translate(u-px,v-py);
+        c.rotate(.32*breeze*branch+.21*sin(5.1*t+u)+.43*sin(u*.83));
+        c.scale(size,size);
+        c.stroke(spray);
+        c.restore();
+      }
+      c.restore();
+    }
+    c.restore();
+  };
+}
+
+// Lift the two small gulls off the page. Patch the vacated ink with
+// adjacent crosshatching, feathered only along the original silhouettes.
+function makeAirPair(print) {
+  const {sin,cos,min,max,PI}=Math;
+  const patch=document.createElement('canvas'), scale=print.naturalWidth/1819;
+  patch.width=176; patch.height=110;
+  const g=patch.getContext('2d');
+  g.translate(-1178,-78);
+  g.lineJoin=g.lineCap='round';
+  g.beginPath();
+  g.moveTo(1196,173);g.lineTo(1211,164);g.lineTo(1226,165);
+  g.quadraticCurveTo(1232,153,1246,144);
+  g.moveTo(1224,164);g.lineTo(1232,166);
+  g.moveTo(1262,123);g.quadraticCurveTo(1281,112,1301,114);
+  g.quadraticCurveTo(1310,101,1338,92);
+  g.moveTo(1298,114);g.lineTo(1309,119);
+  for(let i=5;i>=0;i--) {
+    g.lineWidth=14+i*2; g.globalAlpha=i ? .16 : 1;g.stroke();
+  }
+  g.globalCompositeOperation='source-in';
+  g.drawImage(print,1178*scale,43*scale,176*scale,110*scale,1178,78,176,110);
+  function smooth(x) {
+    x=min(1,max(0,x));return x*x*(3-2*x);
+  }
+  // Wrists follow the shoulders; the primaries trail the wrists.
+  function fly(c,phase,beat,bank) {
+    c.lineJoin='round';c.strokeStyle='#5d4936'; c.lineWidth=1.23;
+    function finish(color){c.closePath();c.fillStyle=color;c.fill();c.stroke();}
+    function wing(d) {
+      const a=.36+beat*sin(phase)+d*.18*bank;
+      const b=-.035+beat*sin(phase-.72)+d*.15*bank;
+      const x=d*cos(a)*18,y=-sin(a)*18;
+      const u=x+d*cos(b)*21+2,v=y-sin(b)*21;
+      c.beginPath(); c.moveTo(-2,0);
+      c.quadraticCurveTo(.54*x,y*.86,x,y);
+      c.quadraticCurveTo(x*.47+u*.53,y*.47+v*.53+.48,u,v+1);
+      c.bezierCurveTo(u-d*8,v+4,x+d*5,y+6,x+2,y+5);
+      c.quadraticCurveTo(x*.39+2,y*.52+3,4,3);
+      finish(d>0?'#aa977a':'#bca989');
+      c.beginPath();
+      c.moveTo(.51*x,.59*y);c.quadraticCurveTo(x,y+1.2,.75*x+.25*u,.75*y+.25*v+1);
+      c.strokeStyle='#fff3d9'; c.stroke(); c.strokeStyle='#5d4936';
+    }
+    wing(1);
+    c.beginPath();c.moveTo(-9,-2);c.lineTo(-6,-2);c.quadraticCurveTo(-4,-5,-2,-3);
+    c.quadraticCurveTo(1,-3,7,4);c.lineTo(11,4);
+    c.quadraticCurveTo(11,10,2,8);c.lineTo(3,6);
+    c.quadraticCurveTo(-2,5,-5,.5);c.lineTo(-9,-2);
+    finish('#e6dac2');
+    wing(-1);
+  }
+  return function airPair(c,t,gust,q) {
+    if(t<=0)return;
+    c.save();
+    const lift=min(1,t*18);
+    c.globalAlpha=lift;
+    c.drawImage(patch,1178,78);
+    const skim=t>186.13 && t<206.38;
+    if(t<23 || skim) for(let j=1;j>=0;j--) {
+      let x,y,size,angle,alpha;
+      if(!skim) {
+        const u=smooth(t/8.1), down=smooth((t-11.5)/10.5);
+        x=1301-77*j-(33+1.5*j)*t-11*sin(t*.66+j*PI);
+        y=114+50*j-(88+35*j)*u+(131+14*j)*down+8*sin(.94*t+j*PI);
+        size=(1-.28*j)*(1-.77*smooth(t/20)+.086*sin(t*.84));
+        angle=(-.375-.15*j)*(1-u)+.21*sin(t*.76)-.31*down;
+        alpha=lift*(1-smooth((t-16.5+1.8*j)/6.5));
+      } else {
+        // Rejoin the shore low over the flood, with broken reflections.
+        const v=(t-186.13-1.05*j)/18.9;
+        x=1483-1301*v;
+        y=246+99*sin(v*PI)+18*sin(10*v+j)-7*j;
+        size=.33+.38*sin(PI*v)-.1*j;
+        angle=-.29*cos(PI*v)+.18*sin(13*v);
+        alpha=smooth(v*6)*smooth((1-v)*6);
+        c.globalAlpha=.52*alpha*smooth((y-268)/61);
+        c.strokeStyle='#795740';c.lineWidth=1.45;c.beginPath();
+        for(let k=0;k<6;k++) {
+          const h=x+7*sin(k*2.3+t*3.4),z=446+(339-y)*.35+3*k;
+          c.moveTo(h-14*size,z); c.lineTo(h+20*size,z+.8);
         }
-        function start(event) {
-          if (event.target.id !== 'site-song') return;
-          document.removeEventListener('play', start, {capture:true});
-          const script = document.importNode(slot.content.firstElementChild, true);
-          script.onerror = () => {
-            script.remove();
-            document.addEventListener('play', start, {capture:true});
-          };
-          slot.before(script);
-          if (!wake) wake = firstLight(event.target);
+        c.stroke();
+      }
+      if(alpha<=0)continue;
+      const beat=.045+(.36+.13*gust)*smooth(.49+.75*sin(1.68*t+2.9*j));
+      const phase=(9.2+j)*t+.45*sin(2*t)+.22+j*2.8;
+      c.save();c.globalAlpha=alpha*.8;
+      c.translate(x,y+2*size*beat*sin(phase-.4));
+      c.rotate(angle);c.scale(size,size);fly(c,phase,beat,angle);c.restore();
+    }
+    c.restore();
+  };
+}
+
+// The iris follows specific objects as they cross the plate. Keep both
+// eyelids fixed to the original engraving and let them occlude the iris.
+function makeGaze(print) {
+  const {cos,sin,min,max,PI,exp}=Math;
+  const scale=print.naturalWidth/1819;
+  const eye=new Path2D('M869 252 Q909 222 948 252 Q908 295 869 252 Z');
+  const points=[
+    [0,0,0],[1.32,4,-1],[4.13,4,-1],[6.72,1,-2],[10.4,-4,-2],
+    [13.11,-6,1],[15.75,-5,2],[17.24,0,0],[20.8,0,0],[22.22,-4,1],
+    [25.64,-4,1],[27.22,6,-1],[30.31,5,-1],[32.5,0,-2],[34.15,-6,1],
+    [40,-5,2],[45.64,0,2],[49.08,0,0],[52.6,0,2],[56.24,0,0],
+    [63.56,-2,-2],[70.11,-5,0],[77.21,5,-1],[84.53,0,2],[92.35,3,0],
+    [99,0,0],[106,6,-2],[110,6,-2],[113.5,-6,1],[120,-5,1],[130,0,0],
+    [141,0,-2],[146,1,-2],[149,-4,1],[153,0,-2],[157,5,0],
+    [164,5,-1],[169,1,-2],[177,-6,0],[183,-6,2],[190,4,1],
+    [199,-1,0],[205.55,-5,2],[208,-4,2],[210,4,1],[217,0,0],
+    [225,4,-1],[234.58,0,-2],[241,-4,0],[254,0,0],[259,5,-1],
+    [265.15,0,-1],[269.03,0,0],[276.64,0,0]
+  ];
+  function smooth(x){x=min(1,max(0,x));return x*x*(3-2*x);}
+  return function gaze(c,t,gust,q) {
+    if(!t)return;
+    let i=1;
+    while(i<points.length-1 && t>points[i][0])i++;
+    const a=points[i-1], b=points[i], u=smooth((t-a[0])/(b[0]-a[0]));
+    const shift=a[1]+(b[1]-a[1])*u, y=a[2]+(b[2]-a[2])*u;
+    const x=908.6+shift+.48*sin(2.35*t);
+    const pupil=10+.58*sin(t*2.1)+1.27*sin(t*.62)+.72*cos(.27*t);
+    const focus=1-exp(-3.2*t);
+    c.save();
+    c.clip(eye);
+    c.globalAlpha=focus;
+    c.fillStyle='#e7d9c1';
+    c.fillRect(885,230,47,47);
+    c.beginPath();c.arc(x,254+y,20.96,0,2*PI);c.clip();
+    c.drawImage(print,887.5*scale,233*scale,42*scale,42*scale,x-21,233+y,42,42);
+    c.fillStyle='#2e251b';
+    c.beginPath();c.arc(x,254+y,pupil,0,PI*2);c.fill();
+    c.fillStyle='#fff9e5';
+    c.beginPath();c.arc(x-5+.92*sin(1.4*t),249+y*.5,2.33,0,2*PI);c.fill();
+    c.restore();
+    // During the opening, two small curved mirrors scan the headwater
+    // and its destination. They empty as rain gathers in the brass cups.
+    if(t>=22)return;
+    for(let j=0;j<2;j++) {
+      const age=j?smooth((t-.32)/5.6):smooth(t/4.3);
+      const alpha=age*(1-smooth((t-15.15-j)/5.72));
+      if(!alpha)continue;
+      const pan=smooth(t/18), cx=j?1018:800;
+      const sx=j?1688-176*pan:206+191*pan;
+      const sy=j?245+153*pan:66+288*pan;
+      const r=(j?95:66)+19*cos(.32*t+j);
+      c.save();
+      c.beginPath();c.arc(cx,252,24,0,2*PI);c.clip();
+      c.globalAlpha=.78*alpha;
+      c.drawImage(print,(sx-r)*scale,(sy-r)*scale,2*r*scale,2*r*scale,cx-25,227,50,50);
+      c.beginPath();c.arc(cx,252,21,3.36+.09*sin(t),4.6+.24*sin(.8*t));
+      c.lineWidth=2.4;c.globalAlpha=.92*alpha;c.strokeStyle='#fffcee';c.stroke();
+      c.restore();
+    }
+  };
+}
+
+// Wind and swell are sampled in media seconds. Water packets accelerate
+// towards the viewer in perspective. Cross-seas arrive from the opposite side.
+function currents(c,t,gust,q,surge) {
+  const {sin,cos,PI,min,max,floor}=Math;
+  const frac=x=>x-floor(x);
+  const white='#fffbed', shade='#634934', pale='#f8eacc';
+  const depth=c.globalAlpha;
+  function stroke(color,w,a) {
+    c.strokeStyle=color; c.lineWidth=w; c.globalAlpha=a*depth; c.stroke();
+  }
+  c.save();
+  // Beyond the headland only the fine tips of the chop are visible.
+  for(let n=0;n<4;n++) {
+    c.beginPath();
+    for(let j=0;j<25+25*q;j++) {
+      const k=j+n*57, z=frac(.4389*k+.072*t);
+      const x=(n%2?1160:611)+frac(k*.75487+.026*t)*(n%2?129:90);
+      const y=257+115*z*z, w=(2+22*frac(k*.684))*(1-z);
+      if(y>277 && (x<650 || x>1210))continue;
+      if(x<695 && x>660 && y<320)continue;
+      const v=sin(k+2.5*t);
+      c.moveTo(x,y);c.quadraticCurveTo(x+w*.55,y+1.7*v,x+w,y-.4*v);
+    }
+    stroke(n<2?white:shade,1.05,n<2?.59:.18);
+  }
+  // Caustic filaments move across the entire bay. The envelope and
+  // individual ripples have different speeds, as in a dispersive sea.
+  const slope=t*1.74+.23*sin(.82*t);
+  const tide=sin(.85*t)+.75*sin(.41*t)+.25*sin(1.8*t);
+  const strength=.74+.19*gust;
+  for(let n=0;n<5;n++) {
+    c.beginPath();
+    for(let i=0;i<39+38*q;i++) {
+      const k=i+79*n;
+      const z=frac(k*.754877666+t*(.077+.017*frac(k*.238)));
+      const x=317+1110*frac(k*.61803)+18*sin(t*1.07+k);
+      const edge=min(1,z*17,(1-z)*9);
+      const len=(17+51*frac(k*.493))*edge*(.42+.9*z);
+      const y=388+182*z*z+tide*2;
+      if((x<623&&y<425) || (x<365&&y<469) ||
+         (x>614&&x<1134&&y>502) || (x<345&&y>494))continue;
+      for(let j=0;j<6;j++) {
+        const u=x+j*len/5;
+        const h=(.63+z)*((2.7+surge*2)*sin(.021*u+15*z-slope)
+          +1.74*sin(.052*u-13*z+1.29*slope)+.73*sin(.132*u-3.46*t+k));
+        if(j)c.lineTo(u,y+h);else c.moveTo(u,y+h);
+      }
+    }
+    stroke([shade,shade,pale,white,white][n],[1.18,1,3.4,1.52,2.3][n],
+      [.29,.24,.57,.86,.73][n]*strength);
+  }
+  // Local optical path from the iris to its broken reflection.
+  c.beginPath();
+  for(let j=0;j<52;j++) {
+    const u=frac(j*.673+t*.24), d=frac(j*.391)*2-1;
+    const x=909+(9+61*u)*d+6*sin(2.23*t+j);
+    const y=433+66*u+2.5*cos(j+3*t);
+    const w=(1+15*frac(j*.39))*sin(PI*u);
+    c.moveTo(x-w,y);c.lineTo(x+w,y+.6*sin(x));
+  }
+  stroke(white,2.6,.65);
+  // Run-up and undertow follow the contour at the feet of the pines.
+  const foam=(v,phase)=>{
+    const u=1-v;
+    const a=phase+2.4*v;
+    const r=sin(v*53+phase)+.72*cos(83*v-2*phase)+.44*sin(187*v+phase*3);
+    const drift=(11+8*gust+8*surge)*(sin(a)+.46*sin(a*1.7)+.25*cos(a*2.9));
+    const off=drift+3.2*r;
+    return [110+256*v+79*v*v+v*off,617+7*sin(v*5.15)-80*v*v*v+.77*u*off+r];
+  };
+  const phase=1.55*t+.47*sin(.77*t);
+  for(let j=0;j<4;j++) {
+    c.beginPath();
+    const a=phase-.26*j;
+    for(let i=0;i<=87;i++) {
+      const v=i/87, p=foam(v,a);
+      c.lineTo(p[0]+4*j,p[1]+j*3);
+    }
+    stroke(j===3?shade:pale,j===0?7:2,.28);
+    if(j<2)stroke(white,1.66,.82-j*.35);
+  }
+  // Impact splits the running foam into little branching eddies.
+  c.beginPath();
+  for(let j=0;j<41;j++) {
+    const v=frac(j*.619), k=frac(j*.351+t*.55);
+    const [x,y]=foam(v,phase-.77*k);
+    const h=sin(k*PI)*(3+9*frac(j*.73));
+    c.moveTo(x,y); c.quadraticCurveTo(x+8,y-h,x+h+6,y+h*.55);
+  }
+  stroke(white,1.94,.65);
+  c.restore();
+}
+
+// Gravity along a fan of separate streams. Their curved starting
+// velocities meet the same pool at different angles and times.
+function falls(c,t,gust,q,rise) {
+  const {sin,cos,PI,floor}=Math;
+  const frac=x=>x-floor(x);
+  const silk='#fffced';
+  c.save();
+  const depth=c.globalAlpha;
+  function stroke(color,w,a) {
+    c.strokeStyle=color; c.lineWidth=w; c.globalAlpha=a*depth; c.stroke();
+  }
+  const head=t*1.04+.069*sin(1.84*t);
+  for(let k=0;k<5;k++) {
+    c.beginPath();
+    for(let i=0;i<12+11*q;i++) {
+      const j=i+k*23, u=frac(j*.618), v=frac(j*.337+head*(.91+.25*frac(j*.317)));
+      const len=.077+.104*frac(j*.153);
+      for(let z=0;z<=4;z++) {
+        const d=v*(1-len)+z*len*.25;
+        const x=362+25*u+(1-(1-d)**7)*(15+1.9*u)+d*d*(1+15*u)
+          +1.67*d*sin(17*d-j-7*t)+3*d**3*gust*sin(2.6*t-j);
+        const y=285+6*u+117*d*d+10*d;
+        if(!z)c.moveTo(x,y);else c.lineTo(x,y);
+      }
+    }
+    stroke(k>1?silk:'#725437',k===3?3:1.39,k>1?.62+.22*rise:.32);
+  }
+  const pool=423-5*rise;
+  for(let k=0;k<3;k++) {
+    c.beginPath();
+    for(let i=0;i<20+23*q;i++) {
+      const j=i+k*49, a=frac(t*(.74+frac(j*.41))+j*.61);
+      const x=398+(frac(j*.617)-.45)*(33+91*a)-10*gust*a;
+      const y=pool-4*a*(1-a)*(8+23*frac(j*.79))*(1+.5*rise);
+      c.moveTo(x,y);c.lineTo(x+.047*(x-398),y+(a-.5)*4);
+    }
+    stroke(silk,1.7+1.5*k,.68-.16*k);
+  }
+  for(let j=0;j<4;j++) {
+    const p=frac(j*.25+t*.49), w=16+p*(85+rise*22);
+    c.beginPath();
+    c.ellipse(402+20*p,pool+6*p,w,1+p*11,0,.12,2.91);
+    stroke(silk,2.9,.94*(1-p));
+    stroke('#84664c',.83,.51*(1-p));
+  }
+  c.restore();
+}
+
+// Coordinates in the last 619 px of the engraved coast. The advected strokes,
+// falling whitewater and spray share a clock, so rewinding rebuilds the crest.
+const drawBreaker = (() => {
+  const tau = Math.PI * 2, cream = '#fff4d7', ink = '#523c26', glint = '#fffbed';
+  function fract(v) { return v - Math.floor(v); }
+  function bez(a, b, c, d, u) {
+    const v = 1 - u;
+    return v*v*(v*a + 3*u*b) + u*u*(3*v*c + u*d);
+  }
+  // Trace the thin edge of the hanging lip, then accelerate down its tip.
+  function lipX(u) { return bez(648, 493, 273, 258, u); }
+  function lipY(u) { return bez(265, 187, 296, 416, u); }
+
+  return function drawBreaker(ctx, t, quality, surge, wind) {
+    const opacity = ctx.globalAlpha;
+    if (!opacity) return;
+    ctx.save();
+    ctx.translate(1200, 0);
+    ctx.beginPath(); ctx.rect(0, 0, 619, 650); ctx.clip();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    const clock = t * .278 + .038 * Math.sin(t*.97);
+    const strength = .72 + .28 * surge;
+    const flow = t * .247 + .028*Math.sin(t*1.59);
+    const lift = (u) => {
+      const p = .5 + .5*Math.cos(tau*(u-clock));
+      return p*p*(22 + 21*surge);
+    };
+    function stroke(color, width, alpha) {
+      ctx.globalAlpha = opacity*alpha;
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+
+    // Long, tapering ribbons climbing up the face and folding over the barrel.
+    for (let i=0; i<27+quality*29; i++) {
+      const a=fract(i*.61803), lane=.04+.94*a;
+      const progress=fract(flow + i*.389 - lane*.14);
+      const size=.105 + .15*fract(i*.7531);
+      const pressure=Math.min(1, progress*6, (1-progress)*8);
+      const width = i%5 ? 1.54+.95*surge : 3.4+1.8*surge;
+      const bright = i%3 !== 1;
+      ctx.beginPath();
+      for (let j=0; j<=9; j++) {
+        const z=(progress*(1-size)+size*j/9)*1.55;
+        const p=lane+.012*Math.sin(13*z-2*t+2*i)+.004*Math.sin(55*z+i-t*4);
+        const x= z<=1 ? bez(54+128*p,234+186*p,351+227*p,351+218*p,z)
+          : bez(351+218*p,351+209*p,287+171*p,268+136*p,(z-1)/.55);
+        const y= z<=1 ? bez(474+85*p,462+79*p,444-51*p,383-58*p,z)
+          : bez(383-58*p,331-64*p,361-96*p,406-74*p,(z-1)/.55);
+        if (j) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+      }
+      stroke(bright?cream:ink,width,pressure*(bright ? .52 : .37)*strength);
+      if (!(i%5)) stroke(bright?glint:ink,1,pressure*.42);
+    }
+
+    // Short foam streaks at the foot draw back into the next swell.
+    for (let i=0;i<13+quality*12;i++) {
+      const lane=i%2, u=fract(i*.7549-t*.21+.053*Math.sin(t*1.5-i*.04));
+      const amp=Math.min(1,u*8,(1-u)*6);
+      const wiggle=7*Math.sin(i*2.123+t*2);
+      ctx.beginPath();
+      for (let j=0;j<=12;j++) {
+        const v=u+j*.009, r=wiggle+Math.sin(i+j*1.63-t*2)*2;
+        const x=lane ? 113+501*v : 219+404*v;
+        const y=(lane ? 531-48*v-107*v*v : 591-35*v-84*v*v)+r;
+        if (j) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+      }
+      stroke(cream, 4.5, .52*strength*amp);
+      stroke(glint, 1.3, .8*strength*amp);
+    }
+
+    // A moving lace edge, with the wash curling away from the engraved crest.
+    const steps=72+Math.round(quality*60);
+    for (let row=0;row<3;row++) {
+      ctx.beginPath();
+      for (let i=0;i<=steps;i++) {
+        const u=i/steps, w=u*57 - 33*clock + row*2;
+        const r = 2.7*Math.sin(w) + 2.3*Math.cos(2.7*w) + 1.1*Math.sin(w*7);
+        const push=lift(u)*(1-.74*u**6)*(row===2 ? -.18 : .5+.47*row);
+        const h=(row-1)*12+r-push;
+        const x=lipX(u)+u*u*h + Math.sin(w*1.74)*2;
+        const y=lipY(u)+(1-u*u)*h - 4*Math.cos(11*u-5*clock) + 14*u**7*lift(u)/41;
+        if (!i) ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+      }
+      stroke(cream, row===2?6:18, row===2 ? .33 : .49);
+      stroke(row===1?glint:cream, row===1?3:2, .68);
+    }
+
+    // Small travelling foam fingers turn with the tangent of the curl.
+    for (let i=0; i<14+12*quality; i++) {
+      const u=fract(clock+i*.618034), p=fract(i*.41421+.42);
+      const fade=Math.min(1,u*12,(1-u)*9);
+      const x=lipX(u)+7*Math.sin(3*i), y=lipY(u)+10*Math.cos(i*5)+6;
+      const h=(7+10*p+lift(u)*.41)*fade;
+      const dx=(1-u*u)*h, dy=u*u*h;
+      ctx.beginPath();
+      ctx.moveTo(x+dx,y-dy);
+      ctx.bezierCurveTo(x-dy,y-1.2*dx,x-h*.9,y+dx*.38,x-h*.64,y+dx*.86+dy*.45);
+      ctx.quadraticCurveTo(x-h*.41,y+dx*.5+dy*.47,x-h*.29,y+dx*.68+dy*.42);
+      stroke(cream, 4, .48*fade);
+      stroke(glint, 1.25, .69*fade);
+    }
+
+    // Spindrift leaves the lip on ballistic arcs. Position depends only on
+    // media time, including the height of the wave when the droplet launched.
+    for (let group=0; group<4; group++) {
+      ctx.beginPath();
+      for (let i=0; i<23+28*quality; i++) {
+        const s=i+group*53, u=fract(s*.618033+.77);
+        const speed=.77+.33*fract(s*.75488);
+        const age=fract(t*speed+s*.419);
+        const q=age*(1-age), tail=.105*q;
+        const peak=lift(u+.278*age/speed);
+        const range=(18+48*fract(s*.8392))*(.58+wind*.52)+peak;
+        const arc=(9+peak*1.55+23*wind)*(.22+.78*fract(s*.137));
+        const x=lipX(u)-age*range-u*u*peak*.42;
+        const y=lipY(u)-4*q*arc+35*age*age-peak*.3;
+        ctx.moveTo(x,y);
+        ctx.lineTo(x+range*tail, y+(4*arc*(1-2*age)-70*age)*tail);
+      }
+      stroke(group===0?ink:glint,1.1+.48*group,(group===0 ? .32 : .79-.07*group)*strength);
+    }
+
+    // On impact the foam pushes left along the water and disperses.
+    const fall=fract(clock+.068);
+    const impact=Math.min(1,fall*14)*(1-fall)*(1-fall);
+    if (impact>.008) {
+      for (let i=0;i<4;i++) {
+        ctx.beginPath();
+        for (let j=0;j<20;j++) {
+          const a=fract(j*.618+i*.373);
+          const x=269-(22+129*a)*fall+(fract(j*.351+i*.719)-.5)*38;
+          const y=420+(11*i-8)*fall-4*fall*(1-fall)*(24+65*fract(j*.831+i*.397))*strength+7*Math.sin(j*3+i*5);
+          ctx.moveTo(x,y);
+          ctx.lineTo(x+1+a*2,y+(1-2*fall)*2);
         }
-        document.addEventListener('play', start, {capture:true});
-      })();
+        stroke(i===0?ink:glint,1.4+.76*i,impact*strength*(i===0 ? .42 : .93));
+      }
+    }
+    ctx.restore();
+  };
+})();
+
+// One canvas for the moving print and the lyric score. The wind, surf and
+// animals are local to the page, so even a first visit on a slow link can
+// start the whole shore before the more elaborate score has downloaded.
+function attach(audio,frame) {
+  const W=1819,H=676,X=909;
+  const {sin,cos,min,max,exp}=Math;
+  const still=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const canvas=document.createElement('canvas');
+  const c=canvas.getContext('2d');
+  if(!c || typeof Path2D==='undefined') return;
+  canvas.setAttribute('aria-hidden','true');
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0';
+  frame.appendChild(canvas);
+  const print=frame.querySelector('.coast-print');
+  let layers=[], music, source, thumbnail;
+  // The inline paper preview can itself come alive before the large print
+  // arrives. Read the original pixels only when preparing a new resolution.
+  function prepare(image) {
+    if(!image?.naturalWidth || image===source)return;
+    source=image;
+    layers=[];
+    for(const build of [makeBanks,makeBoughs,makeAirPair,makeGaze]) {
+      try { layers.push(build(image)); }
+      catch (err) {
+        // A browser with canvas privacy protection can limit image drawing.
+        // Keep every other layer and the audio independent of that failure.
+        console.warn('True Nature could not separate part of the print',err);
+      }
+    }
+  }
+  function imageReady() {
+    source=null;
+    thumbnail=null;
+    resync();
+  }
+  if(print && !print.naturalWidth) {
+    print.addEventListener('load',imageReady,{once:true});
+    const preview=getComputedStyle(print).backgroundImage.match(/data:image\/webp;base64,[\w+/=]+/);
+    if(preview) {
+      thumbnail=new Image();
+      thumbnail.onload=resync;
+      thumbnail.src=preview[0];
+    }
+  }
+  function smooth(x) {
+    const u=min(1,max(0,x));
+    return u*u*(3-2*u);
+  }
+  function exposure(t) {
+    // The source print remains in daylight. Only the new strokes gain
+    // contrast. Their speed is independent of this blend.
+    return (1-exp(-9*t))*(1-smooth((t-272.7)/3.93));
+  }
+  function paint(c,media,quality) {
+    c.clearRect(0,0,W,H);
+    c.lineCap=c.lineJoin='round';
+    c.globalAlpha=1;
+    prepare(print?.naturalWidth?print:thumbnail);
+    // Only the breeze can anticipate a delayed first sample. No lyric
+    // event is ever advanced by loading time or by a dropped frame.
+    const t=media+lead*(1-smooth(media/8));
+    const s=music?.score(media);
+    const gust=.65+.14*sin(t*1.31)+.11*cos(t*.45)+.08*sin(t*2.7)+.41*(s?.wind??.14);
+    const surge=s?.swell??0;
+    for(const draw of layers) draw(c,t,gust,quality);
+    const depth=.54+.46*(1-exp(-.64*t));
+    c.globalAlpha=depth;
+    currents(c,t,gust,quality,surge);
+    falls(c,t,gust,quality,s?.rise??0);
+    // The shallow flow and the heavier Pacific rollers travel at
+    // different speeds; neither has to wait for the first sung line.
+    drawBreaker(c,.68*t+.13*sin(.81*t)+.09*sin(.27*t),quality,surge,gust);
+    c.globalAlpha=1;
+    if(s)music.paint(c,s,quality);
+    c.globalAlpha=1;
+    // Fade into the untouched paper behind the player.
+    c.save();
+    c.globalCompositeOperation='destination-out';
+    c.translate(X,551);
+    c.scale(1,.38);
+    const fade=c.createRadialGradient(0,0,213,0,0,347);
+    fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000');
+    c.fillStyle=fade;c.fillRect(-347,-347,694,694);
+    c.restore();
+  }
+
+  let visible=true, resizing=true, pending=0, lastTime=-1, lastDraw=-1;
+  let buffering=audio.readyState<3, idle=false;
+  let lead=0, waitingSince=buffering && !audio.currentTime ? performance.now() : null;
+  let quality=1, cost=0, frameCost=0, samples=0;
+  let cadence=0, limit=1440, stable=0;
+  function cancel() {
+    if(pending) cancelAnimationFrame(pending);
+    pending=0;
+  }
+  function invalidate() {
+    if(document.hidden || !visible || still.matches || idle) {cancel(); return;}
+    if(!pending) pending=requestAnimationFrame(render);
+  }
+  function resize() {
+    const width=frame.getBoundingClientRect().width;
+    if(width<=0) return false;
+    const w=Math.round(min(limit,width*min(devicePixelRatio||1,2)));
+    const h=Math.round(w*H/W);
+    if(w!==canvas.width || h!==canvas.height) {
+      canvas.width=w; canvas.height=h;
+      lastTime=lastDraw=-1;
+      c.setTransform(w/W,0,0,h/H,0,0);
+    }
+    resizing=false;
+    return true;
+  }
+  function render(now) {
+    pending=0;
+    if(idle || document.hidden || !visible || still.matches) return;
+    const t=audio.currentTime;
+    if(t>0) waitingSince=null;
+    const waiting=waitingSince!==null && !audio.paused && !audio.seeking;
+    if(waiting) {
+      const elapsed=max(0,(now-waitingSince)/1000);
+      lead=elapsed/(1+elapsed/3);
+    }
+    const playing=!audio.paused && !audio.seeking && (!buffering || waiting);
+    if(audio.ended || !Number.isFinite(t)) {reset();return;}
+    if(resizing && !resize()) return;
+    // Schedule only after a successful paint so optional effects can never
+    // trap the rest of the player in a repeating failure.
+    if((t===lastTime && !waiting) || (playing && now-lastDraw<cadence)) {
+      if(playing) invalidate();
+      return;
+    }
+    const start=performance.now();
+    paint(c,t,quality);
+    const alpha=exposure(t+lead*(1-smooth(t/8)));
+    if(alpha<1 || canvas.style.opacity!=='1') canvas.style.opacity=String(alpha);
+    // Steer by both draw cost and delivered frame times. Don't count an
+    // interrupted network connection or a seek as a slow graphics device.
+    if(playing && lastTime>=0 && t>lastTime && t-lastTime<.12 && now-lastDraw<120) {
+      cost+=performance.now()-start;
+      frameCost+=now-lastDraw;
+      if(++samples===24) {
+        const ms=cost/samples, interval=frameCost/samples;
+        // Recover after a difficult passage. Require sustained headroom
+        // before increasing detail so a single short frame cannot cause a jump.
+        if(cadence) {
+          if(ms<8 && interval<37 && ++stable>=3) {
+            cadence=stable=0;
+          } else if(ms>=8 || interval>=37) stable=0;
+        } else if(interval>20 && canvas.width>900) {
+          limit=canvas.width>1200?1160:canvas.width>1020?996:896;
+          resizing=true;
+          stable=0;
+        } else if(ms>8 || interval>21) {
+          quality=max(.25,quality-.25);
+          if(ms>13 || interval>31) cadence=30;
+          stable=0;
+        } else if(ms<5 && interval<17.6) {
+          if(++stable>=4) {
+            quality=min(1,quality+.25);
+            stable=0;
+          }
+        } else stable=0;
+        cost=frameCost=samples=0;
+      }
+    }
+    lastTime=t; lastDraw=now;
+    if(playing) invalidate();
+  }
+  function reset() {
+    cancel();
+    idle=true; lead=0; waitingSince=null;
+    lastTime=lastDraw=-1;
+    c.clearRect(0,0,W,H);
+    canvas.style.opacity='0';
+  }
+  function resync() {
+    lastTime=lastDraw=-1;
+    invalidate();
+  }
+  function resizeSoon() { resizing=true; resync(); }
+  function motionPreference() {
+    canvas.hidden=still.matches;
+    if(still.matches) cancel(); else resizeSoon();
+  }
+  audio.addEventListener('play',()=>{
+    idle=false;
+    buffering=audio.readyState<3;
+    if(!audio.currentTime && buffering && !lead)waitingSince=performance.now();
+    resync();
+  });
+  audio.addEventListener('playing',()=>{ idle=false; buffering=false; resync(); });
+  audio.addEventListener('pause',()=>{waitingSince=null; resync();});
+  audio.addEventListener('seeking',()=>{ lead=0; waitingSince=null; resync(); });
+  audio.addEventListener('seeked',()=>{ buffering=audio.readyState<3; resync(); });
+  audio.addEventListener('waiting',()=>{buffering=true; invalidate();});
+  audio.addEventListener('emptied',()=>{buffering=true; cancel();});
+  audio.addEventListener('ended',reset);
+  document.addEventListener('visibilitychange',resync);
+  window.addEventListener('pageshow',resizeSoon);
+  if(still.addEventListener) still.addEventListener('change',motionPreference);
+  else still.addListener(motionPreference);
+  if('ResizeObserver' in window) new ResizeObserver(resizeSoon).observe(frame);
+  else window.addEventListener('resize',resizeSoon);
+  if('IntersectionObserver' in window) {
+    new IntersectionObserver(entries=>{
+      visible=entries[entries.length-1].isIntersecting;
+      if(visible) resizeSoon(); else cancel();
+    }).observe(frame);
+  }
+  motionPreference();
+  return loaded=>{ music=loaded; resync(); };
+}
+
+const slot=document.getElementById('nature-motion');
+let connect;
+function start(event) {
+  if(event.target.id!=='site-song')return;
+  document.removeEventListener('play',start,{capture:true});
+  const script=document.importNode(slot.content.firstElementChild,true);
+  script.onerror=()=>{
+    script.remove();
+    document.addEventListener('play',start,{capture:true});
+  };
+  script.mountNature=(paint,score)=>connect?.({paint,score});
+  slot.before(script);
+  const frame=document.querySelector?.('.coast-frame');
+  if(!connect && frame)connect=attach(event.target,frame);
+}
+document.addEventListener('play',start,{capture:true});
+})();
     </script>
     </div>
   </aside>

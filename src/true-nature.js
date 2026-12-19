@@ -73,11 +73,6 @@ function current(t) {
   return .37*t+.21*ramp(0,16.86)+.14*ramp(38,55)-.22*ramp(86,107)
     +.18*ramp(129,158)-.20*ramp(179,194)+.20*ramp(204,233)-.42*ramp(251,274);
 }
-function exposure(t) {
-  // Keep the first highlights local to the falls, iris and wave while
-  // the whole coast comes gently into focus over the instrumental.
-  return (.102*(1-Math.exp(-6*t))+.898*step(0,13.11,t))*(1-step(272.7,276.63,t));
-}
 function score(t) {
   const at=(a,b,c,d)=>span(t,a,b,c,d);
   const section=t<105?0:t<192?1:2;
@@ -109,7 +104,7 @@ function score(t) {
   const breath=at(10.88,15.56,16.86,21.5);
   const spray=at(18.31,21.68,23.47,27.02);
   const swell=unit(.1*step(0,15,t)+rise*.86+.76*chorus+.42*breath+.47*spray+.38*storm+.45*coda);
-  const sun=unit(.13+.35*at(0,13.11,16.86,25.1)+.31*at(23.5,30.78,32.5,39.3)
+  const sun=unit(.13*step(0,8,t)+.35*at(0,13.11,16.86,25.1)+.31*at(23.5,30.78,32.5,39.3)
     +.35*at(34.15,42.9,43.2,50.89)+.65*shine+.7*chorus+.42*coda+.17*ember)*(1-.84*oceanSky);
   return {t,flow:current(t),flight,oceanSky,dawn,section,open,echo,sea,trees,call,reply,reopen,answer,bend,free,end,
     coda,chorus,growth,tilt,storm,flood,rise,
@@ -311,186 +306,6 @@ const drawRidge = (() => {
       stroke(mist,5, (.13+.07*rise)*sin(p*PI));
       stroke(mist,.8,.29*sin(p*PI));
       ctx.restore();
-    }
-    // Follow the lip at (373,290), then fall under gravity to the pool.
-    ctx.lineCap='round';
-    for(let k=0;k<4;k++) {
-      ctx.beginPath();
-      for(let i=0;i<10+9*quality;i++) {
-        const j=i+k*23, u=frac(j*.618), v=frac(j*.337+t*(.84+.25*frac(j*.317)));
-        const len=.073+.098*frac(j*.153);
-        for(let z=0;z<=4;z++) {
-          const d=v*(1-len)+z*len*.25;
-          const x=362+25*u+(1-(1-d)**7)*(15+1.9*u)+d*d*(1+15*u)+.88*d*sin(17*d-j-t*7);
-          const y=285+6*u+117*d*d+10*d;
-          if(!z) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-        }
-      }
-      stroke(k?silk:'#624933',k===3 ? 2.35 : 1.15, k ? .49+.22*rise : .27);
-    }
-    // Mist at impact and concentric wakes receding into the engraved water.
-    const pool=423-5*rise;
-    for(let k=0;k<3;k++) {
-      ctx.beginPath();
-      for(let i=0;i<19+quality*21;i++) {
-        const j=i+k*41, a=frac(t*(.74+frac(j*.41))+j*.61);
-        const x=398+(frac(j*.617)-.45)*(33+91*a), y=pool-4*a*(1-a)*(8+23*frac(j*.79))*(1+.5*rise);
-        ctx.moveTo(x,y);
-        ctx.lineTo(x+.047*(x-398),y+(a-.5)*4);
-      }
-      stroke(silk,1.6+1.5*k,.58-.16*k);
-    }
-    for(let j=0;j<5;j++) {
-      const p=frac(j*.2+t*.32), w=16+p*(64+rise*22);
-      ctx.beginPath();
-      ctx.ellipse(402+20*p,pool+5*p,w,1+p*9,0,.12,2.91);
-      stroke(silk,2.35,.85*(1-p));
-      stroke('#84664c',.67,.54*(1-p));
-    }
-    ctx.restore();
-  };
-})();
-
-// Coordinates in the last 619 px of the engraved coast. The advected strokes,
-// falling whitewater and spray share a clock, so rewinding rebuilds the crest.
-const drawBreaker = (() => {
-  const tau = Math.PI * 2, cream = '#fff4d7', ink = '#523c26', glint = '#fffbed';
-  function fract(v) { return v - Math.floor(v); }
-  function bez(a, b, c, d, u) {
-    const v = 1 - u;
-    return v*v*(v*a + 3*u*b) + u*u*(3*v*c + u*d);
-  }
-  // Trace the thin edge of the hanging lip, then accelerate down its tip.
-  function lipX(u) { return bez(648, 493, 273, 258, u); }
-  function lipY(u) { return bez(265, 187, 296, 416, u); }
-
-  return function drawBreaker(ctx, t, quality, surge, wind) {
-    const opacity = ctx.globalAlpha;
-    if (!opacity) return;
-    ctx.save();
-    ctx.translate(1200, 0);
-    ctx.beginPath(); ctx.rect(0, 0, 619, 650); ctx.clip();
-    ctx.lineJoin = ctx.lineCap = 'round';
-    const clock = t * .278 + .038 * Math.sin(t*.97);
-    const strength = .56 + .44 * surge;
-    const flow = t * .247 + .028*Math.sin(t*1.59);
-    const lift = (u) => {
-      const p = .5 + .5*Math.cos(tau*(u-clock));
-      return p*p*(18 + 23*surge);
-    };
-    function stroke(color, width, alpha) {
-      ctx.globalAlpha = opacity*alpha;
-      ctx.lineWidth = width;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-    }
-
-    // Long, tapering ribbons climbing up the face and folding over the barrel.
-    for (let i=0; i<30+quality*34; i++) {
-      const a=fract(i*.61803), lane=.04+.94*a;
-      const progress=fract(flow + i*.389 - lane*.14);
-      const size=.105 + .15*fract(i*.7531);
-      const pressure=Math.min(1, progress*6, (1-progress)*8);
-      const width = i%5 ? 1.15+1.2*surge : 3.4+1.8*surge;
-      const bright = i%3 !== 1;
-      ctx.beginPath();
-      for (let j=0; j<=9; j++) {
-        const z=(progress*(1-size)+size*j/9)*1.55;
-        const p=lane+.012*Math.sin(13*z-2*t+2*i)+.004*Math.sin(55*z+i-t*4);
-        const x= z<=1 ? bez(54+128*p,234+186*p,351+227*p,351+218*p,z)
-          : bez(351+218*p,351+209*p,287+171*p,268+136*p,(z-1)/.55);
-        const y= z<=1 ? bez(474+85*p,462+79*p,444-51*p,383-58*p,z)
-          : bez(383-58*p,331-64*p,361-96*p,406-74*p,(z-1)/.55);
-        if (j) ctx.lineTo(x,y); else ctx.moveTo(x,y);
-      }
-      stroke(bright?cream:ink,width,pressure*(bright ? .39 : .27)*strength);
-      if (!(i%5)) stroke(bright?glint:ink,1,pressure*.42);
-    }
-
-    // Short foam streaks at the foot draw back into the next swell.
-    for (let i=0;i<13+quality*12;i++) {
-      const lane=i%2, u=fract(i*.7549-t*.21+.053*Math.sin(t*1.5-i*.04));
-      const amp=Math.min(1,u*8,(1-u)*6);
-      const wiggle=7*Math.sin(i*2.123+t*2);
-      ctx.beginPath();
-      for (let j=0;j<=12;j++) {
-        const v=u+j*.009, r=wiggle+Math.sin(i+j*1.63-t*2)*2;
-        const x=lane ? 113+501*v : 219+404*v;
-        const y=(lane ? 531-48*v-107*v*v : 591-35*v-84*v*v)+r;
-        if (j) ctx.lineTo(x,y); else ctx.moveTo(x,y);
-      }
-      stroke(cream, 4.5, .52*strength*amp);
-      stroke(glint, 1.3, .8*strength*amp);
-    }
-
-    // A moving lace edge, with the wash curling away from the engraved crest.
-    const steps=72+Math.round(quality*60);
-    for (let row=0;row<3;row++) {
-      ctx.beginPath();
-      for (let i=0;i<=steps;i++) {
-        const u=i/steps, w=u*57 - 33*clock + row*2;
-        const r = 2.7*Math.sin(w) + 2.3*Math.cos(2.7*w) + 1.1*Math.sin(w*7);
-        const push=lift(u)*(1-.74*u**6)*(row===2 ? -.18 : .5+.47*row);
-        const h=(row-1)*12+r-push;
-        const x=lipX(u)+u*u*h + Math.sin(w*1.74)*2;
-        const y=lipY(u)+(1-u*u)*h - 4*Math.cos(11*u-5*clock) + 14*u**7*lift(u)/41;
-        if (!i) ctx.moveTo(x,y);
-        else ctx.lineTo(x,y);
-      }
-      stroke(cream, row===2?6:18, row===2 ? .33 : .49);
-      stroke(row===1?glint:cream, row===1?3:2, .68);
-    }
-
-    // Small travelling foam fingers turn with the tangent of the curl.
-    for (let i=0; i<14+12*quality; i++) {
-      const u=fract(clock+i*.618034), p=fract(i*.41421+.42);
-      const fade=Math.min(1,u*12,(1-u)*9);
-      const x=lipX(u)+7*Math.sin(3*i), y=lipY(u)+10*Math.cos(i*5)+6;
-      const h=(7+10*p+lift(u)*.41)*fade;
-      const dx=(1-u*u)*h, dy=u*u*h;
-      ctx.beginPath();
-      ctx.moveTo(x+dx,y-dy);
-      ctx.bezierCurveTo(x-dy,y-1.2*dx,x-h*.9,y+dx*.38,x-h*.64,y+dx*.86+dy*.45);
-      ctx.quadraticCurveTo(x-h*.41,y+dx*.5+dy*.47,x-h*.29,y+dx*.68+dy*.42);
-      stroke(cream, 4, .48*fade);
-      stroke(glint, 1.25, .69*fade);
-    }
-
-    // Spindrift leaves the lip on ballistic arcs. Position depends only on
-    // media time, including the height of the wave when the droplet launched.
-    for (let group=0; group<4; group++) {
-      ctx.beginPath();
-      for (let i=0; i<23+28*quality; i++) {
-        const s=i+group*53, u=fract(s*.618033+.77);
-        const speed=.77+.33*fract(s*.75488);
-        const age=fract(t*speed+s*.419);
-        const q=age*(1-age), tail=.105*q;
-        const peak=lift(u+.278*age/speed);
-        const range=(18+48*fract(s*.8392))*(.58+wind*.52)+peak;
-        const arc=(9+peak*1.55+23*wind)*(.22+.78*fract(s*.137));
-        const x=lipX(u)-age*range-u*u*peak*.42;
-        const y=lipY(u)-4*q*arc+35*age*age-peak*.3;
-        ctx.moveTo(x,y);
-        ctx.lineTo(x+range*tail, y+(4*arc*(1-2*age)-70*age)*tail);
-      }
-      stroke(group===0?ink:glint,1.1+.48*group,(group===0 ? .32 : .79-.07*group)*strength);
-    }
-
-    // On impact the foam pushes left along the water and disperses.
-    const fall=fract(clock+.068);
-    const impact=Math.min(1,fall*14)*(1-fall)*(1-fall);
-    if (impact>.008) {
-      for (let i=0;i<4;i++) {
-        ctx.beginPath();
-        for (let j=0;j<20;j++) {
-          const a=fract(j*.618+i*.373);
-          const x=269-(22+129*a)*fall+(fract(j*.351+i*.719)-.5)*38;
-          const y=420+(11*i-8)*fall-4*fall*(1-fall)*(24+65*fract(j*.831+i*.397))*strength+7*Math.sin(j*3+i*5);
-          ctx.moveTo(x,y);
-          ctx.lineTo(x+1+a*2,y+(1-2*fall)*2);
-        }
-        stroke(i===0?ink:glint,1.4+.76*i,impact*strength*(i===0 ? .42 : .93));
-      }
     }
     ctx.restore();
   };
@@ -901,7 +716,7 @@ function water(c,s,q) {
   c.closePath(); c.clip();
   // Feather the tide into the paper along both banks. Keep all pigment
   // inside the clipping path at the moving horizon.
-  const hue=.21+.42*rise+.19*breath;
+  const hue=.21*step(0,13.11,s.t)+.42*rise+.19*breath;
   wash(c,X,high+12,573,166,'#97744d',hue*(1-night));
   wash(c,X,high+12,573,166,'#54849c',hue*night);
   if(rise>.015 || breath>.015) {
@@ -917,7 +732,7 @@ function water(c,s,q) {
   // Group short strokes by ink density to keep the number of paint calls fixed.
   for(let j=0;j<5;j++) {
     c.beginPath();
-    for(let i=0;i<48+54*q;i++) {
+    for(let i=0;i<27+31*q;i++) {
       const k=i+157*j;
       const z=frac(k*.75488+t*.094);
       const x=308+1150*frac(k*.61803)+17*sin(t*1.5+k);
@@ -930,7 +745,7 @@ function water(c,s,q) {
       }
     }
     line(c,[ink,wood,cream,pearl,pearl][j],[.9,1.3,2.3,1.1,2.7][j],
-      [.28,.26,.46,.71,.42][j]*(.76+.42*swell));
+      [.28,.26,.46,.71,.42][j]*(.35*step(0,13.11,s.t)+.75*swell+.5*rise));
   }
   if (path>.01) {
     const reach=1-.73*approach;
@@ -1058,7 +873,7 @@ function riverLace(c,s,q) {
   const mx=1395-180*step(104,122,t);
   const curl=span(t,107.1,111.63,113.41,119.8);
   const shadows=span(t,113.2,117.9,120.2,126.7);
-  const reach=.35*step(101.2,108.37,t)+.65*step(105.1,118.24,t);
+  const reach=.35*step(101.2,108.37,t)+.65*step(105.1,112.59,t);
   const tail=.975*step(114.3,126.9,t);
   const dx=8*sin(t*.79), my=422+3*sin(.72*t);
   c.save();
@@ -1091,9 +906,9 @@ function riverLace(c,s,q) {
     } else {
       const v=(u-.32)/.68, drift=sin(PI*v);
       const f=v*(1.5-.5*v*v);
-      x=mix(mx-48,338,f)+drift*31*sin(10*v-.32*t);
+      x=mix(mx-48,165,f)+drift*31*sin(10*v-.32*t);
       const tone=sin(v*13-.59*t);
-      y=mix(my+34,476,v*v)+drift*(17*tone-12*sin(v*7)+8*cos(5*v+.52*t));
+      y=mix(my+34,485,v*v)+drift*(17*tone-12*sin(v*7)+8*cos(5*v+.52*t));
       y+=drift*(side*(6+9*shadows)*cos(9*v-.6*t)+k*(4+6*shadows*v));
     }
     return [x+1.9*sin(45*u+.87*t),y+1.45*sin(71*u-.88*t)+.94*sin(164*u-1.3*t+k)];
@@ -1146,15 +961,15 @@ const rockLine = [
 ];
 function headland(c,s,q) {
   const {t}=s;
-  const opening=1-step(13.11,24.05,t);
+  const opening=span(t,0,13.11,13.11,24.05);
   const stone=span(t,27.02,32.33,35.1,44.94);
   const wild=span(t,194.33,199.87,202.8,211.46);
   const last=span(t,252.3,266.81,272.06,276.61);
   const a=max(opening,stone*.67,wild,last*.82);
   if(a<.001)return;
   c.save();
-  const back=(t>23 && t<95) || t>224;
-  const travel=t<23?step(0,17.4,t):t<95?step(27.02,43.4,t):
+  const back=(t>26 && t<95) || t>224;
+  const travel=t<26?step(0,17.4,t):t<95?step(27.02,43.4,t):
     t<224?step(194.33,209.1,t):step(252.3,274.55,t);
   const x=back?610-travel*430:149+486*travel;
   function slope(u) {
@@ -1279,11 +1094,7 @@ function dial(c,s) {
   c.save(); c.translate(X,Y);
   if(t<43) {
     const a=span(t,8.7,14.5,36,43);
-    const look=step(26,33.5,t);
-    const x=-6+5*star+6*sin(t*.65)*(1-look)-2*look;
     wash(c,0,0,37,28,'#dba149',.37*a+.29*star);
-    disc(c,x,-4,2.5+star,pearl,a);
-    disc(c,x+5,-7,1,cream,a);
     if(star) {
       // A glint travels in from the shore and pauses in the iris.
       const u=step(15.4,18.78,t), px=mix(-209,-3,u);
@@ -1406,8 +1217,8 @@ function dial(c,s) {
 // Gleaming rootlets, fern spores and winged seeds. A complete branch can be
 // reached directly from any time without consuming an evolving random stream.
 function undergrowth(c,s,q) {
-  const {t,moss,roots,heal,seed,shadow}=s;
-  if(roots+moss+heal+seed+shadow<.001) return;
+  const {t,moss,roots,heal,shadow}=s;
+  if(roots+moss+heal+shadow<.001) return;
   if(roots>.001) {
     const alpha=1-step(43.8,50.77,t);
     const growth=step(34.15,41.5,t);
@@ -1436,8 +1247,8 @@ function undergrowth(c,s,q) {
   }
   if(moss+heal>.001) {
     const a=max(moss,.46*heal);
-    const cx=seed?X:153,cy=seed?370:493;
-    wash(c,cx,cy,252,136,seed?'#ffbb46':'#9aa55d',.39*a);
+    const cx=153,cy=493;
+    wash(c,cx,cy,252,136,'#9aa55d',.39*a);
     for(let i=1;i<50+65*q;i++) {
       const u=frac(i*.356+t*(.21+.06*frac(i*.8)));
       const x=cx+213*(frac(i*.618)-.5)+u*56*cos(t+i);
@@ -1454,20 +1265,45 @@ function undergrowth(c,s,q) {
   c.globalAlpha=1;
 }
 
+// The river's glint climbs the old pine in the engraving. Broken slivers
+// of moonlight catch each tier of needles, then a shadow crosses the grove.
+function oldPine(c,s) {
+  const {t,pine}=s;
+  const rise=step(112.05,115.53,t);
+  const a=pine*(1-.81*step(116.05,119.32,t));
+  const travel=mix(484,321,rise);
+  const centre=108-19*sin(PI*rise)+57*(1-rise)**7;
+  wash(c,centre,travel,110,58,'#c6ecf6',.69*a);
+  wash(c,centre,travel,41,27,pearl,.52*a);
+  const tiers=[[224,434,73],[155,409,51],[216,389,48],
+               [47,387,49],[108,352,68],[108,324,36]];
+  for(const [x,y,r] of tiers) {
+    const glow=a*step(-36,34,y-travel);
+    if(glow<.001)continue;
+    c.beginPath();
+    for(let i=0;i<38;i++) {
+      const z=2*frac(i*.618+.17*sin(y+i*45.7))-1;
+      const px=x+r*z+3*sin(t*1.33+y)+1.4*cos(t*2.17+i);
+      const py=y+11*z*z+9*frac(i*.386+y*.71)-5;
+      c.moveTo(px,py);
+      c.lineTo(px-3*z-1+2*sin(y+i*.8),py+1.84+1.56*sin(.67*t+i));
+    }
+    line(c,pearl,1.54,.77*glow);
+    wash(c,x,y,r*1.45,22,'#dbf5ff',.4*glow);
+  }
+  c.globalAlpha=1;
+}
+
 function forest(c,s,q) {
   const {t,trees,sea,call,reply,reopen,free,tilt,end,pine,growth,wind}=s;
-  const amount=max(growth,pine);
-  if(!amount)return;
+  if(pine>0)return oldPine(c,s);
+  if(!growth)return;
   function tree(x,y,size,facing,g,lean,opacity) {
     if(g<.004 || opacity<.005) return;
     c.save();
     c.translate(x,y); c.scale(facing*size,size); c.globalAlpha=opacity;
     drawTidePine(c,t,q,g,lean);
     c.restore();
-  }
-  if(pine>0) {
-    tree(234,508,.87,1,step(111.06,117.49,t),.49*s.shadow+.1*sin(t*1.4),pine*.94);
-    return;
   }
   // Swell into a pair of pines. At "free" the foliage becomes airborne;
   // maintain height during release, so the trees don't just grow in reverse.
@@ -1483,7 +1319,7 @@ function forest(c,s,q) {
     const g=left?wave:step(.094,1,wave);
     const opacity=step(0,.18,g)*(1-release);
     const h=.84*(left?.96:1.04);
-    wash(c,baseX,baseY-112,137,210,'#ffe69b',(.23+.22*sideLight*side)*amount);
+    wash(c,baseX,baseY-112,137,210,'#ffe69b',(.23+.22*sideLight*side)*growth);
     tree(baseX,baseY,h,-side,g,lean*-side,.95*opacity);
     // Tapered streams lift from the water around each trunk.
     for(let k=0;k<9;k++) {
@@ -1865,33 +1701,79 @@ function frond(c,t,x,y,size,angle,g,a,color) {
   c.restore();
 }
 function fronds(c,s) {
-  const t=s.t, second=t>100;
-  const a=second?span(t,121.41,126.91,128.23,135.19):span(t,34.15,39.64,43.76,50.32);
+  const t=s.t, a=span(t,34.15,39.64,43.76,50.32);
   if(!a)return;
-  const p=second?step(121.41,128.49,t):step(36.04,44.49,t);
-  const x=second?237:137;
+  const p=step(36.04,44.49,t);
   for(let j=0;j<5;j++) {
     const u=step(j*.102,j*.102+.59,p);
     const left=j<2;
-    frond(c,s.flow,x+j*31,505+j*12,.61+.57*frac(.63*j),.5*(j-2)+.07*sin(.71*t+j),u,a,second?'#667150':left?'#927741':'#b79a59');
+    frond(c,s.flow,137+j*31,505+j*12,.61+.57*frac(.63*j),.5*(j-2)+.07*sin(.71*t+j),u,a,left?'#927741':'#b79a59');
   }
-  if(!second)return;
-  c.save();
-  // Moss sings across the valley. Several thin filaments crest together
-  // over the held vowel, each travelling a different distance.
-  for(let j=0;j<7;j++) {
-    const u=step(123.39+j*.15,126.98+j*.15,t);
-    const y=462+j*4;
-    c.beginPath();
-    for(let k=0;k<=64;k++) {
-      const v=k/64*u;
-      const height=sin(PI*v)*(1+.27*sin(12*v-1.68*t+j*.42));
-      c.lineTo(x+128+456*v,y-v*187-86*height);
-    }
-    line(c,j%2?cream:'#d2a239',j===3?2.2:1,s.moss*.76);
-  }
-  c.restore();
 }
+
+// Low moss follows the rock ledges. The ripple of opening capsules
+// passes into the fine singing lines, then reaches the fracture in the eye.
+const mossSong=(()=>{
+  const ledges=[462,465,474,481,478,491,504,510,497,518,547,533,548];
+  const cushions=[];
+  function engrave(n) {
+    const plate=document.createElement('canvas');
+    plate.width=116;plate.height=72;
+    const g=plate.getContext('2d');
+    g.translate(58,50);g.scale(2,2);
+    for(let i=0;i<92;i++) {
+      const u=2*frac(i*.61803+n*.337)-1;
+      const x=u*23,y=8*u*u-13+13*frac(i*.35317+n*.27)+2*sin(6*u+n);
+      const r=1.4+3*frac(i*.742);
+      disc(g,x,y,r,'#413c25',.94);
+      disc(g,x,y-1,.9*r,['#738049','#536542','#a9ad60','#888539'][(i+n)%4],.98);
+      ring(g,x,y-1,.7*r,cream,.81,.83,3.44,5.22);
+    }
+    return plate;
+  }
+  return function sing(c,s) {
+    const {t}=s, a=span(t,121.41,125.3,128.23,135.19);
+    if(!a)return;
+    c.save();
+    for(let i=0;i<33;i++) {
+      const x=5+i*11+3*cos(13*i), u=x/30, k=floor(u);
+      const y=mix(ledges[k],ledges[k+1],u-k)+12*frac(i*.4);
+      const start=121.41+1.7*abs(x-165)/190+.53*sin(i*9);
+      const envelope=step(start,start+2.08,t);
+      if(envelope<.005)continue;
+      const size=(.48+.61*frac(i*.72))*envelope;
+      if(!cushions[i%4])cushions[i%4]=engrave(i%4);
+      c.globalAlpha=a*.95;
+      c.drawImage(cushions[i%4],x-29*size,y-25*size,58*size,36*size);
+      const v=step(123.39+1.7*x/360,125.6+1.3*x/360,t);
+      if(v<.01)continue;
+      const sway=10*sin(2.54*t-i*.28)+5*cos(t*.94+i);
+      const h=(16+32*frac(i*.783)+6*s.air)*v;
+      const dx=v*(sway+9*sin(91*i));
+      const tip=y-h-4;
+      c.beginPath();c.moveTo(x,y-4);
+      c.quadraticCurveTo(x-7,tip+.37*h,x+dx,tip);
+      line(c,ink,2.3,a);line(c,cream,.84,.84*a);
+      c.beginPath();c.ellipse(x+dx,tip,2.8*v,5.2*v,-.66+.041*dx,0,tau);
+      fill(c,'#c98c33',a);line(c,ink,1.06,a);
+      disc(c,x+dx-1,tip-1,1.54*v,pearl,a);
+    }
+    // Moss sings across the valley. Several thin filaments crest together
+    // over the held vowel, each travelling a different distance.
+    for(let j=0;j<7;j++) {
+      const u=step(123.39+j*.15,126.98+j*.15,t);
+      const y=482+j*4;
+      c.beginPath();
+      for(let k=0;k<=64;k++) {
+        const v=k/64*u;
+        const height=sin(PI*v)*(1+.27*sin(12*v-1.68*t+j*.42));
+        c.lineTo(321+456*v,y-v*187-86*height);
+      }
+      line(c,j%2?cream:'#d2a239',j===3?2.2:1,s.moss*.76);
+    }
+    c.restore();
+  };
+})();
 
 // A path of stepping stones lifts out of the light. Perspective widens each
 // successive footprint as the singer holds "walk".
@@ -1925,6 +1807,7 @@ function causeway(c,s){
 function inkStory(c,s,q) {
   firstWind(c,s);
   fronds(c,s);
+  mossSong(c,s);
   causeway(c,s);
   starCharts(c,s);
 }
@@ -2071,12 +1954,23 @@ function passage(c,s) {
   goldSeams(c,s);
   skiff(c,s);
   tuning(c,s);
-  // Leave only the one seed as the chorus empties out into guitar.
-  const u=step(259.4,265.15,t), a=span(t,259.4,260.9,264.9,266.23);
+  // One spark sinks from the pupil at the first call. The wind-borne
+  // seed comes to rest on the opposite lid as the singer answers it.
+  const root=span(t,260.35,261.56,263.1,265.15);
+  if(root) {
+    const depth=step(260.35,261.56,t);
+    const x=X-4*sin(PI*depth),y=Y+24*depth;
+    wash(c,x,y,66,49,'#ffdb83',.76*root);
+    spark(c,x,y,11*root,pearl,root);
+  }
+  const u=step(260.86,265.15,t), a=span(t,260.35,260.95,265.15,266.23);
   if(a) {
-    const x=mix(1377,X,u)+26*sin(u*tau);
-    const y=mix(167,Y,u)-99*sin(PI*u)+26*sin(PI*2*u);
-    seedFlight(c,t,x,y,.41+.22*sin(PI*u)-.36*u,.74*sin(t*.81),a,s.air);
+    const x=mix(1377,X,u)+9*sin(u*tau);
+    const y=mix(167,Y-23,u)-99*sin(PI*u)+26*sin(PI*2*u);
+    const land=span(t,264.4,265.15,265.42,266.23);
+    wash(c,x,y,52,39,'#ffe3a0',.81*land);
+    spark(c,x,y,10*land,pearl,land);
+    seedFlight(c,t,x,y,.41+.22*sin(PI*u)-.29*u,.74*sin(t*.81),a,s.air);
   }
 }
 
@@ -2554,6 +2448,31 @@ const drawWhale = (() => {
     c.lineCap=c.lineJoin='round';
     const splash=dive?span(t,178.33,180.31,181.42,185.5):span(t,158.9,161.94,163,166.46);
     wash(c,x+z*cos(angle)*177,y+z*sin(angle)*177,321,111,'#a9dfef',.33*alpha);
+    // The shadow broadens with altitude. Only the near fin catches the
+    // sky and leaves little silver slivers between the dark wavelets.
+    const projected=z*cos(angle);
+    const centre=x+177*projected;
+    const plane=mix(419,433,step(165,177,t));
+    const height=unit((plane-y-177*z*sin(angle))/330);
+    const glimmer=alpha*step(0,.39,height);
+    if(glimmer>.001) {
+      const width=60+180*projected;
+      const level=plane+18+11*height;
+      wash(c,centre,level,width*1.34,29+14*height,black,.42*glimmer);
+      for(let layer=0;layer<3;layer++) {
+        c.beginPath();
+        for(let j=0;j<33;j++) {
+          const u=2*frac(j*.61803+layer*.412)-1;
+          const v=frac(j*.3383+t*.25+layer*.067);
+          const scale=(1-u*u)*sin(v*PI), fin=layer===2;
+          const px=centre+width*u*(fin?.48:1)+(fin?67*projected:0)+14*sin(v*4.14+j+t);
+          const py=level+(2*v-1)*(1-u*u)*(fin?13:22)+(fin?7:0)+3*sin(7*u+t*2);
+          const r=(9+22*frac(j*.756))*scale;
+          c.moveTo(px-r,py);c.quadraticCurveTo(px,py+2*sin(j+2*t),px+r,py);
+        }
+        line(c,[black,blue,shell][layer],[2.4,1.4,1.75][layer],glimmer*[.47,.58,.75][layer]);
+      }
+    }
     c.save();
     // Both passes are cut by the actual water plane.
     c.beginPath(); c.moveTo(0,0); c.lineTo(W,0);
@@ -3539,20 +3458,20 @@ const codaTree=(()=>{
   };
 })();
 
-function paint(c,t,q) {
-  const s=score(t);
-  c.clearRect(0,0,W,H);
-  c.lineCap=c.lineJoin='round';
+function paint(c,s,q) {
+  const {t}=s;
+  const light=step(0,13.11,t);
   atmosphere(c,s,q);
   sky(c,s,q);
+  c.globalAlpha=.25+.75*light;
   drawRidge(c,s.flow,q,s.rise,s.sun,s.night,s.shadow);
+  c.globalAlpha=1;
   headland(c,s,q);
   water(c,s,q);
   riverLace(c,s,q);
   if(t<100) seaRelief(c,s,q);
   if(t>51.4 && t<96.2) innerValley(c,s,q);
   dial(c,s,q);
-  drawBreaker(c,s.flow,q,s.swell,s.wind);
   foreshore(c,s,q);
   undergrowth(c,s,q);
   if(t<100) tidemark(c,s,q);
@@ -3568,142 +3487,8 @@ function paint(c,t,q) {
   if(t>261.56) codaTree(c,s,q);
   c.globalAlpha=1;
   drawGulls(c,t,q);
-  // The original paper shows through behind the player. Limit the fade
-  // operation to that small rectangle, avoiding another full-size CSS mask.
-  c.save();
-  c.globalCompositeOperation='destination-out';
-  c.translate(X,551);
-  c.scale(1,.38);
-  const fade=c.createRadialGradient(0,0,213,0,0,347);
-  fade.addColorStop(0,'#000'); fade.addColorStop(1,'#0000');
-  c.fillStyle=fade; c.fillRect(-347,-347,694,694);
-  c.restore();
 }
-
-// The native player owns all playback, recovery, buffering and seeking.
-// There is only one frame in flight and no simulation state to catch up.
-function attach(audio,frame) {
-  const still=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const canvas=document.createElement('canvas');
-  const c=canvas.getContext('2d');
-  if(!c || typeof Path2D==='undefined') return;
-  canvas.setAttribute('aria-hidden','true');
-  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-  frame.appendChild(canvas);
-  let visible=true, resizing=true, pending=0, lastTime=-1, lastDraw=-1;
-  let buffering=audio.readyState<3, idle=false;
-  let quality=1, cost=0, frameCost=0, samples=0;
-  let cadence=0, limit=1440, stable=0;
-  function cancel() {
-    if(pending) cancelAnimationFrame(pending);
-    pending=0;
-  }
-  function invalidate() {
-    if(document.hidden || !visible || still.matches || idle) {cancel(); return;}
-    if(!pending) pending=requestAnimationFrame(render);
-  }
-  function resize() {
-    const width=frame.getBoundingClientRect().width;
-    if(width<=0) return false;
-    const w=Math.round(min(limit,width*min(devicePixelRatio||1,2)));
-    const h=Math.round(w*H/W);
-    if(w!==canvas.width || h!==canvas.height) {
-      canvas.width=w; canvas.height=h;
-      lastTime=lastDraw=-1;
-      c.setTransform(w/W,0,0,h/H,0,0);
-    }
-    resizing=false;
-    return true;
-  }
-  function render(now) {
-    pending=0;
-    if(idle || document.hidden || !visible || still.matches) return;
-    const playing=!audio.paused && !audio.seeking && !buffering;
-    const t=audio.currentTime;
-    if(audio.ended || !Number.isFinite(t)) {reset();return;}
-    if(resizing && !resize()) return;
-    // Schedule only after a successful paint so optional effects can never
-    // trap the rest of the player in a repeating failure.
-    if(t===lastTime || (playing && now-lastDraw<cadence)) {
-      if(playing) invalidate();
-      return;
-    }
-    const start=performance.now();
-    paint(c,t,quality);
-    const alpha=exposure(t);
-    if(alpha<1 || canvas.style.opacity!=='1') canvas.style.opacity=String(alpha);
-    // Steer by both draw cost and delivered frame times. Don't count an
-    // interrupted network connection or a seek as a slow graphics device.
-    if(playing && lastTime>=0 && t>lastTime && t-lastTime<.12 && now-lastDraw<120) {
-      cost+=performance.now()-start;
-      frameCost+=now-lastDraw;
-      if(++samples===24) {
-        const ms=cost/samples, interval=frameCost/samples;
-        // Recover after a difficult passage. Require sustained headroom
-        // before increasing detail so a single short frame cannot cause a jump.
-        if(cadence) {
-          if(ms<8 && interval<37 && ++stable>=3) {
-            cadence=stable=0;
-          } else if(ms>=8 || interval>=37) stable=0;
-        } else if(interval>20 && canvas.width>900) {
-          limit=canvas.width>1200?1160:canvas.width>1020?996:896;
-          resizing=true;
-          stable=0;
-        } else if(ms>8 || interval>21) {
-          quality=max(.25,quality-.25);
-          if(ms>13 || interval>31) cadence=30;
-          stable=0;
-        } else if(ms<5 && interval<17.6) {
-          if(++stable>=4) {
-            quality=min(1,quality+.25);
-            stable=0;
-          }
-        } else stable=0;
-        cost=frameCost=samples=0;
-      }
-    }
-    lastTime=t; lastDraw=now;
-    if(playing) invalidate();
-  }
-  function reset() {
-    cancel();
-    idle=true;
-    lastTime=lastDraw=-1;
-    c.clearRect(0,0,W,H);
-    canvas.style.opacity='0';
-  }
-  function resync() {
-    lastTime=lastDraw=-1;
-    invalidate();
-  }
-  function resizeSoon() { resizing=true; resync(); }
-  function motionPreference() {
-    canvas.hidden=still.matches;
-    if(still.matches) cancel(); else resizeSoon();
-  }
-  audio.addEventListener('play',()=>{ idle=false; buffering=audio.readyState<3; resync(); });
-  audio.addEventListener('playing',()=>{ idle=false; buffering=false; resync(); });
-  audio.addEventListener('pause',resync);
-  audio.addEventListener('seeking',resync);
-  audio.addEventListener('seeked',()=>{ buffering=audio.readyState<3; resync(); });
-  audio.addEventListener('waiting',()=>{buffering=true; invalidate();});
-  audio.addEventListener('emptied',()=>{buffering=true; cancel();});
-  audio.addEventListener('ended',reset);
-  document.addEventListener('visibilitychange',resync);
-  window.addEventListener('pageshow',resizeSoon);
-  if(still.addEventListener) still.addEventListener('change',motionPreference);
-  else still.addListener(motionPreference);
-  if('ResizeObserver' in window) new ResizeObserver(resizeSoon).observe(frame);
-  else window.addEventListener('resize',resizeSoon);
-  if('IntersectionObserver' in window) {
-    new IntersectionObserver(entries=>{
-      visible=entries[entries.length-1].isIntersecting;
-      if(visible) resizeSoon(); else cancel();
-    }).observe(frame);
-  }
-  motionPreference();
-}
-const song=document.getElementById('site-song'), frame=document.querySelector('.coast-frame');
-if(song && frame) attach(song,frame);
+// The page owns the single animation clock, including retries and seeks.
+document.currentScript?.mountNature?.(paint,score);
 })();
 
