@@ -239,6 +239,9 @@
   $('archive-panel').addEventListener('toggle',updateArchiveVisibility);
   $('philosophy-panel').addEventListener('toggle',renderPhilosophy);
   function route(){
+    // A visitor can already be using the picker when the practice scripts arrive.
+    const adoptingPicker=!training && (document.activeElement===$('view-practice') ||
+      $('training-root').contains?.(document.activeElement));
     const parts=location.hash.replace(/^#/,'').split('/');
     const requested=parts[0]==='studio'?'practice':parts[0];
     const nextView=['practice','palace','philosophy'].includes(requested)?requested:'journey';
@@ -264,8 +267,11 @@
     renderCurrent();updateArchiveVisibility();
     if(nextView==='practice'){
       const picker=focusShapePicker && $('training-root').querySelector(focusShapePicker);
-      if(picker)picker.focus({preventScroll:true});
-      else scrollToSection($('view-practice'));
+      if(picker){
+        if(document.activeElement!==picker)picker.focus({preventScroll:true});
+      }else if(!adoptingPicker){
+        scrollToSection($('view-practice'));
+      }
     }else if(nextView==='palace'||nextView==='philosophy'){
       scrollToSection($(nextView==='palace'?'archive-panel':'philosophy-panel'));
     }else if(parts[0]==='journey'||parts[0]==='stage-path'){

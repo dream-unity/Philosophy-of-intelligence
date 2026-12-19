@@ -15,7 +15,14 @@
   const SESSION_FIELDS = ['id', 'stageId', 'exercise', 'endedAt', 'seconds', 'completed'];
   const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
   const plain = value => !!value && typeof value === 'object' && !Array.isArray(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-  const clone = value => JSON.parse(JSON.stringify(value));
+  // After validation each row contains only primitive values. A fresh row
+  // protects the store without re-encoding every journal string on navigation.
+  function snapshot({schemaVersion, entries, sessions, readiness}) {
+    const copy = row => ({...row});
+    const assessments = {};
+    for (const id of Object.keys(readiness)) assessments[id] = copy(readiness[id]);
+    return {schemaVersion, entries:entries.map(copy), sessions:sessions.map(copy), readiness:assessments};
+  }
   const empty = () => ({ schemaVersion: 1, entries: [], sessions: [], readiness: {} });
   const fail = message => { throw new Error(message); };
 
@@ -85,14 +92,18 @@
     if (!own(value, 'entries') || !own(value, 'sessions') || !own(value, 'readiness')) fail('Practice data is incomplete.');
     const entries = collection(value.entries, LIMITS.entries, entry, 'Observations');
     const sessions = collection(value.sessions, LIMITS.sessions, session, 'Sessions');
-    const previous = [];
+    const histories = new Map();
     for (const item of entries) {
-      const history = previous.filter(other => other.stageId === item.stageId && other.exercise === item.exercise && other.streamId === item.streamId);
+      // Shape and exercise come from fixed lists with no slashes. The
+      // final component is the entire, unrestricted stream identifier.
+      const key = item.stageId + '/' + item.exercise + '/' + item.streamId;
+      if (!histories.has(key)) histories.set(key, []);
+      const history = histories.get(key);
       const target = history[history.length - item.lag];
       if (item.referenceId !== null) {
         if (!target || item.referenceId !== target.id || item.referenceSource !== target.source) fail('An observation reference must preserve the exact earlier source at the chosen lag in its shape and exercise stream.');
       } else if (item.referenceSource !== '') fail('A source snapshot needs its earlier observation reference.');
-      previous.push(item);
+      history.push(item);
     }
     if (!plain(value.readiness)) fail('Readiness must be a plain object.');
     const readiness = {};
@@ -196,7 +207,7 @@
     reload();
     return {
       // Defensive snapshots prevent callers from changing preserved source records.
-      get data() { return clone(data); },
+      get data() { return snapshot(data); },
       get writable() { return writable; },
       get warning() { return warning; },
       get originalRaw() { return originalRaw; },

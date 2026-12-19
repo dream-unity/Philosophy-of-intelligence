@@ -263,13 +263,13 @@
   }
 
   function mount({host,stage,pairing,settings,onUpdate,level='beginner'}){
-    const data=root.FormWaveModels.model(stage.id);
-    const {edges,examples,mesh,key,instructions:[pattern,hold,change]}=data;
+    const [pattern,hold,change]=root.FormWaveModels.instructions[stage.id];
+    let data,edges,examples,mesh,key;
     const q=s=>host.querySelector(s);
     const area=q('[data-wp]');
     const pick=s=>area.querySelector(s);
     const each=(s,cb)=>area.querySelectorAll(s).forEach(cb);
-    const count=edges.length;
+    const count=stage.relationCount;
     const lesson=levels[level];
     const distances=Array.from({length:10},(_,i)=>i+1);
     if(!distances.includes(settings.lag))settings.lag=1;
@@ -312,12 +312,7 @@
       <div class="wp-modes" role="group" aria-label="How to display example links">${Object.keys(modes).map(m=>button(`data-wp-mode="${m}"`,m)).join('')}</div>
       ${button('data-wp-open aria-controls="wp-reader" aria-expanded="false"','See 5 worked examples','wp-strong')}
       </div><div class="wp-intro"><p data-wp-intro></p>${keyHelp}</div>
-      <section id="wp-reader" aria-label="Worked examples" hidden>
-        <div class="wp-head"><div><small>${safe(stage.name)} · ${safe(pairing.name)}</small>
-        <h3 tabindex="-1">Five situations</h3></div>${button('data-wp-close','Close ×')}</div>
-        <div class="wp-choices" role="group" aria-label="Choose a situation">${examples.map((ex,i)=>button(`data-wp-case="${i}"`,ex.title)).join('')}</div>
-        <article data-wp-story></article>
-      </section>`;
+      <section id="wp-reader" aria-label="Worked examples" hidden></section>`;
     const reader=pick('#wp-reader'), open=pick('[data-wp-open]');
     const lag=pick('[data-wp-lag]');
     const refreshDistance=()=>{
@@ -343,8 +338,15 @@
       <label><span data-wp-note-label></span><textarea rows="3" data-wp-note placeholder="S = sunlight, W = water left. S↑ ⇒ W↓"></textarea></label>
       <details><summary>Compare my six steps</summary><div data-wp-review></div></details>`;
     const note=q('[data-wp-note]');
+    const reviewArea=q('[data-wp-review]');
+    reviewArea.innerHTML=steps.map(s=>`<p><b>${s}</b> <span></span></p>`).join('');
+    const reviewLines=reviewArea.querySelectorAll('span');
     function review(){
-      q('[data-wp-review]').innerHTML=steps.map((s,i)=>`<p><b>${s}</b> ${safe(notes()[i]||'—')}</p>`).join('');
+      const draft=notes();
+      reviewLines.forEach((el,i)=>{
+        const value=draft[i]||'—';
+        if (el.textContent!==value) el.textContent=value;
+      });
     }
     note.addEventListener('input',()=>{notes()[step]=note.value;review()});
     pad.querySelectorAll('[data-wp-symbol]').forEach(el=>el.addEventListener('click',()=>{
@@ -380,96 +382,137 @@
       q('[data-wp-current]').textContent=current?current.title:'';
     }
 
-    function drawEdge(){
-      const ex=examples[choice],[a,b]=edges[edge];
-      const [symbol,plain]=ex.links[edge];
-      const box=pick('[data-wp-inspect]');
-      box.innerHTML=`<div>${diagram(data,edge)}</div><div class="wp-reading" aria-live="polite">
-        <small>Link ${edge+1} of ${count}${mesh?' · Faces '+mesh.borders[edge].join(' & '):''}</small>
-        <p>${safe(role(ex,a))} <br>${safe(role(ex,b))}</p>
-        ${spoken()?'':`<strong>${safe(symbol)}</strong>`}
-        ${mode()==='Symbolic'?`<details><summary>Read aloud</summary>${safe(plain)}</details>`:`<p>${safe(plain)}</p>`}
-        </div>`;
-      pick('[data-wp-link]').value=String(edge);
-      each('[data-wp-jump]',el=>el.setAttribute('aria-pressed',String(+el.dataset.wpJump===edge)));
-    }
-
-    function showCase(){
-      const ex=examples[choice];
-      edge=ex.focus||0;collapsed=false;
-      each('[data-wp-case]',el=>el.setAttribute('aria-pressed',String(+el.dataset.wpCase===choice)));
-      const list=ex.links.map(([symbol,plain],i)=>{
-        const [a,b]=edges[i];
-        const body=spoken()?plain:mode()==='Symbolic'?symbol:symbol+' · '+plain;
-        return `<li>${button(`data-wp-jump="${i}"`,`${i+1}. ${key(a)}–${key(b)}   ${body}`)}</li>`;
-      }).join('');
-      pick('[data-wp-story]').innerHTML=`<div class="wp-scene"><small>Situation ${num(choice+1)} / 05</small>
-        <h4>${safe(ex.title)}</h4><p>${safe(ex.scene)}</p></div>
+    // A free practice only needs the cues. Build the five situations and
+    // their (up to 600) worked links on first opening the example reader.
+    let jumps,roles,shownEdge;
+    function mountReader(){
+      data=root.FormWaveModels.model(stage.id);
+      ({edges,examples,mesh,key}=data);
+      const labels=`<div class="wp-roles">${examples[0].roles.map(()=>'<span></span>').join('')}</div>`;
+      reader.innerHTML=`
+        <div class="wp-head"><div><small>${safe(stage.name)} · ${safe(pairing.name)}</small>
+        <h3 tabindex="-1">Five situations</h3></div>${button('data-wp-close','Close ×')}</div>
+        <div class="wp-choices" role="group" aria-label="Choose a situation">${examples.map((ex,i)=>button(`data-wp-case="${i}"`,ex.title)).join('')}</div>
+        <article data-wp-story>
+        <div class="wp-scene"><small></small><h4></h4><p></p></div>
         <div data-wp-visible>
-        <div data-wp-inspect></div>
+        <div data-wp-inspect><div data-wp-figure></div><div class="wp-reading" aria-live="polite"></div></div>
         <div class="wp-navigation" ${count===1?'hidden':''}>
           ${button('data-wp-prev aria-label="Previous link"','←')}
           <select data-wp-link aria-label="Inspect a link">${edges.map(([a,b],i)=>`<option value="${i}">${i+1} / ${count} · ${key(a)}–${key(b)}</option>`).join('')}</select>
           ${button('data-wp-forward aria-label="Next link"','→')}
         </div>
-        ${!mesh&&count>1?`<div class="wp-roles">${ex.roles.map((_,i)=>`<span>${safe(role(ex,i))}</span>`).join('')}</div>
-          ${spoken()?'':`<p class="wp-chain">${safe(ex.links.map(([s])=>s).join('  ·  '))}</p>`}`:''}
-        ${count>1?`<details class="wp-register"><summary>${mesh?'All '+ex.roles.length+' roles and '+count+' links':'Read all '+count+' links'}</summary>
-          ${mesh?`<div class="wp-roles">${ex.roles.map((_,i)=>`<span>${safe(role(ex,i))}</span>`).join('')}</div>`:''}
-          <ul>${list}</ul></details>`:''}
+        ${!mesh&&count>1?labels+'<p class="wp-chain"></p>':''}
+        ${count>1?`<details class="wp-register"><summary>${mesh?'All '+examples[0].roles.length+' roles and '+count+' links':'Read all '+count+' links'}</summary>
+          ${mesh?labels:''}
+          <ul>${edges.map((_,i)=>`<li>${button(`data-wp-jump="${i}" aria-pressed="false"`,'')}</li>`).join('')}</ul></details>`:''}
         </div>
-        <div class="wp-task"><small>Predict the change</small><p>${safe(ex.change)}</p>
+        <div class="wp-task"><small>Predict the change</small><p></p>
           ${button('data-wp-check aria-expanded="false"','Reveal worked answer and N-back comparison')}
-          <div data-wp-answer hidden><div data-wp-comparison>${workedReturn(level,stage.id,choice,settings.lag)}</div>${[['Trace the effect',ex.answer],['Reason backwards',ex.reverse],['Compress and reopen',ex.fold]].map(([s,t])=>`<h5>${s}</h5><p>${safe(t)}</p>`).join('')}</div>
+          <div data-wp-answer hidden></div>
         </div>
-        <div class="wp-foot">${button('data-wp-use','Practise this situation','wp-strong')}${button('data-wp-collapse','Hide links for recall')}${button('data-wp-another','Next situation →')}</div>`;
-      drawEdge();
+        <div class="wp-foot">${button('data-wp-use','Practise this situation','wp-strong')}${button('data-wp-collapse','Hide links for recall')}${button('data-wp-another','Next situation →')}</div>
+        </article>`;
+      pick('[data-wp-close]').addEventListener('click',()=>{toggle(false);open.scrollIntoView({block:'nearest'})});
+      each('[data-wp-case]',el=>el.addEventListener('click',()=>select(+el.dataset.wpCase)));
+      jumps=reader.querySelectorAll('[data-wp-jump]');
+      roles=pick('.wp-roles')?.querySelectorAll('span');
       const choose=i=>{edge=(i+count)%count;drawEdge()};
       pick('[data-wp-prev]').addEventListener('click',()=>choose(edge-1));
       pick('[data-wp-forward]').addEventListener('click',()=>choose(edge+1));
       pick('[data-wp-link]').addEventListener('change',e=>choose(+e.target.value));
-      each('[data-wp-jump]',el=>el.addEventListener('click',()=>{
+      jumps.forEach(el=>el.addEventListener('click',()=>{
         choose(+el.dataset.wpJump);
         pick('.wp-register').open=false;
         pick('[data-wp-link]').focus({preventScroll:true});
         pick('[data-wp-inspect]').scrollIntoView({block:'center'});
       }));
-      const answer=pick('[data-wp-answer]'),check=pick('[data-wp-check]');
-      function reveal(show){
-        answer.hidden=!show;check.setAttribute('aria-expanded',String(show));
-        check.textContent=show?'Hide worked answer':'Reveal worked answer and N-back comparison';
-      }
-      check.addEventListener('click',()=>reveal(answer.hidden));
-      const fold=pick('[data-wp-collapse]');
-      fold.addEventListener('click',()=>{
-        collapsed=!collapsed;
-        pick('[data-wp-visible]').hidden=collapsed;
-        fold.textContent=collapsed?'Reopen links':'Hide links for recall';
-        if(collapsed)reveal(false);
-      });
+      pick('[data-wp-check]').addEventListener('click',()=>reveal(pick('[data-wp-answer]').hidden));
+      pick('[data-wp-collapse]').addEventListener('click',()=>collapse(!collapsed));
       pick('[data-wp-another]').addEventListener('click',()=>{
-        select((choice+1)%examples.length);pick('[data-wp-case="'+choice+'"]').focus();reader.scrollIntoView({block:'start'});
+        select((choice+1)%examples.length);pick('[data-wp-case="'+choice+'"]').focus({preventScroll:true});reader.scrollIntoView({block:'start'});
       });
       pick('[data-wp-use]').addEventListener('click',()=>{
-        current=ex;step=0;toggle(false);sync();onUpdate(mesh?Math.floor(edge/10):edge);
+        current=examples[choice];step=0;toggle(false,false);sync();onUpdate(mesh?Math.floor(edge/10):edge);
         q('[data-wp-next]').focus({preventScroll:true});
         q('.wave-header').scrollIntoView({block:'start'});
       });
     }
+    function reveal(show){
+      const answer=pick('[data-wp-answer]'), check=pick('[data-wp-check]');
+      if (show && !answer.children.length) {
+        const ex=examples[choice];
+        answer.innerHTML=`<div data-wp-comparison>${workedReturn(level,stage.id,choice,settings.lag)}</div>${[['Trace the effect',ex.answer],['Reason backwards',ex.reverse],['Compress and reopen',ex.fold]].map(([s,t])=>`<h5>${s}</h5><p>${safe(t)}</p>`).join('')}`;
+      }
+      answer.hidden=!show;check.setAttribute('aria-expanded',String(show));
+      check.textContent=show?'Hide worked answer':'Reveal worked answer and N-back comparison';
+    }
+    function collapse(hide){
+      collapsed=hide;
+      pick('[data-wp-visible]').hidden=hide;
+      pick('[data-wp-collapse]').textContent=hide?'Reopen links':'Hide links for recall';
+      if(hide)reveal(false);
+    }
+    function drawEdge(){
+      const ex=examples[choice],[a,b]=edges[edge];
+      const [symbol,plain]=ex.links[edge];
+      if (shownEdge!==edge) {
+        pick('[data-wp-figure]').innerHTML=diagram(data,edge);
+        pick('[data-wp-link]').value=String(edge);
+        jumps[shownEdge]?.setAttribute('aria-pressed','false');
+        jumps[edge]?.setAttribute('aria-pressed','true');
+        shownEdge=edge;
+      }
+      pick('.wp-reading').innerHTML=`
+        <small>Link ${edge+1} of ${count}${mesh?' · Faces '+mesh.borders[edge].join(' & '):''}</small>
+        <p>${safe(role(ex,a))} <br>${safe(role(ex,b))}</p>
+        ${spoken()?'':`<strong>${safe(symbol)}</strong>`}
+        ${mode()==='Symbolic'?`<details><summary>Read aloud</summary>${safe(plain)}</details>`:`<p>${safe(plain)}</p>`}`;
+    }
+
+    // The topology and controls are the same for all five examples.
+    // Update their readings without rebuilding the links or rebinding events.
+    function showCase(){
+      const ex=examples[choice];
+      edge=ex.focus||0;
+      each('[data-wp-case]',el=>el.setAttribute('aria-pressed',String(+el.dataset.wpCase===choice)));
+      const scene=pick('.wp-scene');
+      scene.querySelector('small').textContent='Situation '+num(choice+1)+' / 05';
+      scene.querySelector('h4').textContent=ex.title;
+      scene.querySelector('p').textContent=ex.scene;
+      pick('.wp-task').querySelector('p').textContent=ex.change;
+      const chain=pick('.wp-chain');
+      if(chain) {
+        chain.hidden=spoken();
+        chain.textContent=spoken()?'':ex.links.map(([s])=>s).join('  ·  ');
+      }
+      roles?.forEach((label,i)=>{label.textContent=role(ex,i)});
+      const list=pick('.wp-register');
+      if(list) {
+        list.open=false;
+        jumps.forEach((el,i)=>{
+          const [a,b]=edges[i];
+          el.textContent=`${i+1}. ${key(a)}–${key(b)}   ${pair(ex,i)}`;
+        });
+      }
+      pick('[data-wp-answer]').textContent='';
+      reveal(false);
+      collapse(false);
+      drawEdge();
+    }
     function select(i){choice=i;memory.choice=i;showCase()}
-    function toggle(show){
+    function toggle(show,restoreFocus=true){
+      if (show && !data) mountReader();
       reader.hidden=!show;
       open.setAttribute('aria-expanded',String(show));
       open.textContent=show?'Close examples':'See 5 worked examples';
       if(show){showCase();reader.querySelector('h3').focus({preventScroll:true});reader.scrollIntoView({block:'start'})}
-      else open.focus({preventScroll:true});
+      else if(restoreFocus) open.focus({preventScroll:true});
     }
     open.addEventListener('click',()=>toggle(reader.hidden));
-    pick('[data-wp-close]').addEventListener('click',()=>{toggle(false);open.scrollIntoView({block:'nearest'})});
     each('[data-wp-mode]',el=>el.addEventListener('click',()=>{
       settings.mode=el.textContent;sync();if(!reader.hidden)showCase();onUpdate();
     }));
-    each('[data-wp-case]',el=>el.addEventListener('click',()=>select(+el.dataset.wpCase)));
     sync();
     return {prompt,register(page){
       if(!current)return null;

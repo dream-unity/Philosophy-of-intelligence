@@ -332,3 +332,25 @@ test('malformed sessions and inherited values cannot manufacture progress', () =
   assert.deepEqual(store.data.readiness, {});
   assert.deepEqual(store.data.sessions, []);
 });
+
+test('navigation snapshots isolate every record and preserve interleaved return histories', () => {
+  const store = P.createStore(memory());
+  const first=observation('first',{streamId:'first/stream'});
+  const next=store.data;
+  next.entries.push(first,observation('other',{streamId:first.streamId,exercise:'stream'}),
+    observation('last',{streamId:first.streamId,referenceId:first.id,referenceSource:first.source}));
+  next.sessions.push(session());
+  next.readiness.circle={heart:true,body:false};
+  assert.equal(store.save(next).ok,true);
+  const initial=store.exportJSON(), view=store.data;
+  view.entries[0].source='changed';
+  view.entries.pop();
+  view.sessions[0].seconds=0;
+  view.readiness.circle.heart=false;
+  assert.equal(store.exportJSON(),initial);
+  const mixed=JSON.parse(initial);
+  mixed.entries[2].referenceId='other';
+  const invalid=P.createStore(memory({[P.STORAGE_KEY]:JSON.stringify(mixed)}));
+  assert.equal(invalid.writable,false);
+  assert.match(invalid.warning,/reference/);
+});

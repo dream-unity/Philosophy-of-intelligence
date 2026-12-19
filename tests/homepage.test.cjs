@@ -345,3 +345,14 @@ test('True Nature moves the coast before the download, seeks by media position a
   audio.currentTime=169; frame();
   assert.ok(skyWashes>0,'a cooler sky belongs to the later refrain');
 });
+
+test('the early picker matches the controller at every task and shape', async () => {
+  const {practiceNavigation} = await import('../scripts/prepare-homepage.mjs');
+  const html = source();
+  const menu = html.match(/<template id="practice-navigation" data-online-only>([\s\S]*?)<\/template>/)[1];
+  assert.equal(menu, '<div data-practice-surface>'+practiceNavigation()+'</div>');
+  assert.equal(menu.match(/data-pick-shape=/g).length,14);
+  assert.equal(menu.match(/data-exercise=/g).length,5);
+  assert.doesNotMatch(menu, /id="form-geometry-/, 'the exercise can reuse the SVG numbering');
+  assert.doesNotMatch(menu, /<img|<script|<link/, 'no additional request before the first choice');
+});

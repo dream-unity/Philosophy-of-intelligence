@@ -158,6 +158,7 @@ function harness(options = {}) {
   browser.FormGeometry = { meshFor, miniIcon: (stageId, size) => '<svg aria-hidden="true" data-stage="'+stageId+'" width="'+size+'"></svg>' };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/training.js'), 'utf8'), browser, { filename: 'training.js' });
   const host = new Element(), changes = [], routes = [];
+  options.beforeMount?.(host, browser);
   const app = browser.FormTraining.mount({ root: host, level:options.level, stageId: options.stageId || 'circle', initialExercise: options.initialExercise ?? 'wave', onStageChange: id => changes.push(id), onExerciseChange: route => routes.push(route) });
   const q = selector => { const element = host.querySelector(selector); assert.ok(element, 'Missing UI control: ' + selector); return element; };
   function type(selector, value) { const element = q(selector); assert.equal(element.readOnly, false, 'Cannot type into a committed field'); element.value = value; element.dispatch('input'); }
@@ -189,6 +190,71 @@ function harness(options = {}) {
     key: browser.FormTrainingStore.STORAGE_KEY
   };
 }
+
+test('a warm practice adopts the original picker and keeps one set of controls across levels and tasks', () => {
+  let path, sphere, task;
+  const page=harness({beforeMount(host, browser){
+    const stages=browser.FormShapePractice.STAGES;
+    const icons=stages.map(stage=>browser.FormGeometry.miniIcon(stage.id,54));
+    host.innerHTML='<div data-practice-surface>'+browser.FormTraining.navigationHTML(stages,icons)+'</div>';
+    path=host.querySelector('.shape-path');
+    sphere=host.querySelector('[data-pick-shape="sphere"]');
+    task=host.querySelector('[data-exercise="stream"]');
+    const draw=browser.FormGeometry.miniIcon;
+    browser.FormGeometry.miniIcon=(id,size)=>{
+      assert.notEqual(size,54,'the existing picker already contains every miniature');
+      return draw(id,size);
+    };
+  }});
+  const {q,app}=page;
+  assert.equal(q('.shape-path'),path);
+  app.setStage('sphere','','advanced');
+  assert.equal(q('.current-level').textContent,'Advanced');
+  assert.equal(q('[data-shape]').value,'sphere');
+  assert.equal(sphere.getAttribute('aria-pressed'),'true');
+  task.click();
+  assert.equal(task.getAttribute('aria-pressed'),'true');
+  app.setStage('cube','wave','intermediate');
+  assert.equal(q('[data-exercise="stream"]'),task);
+  assert.equal(q('[data-pick-shape="sphere"]'),sphere);
+  assert.equal(sphere.getAttribute('aria-pressed'),'false');
+  sphere.click();
+  assert.deepEqual(page.changes,['sphere']);
+  assert.deepEqual(page.routes,['wave']);
+  app.destroy();
+});
+
+test('Wave builds examples only on demand and reuses geometry without sharing answers or notes', () => {
+  let models;
+  const page=harness({stageId:'sphere',beforeMount(host,browser){models=browser.FormWaveModels;}});
+  const {q,click,type}=page;
+  assert.equal(q('#wp-reader').children.length,0);
+  click('[data-wp-open]');
+  const model=models.model('sphere');
+  assert.equal(model,models.model('sphere'));
+  assert.equal(model.mesh,models.model('geodesic').mesh);
+  assert.ok(Object.isFrozen(model.examples[0].links[0]));
+  const first=q('[data-wp-jump="0"]'), picker=q('[data-wp-link]');
+  click('[data-wp-check]');
+  const answer=q('[data-wp-answer]').textContent;
+  click('[data-wp-case="3"]');
+  assert.equal(q('[data-wp-link]'),picker);
+  assert.equal(q('[data-wp-jump="0"]'),first);
+  assert.equal(q('[data-wp-answer]').hidden,true);
+  click('[data-wp-check]');
+  assert.notEqual(q('[data-wp-answer]').textContent,answer);
+  click('[data-wp-use]');
+  type('[data-wp-note]','My original scene');
+  click('[data-wp-open]');
+  click('[data-wp-case="1"]');
+  click('[data-wp-use]');
+  assert.equal(q('[data-wp-note]').value,'');
+  click('[data-wp-open]');
+  click('[data-wp-case="3"]');
+  click('[data-wp-use]');
+  assert.equal(q('[data-wp-note]').value,'My original scene');
+  page.app.destroy();
+});
 
 test('each Wave stage has its pictured observation, a paired comparison and a working numbered register', () => {
   const { STAGES } = require('../src/shape-practice.js');
