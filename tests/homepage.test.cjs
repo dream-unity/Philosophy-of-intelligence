@@ -197,6 +197,51 @@ test('True Nature only loads its local score on play and safely retries a failed
   assert.equal(loaded.length, 2);
 });
 
+test('first light moves on the first note while the score is still loading', () => {
+  const loader = source().match(/<template id="nature-motion" data-online-only>([\s\S]*?)<\/template><script data-online-only>([\s\S]*?)<\/script>/);
+  assert.match(loader[1], /<svg viewBox="0 0 1819 676"/);
+  const media = new EventTarget();
+  const document = Object.assign(new EventTarget(),{id:'site-song',currentTime:0,readyState:4});
+  const group = n => ({children:Array.from({length:n},()=>({setAttribute(k,v){this[k]=v;}}))});
+  const surf=group(3), pool=group(2), iris=group(1).children[0];
+  const plate={style:{},children:[surf,pool,iris]};
+  const loaded=[], mounted=[], frames=[];
+  const slot = {content:{firstElementChild:{},querySelector:()=>plate},before(node){loaded.push(node);}};
+  document.getElementById = () => slot;
+  document.querySelector = () => ({appendChild:node=>mounted.push(node)});
+  document.importNode = node => node===plate ? plate : {remove(){}};
+  require('node:vm').runInNewContext(loader[2],{
+    document,window:{matchMedia:()=>media},requestAnimationFrame(f){return frames.push(f);}
+  });
+  const fire = name => document.dispatchEvent(new Event(name));
+  const tick = t => {
+    document.currentTime=t;
+    assert.equal(frames.length,1);
+    frames.shift()();
+    return [Number(plate.style.opacity),iris.transform,surf.children[0]['stroke-dashoffset']];
+  };
+  fire('play');
+  assert.equal(tick(0)[0],0,'the still and the first frame coincide');
+  const early = tick(.075);
+  assert.ok(early[0]>.15 && early[0]<.5);
+  assert.notDeepEqual(tick(.55).slice(1),early.slice(1));
+  document.paused=true;
+  fire('pause');
+  tick(.6);
+  assert.equal(frames.length,0);
+  loaded[0].onerror();
+  fire('play');
+  assert.equal(loaded.length,2);
+  assert.equal(mounted.length,1,'a retry reuses the glints');
+  assert.equal(tick(17)[0],0);
+  fire('seeked');
+  assert.deepEqual(tick(.075),early);
+  media.matches=true;
+  media.dispatchEvent(new Event('change'));
+  assert.equal(tick(.55)[0],0);
+  assert.equal(frames.length,0);
+});
+
 test('True Nature seeks by media position, sleeps when hidden and returns to the print on end', () => {
   const script = fs.readFileSync(path.join(root,'src','true-nature.js'),'utf8');
   const audio = Object.assign(new EventTarget(),{readyState:4,currentTime:30});
@@ -264,11 +309,11 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
     if(t!==30) assert.notEqual(trace,gulls);
     return trace;
   };
-  // Include the first and second flights, the skiff and the release of the
+  // Cover the pass, shoal, eclipse, coda and the release of the
   // quills. Cache warm-up and traversal direction must not affect a pose.
-  const samples=[2,4.77,12.9,16.86,21,25,34.5,41.3,47,52,54.1,60,65,71,74.1,81.22,94,103,
-    110,111.63,116,125.7,129,131.91,139,146,156,159.51,168.99,176.24,184,191,197,
-    203.93,211,216.64,226,229.52,232.88,235.6,240.05,257,258,261.54,269.04,273];
+  const samples=[.12,2,4.77,12.9,16.86,21,25,28.37,34.5,41.3,47,52,54.1,60,65,71,74.1,84.53,81.22,94,103,
+    110,111.63,116,125.7,129,131.91,139,143.35,146,151.55,156.6,159.51,168.99,176.24,184,191,197,
+    203.93,211,216.64,226,229.52,232.88,234.58,235.6,240.05,257,258,261.54,264.2,269.04,271.8,273];
   const poses=samples.map(seek);
   assert.equal(new Set(poses).size,samples.length);
   assert.deepEqual([...samples].reverse().map(seek).reverse(),poses);
@@ -290,10 +335,12 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
   audio.ended=false; audio.currentTime=0; fire('playing'); frame();
   assert.equal(canvas.style.opacity,'0');
   let previous=0;
-  for(const t of [1,2,3,4,5,6,7,8,9,10,11,12,13,13.11]) {
+  for(const t of [.1,.4,1,2,3,4,5,6,7,8,9,10,11,12,13,13.11]) {
     audio.currentTime=t;
     frame();
     const opacity=Number(canvas.style.opacity);
+    if(t===.1) assert.ok(opacity>.04 && opacity<.06,'early light without a flash');
+    if(t===1) assert.ok(opacity>.1 && opacity<.12);
     assert.equal(skyWashes,0,'the first bars stay in the daylight of the original print');
     assert.ok(opacity>previous && opacity-previous<.12,'gradual reveal until the first lyric');
     previous=opacity;

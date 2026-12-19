@@ -70,24 +70,22 @@ function current(t) {
     const u=(t-a)/(b-a);
     return (b-a)*u*u*u*(1-.5*u);
   }
-  return .24*t+.34*ramp(0,16.86)+.14*ramp(38,55)-.22*ramp(86,107)
+  return .37*t+.21*ramp(0,16.86)+.14*ramp(38,55)-.22*ramp(86,107)
     +.18*ramp(129,158)-.20*ramp(179,194)+.20*ramp(204,233)-.42*ramp(251,274);
 }
 function exposure(t) {
-  return span(t,0,13.11,270.3,276.63);
+  // Keep the first highlights local to the falls, iris and wave while
+  // the whole coast comes gently into focus over the instrumental.
+  return (.102*(1-Math.exp(-6*t))+.898*step(0,13.11,t))*(1-step(272.7,276.63,t));
 }
 function score(t) {
   const at=(a,b,c,d)=>span(t,a,b,c,d);
   const section=t<105?0:t<192?1:2;
   const [open,echo,sea,trees,call,reply,reopen,answer,bend,free,end] = refrains[section];
-  const first=at(open,echo+.5,sea,trees+1);
-  const second=at(echo,sea+.5,call,call+2);
-  const returnA=at(reopen,answer,bend,bend+3);
-  const returnB=at(answer,bend,free,end+.3);
   const coda=at(261.56,265.15,273.69,276.55);
   const power=section===2?.47+.53*step(228.94,240.05,t):1;
   const chorus=at(open-1.4,echo+1.76,free,end+1)*power;
-  const growth=at(sea-1.6,trees+4.7,free,end+1.4);
+  const growth=at(61.96,70.93,94.39,99.3);
   const tilt=at(bend-.78,free+.4,free+.67,free+4.02);
   const storm=at(19.9,24.63,25.21,31.23);
   const flood=at(194.33,198.08,199.12,204.74);
@@ -114,7 +112,7 @@ function score(t) {
   const sun=unit(.13+.35*at(0,13.11,16.86,25.1)+.31*at(23.5,30.78,32.5,39.3)
     +.35*at(34.15,42.9,43.2,50.89)+.65*shine+.7*chorus+.42*coda+.17*ember)*(1-.84*oceanSky);
   return {t,flow:current(t),flight,oceanSky,dawn,section,open,echo,sea,trees,call,reply,reopen,answer,bend,free,end,
-    first,second,returnA,returnB,coda,chorus,growth,tilt,storm,flood,rise,
+    coda,chorus,growth,tilt,storm,flood,rise,
     moon,glass,night,ember,shadow,shine,bass,air,breath,spray,swell,sun,
     star:at(15.4,18.78,19.3,23.6), roots:at(33,39.64,43.8,50.77),
     mirror:at(44.6,47.89,49.08,53.46), core:at(48.12,50.89,51.35,55.88),
@@ -182,7 +180,7 @@ function atmosphere(c,s,q) {
   wash(c,X,150,388,268,'#fff5ce',irisLight*.13*sun+.3*shine);
   // Rays fan out from the iris through the copperplate sky. Accent the gold
   // linework with the music, keeping the broad washes slow and continuous.
-  const strength=(.25*sun+.25*shine+.29*chorus)*(1-.8*s.oceanSky);
+  const strength=(.17*sun+.3*shine+.23*s.dawn)*(1-.8*s.oceanSky)*(1-.77*s.flight);
   c.save(); c.translate(X,Y);
   if (strength>.01) {
     for (let j=0; j<3; j++) {
@@ -501,8 +499,7 @@ const drawBreaker = (() => {
 // Flight in the coordinates of the coastal engraving. Every pose and the
 // history of each trailing stroke can be reconstructed from one media time.
 function drawGulls(ctx, t, quality) {
-  const passage = t >= 25.95 && t < 38.55 ? 0 : t >= 95 && t < 106 ? 95 :
-    t >= 184.2 && t < 192.2 ? 184.2 : t >= 256.45 && t < 267.47 ? 256.45 : -1;
+  const passage = t >= 25.95 && t < 38.55 ? 0 : t >= 256.45 && t < 267.47 ? 256.45 : -1;
   if (passage < 0) return;
   const { sin, cos, min, max } = Math;
   function ease(v) {
@@ -525,12 +522,8 @@ function drawGulls(ctx, t, quality) {
   }
   function position(s,j) {
     if (passage) {
-      const p=s/(passage===184.2 ? 7 : 9.5);
-      const bend=passage===184.2 ? -1 : 1;
-      if(passage===256.45) {
-        return [535+1200*p,311-244*p+55*sin(6*p)+j*19+10*sin(6*p+j)];
-      }
-      return [passage===95 ? 1460-1080*p : 359+1080*p, 303+147*sin(Math.PI*p)+j*6+15*sin(p*7+j)*bend];
+      const p=s/9.5;
+      return [535+1200*p,311-244*p+55*sin(6*p)+j*19+10*sin(6*p+j)];
     }
     return [curve(s,0)+j*24, curve(s,1)+(j ? (j%2 ? -1 : 1)*sin(s*1.05+j)*28 : 0)];
   }
@@ -664,7 +657,7 @@ function drawGulls(ctx, t, quality) {
   const count=passage ? 4 : 3;
   for(let j=count-1;j>=0;j--) {
     const s = passage ? t-passage-.4*j : (t-25.95-[0,.78,1.42][j])*.81;
-    const duration=passage ? (passage===184.2 ? 6.8 : 9.8) : 9;
+    const duration=passage ? 9.8 : 9;
     if (s<=0 || s>=duration) continue;
     const opacity=base*ease(s/1.85)*ease((duration-s)/1.91)*(j ? .82 : .98);
     const [x,y]=position(s,j);
@@ -673,11 +666,11 @@ function drawGulls(ctx, t, quality) {
     if (!passage && j!==2 && s<8.75) arc(s,j,opacity*ease((8.75-s)/1.8)*(j ? .72 : 1));
     ctx.globalAlpha=opacity;
     ctx.translate(x,y);
-    const span=passage===256.45 ? (69-j*8)*(1-.59*s/duration) : passage ? 46-j*7 : curve(s,2)*[1,.52,.36][j];
+    const span=passage ? (69-j*8)*(1-.59*s/duration) : curve(s,2)*[1,.52,.36][j];
     const phase=(s*(passage ? 7.26 : 7.88)+j*3.4)+.45*sin(s*4+j);
     const power=.14+.84*ease(.46+.65*sin(2.1*s+j*1.3+2));
     ctx.rotate(passage ? -.17*cos(.4*s) : -.45*curve(s,3));
-    if (passage===184.2 || passage===256.45) ctx.scale(-1,1);
+    if (passage) ctx.scale(-1,1);
     gull(span,phase,power,-.04+.24*sin(s*1.15+j));
     ctx.restore();
   }
@@ -1206,8 +1199,7 @@ function headland(c,s,q) {
 }
 
 // A transverse section of the sea borrows the mountain's silhouette.
-// Ridges advance in depth and bend into trunks. The second pass is made
-// of glassy facets and the last pass lifts into the ribs of the wings.
+// Ridges advance in depth and bend into trunks in the first refrain.
 const coastHeight=(()=>{
   const profile=[];
   for(let j=0,i=1;j<=96;j++) {
@@ -1221,14 +1213,14 @@ const coastHeight=(()=>{
   return profile;
 })();
 function seaRelief(c,s,q) {
-  const {t,flow,section,open,sea,trees,bend,free,end}=s;
+  const {t,flow,open,sea,trees,bend,free,end}=s;
   const ascend=span(t,open-1.52,sea+1.08,trees+.67,trees+7.24);
   const returnFlow=span(t,bend-3.25,free,free+.42,end+1.03);
   const a=max(ascend,returnFlow*.64);
   if(a<.002)return;
   c.save();
-  const color=section===1?'#517984':'#a67736';
-  const high=[174,207,150][section];
+  const color='#a67736';
+  const high=174;
   for(const sign of [-1,1]) {
     const mirrored=sign===1;
     const crest=mirrored?1239:568;
@@ -1239,9 +1231,8 @@ function seaRelief(c,s,q) {
     const scale=high*height+118*returnFlow;
     const spanX=155+294*(1-.27*height);
     const h=135*roll*returnFlow;
-    const m=section===2?1.36:1;
     wash(c,crest+h,origin-18-scale*.31,spanX*.42,scale*.5+64,
-      section===1?'#d2ecef':'#ffe8ad',.53*a);
+      '#ffe8ad',.53*a);
     // The occluding front reaches each depth later than the crest.
     const count=q<.55?9:14;
     for(let j=0;j<count;j++) {
@@ -1254,20 +1245,19 @@ function seaRelief(c,s,q) {
       for(let i=0;i<=96;i+=2) {
         const [u,fall,p]=coastHeight[i];
         const chop=sin(u*18+flow-.6*z)*.52+sin(39*u-flow+4*z)*.31+sin(u*65+flow*.83)*.17;
-        const standing=section===0?p:section===1?p*.63+.31*fall*(.45+.55*cos(11*u-.87*z)):
-          (.75+.24*sin(8*u-3*z))*fall;
+        const standing=p;
         const wave=fall*(7*chop+9*sin(8*u+flow*.79+z*3));
         const x=center+sign*((u-.37)*spanX*(1+.26*z)+27*cos(u*4+z*4+flow*.47)*fall)+standing*h;
-        const y=foot-size*standing+wave+section*3*f;
+        const y=foot-size*standing+wave;
         if(i)c.lineTo(x,y);else c.moveTo(x,y);
       }
       if(j===0) {
         const mist=c.createLinearGradient(0,foot-scale*.87-3,0,foot);
-        mist.addColorStop(0,section===1?'#c7edf6':'#ffedcf');
+        mist.addColorStop(0,'#ffedcf');
         mist.addColorStop(1,'#fff6cd00');
         fill(c,mist,a*.51);
       }
-      line(c,j%4?pearl:color,(j%4?1.32:1.01)*m,a*(.32+.46*f+.15*sun));
+      line(c,j%4?pearl:color,(j%4?1.32:1.01),a*(.32+.46*f+.15*sun));
     }
     c.beginPath();
     for(let j=0;j<40;j++) {
@@ -1281,155 +1271,133 @@ function seaRelief(c,s,q) {
   c.restore();
 }
 
-// The compass is an instrument, with the two existing empty wells as its
-// registers. Pulses travel outwards on "fold", then answer across the tide.
-const folds = [57.65,61.19,85.98,89.51,149.51,153.04,177.70,181.22,220.29,223.86,248.78,252.32,262.95,266.55];
-function dial(c,s,q) {
-  const {t,night,mirror,moon,core,shine,air,bass,star,near,crystal,heal,
-    chorus,first,second,returnA,returnB,coda,sun,hum,seed,section,call,reply,reopen}=s;
-  const callA=span(t,call,call+3.7,reply-1.9,reply+2.4);
-  const callB=span(t,reply,reply+3.7,reopen-1.76,reopen+3.14);
-  const light=max(shine,core,mirror,.34*moon,.8*chorus,coda,star,.7*crystal,seed,hum);
-  const spin=.143*s.flow+.073*sin(t*.67), rad=182;
+// The plate stays still. Only the light, water and objects passing through
+// it move. Leave the aperture clear for the three different refrains.
+function dial(c,s) {
+  const {t,star,storm,mirror,core,near,crystal}=s;
+  if(t>=153.04 || (t>55.88 && t<134.92)) return;
   c.save(); c.translate(X,Y);
-  for(let i=0;i<2;i++) {
-    const start=(i?PI:0)+spin*.46;
-    const r=rad+12*i;
-    ring(c,0,0,r,gilt,2,.21+.38*sun,start,start+PI*.63);
-    ring(c,0,0,r+1.6,pearl,1,.4+.34*sun,start,start+PI*.63);
-    const x=r*cos(start),y=r*sin(start);
-    disc(c,x,y,4.1,ink,.67);
-    disc(c,x,y,2.68,cream,.91);
-    spark(c,x,y,5+9*light+3*air,pearl,.73);
-  }
-  // A crown of fine engraved rays follows the full duration of the master.
-  if(t>0) {
-    ring(c,0,0,222,wood,1,.38,-PI/2,-PI/2+tau*t/276.64);
-    c.beginPath();
-    for(let i=0;i<144;i++) {
-      const a=tau*(i/144+t/276.64)-PI/2;
-      const r=i%6?220:217, len=i%6?4:11;
-      c.moveTo(r*cos(a),r*sin(a));c.lineTo((r+len)*cos(a),(r+len)*sin(a));
+  if(t<43) {
+    const a=span(t,8.7,14.5,36,43);
+    const look=step(26,33.5,t);
+    const x=-6+5*star+6*sin(t*.65)*(1-look)-2*look;
+    wash(c,0,0,37,28,'#dba149',.37*a+.29*star);
+    disc(c,x,-4,2.5+star,pearl,a);
+    disc(c,x+5,-7,1,cream,a);
+    if(star) {
+      // A glint travels in from the shore and pauses in the iris.
+      const u=step(15.4,18.78,t), px=mix(-209,-3,u);
+      wash(c,px,0,57,7,'#ffe394',star*.94);
+      spark(c,px,-1,13*star,pearl,star);
     }
-    line(c,ink,1,.23+chorus*.28);
-    const a=tau*t/276.64-PI/2;
-    spark(c,222*cos(a),222*sin(a),8+6*air,ink,.8);
-    spark(c,222*cos(a),222*sin(a),5+4*air,pearl,1);
   }
-  for(const beat of folds) {
-    if (t<beat||t>beat+6.3) continue;
-    const u=unit((t-beat)/6.3), r=43+232*u*(1.6-.6*u);
-    const edge=step(0,.18,u)*(1-u);
-    ring(c,0,0,r,gilt,1.6,edge*.63);
-    ring(c,0,0,r+2.4,pearl,2.8,edge*.94);
-  }
-  // Fine seed husks open outward in two alternating whorls. The second
-  // refrain adds a second lattice. The ending closes to a single rosette.
-  const garden=1-max(s.oceanSky,.78*s.flight);
-  const aOpen=max(first,returnA,coda,seed*.65,.54*callA,.22*callB)*garden;
-  const bOpen=max(second,returnB,.57*callB,.24*callA,step(265.15,268.9,t)*coda)*garden;
-  if(aOpen+bOpen>.001) {
-    for(let layer=0;layer<2;layer++) {
-      const petals=section===0?7:section===1?9:11;
-      const g=layer?bOpen:aOpen;
-      if(g<=.001) continue;
-      for(let side=0;side<2;side++) {
-        for(let j=0;j<petals;j++) {
-          const k=(j+.5+.24*layer)/petals-.5;
-          const u=step(0,1,unit(1.24*g-.44*abs(k)));
-          if(u<=0) continue;
-          c.save(); c.rotate(side*PI+k*(1.68+.5*u)+.04*cos(t*.88));
-          const h=layer?106+(46+6*air+5*cos(t*.84+j*.7))*u:84+(61+6*air+5*cos(t*.84+j*.7))*u;
-          const w=(layer?17:22)*u*8/petals;
-          const foot=layer?101:75;
-          c.beginPath(); c.moveTo(0,-foot);
-          c.bezierCurveTo(-w*.27,-104,-w*1.57,-h*.76,0,-h);
-          c.bezierCurveTo(w*.68,-h*.83,w*1.38,-106,0,-foot);
-          fill(c,layer?cream:'#e4a43f',.31*u);
-          line(c,layer?wood:ink,1.12,.72*u);
-          c.beginPath(); c.moveTo(0,-75); c.lineTo(0,-h+3);
-          for(let l=1;l<4+3*q;l++) {
-            const v=l/8, y=mix(-foot,-h,v);
-            c.moveTo(0,y); c.lineTo(.58*w*sin(v*PI),y-7);
-          }
-          line(c,wood,.88,.71*u);
-          disc(c,0,-h,1.98,pearl,u);
-          c.restore();
-        }
+  if(storm) {
+    // Rain collects in the two brass cups. Follow the last drop down
+    // from the lip to the sea; the ripple widens as the stone goes quiet.
+    for(let n=0;n<2;n++) {
+      const v=t-n*1.25, a=span(v,19.9,23.52,25.6,29.8);
+      if(!a)continue;
+      const x=n?109:-109;
+      const y=24-34*step(20,25,v)+34*step(25.15,29.1,v);
+      c.save();
+      c.beginPath();c.arc(x,0,24,0,tau);c.clip();
+      c.beginPath(); c.moveTo(x-27,y);
+      for(let k=-27;k<=27;k+=2) {
+        c.lineTo(x+k,y+2.1*sin(k*.14+v*2)-4*(k/26)**4);
       }
-    }
-  }
-  // Fragments separate on "broken" and meet as transparent facets on "clear".
-  if(crystal>0) {
-    const fix=step(140.44,145.68,t);
-    const alpha=crystal;
-    for(let j=0;j<14;j++) {
-      c.save(); c.rotate(j*tau/14+.21*sin(t*.5));
-      const a=abs(sin(j*7)), r=30+(1-fix)*(10+a*73);
-      c.translate(0,-r); c.rotate((1-fix)*sin(j*3)*.73);
-      const h=43+23*a;
-      c.beginPath(); c.moveTo(-9,0); c.lineTo(0,-h); c.lineTo(9,0); c.lineTo(0,5); c.closePath();
-      fill(c,j%2?pearl:'#bed2d3',alpha*(.33+.14*sin(j+t*3)));
-      line(c,ink,.9,alpha*.76);
-      c.beginPath(); c.moveTo(0,4); c.lineTo(0,-h); line(c,pearl,1.6,alpha);
-      spark(c,0,-h,3+8*fix*unit(sin(t*3+j)),pearl,alpha);
+      c.lineTo(x+27,26);c.lineTo(x-27,26);c.closePath();
+      fill(c,'#739794',a*.56);line(c,pearl,2.1,a);
+      ring(c,x,0,20,'#314f55',2.6,a*.52,.55,2.4);
+      ring(c,x,0,19,pearl,2.9,a*.97,3.68,4.52);
+      disc(c,x+11,10,3.2,pearl,.73*a);
       c.restore();
     }
   }
-  // Sun and moon emerge in the wells only while the music is playing.
-  for(let d of [-1,1]) {
-    const x=109*d;
-    const glow=d===1?max(callB,s.ember,s.star):max(moon,callA,s.drift);
-    if(glow+chorus+light>0) {
-      wash(c,x,0,36,36,d===-1?'#d9edf9':'#ffbd57',.38*light+.42*glow);
-      const a=max(.79*glow,.63*chorus,.59*light);
-      if(d===1) {
-        disc(c,x,0,8+3*glow,gilt,a); ring(c,x,0,9+3*glow,ink,1.25,a);
-        c.beginPath();
-        for(let i=0;i<16;i++) {
-          const r=14+glow*1.42, h=i%2?17:22, b=i*tau/16+spin*.73;
-          c.moveTo(x+r*cos(b),r*sin(b)); c.lineTo(x+h*cos(b),h*sin(b));
+  const drop=span(t,25.93,27.69,29.02,29.33);
+  if(drop) {
+    const u=step(25.94,27.6,t), v=unit((t-27.6)/1.56);
+    const x=-109+10*v, y=26+17*u+103*v*v;
+    c.beginPath();c.moveTo(x,y-15+6*v);
+    c.bezierCurveTo(x+18,y+6,x-16,y+11,x,y-15+6*v);
+    fill(c,'#689190',drop*.82);line(c,wood,1,drop*.81);
+    disc(c,x-1.4,y-.5,2.4,pearl,drop);
+  }
+  const echo=span(t,28.95,29.6,30.4,34.15);
+  if(echo) {
+    const r=5+121*step(28.9,34.15,t);
+    c.beginPath();c.ellipse(-99,146,r,.135*r,0,0,tau);
+    line(c,'#537e80',3.5,.47*echo);line(c,pearl,1.8,echo);
+  }
+  if(mirror) {
+    // A reflection seen in strips of moving water. Each strip refracts
+    // the one above it, then flattens back into the path of light.
+    const u=step(49.08,53.46,t);
+    c.save(); c.translate(0,121+19*u+3*sin(t*1.85));
+    c.scale(1.17,.81-.6*u);
+    for(let j=-6;j<=6;j++) {
+      const y=j*3, x=sin(t*2.23+j*.86)*(2.2+u*14);
+      const w=48*(1-(y/20)**2);
+      c.beginPath();c.moveTo(x-w,y);c.lineTo(x+w,y);
+      line(c,cream,3.4,mirror*.89);
+      if(abs(j)<=5){
+        const r=sqrt(256-y*y);
+        c.beginPath(); c.moveTo(x-r,y);c.lineTo(x+r,y);
+        line(c,'#406766',2.9,mirror*.88);
+        if(abs(j)<=2) {
+          const p=sqrt(64-y*y);
+          c.beginPath(); c.moveTo(x-p,y);c.lineTo(x+p,y);
+          line(c,ink,3,mirror);
         }
-        line(c,wood,1.38,a);
-      } else {
-        c.beginPath(); c.arc(x,0,15,-.4*PI,1.24*PI);
-        c.bezierCurveTo(x-10,3,x+2,10,x+10,4);
-        c.quadraticCurveTo(x+14,-5,x+4.64,-14.26);
-        fill(c,'#52616b',a); line(c,ink,1.15,a);
-        spark(c,x+6,-5,4+3*glow,pearl,a);
       }
+      disc(c,x-w,y,1.8,wood,mirror);disc(c,x+w,y,1.8,wood,mirror);
     }
+    disc(c,4,4,3.5,pearl,mirror); c.restore();
   }
-  if(near>.001) {
-    for(let k=0;k<4;k++) {
-      const r=232+110*(1-near)+19*k;
-      ring(c,0,0,r,pearl,2,near*.72,-PI+.13,-.13);
+  if(core) {
+    const u=step(49.08,53.28,t), y=u*151, x=10*sin(tau*u);
+    wash(c,x,y,72,71,'#ffb336',core*.86);
+    spark(c,x,y,23*core,pearl,core);
+    disc(c,x,y,6,pearl,core);
+  }
+  if(near || crystal) {
+    // "The sky came near" – gather a piece of it into a single rock
+    // crystal. The broken faces find their neighbours at "crystal-clear".
+    const u=step(139.07,143.35,t), a=span(t,137.12,140.56,146.7,153.04);
+    const y=-102-118*(1-step(134.92,140.44,t))+5*sin(.75*t);
+    wash(c,0,y,178,119,'#a2d6e1',near*.62);
+    if(a) {
+      c.save(); c.translate(0,y);
+      const light=span(t,141.76,145.27,146.88,151.55);
+      const colors=['#db994e','#ffec99','#a3c393','#7ed6d4','#8fb3df'];
+      for(let j=0;j<5 && light;j++) {
+        const dx=322+29*j+26*sin(.88*t), dy=302-6*j;
+        c.beginPath(); c.moveTo(9,3); c.lineTo(dx,dy); c.lineTo(dx+34,dy-7);
+        c.closePath();fill(c,colors[j],light*.21);
+        c.beginPath();c.moveTo(9,1);c.lineTo(dx,dy);line(c,colors[j],1.9,light*.73);
+        wash(c,dx,dy,94,24,colors[j],.4*light);
+      }
+      if(light) {
+        c.beginPath();c.moveTo(-342,-78); c.lineTo(8,3);line(c,pearl,2.6,light);
+        wash(c,8,3,96,80,pearl,light*.87);
+      }
+      c.rotate(.19*sin(.88*t));
+      const facets=[[0,-57],[-33,-10],[-12,-5],[16,-21],[34,-4],[-18,25],[2,49],[25,21]];
+      const faces=[[0,1,2],[0,2,3],[0,3,4],[1,2,5],[2,3,6],[2,5,6],[3,4,7],[3,7,6]];
+      const shades=['#7aa0ab','#edf9ef','#b2d9dd','#547383','#aad8dd','#6a969c','#f2faf3','#86afa5'];
+      for(let j=0;j<faces.length;j++) {
+        const d=(1-u)*(55+28*cos(j*3));
+        c.save(); c.translate(d*sin(2.6*j),d*cos(j*1.65));
+        c.rotate((1-u)*1.9*sin(j+t*.35));
+        c.beginPath();
+        for(const index of faces[j])c.lineTo(...facets[index]);
+        c.closePath();
+        fill(c,shades[j],a*.91);line(c,ink,1.5,a*.57);line(c,pearl,.89,a*.93);
+        fill(c,pearl,a*.67*max(0,cos(j*2.15+t*1.25))**6);
+        c.restore();
+      }
+      spark(c,13,-16,14*light,pearl,light);
+      c.restore();
     }
-  }
-  if(hum>.001) {
-    for(let j=0;j<4;j++) {
-      const u=frac(.23*t+.25*j);
-      c.beginPath(); c.ellipse((callB-callA)*110,0,26+615*u,11+104*u,0,0,tau);
-      line(c,j%2?pearl:gilt,1.6,max(hum,callA,callB)*sin(PI*u)*.75);
-    }
-  }
-  // The mirrored eye becomes a point of light and descends onto the sea.
-  if(mirror>.001) {
-    c.save(); c.translate(0,114+3*sin(t*2)); c.scale(1.1,.7);
-    c.beginPath(); c.moveTo(-43,0); c.quadraticCurveTo(0,-36,43,0);
-    c.quadraticCurveTo(0,36,-43,0);
-    fill(c,cream,mirror*.68); line(c,wood,1.6,mirror*.92);
-    ring(c,0,0,15,wood,2,mirror); disc(c,0,0,8,ink,mirror); disc(c,2,-3,3,pearl,mirror); c.restore();
-  }
-  const r=20+7*light+air*4;
-  ring(c,0,0,r,gilt,1.9,.43+.42*light);
-  wash(c,0,0,42+bass*13,40+air*13,'#f9b43f',(.38*light+.11*air)*(1-.62*s.flight));
-  spark(c,-3,-3,5+7*light+4*bass,pearl,.85*light+.21);
-  if(core>0) {
-    const y=step(49.35,53.28,t)*151;
-    wash(c,0,y,72,71,'#ffb336',core*.88);
-    spark(c,0,y,25*core,pearl,core);
-    disc(c,0,y,8,pearl,core);
   }
   c.restore();
   c.globalAlpha=1;
@@ -1486,15 +1454,10 @@ function undergrowth(c,s,q) {
   c.globalAlpha=1;
 }
 
-let distant;
 function forest(c,s,q) {
-  const {t,section,trees,sea,call,reply,reopen,free,tilt,end,pine,growth,wind}=s;
-  const last=span(t,269.03,273.69,274.2,276.64);
-  // The crowns turn to stars as the whale rises. On the last chorus
-  // the outspread wings carry away the high canopy until the quiet coda.
-  const opacityScale=1-max(span(t,158.26,165.64,177.04,185.31),span(t,229.74,236.57,263.5,268.55));
-  const amount=max(growth,last,pine)*opacityScale;
-  if(!amount) return;
+  const {t,trees,sea,call,reply,reopen,free,tilt,end,pine,growth,wind}=s;
+  const amount=max(growth,pine);
+  if(!amount)return;
   function tree(x,y,size,facing,g,lean,opacity) {
     if(g<.004 || opacity<.005) return;
     c.save();
@@ -1508,8 +1471,8 @@ function forest(c,s,q) {
   }
   // Swell into a pair of pines. At "free" the foliage becomes airborne;
   // maintain height during release, so the trees don't just grow in reverse.
-  const release=last?step(274,276.6,t):step(free-.5,end+1.1,t);
-  const wave=last?step(269.03,273.69,t):step(sea-1.6,trees+3.65,t);
+  const release=step(free-.5,end+1.1,t);
+  const wave=step(sea-1.6,trees+3.65,t);
   const crown=step(.46,.99,wave);
   const sideLight=span(t,call,call+2,reply-1,reply+1)-span(t,reply,reply+2,reopen-1,reopen+1);
   const lean=(.08+.14*wind)*sin(1.56*t)+.68*tilt+.14*sideLight-.21*sin(PI*release);
@@ -1518,26 +1481,9 @@ function forest(c,s,q) {
     const baseX=left?568:1239;
     const baseY=left?448:437;
     const g=left?wave:step(.094,1,wave);
-    const opacity=step(0,.18,g)*(1-release)*opacityScale;
-    const h=(.84+section*.085)*(left?.96:1.04)*(last?.69:1);
+    const opacity=step(0,.18,g)*(1-release);
+    const h=.84*(left?.96:1.04);
     wash(c,baseX,baseY-112,137,210,'#ffe69b',(.23+.22*sideLight*side)*amount);
-    if(section===2 && !last) {
-      // Cache the distant silhouettes once their boughs have opened.
-      const far=step(.22,1,g);
-      if(far===1) {
-        if(!distant) {
-          distant=document.createElement('canvas');
-          distant.width=188; distant.height=178;
-          const brush=distant.getContext('2d');
-          brush.translate(93,166); brush.scale(.51,.51);
-          drawTidePine(brush,0,.55,1,0);
-        }
-        c.save(); c.translate(baseX+side*128,baseY-21); c.scale(h*side,h);
-        c.transform(1,0,-lean*side*.067,1,0,0);
-        c.globalAlpha=opacity*.44; c.drawImage(distant,-93,-166);
-        c.restore();
-      } else tree(baseX+side*128,baseY-21,h*.51,side,far,0,opacity*.44);
-    }
     tree(baseX,baseY,h,-side,g,lean*-side,.95*opacity);
     // Tapered streams lift from the water around each trunk.
     for(let k=0;k<9;k++) {
@@ -1553,7 +1499,7 @@ function forest(c,s,q) {
         const v=frac(t*.127+i*.618), u=v*(1-release)+release;
         const x=baseX+h*((frac(i*.784)-.5)*124+side*u*119+157*lean*u+u*19*sin(i+t));
         const y=baseY-h*(67+129*frac(.637*i)+145*u);
-        const a=sin(u*PI)*crown*opacityScale;
+        const a=sin(u*PI)*crown;
         const dx=cos(i+3*t)*4;
         c.beginPath(); c.moveTo(x-dx,y-3); c.quadraticCurveTo(x+5,y-1,x+dx,y+3);
         c.quadraticCurveTo(x-4,y+1,x-dx,y-3);
@@ -1618,18 +1564,17 @@ function bridge(c,s,q) {
 // The tide rises into the outline of the first boughs. An inner filament
 // advances ahead of the spray on "tall", then separates into the crown.
 function tidemark(c,s,q) {
-  const {t,bend,free,section}=s;
-  const coda=t>=269;
-  const origin=coda?269.03:s.sea;
-  const summit=coda?270.38:[64.88,156.66,227.57][section];
-  const crown=coda?273.69:[68.14,159.95,231.03][section];
-  const release=[96.35,188.18,259.31][section];
+  const {t,bend,free}=s;
+  const origin=s.sea;
+  const summit=64.88;
+  const crown=68.14;
+  const release=96.35;
   const rise=span(t,origin,summit+.5,crown-1.9,crown+.5);
   const returnFlow=span(t,bend,free,free+.22,release+1.6);
   if(rise+returnFlow<.001) return;
   for(const side of [-1,1]) {
     const gain=max(rise,.51*returnFlow);
-    const reach=rise*(coda?133:219)+returnFlow*117;
+    const reach=rise*219+returnFlow*117;
     c.save(); c.translate(side===1?1239:568,side===1?437:448);
     for(let j=0;j<4;j++) {
       c.beginPath();
@@ -1689,29 +1634,6 @@ function sky(c,s,q) {
     if(flight) {
       wash(c,X-213,Y,128,167,'#ffdb7a',flight*.32);
       wash(c,X+213,Y,128,167,'#ffdb7a',flight*.32);
-    }
-    if(dawn>0) {
-      // The hand that laid down the horizon draws the rising sun.
-      const r=36+17*b, alpha=dawn*(1-.42*step(62,76,t));
-      c.beginPath();c.rect(0,0,W,Y);c.clip();
-      disc(c,x,h,r,'#ffedb5',.88*alpha);
-      ring(c,x,h,r,wood,.93,.76*alpha);
-      for(let j=0;j<3;j++) {
-        ring(c,x,h,r+3+j*5,j===1?wood:pearl,1,alpha*(j===1?.36:.87));
-      }
-      c.beginPath();
-      for(let j=0;j<72;j++){
-        const u=j*tau/72+t*.031, w=j%3?3:10;
-        const k=r+15;
-        c.moveTo(x+k*cos(u),h+k*sin(u));c.lineTo(x+(k+w)*cos(u),h+(k+w)*sin(u));
-      }
-      line(c,wood,1,.52*alpha);
-      c.beginPath();
-      for(let i=1;i<15;i++){
-        const f=1-i/7.5, w=sqrt(1-f*f)*(r-1);
-        c.moveTo(x-w,h+f*r);c.lineTo(x+w,h+f*r);
-      }
-      line(c,'#c27029',1,.32*alpha);
     }
   }
   if(aurora>.001) {
@@ -1775,13 +1697,10 @@ function sky(c,s,q) {
 // into independent little star charts when the boughs give way to the sky.
 function starCharts(c,s) {
   const t=s.t;
-  const spreading=span(t,136.66,140.44,144.5,149.51);
-  const night=span(t,153.31,162.25,178,189.32);
-  const a=max(spreading,night);
+  const a=.7*span(t,153.31,162.25,178,189.32);
   if(!a)return;
   c.save();
   const float=span(t,157.81,167.64,175.69,185.67);
-  const u=step(136.66,140.44,t);
   for(let j=0;j<2;j++) {
     const sign=j?1:-1;
     const dx=(j?1239:568)+sign*float*171;
@@ -1794,7 +1713,7 @@ function starCharts(c,s) {
         const d=(twig-1)*f*128+32*sin(k+twig*3.4+j);
         const px=dx+(d+float*76*sin(t*.32+j+k*.38))*sign;
         const py=dy-f*(190+(twig===1?58:0))+19*cos(k*3.72+j+t*.35);
-        const g=night?step(155.35+f*3.7,156.05+f*3.7,t):step(0,.24,u-f*.72);
+        const g=step(155.35+f*3.7,156.05+f*3.7,t);
         if(!g) break;
         const tx=mix(x,px,g), ty=mix(y,py,g);
         c.beginPath();c.moveTo(x,y);c.lineTo(tx,ty);line(c,pearl,.98,alpha*.56);
@@ -1844,7 +1763,7 @@ function seedFlight(c,t,x,y,z,tilt,a,air) {
 // when a long frame or a drag jumps over a complete passage.
 const windNotes=[
   // time, x, y, projected scale
-  [0,170,81,.07],[3.28,217,77,.31],[6.39,354,145,.47],
+  [0,170,81,.26],[3.28,217,77,.31],[6.39,354,145,.47],
   [8.74,505,195,.66],[10.86,558,289,.74],[13.11,508,451,.8],
   [15.44,450,432,.7],[16.86,459,411,.58],[18.4,420,453,.45],
   [19.9,312,542,.37],[22.91,232,538,.04]
@@ -1859,7 +1778,7 @@ function blown(k,t) {
 }
 function firstWind(c,s) {
   const {t,air,breath}=s;
-  const a=span(t,1.72,7.83,19.9,22.91);
+  const a=span(t,0,5.8,19.9,22.91);
   if(!a)return;
   const px=blown(1,t),py=blown(2,t),z=blown(3,t),tilt=-.43+.57*sin(t*.68);
   c.save();
@@ -2153,11 +2072,11 @@ function passage(c,s) {
   skiff(c,s);
   tuning(c,s);
   // Leave only the one seed as the chorus empties out into guitar.
-  const u=step(259.19,274.08,t), a=span(t,259.19,265.15,272.18,276.42);
+  const u=step(259.4,265.15,t), a=span(t,259.4,260.9,264.9,266.23);
   if(a) {
-    const x=mix(1377,X,u)+114*sin(u*tau);
-    const y=mix(167,Y,u)-88*sin(PI*u)+56*sin(PI*3*u);
-    seedFlight(c,t,x,y,.52+.46*sin(PI*u)-.44*u,.74*sin(t*.81),a,s.air);
+    const x=mix(1377,X,u)+26*sin(u*tau);
+    const y=mix(167,Y,u)-99*sin(PI*u)+26*sin(PI*2*u);
+    seedFlight(c,t,x,y,.41+.22*sin(PI*u)-.36*u,.74*sin(t*.81),a,s.air);
   }
 }
 
@@ -2884,6 +2803,742 @@ const drawWings=(()=>{
   };
 })();
 
+// A landscape printed inside the instrument. The mountains are cut on
+// separate plates so that nearer spurs pass the distant peaks in parallax.
+const innerValley=(()=>{
+  const plates=[];
+  const ridges=[
+    [[-204,-58],[-158,-97],[-143,-92],[-117,-120],[-106,-108],[-83,-123],[-71,-106],[-64,-109],[-42,-92],[-22,-100],[-15,-96],[8,-117],[14,-113],[28,-124],[44,-105],[63,-118],[91,-99],[108,-113],[132,-93],[169,-111],[201,-63]],
+    [[-199,-69],[-134,-79],[-111,-101],[-105,-98],[-81,-112],[-61,-86],[-46,-83],[-39,-88],[-18,-75],[2,-89],[11,-87],[28,-109],[34,-107],[57,-139],[68,-122],[74,-125],[87,-108],[94,-111],[116,-88],[129,-91],[157,-72],[195,-82]],
+    [[-195,-117],[-153,-115],[-124,-92],[-116,-95],[-91,-77],[-83,-79],[-66,-68],[-31,-53],[29,-47],[54,-74],[66,-70],[97,-92],[112,-82],[127,-88],[141,-80],[182,-108],[197,-99]],
+    [[-194,67],[-163,54],[-107,67],[-92,64],[-59,80],[-38,82],[-6,103],[13,112],[-17,118],[-27,129],[17,144],[1,158],[0,178],[-194,180]],
+    [[-1,78],[36,79],[69,64],[94,66],[130,43],[194,49],[194,179],[23,179],[33,153],[32,138],[-5,128],[8,119],[40,112],[29,99],[0,90]]
+  ];
+  // Each plate has a local origin at the centre of the eye.
+  function engrave(index) {
+    const slope=ridges[index], upper=index<3;
+    const paper=document.createElement('canvas');
+    paper.width=400;paper.height=191;
+    const g=paper.getContext('2d');
+    g.translate(200,upper?191:0);
+    g.lineJoin=g.lineCap='round';
+    const pen=['#9a7654','#644026','#604034','#67462c','#735031'][index];
+    const shade=['#ddbf92','#d5a66f','#b38a63','#b49668','#ad8960'][index];
+    g.beginPath();
+    for(let j=1;j<slope.length;j++){
+      const [x,y]=slope[j-1],[u,v]=slope[j];
+      const n=Math.ceil(Math.hypot(u-x,v-y)*.43);
+      if(j===1)g.moveTo(x,y);
+      for(let k=1;k<=n;k++) {
+        const a=k/n;
+        g.lineTo(mix(x,u,a),mix(y,v,a)+(k===n?0:1.9*sin(j*62+k*35.17)));
+      }
+    }
+    if(upper){g.lineTo(200,0);g.lineTo(-200,0);}
+    g.closePath();
+    fill(g,shade,1);line(g,pen,2.25,1);
+    g.save();g.clip();
+    // Striations naturally turn with the dip and length of each face.
+    for(let j=1;j<slope.length;j++){
+      const [x,y]=slope[j-1],[u,v]=slope[j];
+      const sunward=upper?v<y:index===4;
+      const depth=upper?96:54;
+      const dx=upper?(sunward?-24:45):(index===3?-74:74);
+      const bow=12*sin(j*38);
+      if(upper){
+        g.beginPath();g.moveTo(x,y-6);g.lineTo(u,v-6);
+        g.lineTo(u+dx+bow,v+depth);g.lineTo(x+dx-bow,y+depth);
+        fill(g,sunward?cream:ink,sunward?.84:.43);
+      }
+      const count=2+floor(Math.hypot(u-x,v-y)*.77);
+      for(let i=0;i<count;i++) {
+        const f=i/count;
+        const h=(.19+.78*frac(i*.736+j*.533))*depth;
+        g.beginPath();
+        const off=1.45*sin(7*i+j);
+        for(let k=0;k<=12;k++){
+          const a=k/12, b=a*h/depth;
+          g.lineTo(mix(x,u,f)+b*(dx+bow*(2*f-1))+sin(4*a+off)*3+1.1*cos(i*43+k*8),
+            mix(y,v,f)+a*h+off);
+        }
+        line(g,i%4===1?pearl:pen,i%4?.98:1.65,sunward?.52:.79);
+      }
+      if(upper && index<2){
+        g.beginPath();g.moveTo(x,y);g.lineTo(u,v);
+        line(g,pearl,1.7,.83);
+      }
+    }
+    g.restore();
+    if(index>=2){
+      // Near trees are ink silhouettes. Leave a pass between the banks.
+      for(let i=0;i<73;i++){
+        const x=-157+frac(i*.618034)*314;
+        if(abs(x)<(upper?68:43))continue;
+        if((index===3&&x>0)||(index===4&&x<0))continue;
+        let j=1;
+        while(j<slope.length-1&&x>slope[j][0])j++;
+        const [x0,y0]=slope[j-1],[x1,y1]=slope[j];
+        const y=mix(y0,y1,(x-x0)/(x1-x0))+(upper?5:24)+17*frac(i*.313);
+        const h=6+19*frac(i*.733)*(upper?1:1.83);
+        g.beginPath();g.moveTo(x,y-h);
+        for(const side of [1,-1]){
+          for(let k=1;k<=6;k++){
+            const u=side===1?k:7-k, w=h*(.047+.019*u);
+            const tip=y-h+u*h/7-h*.13, base=y-h+u*h/7+h*.07;
+            if(side===1)g.lineTo(x+side*w*.37,tip);
+            g.lineTo(x+side*w,base);
+            if(side===-1)g.lineTo(x+side*w*.37,tip);
+          }
+          if(side===1)g.lineTo(x,y);
+        }
+        g.closePath();fill(g,'#413929',.93);
+      }
+    }
+    // Fade the etched edge into a bank of mist at the brasswork.
+    const start=upper?61:46,end=upper?88:79;
+    g.globalCompositeOperation='destination-out';
+    g.globalAlpha=1;g.fillStyle=ink;g.fillRect(-200,upper?-start:0,400,start);
+    for(let y=start;y<end;y++){
+      g.globalAlpha=1-step(start,end,y);
+      g.fillRect(-200,upper?-y-1:y,400,1);
+    }
+    plates[index]=paper;
+  }
+  return function innerValley(c,s,q) {
+    const t=s.t;
+    if(t<=51.4||t>=96.2)return;
+    const a=span(t,51.4,58.75,84.53,94.39);
+    const passage=step(54,88.07,t), bend=step(88.07,94.39,t);
+    const spill=span(t,60.23,69.81,88.07,96.2);
+    const sun=span(t,52.15,59.79,71.1,87.56);
+    const sx=-57+47*passage, sy=-81-47*step(53.7,66.23,t)+21*step(71,90,t);
+    c.save();c.translate(X,Y);
+    c.save();
+    c.beginPath();c.arc(0,0,167.5,0,tau);c.clip();
+    // Contour around the original brass wells and the iris. All parts
+    // of the landscape are behind the mechanism, including drifting mist.
+    c.beginPath();
+    for(const sign of [-1,1]){
+      c.moveTo(-174,sign*51);
+      const edge=Math.asin(51/79);
+      c.arc(0,0,79,sign*(PI-edge),sign*edge,sign>0);
+      c.lineTo(174,sign*51);
+      c.lineTo(174,sign*176);c.lineTo(-174,sign*176);c.closePath();
+    }
+    c.clip();
+    wash(c,sx,sy,151,113,'#ffc35c',sun*.84);
+    wash(c,sx,sy,73,68,pearl,sun*.9);
+    disc(c,sx,sy,17.5,pearl,sun);
+    ring(c,sx,sy,17.8,gilt,1.15,sun);
+    for(let j=0;j<3;j++){
+      const reveal=step(52.4+j*2.43,61.4+j*2.5,t);
+      if(!reveal)continue;
+      if(!plates[j])engrave(j);
+      const x=(.5-passage)*[9,25,49][j];
+      const y=(1-reveal)*(1-reveal)*[38,54,47][j]+bend*bend*(18+11*j);
+      c.globalAlpha=[.67,.88,.92][j]*a*reveal;
+      c.drawImage(plates[j],x-200,y-191);
+      wash(c,76*sin(j+.17*t),[-91,-79,-56][j],158,21-2*j,cream,a*reveal*.69);
+    }
+    // Two successive calls carry a bank of cloud over the saddle, then
+    // its cool reflection follows the river down to the open sea.
+    const cloud=span(t,69.72,74.8,81.21,87.56);
+    if(cloud){
+      const x=mix(-162,140,step(67.8,90,t));
+      for (let i=0;i<8;i++){
+        const y=-112+9*sin(i*42+.42*t),w=31+18*cos(i*54);
+        wash(c,x+15*(i-4),y,w,5+5*frac(i*.58),pearl,cloud*.73);
+      }
+    }
+    const reflected=span(t,77.21,84.53,88.07,94.39);
+    const f=step(56.24,67.86,t);
+    const forest=step(61.62,70.11,t);
+    if(f){
+      const v=f*a;
+      wash(c,0,115,93,78,'#fff5c2',v);
+      for(let j=3;j<5;j++) {
+        if(t<56.24+1.35*(j-3))continue;
+        if(!plates[j])engrave(j);
+        c.globalAlpha=.88*v*step(56.24+1.35*(j-3),66.23,t);
+        c.drawImage(plates[j],-200+(j===3?-1:1)*(6*passage+24*(1-f)),8*(1-f)+16*(1-forest)+13*bend);
+      }
+      // A single stream runs through both shelves of the narrow canyon.
+      c.beginPath();c.moveTo(-1,73);
+      c.bezierCurveTo(-27,92,55,105,22,112);
+      c.bezierCurveTo(-63,131,49,133,13,157);
+      c.quadraticCurveTo(7,163,8,170);
+      line(c,wood,7,v*.72);line(c,pearl,4.6,v*.96);
+      if(reflected){
+        c.save();
+        c.setLineDash([8,3,17,3,6,4]);c.lineDashOffset=-t*19;
+        line(c,'#50888d',3.5,v*reflected);
+        c.restore();
+      }
+      for(let i=0;i<41;i++){
+        const u=frac(i*.618+ .44*t);
+        const x=10+19*sin(i*33.54), y=143+24*u;
+        disc(c,x,y,1.23,cream,spill*.78*sin(u*PI));
+      }
+    }
+    c.restore();
+    if(spill){
+      const length=step(63.56,69.72,t);
+      const reach=166+64*length;
+      wash(c,9,166,39,29,pearl,spill*.89);
+      for(let k=0;k<3;k++){
+        c.beginPath();
+        for(let i=k;i<17+8*q;i+=3){
+          const u=frac(t*(.48+.2*frac(.77*i))+.618*i);
+          const fall=(v)=>166+(reach-166)*v*v;
+          const x=(v)=>8+(frac(i*.357)-.5)*(11+18*v)+v*v*(8*sin(t*1.23+i)+26*bend);
+          const v=min(1,u+.32);
+          c.moveTo(x(u),fall(u));c.quadraticCurveTo(x((u+v)/2),fall((u+v)/2),x(v),fall(v));
+        }
+        line(c,[wood,cream,pearl][k],k?2.2:1.12,(k?.91:.5)*length*spill);
+        if(k===1&&reflected)line(c,'#50888d',1.81,reflected*.8*spill);
+      }
+      wash(c,9+26*bend,reach,91,25,'#fff6d9',.72*spill);
+      for(let j=0;j<4;j++){
+        const r=frac(.26*t+j*.25);
+        c.beginPath();c.ellipse(8+26*bend,reach,9+61*r,2+8*r,0,0,tau);
+        line(c,pearl,1.48,(1-r)*spill*length);
+      }
+    }
+    c.restore();
+  };
+})();
+
+// A shoal breaks the surface, divides at the eye and banks in the wake
+// of the whale. Distance from the picture plane controls foreshortening,
+// shadow, visibility through the eye and the size of each moving fin.
+const shoal=(()=>{
+  const spring=[
+    // time, projected position, depth (positive toward us)
+    [144,461,514,-.38],[146,565,438,-.1],[148.01,695,357,.22],
+    [150,816,317,-.27],[151.55,913,255,-.62],[153,924,184,-.51]
+  ];
+  const wake=[[181,640,304,.05],[183.54,613,366,.36],
+    [185,703,401,.64],[186.13,823,447,.47],[188,948,533,.02]];
+  const routes=[
+    spring.concat([[155.35,793,106,-.21],[158.07,562,105,.39],
+      [160.3,408,194,.58],[161.94,406,288,.37],[164.5,604,348,-.17],
+      [167.44,856,352,-.42],[170.21,1112,284,-.23],
+      [173.26,1222,185,.14],[176.24,998,150,.43],
+      [179.76,718,242,.1]],wake),
+    spring.concat([[155.35,1099,148,-.11],[158.07,1253,204,.52],
+      [160.1,1265,322,.6],[161.94,1166,373,.32],[164.33,987,381,.66],
+      [166.5,915,330,.94],[168.99,1087,282,.83],
+      [171.56,1350,262,.11],[173.96,1439,159,-.12],
+      [176.24,1305,117,-.36],[179.76,857,184,-.31]],wake)
+  ];
+  function pose(r,t) {
+    let i=0;
+    while(i+2<r.length && t>r[i+1][0])i++;
+    const b=r[i],e=r[i+1],a=r[max(0,i-1)],d=r[min(i+2,r.length-1)];
+    const dt=e[0]-b[0], u=unit((t-b[0])/dt), v=1-u;
+    function point(k) {
+      return b[k]+u*u*(3-2*u)*(e[k]-b[k])+u*v*dt*
+        (v*(e[k]-a[k])/(e[0]-a[0])-u*(d[k]-b[k])/(d[0]-b[0]));
+    }
+    return [point(1),point(2),point(3)];
+  }
+  const midnight='#203949', silver='#d0e7ea', bronze='#ba8242';
+  function fish(c,f) {
+    const {x,y,z,dx,dy,dz,beat,scale,alpha,lead}=f;
+    const v=Math.hypot(dx,dy);
+    const foreshorten=.24+.76*v/Math.hypot(v,dz,1);
+    const bank=step(-.58,.58,dx/(v+1))*2-1;
+    c.save();
+    c.translate(x,y);c.rotate(Math.atan2(dy,dx));
+    c.scale(scale*foreshorten,scale);
+    const flutter=sin(beat), kick=14*flutter;
+    const tilt=cos(beat*.42)*.33;
+    const gleam=step(.21,.98,cos(beat*.48));
+    const spread=.54+.33*bank*bank+.13*cos(beat*.74);
+    function wing(far) {
+      const h=(far?-1:1)*spread*(far?42:35)*(bank+tilt);
+      c.beginPath();c.moveTo(13,0);
+      c.bezierCurveTo(-8,h*.88,-34,h*1.12,-57,h);
+      c.quadraticCurveTo(-26,h*.28,8,-1);
+      fill(c,far?silver:cream,alpha*(far?.8:.93));line(c,midnight,1.4,.95*alpha);
+      if(!lead)return;
+      c.beginPath();
+      for(let j=0;j<7;j++){
+        const u=j/7;
+        c.moveTo(11,-1);
+        c.quadraticCurveTo(-16+u*11,h*(.45+u*.29),-52+44*u,h*(1-.49*u*u));
+      }
+      line(c,far?midnight:bronze,1.08,alpha*.73);
+    }
+    wing(true);
+    // The longer lower lobe turns after the caudal peduncle.
+    c.beginPath(); c.moveTo(-30,0);
+    c.quadraticCurveTo(-48,kick*.44-3,-66,kick-15+bank*3);
+    c.quadraticCurveTo(-64,kick-7,-54,kick*.66);
+    c.quadraticCurveTo(-61,kick+8,-66,kick+15+bank*3);
+    c.quadraticCurveTo(-42,kick*.41+2,-30,2);
+    fill(c,cream,alpha);line(c,midnight,1.6,alpha);
+    const tail=kick*.39;
+    c.beginPath();c.moveTo(47,0);
+    c.bezierCurveTo(21,-20,-4,-12,-43,tail-2);
+    c.lineTo(-43,tail+2);
+    c.bezierCurveTo(-12,7,16,22,47,0);
+    fill(c,pearl,alpha);line(c,midnight,1.85,alpha);
+    c.beginPath(); c.moveTo(45,0);
+    c.bezierCurveTo(17,-18*bank,-7,-10*bank,-43,tail-1.4*bank);
+    c.quadraticCurveTo(-5,2*bank,45,0);
+    fill(c,midnight,alpha*(.89-.29*gleam));
+    if(lead) {
+      c.beginPath();c.moveTo(24,-9*bank);
+      c.quadraticCurveTo(16,-1,21,8*bank);
+      for(let i=0;i<10;i++){
+        const u=i/10;
+        c.moveTo(12-i*4,-6.5*bank*(1-u)+tail*u*u*.62);
+        c.lineTo(8-i*4,tail*u*u*.62);
+      }
+      line(c,bronze,1.45,alpha);
+      c.beginPath(); c.moveTo(-42,tail);
+      c.quadraticCurveTo(-5,-6*bank,26,-3*bank);line(c,silver,1.5,alpha);
+    }
+    wing(false);
+    disc(c,32,-2*bank,3.7,cream,alpha);
+    disc(c,32,-2*bank,2.44,midnight,alpha);
+    if(lead) {
+      disc(c,33,-3*bank,1,pearl,alpha);
+      spark(c,-13,-6*bank,6.9,pearl,gleam*alpha);
+    }
+    c.restore();
+  }
+  return function shoal(c,s,q) {
+    const t=s.t;
+    if(t<=144 || t>=191.8)return;
+    const school=[];
+    c.save();
+    const enter=span(t,144,147.4,151,155);
+    const leave=span(t,182.5,186.13,188.7,191.8);
+    if(enter+leave>0){
+      const fade=enter+leave;
+      const cx=enter?562:808;
+      wash(c,cx,433,158,61,'#ace9ee',fade*.46);
+      for(let i=0;i<5;i++){
+        const r=frac(.22*t+i*.2);
+        c.beginPath();c.ellipse(cx,436,13+158*r,3+22*r,-.056,0,tau);
+        line(c,pearl,1.7,fade*sin(r*PI)*.85);
+      }
+    }
+    for(let k=0;k<2;k++) {
+      const r=routes[k];
+      for(let j=0;j<13;j++) {
+        const n=j+k*17;
+        const delay=j*.348+k*.35+.13*sin(n*19.3);
+        const u=t-delay, beat=t*(4.46+.43*sin(n))+n*2.713;
+        if(u<144||u>=188)continue;
+        const [px,py,pz]=pose(r,u);
+        const [nx,ny,nz]=pose(r,u+.095), [bx,by,bz]=pose(r,u-.095);
+        const dx=nx-bx,dy=ny-by,dz=180*(nz-bz);
+        const side=(k?1:-1)*(.18+.82*(1-step(152.8,155.8,u)));
+        const deviation=side*24+sin(j*7.91+k*2.7)*min(37,11*j)+11*sin(.87*t+n);
+        const v=Math.hypot(dx,dy,2);
+        const x=px-dy/v*deviation+8*sin(t*.83+n);
+        const y=py+dx/v*deviation+6*cos(t*1.1+n*6.5);
+        const z=pz+.14*cos(n*4.7+t*.65);
+        const lead=j===0||j===4;
+        const size=j===0?.85:j===4?.55:.16+.21*frac(n*.41);
+        // At the whale's crest, the fish diminish into grains of light.
+        const retreat=span(t,161.94,166.85,170.41,176.24);
+        const scale=size*(1+.39*z)*(1-.46*retreat);
+        const alpha=span(u,144.2,146.85,186.3,188)*(1-step(417,453,y))*
+          (.78+.18*z)*(1-.39*retreat)*(1-step(189.15,191.76,t));
+        if(alpha<.004)continue;
+        school.push({x,y,z,dx,dy,dz,alpha,scale,beat,lead});
+      }
+    }
+    school.sort((a,b)=>a.z-b.z);
+    c.save();
+    // The bronze bezel occludes the distant stream. Slice only the rear
+    // pass, so the returning shoal can cross the foreground unbroken.
+    c.beginPath();c.rect(0,0,W,H);c.moveTo(X+72,Y);c.arc(X,Y,72,0,tau);
+    c.clip('evenodd');
+    let behind=true;
+    for(const f of school) {
+      if(behind&&f.z>=0){c.restore();behind=false;}
+      if(f.scale<.14&&q<.7) {
+        disc(c,f.x,f.y,2,pearl,f.alpha);
+      } else fish(c,f);
+    }
+    if(behind)c.restore();
+    c.restore();
+  };
+})();
+
+// On "the same", two currents assemble an orrery around the eye. A large
+// orbit on the far side and a smaller, near orbit share an apparent altitude
+// just once. All geometry, including the shadow, follows the recorded time.
+function armillary(c,s,q) {
+  const {t}=s;
+  if(t<=216.64||t>=261.9)return;
+  const u=(a,b)=>step(a,b,t);
+  const wake=u(216.64,220.29), start=u(218.89,226.32);
+  const rise=u(222.45,232.88), fold=u(250.94,257.05);
+  const body=wake*(1-u(254.73,257.05));
+  const phase=t-234.58, eclipse=span(t,231.33,234.58,234.59,238);
+  const dark='#31281f', copper='#995327', bronze='#cc8a39', skyBlue='#253e52';
+  const arc=wake*(1-u(250.94,258.58));
+  const launch=u(257.05,260.86);
+  const angle=.12*sin(phase*.3)+.37*(rise-u(232.88,234.58))-.59*u(240.05,254.73);
+  const frame=1-.88*fold;
+  const far=770;
+  c.save();c.translate(X,Y);
+  // A point on a tilted hoop, perspective projected. Positive z is near.
+  function hoop(radius,tilt,roll) {
+    const v=cos(tilt),h=sin(tilt),a=cos(roll),b=sin(roll);
+    return (theta,dr=0)=>{
+      const r=(radius+dr)*frame;
+      const x=r*cos(theta), y=r*sin(theta), z=y*h, k=far/(far-z);
+      return [(a*x-b*y*v)*k,(b*x+a*y*v)*k,k,z];
+    };
+  }
+  const sunRail=hoop(109+42*start,1.09-.50*start+.49*sin(.186*phase)*start,angle);
+  const moonRail=hoop(109+15*start,-.91+.3192*start+.37*sin(.242*phase)*start,
+    angle-.65*sin(phase*.176)*start);
+  // The two wheels slow ever so slightly as the moon catches the sun.
+  const advance=.19*u(218.89,223.86)+.71*u(222.45,233.25)+.2*u(230,239.16)
+    +.62*u(235.98,247.38)+.28*u(244,253.7)+.25*fold;
+  const solar=-PI*.5*advance, lunar=PI-solar;
+  const S=sunRail(solar), M=moonRail(lunar);
+  // The fixed brass plate conceals the distant half of each rail.
+  function behind() {
+    c.save();
+    c.beginPath();c.rect(-236,-236,472,472);
+    for(const [x,r] of [[-109,42],[0,62],[109,42]]) {
+      c.moveTo(x+r,0);c.arc(x,0,r,0,tau);
+    }
+    c.clip('evenodd');
+  }
+  if(arc>.001) {
+    const chart=span(t,218.89,227.86,248.78,255.56);
+    if(chart>.001) {
+      // Meridians pivot between the two end jewels. Their tips cross the
+      // frame and the reflected sky moves inside them at different speeds.
+      const pole=angle+.25*sin(.24*phase);
+      const r=163*frame, a=cos(pole), b=sin(pole);
+      const spin=.116*phase+.18*sin(phase*.27);
+      behind();
+      c.beginPath();
+      for(let j=0;j<7;j++){
+        const l=spin+j*tau/7;
+        for(let i=0;i<=32;i++) {
+          const v=i*PI/32, y=-r*cos(v), x=r*sin(v)*cos(l);
+          const k=far/(far-r*sin(v)*sin(l));
+          if(i)c.lineTo(k*(a*x-b*y),k*(a*y+b*x));
+          else c.moveTo(k*(a*x-b*y),k*(a*y+b*x));
+        }
+      }
+      line(c,skyBlue,1.12,.45*chart);
+      for(const side of [-1,1]) {
+        const x=side*b*r, y=-side*a*r;
+        c.beginPath();c.moveTo(x*.89,y*.89);c.lineTo(x*1.15,y*1.15);
+        line(c,dark,3.35,chart);line(c,cream,1.34,chart);
+        disc(c,x,y,6.7,dark,chart);disc(c,x,y,5,bronze,chart);
+        disc(c,x-1.52,y-1.84,2.6,pearl,chart);
+      }
+      c.restore();
+    }
+
+    function belt(rail,front,blue) {
+      const a=arc*(front?1:.63);
+      const start=(front===blue)?PI:0;
+      const extent=PI*(.03+.97*u(216.64,blue?224.78:222.45));
+      const lo=start+(front?0:PI-extent);
+      const thick=(blue?3.4:5.65)*(.28+.72*u(218.89,224.92));
+      const face=c.createLinearGradient(-150,-82,151,49);
+      const shades=blue?['#1b3046','#8196a2','#254664','#23435a','#93abb0']:
+        ['#a55a32','#ffe6aa','#bf733b','#ffdb85','#b46b36'];
+      for(let j=0;j<5;j++)face.addColorStop(j*.25,shades[j]);
+      c.beginPath();
+      const count=q<.5?36:54;
+      for(let j=0;j<=count;j++){
+        const [x,y]=rail(lo+extent*j/count,thick);
+        if(j)c.lineTo(x,y);else c.moveTo(x,y);
+      }
+      for(let j=count;j>=0;j--){
+        const [x,y]=rail(lo+extent*j/count,-thick);
+        c.lineTo(x,y);
+      }
+      c.closePath();
+      fill(c,face,a);
+      line(c,dark,1.44,a);
+      // The divisions turn with the relevant hand of the instrument.
+      const zero=blue?lunar:solar;
+      c.beginPath();
+      const n=blue?36:72;
+      for(let j=0;j<n;j++){
+        const p=frac((zero-lo)/tau+j/n)*tau;
+        if(p>extent)continue;
+        const [x,y]=rail(lo+p,.92*thick);
+        const [xx,yy]=rail(lo+p,thick*(blue?-.39:j%3?.15:-.77));
+        c.moveTo(x,y);c.lineTo(xx,yy);
+      }
+      line(c,blue?cream:dark,blue?1.11:.98,a*startMarks);
+      c.beginPath();
+      for(let j=0;j<=count;j++){
+        const [x,y]=rail(lo+extent*j/count,-thick*.66);
+        if(j)c.lineTo(x,y);else c.moveTo(x,y);
+      }
+      line(c,blue?'#91b3c3':pearl,1.16,a*.86);
+    }
+    const startMarks=u(220.29,224.88);
+    behind();belt(sunRail,false,false);belt(moonRail,false,true);c.restore();
+
+    // Machined sockets at the fixed axle, seen as the spheres leave it.
+    for(const side of [-1,1]){
+      const x=109*side, a=arc*start;
+      ring(c,x,0,19.6,copper,1.54,a);
+      ring(c,x,0,15.36,dark,1.16,a);
+      disc(c,x,0,8.18,dark,a);disc(c,x,0,6.42,side>0?bronze:skyBlue,a);
+      disc(c,x-2.13,-1.88,2.56,pearl,a);
+    }
+    belt(moonRail,true,true);belt(sunRail,true,false);
+    if(body>.001) {
+      // The solar plate is further away than the satellite at conjunction.
+      const [x,y,k]=S, r=(12.4+13.6*start)*k*(1-.82*fold);
+      wash(c,x,y,3.89*r,3.89*r,'#ffb643',body*(.6+.4*eclipse));
+      const sun=c.createRadialGradient(x-.14*r,y-.3*r,.02*r,x,y,r);
+      sun.addColorStop(0,pearl);sun.addColorStop(.55,'#fff19f');
+      sun.addColorStop(.91,'#ffbc39');sun.addColorStop(1,'#be6229');
+      disc(c,x,y,r,sun,body);ring(c,x,y,r,wood,1.42,body);
+      ring(c,x,y,r*1.1,cream,1.86,body);
+      c.beginPath();
+      for(let j=0;j<47;j++) {
+        const p=tau*j/47+.065*phase;
+        const h=r*(1.23+.09*cos(73*j)+.4*eclipse*(1+sin(j*3.41)));
+        c.moveTo(x+r*1.1*cos(p),y+r*1.1*sin(p));
+        c.lineTo(x+h*cos(p),y+h*sin(p));
+      }
+      line(c,pearl,1.51,body*start);
+      const [mx,my,m]=M, mr=(11+8.41*start)*m*(1-.82*fold);
+      // Phase is determined by the projected Sun. The far rim catches
+      // the last sliver of daylight as the lunar face darkens.
+      const dx=x-mx,dy=y-my, dist=max(.001,Math.hypot(dx,dy));
+      c.save();c.translate(mx,my);c.scale(mr,mr);
+      const ax=dx/dist,ay=dy/dist, shade=1-eclipse;
+      const moon=c.createRadialGradient(ax*.86*shade,ay*.86*shade,.05,0,0,1.86);
+      moon.addColorStop(0,'#f6f2d1');
+      moon.addColorStop(.23,'#9cb4b8');moon.addColorStop(.68,skyBlue);moon.addColorStop(1,'#131e29');
+      disc(c,0,0,1,moon,body);
+      c.save();c.beginPath();c.arc(0,0,1,0,tau);c.clip();
+      c.beginPath();
+      for(let j=0;j<37;j++){
+        const dx=frac(j*.61803)*2-1,dy=frac(j*.284)*2-1;
+        c.moveTo(dx,dy);c.lineTo(dx+.3,dy-.11);
+      }
+      line(c,dark,.044,body*.42);
+      disc(c,0,0,1,'#152638',eclipse*body*.98);
+      c.restore();
+      ring(c,0,0,1,dark,.06,body);
+      c.restore();
+      if(eclipse>.005)spark(c,mx+.78*mr,my-.66*mr,12.8,pearl,eclipse);
+    }
+  }
+  // On "free", a moving point carries the last glint back to the seed.
+  if(t>254.73) {
+    const light=span(t,254.73,257.05,260.35,261.9);
+    const point=u=>[468*u+39*sin(PI*u),-85*u-79*sin(PI*u)+31*sin(2*PI*u)];
+    const [x,y]=point(launch);
+    c.beginPath();c.moveTo(x,y);
+    for(let i=1;i<=21;i++){
+      const [u,v]=point(max(0,launch-i*.013));
+      c.lineTo(u,v);
+    }
+    line(c,cream,1.72,light);
+    wash(c,x,y,54,54,'#ffbb48',light*.84);
+    spark(c,x,y,7+8*(1-launch),pearl,light);
+  }
+  c.restore();
+}
+
+// On the last, bare vocal a single tree grows out of the two eyelids.
+// Distances along the grain determine *when* the cambium arrives. Forks
+// remain attached through the wind load, including after a backwards seek.
+const codaTree=(()=>{
+  let limbs, crowns;
+  const bark='#4b3420';
+  function cutWood(){
+    limbs=[];
+    // Curves carry half-width as a third coordinate. A new fork begins at
+    // a knot along the older branch, never at the centre of the design.
+    function b(start,duration,...knots){
+      const p=[];
+      for(let n=1;n<knots.length;n++) {
+        const a=knots[max(0,n-2)],u=knots[n-1],v=knots[n],z=knots[min(knots.length-1,n+1)];
+        const steps=Math.ceil(Math.hypot(v[0]-u[0],v[1]-u[1])/4);
+        for(let j=0;j<steps;j++) {
+          const f=j/steps,w=1-f;
+          const axis=k=>mix(u[k],v[k],f*f*(3-2*f))+f*w*.5*(w*(v[k]-a[k])-f*(z[k]-u[k]));
+          p.push([axis(0),axis(1),mix(u[2],v[2],f)]);
+        }
+      }
+      p.push(knots[knots.length-1]);
+      const root=p[0][1]>0;
+      limbs.push({start,duration,p,root});
+    }
+    // Submerged roots split and seek channels between the stones.
+    b(261.56,4.33,[0,24,7],[-6,47,6],[-2,65,4],[-22,92,3],[-21,120,1.7],[-37,147,.2]);
+    b(262.4,4.2,[-6,44,4],[14,64,3],[56,77,2],[71,98,1],[108,119,.1]);
+    b(263.1,4.7,[-3,63,4],[-47,75,2.3],[-83,99,1.7],[-121,108,.98],[-165,148,.14]);
+    b(263.9,4.8,[-15,83,4],[17,99,2.7],[33,147,1.6],[51,172,.1]);
+    b(264.3,4.89,[38,73,2.3],[79,64,2],[127,84,1.32],[159,109,.75],[197,119,.15]);
+    b(265.1,5,[-27,70,2],[-82,68,1.1],[-122,82,.78],[-177,85,.13]);
+    b(265.52,4,[-72,94,1.44],[-60,118,1],[-82,142,.81],[-96,168,.18]);
+    b(265.7,4,[58,80,1.83],[57,115,1.37],[84,135,.96],[127,149,.1]);
+    b(266.31,4.76,[15,98,1.8],[3,128,1.34],[15,159,.75],[1,190,.15]);
+    // The trunk leans into the easterly before its long leeward limb.
+    b(265.15,4.58,[-1,-23,9],[-16,-50,9],[-13,-66,10],[9,-97,8],
+      [7,-121,6.5],[33,-143,5],[36,-170,4],[56,-184,3],[69,-208,1.1],[103,-224,.18]);
+    b(265.98,2.8,[-4,-28,5],[7,-40,4.6],[6,-72,4],[-2,-96,2],[7,-119,.76]);
+    b(266.64,3.14,[-1,-83,6.2],[-34,-98,5],[-60,-127,4],[-97,-139,2],
+      [-118,-163,1.2],[-146,-171,.1]);
+    b(267.16,3.75,[9,-99,6],[40,-110,5],[83,-101,4.65],[103,-114,4],[147,-113,3.5],
+      [184,-129,2.45],[227,-127,1.24],[257,-140,.14]);
+    b(267.46,3.5,[-33,-97,4],[-67,-93,3],[-113,-111,2.24],[-143,-104,1.56],[-176,-113,.2]);
+    b(267.85,2.69,[17,-133,4.14],[-10,-141,3.3],[-28,-166,2.6],[-59,-177,1.62],[-83,-202,.14]);
+    b(268.22,2.78,[35,-150,3.83],[69,-155,3.1],[89,-176,2.43],[119,-179,1.7],[152,-205,.2]);
+    b(268.49,2.81,[77,-102,3.25],[88,-134,2.96],[117,-154,2.32],[167,-156,1.63],[207,-177,.2]);
+    b(268.66,2.58,[41,-176,3.26],[19,-185,2.45],[2,-204,1.35],[-28,-218,.16]);
+    b(268.87,2.03,[-68,-131,2.34],[-70,-159,1.4],[-83,-176,.19]);
+    b(268.92,2.32,[-103,-109,2.05],[-133,-130,1.4],[-167,-134,.72],[-193,-146,.16]);
+    b(269.17,2.57,[146,-113,2.67],[186,-97,2],[225,-96,1.33],[276,-110,.15]);
+    b(269.18,2.2,[91,-176,1.8],[95,-192,1.54],[129,-214,.12]);
+    b(269.34,2.08,[-58,-176,1.67],[-45,-189,1.22],[-32,-207,.14]);
+    b(269.81,2.17,[150,-113,2],[143,-137,1.4],[166,-155,.24]);
+    b(269.78,2.21,[186,-129,1.86],[205,-147,1.3],[236,-151,.1]);
+    b(269.92,2.03,[-131,-106,1.22],[-142,-82,.77],[-161,-76,.1]);
+    b(270.4,1.57,[213,-96,1.45],[225,-77,1.2],[251,-68,.14]);
+    // Tiny hooked branchlets are fixed in the wood of the parent limb.
+    const count=limbs.length;
+    for(let i=0;i<count;i++) {
+      const {p,start,duration,root}=limbs[i];
+      for(let k=0;k<(root?5:3);k++) {
+        const key=i*31+k;
+        const f=.31+.59*frac(.384*key);
+        const [x,y,r]=p[floor(f*(p.length-1))];
+        const d=(key%2?1:-1)*(11+20*frac(key*.81));
+        const e=(root?1:-1)*(11+21*frac(key*.585));
+        const width=min(r,1.13);
+        b(start+duration*(f+.1),1.72,[x,y,width],[x+d*.33,y+e*.64,.6],
+          [x+d*.82,y+e*.77,.44],[x+d,y+e,.11]);
+      }
+    }
+  }
+
+  // Hand-coloured stipple plates for the far, middle and near foliage.
+  // The silhouette is cut by leaf pairs and a few dry, overhanging sprays.
+  function cutLeaves(){
+    crowns=[];
+    for(let n=0;n<6;n++) {
+      const stamp=document.createElement('canvas');
+      stamp.width=202;stamp.height=126;
+      const g=stamp.getContext('2d');
+      g.translate(101,69);g.scale(2,2);
+      let seed=3271+n*17;
+      const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+      for(let i=0;i<23;i++) {
+        const x=rand()*72-36,y=rand()*16-11+5*sin(.12*x+n);
+        const w=3.7+9.8*rand(),h=4+8*rand();
+        g.beginPath();
+        for(let j=0;j<31;j++){
+          const a=tau*j/31;
+          const r=.79+.35*rand();
+          g.lineTo(x+w*r*cos(a),y+h*r*sin(a));
+        }
+        g.closePath();fill(g,i%3?'#956236':'#c38b47',.82);
+        line(g,bark,.91,.91);
+      }
+      for(let i=0;i<215;i++) {
+        const x=(rand()-.5)*87, u=rand(), y=(u-.56)*(35-abs(x)*.31)+5*sin(x*.12+n);
+        const h=1.8+rand()*4,d=2+rand()*5;
+        g.beginPath();g.moveTo(x,y);
+        g.quadraticCurveTo(x+d*.45,y-h*.1,x+d,y-h);
+        g.quadraticCurveTo(x+d*.2,y-h,x,y);
+        fill(g,u>.7?(i%2?wood:bark):[cream,'#e6b15e','#b98039','#f6d899'][i%4],.98);
+        line(g,bark,.81,.89);
+      }
+      crowns.push(stamp);
+    }
+  }
+  const canopy=[
+    [-173,-153,.62],[-113,-181,.95],[-63,-204,.81],[6,-217,.99],[74,-220,1],
+    [124,-206,.88],[161,-188,.76],[217,-159,.82],[260,-130,.73],
+    [-151,-117,.77],[-95,-139,.75],[-46,-175,.61],[26,-192,.65],
+    [110,-175,.88],[171,-155,.85],[229,-102,.72],[265,-92,.51],
+    [-158,-80,.39],[-71,-100,.62],[69,-142,.48],[128,-135,.62],[236,-71,.39]
+  ];
+  return function codaTree(c,s,q) {
+    const t=s.t;
+    if(t<=261.56)return;
+    if(!limbs)cutWood();
+    if(t>264&&!crowns)cutLeaves();
+    c.save(); c.translate(X,Y);
+    const bend=step(267,273.4,t);
+    const sway=(x,y)=>y<0?((y+23)/202)**2*(9*(bend-1)+4.3*sin(t*1.23+x*.004)+1.7*sin(t*2.2+y*.019)):0;
+    wash(c,11,-155,235,109,'#fff0b3',.53*step(266,271.8,t));
+    const canopyTime=step(268.89,272.58,t);
+    function leaves(from,to) {
+      if(!canopyTime)return;
+      for(let i=from;i<to;i++){
+        const [x,y,size]=canopy[i];
+        const v=step(.06+.033*i,.46+.024*i,canopyTime);
+        if(!v)continue;
+        c.save();c.translate(x+sway(x,y),y+1.6*sin(2*t+i));
+        c.rotate(-.11+.12*sin(i*79)+.034*sin(t*2+i));
+        c.globalAlpha=.93*v;
+        c.drawImage(crowns[i%6],-50*size*v,-35*size*v,101*size*v,63*size*v);
+        c.restore();
+      }
+    }
+    leaves(0,9);
+    let index=0;
+    for(const {start,duration,p,root} of limbs){
+      index++;
+      if(t<=start || (q<.55&&index>28&&index%3===0))continue;
+      const a=step(start,start+duration,t);
+      const n=p.length-1;
+      const top=a*n;
+      const width=step(0,.58,a);
+      const alpha=step(0,.21,a)*(root?.74:.98);
+      if(!alpha) continue;
+      const fine=index>27;
+      function vein(offset) {
+        c.beginPath();
+        for(let j=0;j<=Math.ceil(top);j++){
+          const f=min(j,top), k=min(n-1,floor(f));
+          const [x0,y0,r0]=p[k],[x1,y1,r1]=p[k+1];
+          const x=mix(x0,x1,f-k), y=mix(y0,y1,f-k);
+          const r=mix(r0,r1,f-k)*width*unit((top-f)*.35);
+          const d=r*(offset+.08*sin(f*.79+index));
+          const l=sqrt((x1-x0)**2+(y1-y0)**2)||1;
+          c.lineTo(x+sway(x,y)+(y1-y0)*d/l,y-(x1-x0)*d/l);
+        }
+      }
+      if(fine) {
+        vein(0);line(c,bark,.97,alpha*.87);
+        continue;
+      }
+      vein(-1);
+      for(let j=Math.ceil(top)-1;j>=0;j--){
+        const [x,y,r]=p[j], [xx,yy]=p[j+1];
+        const d=r*width*unit((top-j)*.35)*(1+.1*sin(j*.67+index))/(sqrt((xx-x)**2+(yy-y)**2)||1);
+        c.lineTo(x+sway(x,y)+(yy-y)*d,y-(xx-x)*d);
+      }
+      c.closePath(); fill(c,bark,alpha);line(c,bark,1.1,alpha);
+      vein(.32);line(c,'#dba453',index<12?1.75:1.16,alpha*.93);
+      if(index<=18) {vein(-.48);line(c,cream,.92,.9*alpha);}
+    }
+    leaves(9,canopy.length);
+    c.restore();
+  };
+})();
+
 function paint(c,t,q) {
   const s=score(t);
   c.clearRect(0,0,W,H);
@@ -2892,21 +3547,25 @@ function paint(c,t,q) {
   sky(c,s,q);
   drawRidge(c,s.flow,q,s.rise,s.sun,s.night,s.shadow);
   headland(c,s,q);
-  dial(c,s,q);
   water(c,s,q);
   riverLace(c,s,q);
-  seaRelief(c,s,q);
+  if(t<100) seaRelief(c,s,q);
+  if(t>51.4 && t<96.2) innerValley(c,s,q);
+  dial(c,s,q);
   drawBreaker(c,s.flow,q,s.swell,s.wind);
   foreshore(c,s,q);
   undergrowth(c,s,q);
-  tidemark(c,s,q);
-  forest(c,s,q);
+  if(t<100) tidemark(c,s,q);
+  if(t<127) forest(c,s,q);
   inkStory(c,s,q);
   passage(c,s,q);
   bridge(c,s,q);
   if(t>67.5 && t<101.5) drawGarden(c,s,q);
+  if(t>144 && t<191.8) shoal(c,s,q);
   if(t>158 && t<185.7) drawWhale(c,s,q);
+  if(t>216.64 && t<261.9) armillary(c,s,q);
   if(t>228 && t<263.5) drawWings(c,s,q);
+  if(t>261.56) codaTree(c,s,q);
   c.globalAlpha=1;
   drawGulls(c,t,q);
   // The original paper shows through behind the player. Limit the fade
