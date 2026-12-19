@@ -178,7 +178,8 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
       'https://www.philosophyofintelligence.life/numbervision',
       'https://www.philosophyofintelligence.life/numbervision/',
       'https://www.philosophyofintelligence.life/numbervision/game.mjs?v=nv1',
-      'https://suno.com/embed/9d62272c-0a81-4f29-b6b0-52f03324b7b8'
+      'https://www.philosophyofintelligence.life/assets/true-nature.mp3',
+      'https://example.org/player'
     ]) {
       let responded = false;
       fetchHandler({
@@ -365,7 +366,7 @@ test('index.html exposes Download app icon button without offline HTML download,
   assert.equal(standaloneCtx.elements.get('site-music-panel').hidden, true);
   assert.equal(standaloneCtx.elements.get('site-song').removed, true);
 
-  // Verify site-song-loader never mounts the Suno iframe in standalone mode or offline mode
+  // Verify site-song-loader never mounts the song in standalone mode or offline mode
   const songLoader = html.match(/<script id="site-song-loader">([\s\S]*?)<\/script>/)[1];
   for (const scenario of [
     { name: 'standalone online', standalone: true, onLine: true },
@@ -389,7 +390,7 @@ test('index.html exposes Download app icon button without offline HTML download,
       window: loaderWin,
       navigator: { onLine: scenario.onLine, standalone: false }
     });
-    assert.equal(mounted, false, `site-song-loader must not mount Suno iframe when ${scenario.name}`);
+    assert.equal(mounted, false, `site-song-loader must not mount song when ${scenario.name}`);
     assert.equal(detailsEl.hidden, true, `site-music-panel must be hidden when ${scenario.name}`);
   }
 });
