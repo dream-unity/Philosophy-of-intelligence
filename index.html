@@ -276,7 +276,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
 @media print { .level-chooser { margin-top: 0; } }
   </style>
   <template id="practice-styles" data-local-assets>
-    <link rel="stylesheet" href="src/psiduction.css?v=b303967427a7">
+    <link rel="stylesheet" href="src/psiduction.css?v=120476dfcc64">
     <link rel="stylesheet" href="src/wave-levels.css?v=bae3655c29d5">
     <link rel="stylesheet" href="src/agency-map.css?v=bbd64e65fccc">
   </template>
@@ -1730,8 +1730,32 @@ document.addEventListener('play',start,{capture:true});
         </button>
         </div>
       </section></div></template>
-  <template id="lesson-scripts" data-local-assets>
-    <script src="src/shape-lessons.js?v=ce53af4a15c9"></script>
+  <template id="lesson-body" data-local-assets>
+    <script src="src/lessons/body.js?v=a3a8c82f5ed4"></script>
+  </template>
+  <template id="lesson-frequency" data-local-assets>
+    <script src="src/lessons/frequency.js?v=e62f530e6488"></script>
+  </template>
+  <template id="lesson-heart" data-local-assets>
+    <script src="src/lessons/heart.js?v=bb0437d83226"></script>
+  </template>
+  <template id="lesson-transmutation" data-local-assets>
+    <script src="src/lessons/transmutation.js?v=a501996e377b"></script>
+  </template>
+  <template id="lesson-stream" data-local-assets>
+    <script src="src/lessons/stream.js?v=a784c9e477e8"></script>
+  </template>
+  <template id="lesson-encode" data-local-assets>
+    <script src="src/lessons/encode.js?v=2bc379241af1"></script>
+  </template>
+  <template id="lesson-connect" data-local-assets>
+    <script src="src/lessons/connect.js?v=973e4c9ef802"></script>
+  </template>
+  <template id="lesson-combined" data-local-assets>
+    <script src="src/lessons/combined.js?v=9159356654c9"></script>
+  </template>
+  <template id="lesson-open" data-local-assets>
+    <script src="src/lessons/open.js?v=8c83846baabb"></script>
   </template>
   <template id="reference-scripts" data-local-assets>
     <script src="src/relational-models.js?v=373a4f71f8b6"></script>
@@ -1743,21 +1767,22 @@ document.addEventListener('play',start,{capture:true});
     <script src="src/shape-practice.js?v=3a58fced336e"></script>
     <script src="src/exercises.js?v=f37af7a92d60"></script>
     <script src="src/training-store.js?v=2315126caae6"></script>
-    <script src="src/agency-practice.js?v=0d801993ae35"></script>
-    <script src="src/agency-map.js?v=c7ac19baa442"></script>
+    <script src="src/agency-practice.js?v=5d48d13ccfcf"></script>
+    <script src="src/agency-map.js?v=1b57333689f0"></script>
     <script src="src/wave-examples.js?v=de1cc936ea6b"></script>
     <script src="src/wave-models.js?v=2a521f970ade"></script>
-    <script src="src/wave-practice.js?v=1ca75011ee6f"></script>
-    <script src="src/practice-levels.js?v=6d76a7f19d1e"></script>
-    <script src="src/training.js?v=fa568a839c4b"></script>
+    <script src="src/wave-practice.js?v=3f74dbade6f3"></script>
+    <script src="src/shape-lessons.js?v=57ffbbc378ed"></script>
+    <script src="src/practice-levels.js?v=59e559d48c6f"></script>
+    <script src="src/training.js?v=5434cf91b548"></script>
   </template>
   <template id="practice-entry" data-local-assets>
-    <script src="src/app.js?v=2aa609ffa37b"></script>
+    <script src="src/app.js?v=d59361f48f65"></script>
   </template>
   <template id="entry-preload" data-online-only>
-    <link rel="preload" as="script" href="src/training.js?v=fa568a839c4b">
+    <link rel="preload" as="script" href="src/training.js?v=5434cf91b548">
     <link rel="preload" as="script" href="src/wave-examples.js?v=de1cc936ea6b">
-    <link rel="preload" as="script" href="src/app.js?v=2aa609ffa37b">
+    <link rel="preload" as="script" href="src/app.js?v=d59361f48f65">
   </template>
   <script data-online-only>
     (() => {
@@ -1788,7 +1813,7 @@ document.addEventListener('play',start,{capture:true});
       }
       window.FormAssets = {
         loadReference: () => loadGroup('reference-scripts'),
-        loadLessons: () => loadGroup('lesson-scripts')
+        loadLessons: track => loadGroup('lesson-' + track)
       };
       const levels = get('stage-path');
       const view = get('view-practice');

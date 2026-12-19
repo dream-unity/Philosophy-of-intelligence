@@ -15,11 +15,11 @@
   ].map(([id, label, invitation], index) => Object.freeze({id, label, invitation, index}));
 
   const stageRows = [
-    ['circle', 'One quality', 1, 'Bring one quality forward from the heart. Stay with it for a complete inhale and exhale. Move to the next quality on the next inhale.'],
-    ['half-circle', 'Two qualities together', 2, 'Bring the two highlighted qualities into the same breath. Keep both present through the exhale. On the next inhale, enter the next pair.'],
-    ['triangle', 'A three-quality blend', 3, 'Feel three qualities together. Notice what the third contributes to the other two, then change to the next trio on the next inhale.'],
-    ['square', 'A four-quality blend', 4, 'Invite four qualities into one felt state. Keep each recognisable as you breathe out. A new combination begins on the next inhale.'],
-    ['pentagon', 'Five qualities in balance', 5, 'Hold five qualities together for the full breath. Give the quieter qualities as much attention as the ones you find easily. Change blends on the next inhale.'],
+    ['circle', 'One quality', 1, 'Bring one quality forward from the heart. Stay with it for a complete inhale and exhale. Follow the highlight on the next inhale.'],
+    ['half-circle', 'Two qualities together', 2, 'Bring the two highlighted qualities into the same breath. Keep both present through the exhale. On the next inhale, follow the highlighted pair.'],
+    ['triangle', 'A three-quality blend', 3, 'Feel three qualities together. Notice what the third contributes to the other two, then follow the highlighted trio on the next inhale.'],
+    ['square', 'A four-quality blend', 4, 'Invite four qualities into one felt state. Keep each recognisable as you breathe out. Follow the highlights as the next inhale begins.'],
+    ['pentagon', 'Five qualities in balance', 5, 'Hold five qualities together for the full breath. Give the quieter qualities as much attention as the ones you find easily. Follow the highlights on the next inhale.'],
     ['hexagon', 'Give one quality more time', 5, 'Keep five qualities present. Let attention touch each one during the inhale and again during the exhale. Linger a little longer on the lead. A different quality leads the next breath.'],
     ['heptagon', 'Expand and gather', 5, 'Let the lead quality spread on the inhale and gather back towards the heart on the exhale. Keep the other four present. Try the same movement with a different lead on the next breath.'],
     ['octagon', 'Pass the lead', 5, 'Expand one quality as you inhale. As you exhale, let it soften while a second quality comes forward. Within the same blend, begin the next breath through the quality that came forward.'],
@@ -162,7 +162,8 @@
       phaseCue = inhale ? a.label + ' leads' : a.label + ' → ' + receiver.label;
       cue = inhale ? 'Let ' + a.label.toLowerCase() + ' fill the foreground of this blend.' :
         'Ease ' + a.label.toLowerCase() + ' back as ' + receiver.label.toLowerCase() + ' comes forward.';
-      if (!inhale && lastInBlock) cue += ' The next inhale opens a fresh blend.';
+      if (!inhale && lastInBlock) cue += schedule.length === 1
+        ? ' On the next inhale the same five begin again.' : ' The next inhale opens a fresh blend.';
     } else if (stage.level === 9) {
       foreground(a, b);
       [a, b].forEach(member => set(member, mix(0.65, 1, inhale ? p : 1 - p)));

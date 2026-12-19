@@ -66,7 +66,7 @@ test('Frequency examples stay with felt experience, Synchronised remains optiona
 });
 
 test('every shape and method offers two situations with three independent worked readings', () => {
-  const cases = require('../src/shape-lessons.js');
+  const cases = lessonData();
   const {teaching} = require('../src/practice-levels.js');
   const situations=new Set(), responses=new Set();
   for (const [index,options] of [...routes,{exercise:'stream'}].entries()) {
@@ -97,4 +97,56 @@ test('every shape and method offers two situations with three independent worked
   }
   assert.equal(situations.size,9*14*2);
   assert.equal(responses.size,9*14*2*3);
+});
+
+
+function lessonData() {
+  return Object.fromEntries(['body','heart','frequency','transmutation','encode','connect','combined','open','stream']
+    .map(id=>[id,require('../src/lessons/'+id+'.js')]));
+}
+
+test('each of 126 lessons teaches five independent cases and three complete responses per case',()=>{
+  const {teaching}=require('../src/practice-levels.js');
+  const data=lessonData(), allScenes=new Set(), answers=new Set(), skills=new Set(), tests=new Set();
+  for(const options of [...routes,{exercise:'stream'}]) {
+    const guides=levels.map(level=>teaching({...options,level}));
+    const {track}=guides[0];
+    for(const guide of guides) {
+      skills.add(guide.skill);
+      tests.add(guide.test);
+      assert.ok(guide.repair.length>32);
+    }
+    for(const stage of STAGES) {
+      const row=data[track][stage.id];
+      assert.equal(row.walk.length,5);
+      assert.equal(row.diagnose.length,6);
+      assert.equal(row.apply.length,5);
+      assert.ok(row.skill.length>25);
+      for(const text of Object.values(row).flat(2)){
+        assert.equal(typeof text,'string');
+        assert.ok(text.trim().length>0);
+        assert.doesNotMatch(text,/undefined|\bNaN\b|\b(beginner|intermediate|advanced)\b/i);
+      }
+      for(const scene of [row.setup,row.walk[1],row.diagnose[1],row.transfer[0],row.apply[1]])allScenes.add(scene);
+      for(const [i,tier] of levels.entries()){
+        assert.equal(row.walk[2+i].length,3);
+        for(const text of [row[tier][1],row.walk[2+i][2],row.diagnose[i+3],row.transfer[i+1],row.apply[i+2]])answers.add(text);
+      }
+    }
+  }
+  assert.equal(skills.size,27);
+  assert.equal(tests.size,27);
+  assert.equal(allScenes.size,630);
+  assert.equal(answers.size,1890);
+});
+
+test('a five-quality personal order preserves the same blend through the Octagon return',()=>{
+  const context={window:{}};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../src/agency-practice.js'),'utf8'),context);
+  const agency=context.window.AgencyPractice;
+  const order=agency.frame({stageId:'octagon'}).ids;
+  const frame=agency.frame({order,stageId:'octagon',breath:4,phase:'exhale'});
+  assert.match(frame.cue,/same five/);
+  assert.deepEqual(agency.frame({order,stageId:'octagon',breath:5}).ids,order);
+  assert.match(agency.frame({stageId:'octagon',breath:4,phase:'exhale'}).cue,/fresh blend/);
 });

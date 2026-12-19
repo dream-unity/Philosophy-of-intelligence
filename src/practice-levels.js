@@ -122,7 +122,7 @@
     triangle: ['Let each action cue the next place.', 'How does the last action return you to the first?', 'The ruler tells me to lengthen the pencil line.', 'Draw → measure → adjust → draw. The ruler cues another stroke.'],
     square: ['Try two cues for the same destination.', 'Where do the two routes agree?', 'The line on paper and the spacing of dots both remind me of the ruler.', 'Line → ruler and spacing → ruler. I check length by two routes.'],
     pentagon: ['Look back at an earlier cue from the finished work.', 'Which earlier choice explains how the result fits?', 'Looking at the shelf, I remember measuring its width on the plan.', 'Plan → width → fit. From the fit I recover the measurement.'],
-    hexagon: ['Follow the instruction carried by one entry.', 'What does the intermediate memory pass on?', 'My template carries the ruler’s measurement to the saw.', 'Ruler → template → saw. The width travels with the cue.'],
+    hexagon: ['Follow the instruction carried by one entry.', 'What does the memory in the middle pass on?', 'My template carries the ruler’s measurement to the saw.', 'Ruler → template → saw. The width travels with the cue.'],
     heptagon: ['Picture the setting of the finished work.', 'What changes if you move the same piece elsewhere?', 'The shelf fits one alcove and leaves a gap in a wider one.', 'Gap = alcove width − shelf width. Hold the shelf width fixed.'],
     octagon: ['Follow each route to the finished object.', 'Which detail does each route preserve?', 'One path measures the width. The other copies the outline.', 'Measure → width, trace → outline. Check both at the shelf.'],
     prism: ['Match a cue to its counterpart in the second loop.', 'Which entry does the same job outdoors?', 'The pencil marks paper as chalk marks the pavement.', 'Pencil → paper ≈ chalk → pavement. Pair the markers and surfaces.'],
@@ -286,7 +286,7 @@
     ],
     stream:[
       'Choose a distance before starting. Count a complete inhale and exhale as one breath. At 2-back, keep the first two moments. On breath 3 return to 1, then on 4 return to 2.',
-      'The shape tells you which links to attend to. The number tells you how far back to look. Intuitive, Symbolic and Integrated change only how the five examples are displayed.',
+      'The shape tells you which links to attend to. The number tells you how far back to look. In the interactive Wave examples, Intuitive shows the links in words, Symbolic uses shorthand and Integrated shows both. The distance stays the same.',
       'If a return is missing, leave that gap and keep the present moment for its turn. A more familiar memory cannot fill the gap.'
     ],
     encode:[
@@ -360,11 +360,63 @@
   };
 
 
+  // Each entry describes the skill, a way to check it independently, and a
+  // small repair to try if the check fails. Keep these specific to the task.
+  const checkpoints = {
+    body:{
+      beginner:['Locate the sensation','Can you point to one contact and recognise it again when its word lights up?','If you name an object, go one step closer. What does it feel like where it touches you?'],
+      intermediate:['Compare the same feature','Can you describe two readings of the same feature and say which part changed?','If you compared warmth with pressure, repeat using warmth at both points. Keep the place or time you started from clear.'],
+      advanced:['Test a sensory prediction','Can you use your signs to predict the next reading and name a result that would surprise you?','Check that each sign still means the same feature. Record a missing reading as unknown. A missed cue cannot tell you that a sensation stopped.']
+    },
+    heart:{
+      beginner:['Recognise the felt response','When you bring care to mind, what can you actually feel in the chest, even if the answer is very little?','Release the effort to make it stronger. Start again from a neutral sensation and allow the response to be different this time.'],
+      intermediate:['Trace what accompanies care','Can you separate a change in affection from a change in breathing, posture or attention?','Track one companion at a time. Check the beginning and end of one breath before deciding which shifted first.'],
+      advanced:['Check which changes travel together','Can your notation distinguish a felt change, a bodily response and a guess about their connection?','Try another breath. Look for a case where one sign changes alone. Use that case to narrow the rule.']
+    },
+    frequency:{
+      beginner:['Recognise a quality again','If you look away from a position and return, can you recognise the quality you put there?','Choose the clearest quality and give it one place. Return by its felt detail before adding a second.'],
+      intermediate:['Separate qualities in a blend','Can you tell whether a quality changed or whether you simply gave a different one more attention?','Keep the first position fixed. Attend to it again after visiting the next. Name one thing that survived the shift.'],
+      advanced:['Rebuild a pattern of qualities','If the positions were hidden, could you reconstruct the order and change of the qualities from your signs?','Mark position, quality and felt strength separately. Try changing the order and check which relationship still holds.']
+    },
+    transmutation:{
+      beginner:['Follow the highlighted role','Can you follow the indicated quality through an entire breath and describe what you actually felt?','Start again with the lit triangle. Its name is an invitation. A faint or absent response is useful information.'],
+      intermediate:['Separate the cue from its effect','Can you describe where the emphasis went on the star and where your felt response went?','Watch one handover or repetition. Compare the timing of the shading with the moment the feeling becomes clear.'],
+      advanced:['Predict the next emphasis','Can you predict which role comes next and then test whether the felt blend follows the schedule?','Give the programmed role and the felt response different marks. A correct prediction of the star can coexist with a different feeling.']
+    },
+    stream:{
+      beginner:['Recall the right moment','When a return is due, can you recover one connection from that breath and notice a likeness or difference?','Count full breaths. If the nearest memory is vivid, check its position before using it. Let a missed return go.'],
+      intermediate:['Keep the roles aligned','Can you say what plays each role in both moments and which link stays, disappears or changes direction?','Name each link as a short action. Put the two actions in the same order before comparing them, even if the objects differ.'],
+      advanced:['Model a change between relationships','Can you recover both expressions, name the operation that links them and check it against another return?','Read each expression back as a scene. Keep a missing link distinct from an unobserved one. Test one transformation before combining two.']
+    },
+    encode:{
+      beginner:['Make a place retrieve an entry','After looking away in imagination, can you return to the exact spot and recover one detail?','Give the image a contact point, such as a corner caught in a latch. Visit that point again without reciting the image.'],
+      intermediate:['Identify the useful cue','Which detail came back from the place itself, and which did you reconstruct afterwards?','Try the same location twice. Remove one feature of the cue on the second visit and check what is still recoverable.'],
+      advanced:['Test a retrieval rule','Can you use signs for the location, cue and entry to predict what a partial cue will recover?','Hide the entry in your description. Predict a specific detail, revisit the cue, then compare the result with the original.']
+    },
+    connect:{
+      beginner:['Recall before following a link','Can you recover the entry at the current spot before following any reminder onward?','Pause at the place itself. If nothing returns, restore that entry before trying to travel from it.'],
+      intermediate:['Check what prompted the return','Can you distinguish what the destination brings back by itself from what you carried there?','Visit the destination directly, then approach through the reminder if one exists. Check which detail appears on each visit.'],
+      advanced:['Test the direction of recall','Can you tell which starting cue actually retrieved an entry and which directions remain untested?','Trace only one retrieval at a time. Label the starting cue and the returned detail. A return trip needs a separate test.']
+    },
+    combined:{
+      beginner:['Keep a new entry distinct','Can you return to the fresh entry at its own place even after attention has moved elsewhere?','Return to the exact spot where you placed it. Recover its contact point before following any further reminder.'],
+      intermediate:['Distinguish placement from recall','Can you tell what you just put there from what the location or route already brought back?','Describe the place before and after placing the entry. If you visited another spot, check it separately.'],
+      advanced:['Audit a changing memory route','Can you mark what you added, predict what the new cue will retrieve and check what else changed?','Rebuild the route from its first change. Mark what was present before the new entry separately from what the visit added.']
+    },
+    open:{
+      beginner:['Follow what arises','Can you recall one moment that arrived without deciding in advance what it should be?','Drop the request for a particular experience. A pause, an unrelated thought or a sound can be the next moment.'],
+      intermediate:['Recognise a spontaneous link','Can you name the detail that carried into the next event, or tell when no connection appeared?','If you find yourself inventing a bridge, let it go. Wait for another transition and describe only what came with it.'],
+      advanced:['Test a pattern without steering','Can you recognise a later event that fits or challenges your shorthand without making that event happen?','Set the sign aside. Let the next moment arrive before deciding whether your pattern applies. Leave a test open if no suitable event comes.']
+    }
+  };
+
   function teaching(options) {
     const track=trackFor(options);
     const goal=levelGoals[options.level];
     const method=methods[track];
-    return goal && method ? {track,goal,method,operation:tasksByLevel[track][options.level]} : null;
+    if (!goal || !method) return null;
+    const [skill,test,repair] = checkpoints[track][options.level];
+    return {track,goal,method,operation:tasksByLevel[track][options.level],skill,test,repair};
   }
   return Object.freeze({guide,teaching,levelGoals});
 });

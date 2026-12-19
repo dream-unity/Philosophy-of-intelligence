@@ -66,7 +66,7 @@
       <li><h3>Stage 1. Establish your baseline</h3>
         <p>Let your own stream unfold. A word, feeling, memory or sound can be enough. If nothing comes readily, imagine a familiar place and wait for one detail to catch your attention.</p></li>
       <li><h3>Stage 2. Notice patterns in the stream</h3>
-        <p><strong>${lesson.name} · ${safe(stage.name)}</strong> ${safe(shapes[stage.id])} Use what appears in your own stream. For a demonstration, select <strong>See 5 worked examples</strong>, choose a situation and predict the change. Reveal the answer to see how to compare two breaths.</p>
+        <p><strong>${lesson.name} · ${safe(stage.name)}</strong> ${safe(shapes[stage.id])} Use what appears in your own stream. For a demonstration, select <strong>5 interactive Wave examples</strong>, choose a situation and predict the change. Reveal the answer to see how to compare two breaths.</p>
         <p><strong>Inhale.</strong> ${lesson.inhale} <strong>Exhale.</strong> ${lesson.seed} Once you have an earlier breath at the chosen distance, bring that one back too. ${lesson.compare}</p>
         ${level==='advanced'?'<p>Invent your own notation. Let X stand for the earlier structure and Y for the current one. Name the operation that takes X to Y. Try a substitution, a reversal, a change in scale or an equation. Mark any missing information with ?. Reopen both expressions to check your rule.</p><p>As you exhale, keep the earlier and current patterns together while you form the comparison. You can compare those comparisons too. If one pair doubles and another halves, their rules are inverses. In your own shorthand, twice then half gives (2x) ÷ 2 = x.</p>':''}</li>
       <li><h3>Stage 3. Bring in the breath</h3>
@@ -310,7 +310,7 @@
       </div>
       <div class="wp-bar">
       <div class="wp-modes" role="group" aria-label="How to display example links">${Object.keys(modes).map(m=>button(`data-wp-mode="${m}"`,m)).join('')}</div>
-      ${button('data-wp-open aria-controls="wp-reader" aria-expanded="false"','See 5 worked examples','wp-strong')}
+      ${button('data-wp-open aria-controls="wp-reader" aria-expanded="false"','5 interactive Wave examples','wp-strong')}
       </div><div class="wp-intro"><p data-wp-intro></p>${keyHelp}</div>
       <section id="wp-reader" aria-label="Worked examples" hidden></section>`;
     const reader=pick('#wp-reader'), open=pick('[data-wp-open]');
@@ -332,10 +332,15 @@
     q('[data-next-step]').setAttribute('aria-atomic','true');
     const controls=q('[data-wp-controls]');
     const pad=q('[data-wp-pad]');
-    pad.innerHTML=`<summary>Practise with your own symbols</summary>
-      <p>${level==='advanced'?'After practising, try a line for the earlier pattern X, one for the present pattern Y and one for the rule relating them.':'Choose your own letters. Write one link, then another.'} Switch steps to keep the original and the change separate. Notes stay here until you reload or leave the page.</p>
+    const noteExample={
+      beginner:'The wall keeps warmth inside. The coat does too.',
+      intermediate:'Both coverings slow heat loss. Only one travels with what it protects.',
+      advanced:'S = sunlight, W = water left. S↑ ⇒ W↓'
+    }[level];
+    pad.innerHTML=`<summary>${level==='advanced'?'Practise with your own symbols':'My practice notes'}</summary>
+      <p>${level==='advanced'?'After practising, try a line for the earlier pattern X, one for the present pattern Y and one for the rule relating them.':level==='intermediate'?'Name the earlier link and the present link. Explain one change in their roles.':'Write a few words about one connection you remember.'} Switch steps to keep the original and the change separate. Notes stay here until you reload or leave the page.</p>
       <div class="wp-tools" role="group" aria-label="Insert a symbol">${['↑','↓','→','⇒','↔','≈','=','≠','Δ','?',...(level==='advanced'?['X','Y','−','×','÷','₁','₂','₃']:[])].map(s=>button('data-wp-symbol="'+s+'"',s)).join('')}</div>
-      <label><span data-wp-note-label></span><textarea rows="3" data-wp-note placeholder="S = sunlight, W = water left. S↑ ⇒ W↓"></textarea></label>
+      <label><span data-wp-note-label></span><textarea rows="3" data-wp-note placeholder="${safe(noteExample)}"></textarea></label>
       <details><summary>Compare my six steps</summary><div data-wp-review></div></details>`;
     const note=q('[data-wp-note]');
     const reviewArea=q('[data-wp-review]');
@@ -505,7 +510,7 @@
       if (show && !data) mountReader();
       reader.hidden=!show;
       open.setAttribute('aria-expanded',String(show));
-      open.textContent=show?'Close examples':'See 5 worked examples';
+      open.textContent=show?'Close examples':'5 interactive Wave examples';
       if(show){showCase();reader.querySelector('h3').focus({preventScroll:true});reader.scrollIntoView({block:'start'})}
       else if(restoreFocus) open.focus({preventScroll:true});
     }

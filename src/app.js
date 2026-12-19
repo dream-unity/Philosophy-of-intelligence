@@ -248,7 +248,10 @@
     const next=parts[0]==='studio'
       ? {level:practiceLevel, stage:practiceStage, mode:practiceMode}
       : readPractice(parts);
-    if(training && (nextView!=='practice' || next.stage!==practiceStage || next.level!==practiceLevel))training.pause();
+    if(training && (nextView!=='practice' || next.stage!==practiceStage || next.level!==practiceLevel)){
+      training.closeComparison?.();
+      training.pause();
+    }
     currentView=nextView;
     if(nextView==='practice'){
       practiceLevel=next.level;

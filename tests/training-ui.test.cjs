@@ -143,7 +143,7 @@ function harness(options = {}) {
     removeEventListener(type, callback) { events.get(type)?.delete(callback); }
   });
   vm.runInContext('window = globalThis;', browser);
-  for (const filename of ['practice-levels.js', 'wave-examples.js', 'wave-models.js', 'wave-practice.js', 'agency-practice.js', 'agency-map.js', 'relational-models.js', 'model-view.js', 'shape-practice.js', 'exercises.js', 'training-store.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', filename), 'utf8'), browser, { filename });
+  for (const filename of ['practice-levels.js', 'shape-lessons.js', 'wave-examples.js', 'wave-models.js', 'wave-practice.js', 'agency-practice.js', 'agency-map.js', 'relational-models.js', 'model-view.js', 'shape-practice.js', 'exercises.js', 'training-store.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', filename), 'utf8'), browser, { filename });
   if (options.loadReference) {
     const models = browser.FormRelationalModels, view = browser.FormModelView;
     browser.FormRelationalModels = undefined;
@@ -1833,12 +1833,17 @@ test('mastery, guided distances and drafts stay with the chosen level and task, 
   app.destroy();fresh.app.destroy();
 });
 
-test('the correct guided turn and six example readings follow all nine routes without changing the session',()=>{
+function rehearsals() {
+  return Object.fromEntries(['body','heart','frequency','transmutation','encode','connect','combined','open','stream']
+    .map(id=>[id,require('../src/lessons/'+id+'.js')]));
+}
+
+test('practice stays at the chosen level except during an explicit, reversible comparison in all nine routes',()=>{
   const page=harness({initialExercise:'',beforeMount(host,browser){
-    browser.FormShapeLessons=require('../src/shape-lessons.js');
+    browser.FormShapeLessons=rehearsals();
   }});
   const {q,click,app,host}=page;
-  const cases=require('../src/shape-lessons.js');
+  const cases=rehearsals();
   const tracks={signal:'body',frequency:'frequency',heart:'heart',transmutation:'transmutation',
     wave:'stream',oscillatory:'encode','oscillatory-connections':'connect','oscillatory-combined':'combined',open:'open'};
   for (const level of ['beginner','intermediate','advanced']) {
@@ -1848,25 +1853,47 @@ test('the correct guided turn and six example readings follow all nine routes wi
         app.setStage(id,route,level);
         const data=cases[track][id];
         const guide=q('.practice-guide'), examples=q('.level-examples');
-        assert.equal(examples.dataset.shapeLessons,track);
+        assert.equal(q('[data-shape-lessons]').dataset.shapeLessons,track);
         assert.equal(guide.open,false);
-        assert.equal(examples.open,false);
+        assert.equal(examples.hidden,true);
         assert.equal(q('[data-lesson-content]').children.length,0);
         guide.open=true;
         guide.dispatch('toggle');
         const turn=q('[data-guided-turn]');
         for(const t of [data.setup,...data[level]]) assert.ok(turn.textContent.includes(t),[track,id,level,t].join('/'));
         assert.equal(turn.querySelector('details').open,false);
-        click('[data-compare-jump]');
+        const dialog=q('.lesson-comparison');
+        assert.equal(dialog.open,false);
+        assert.equal(q('[data-comparison-content]').textContent,'');
+        click('[data-next-rehearsal]');
         assert.equal(guide.open,false);
-        assert.equal(examples.open,true);
-        assert.equal(examples.querySelectorAll('.lesson-response').length,6);
-        assert.equal(q('.lesson-reveal').open,false);
-        assert.deepEqual(examples.querySelectorAll('.selected-reading').map(el=>el.dataset.reading),[level,level]);
+        assert.equal(examples.hidden,false);
+        for(let j=0;j<5;j++){
+          examples.querySelector('[data-case-index="'+j+'"]').click();
+          const i=['beginner','intermediate','advanced'].indexOf(level);
+          const answer=[data[level][1],data.walk[i+2][2],data.diagnose[i+3],data.transfer[i+1],data.apply[i+2]][j];
+          assert.equal(examples.querySelectorAll('.lesson-response').length,1);
+          assert.equal(examples.querySelector('.lesson-response').textContent,answer);
+          assert.equal(q('.lesson-reveal').open,j===0);
+          const reading=q('.lesson-reveal');
+          click('[data-case-compare]');
+          assert.ok(dialog.open);
+          assert.equal(dialog.querySelectorAll('.lesson-response').length,3);
+          assert.equal(dialog.querySelector('.selected-reading').dataset.reading,level);
+          assert.equal(dialog.querySelector('.selected-reading').querySelector('.lesson-response').textContent,answer);
+          dialog.querySelector('[data-case-index="'+((j+1)%5)+'"]').click();
+          click('[data-close-comparison]');
+          assert.equal(dialog.open,false);
+          assert.equal(q('[data-comparison-content]').textContent,'');
+          assert.equal(q('.lesson-reveal'),reading);
+          for(const other of ['Beginner','Intermediate','Advanced'])if(other.toLowerCase()!==level){
+            assert.ok(!q('.lesson-tools').textContent.includes(other));
+          }
+        }
         assert.equal(host.querySelector('[data-start-orb]').textContent,'Start');
-        click('[data-lessons-practice]');
-        assert.equal(examples.open,false);
-        assert.equal(q('[data-start-orb]').focused,true);
+        click('[data-return-case]');
+        assert.equal(examples.hidden,true);
+        assert.equal(q(track==='transmutation'?'[data-start-toolbar]':'[data-start-orb]').focused,true);
         assert.equal(app.level,level);
         assert.equal(q('[data-session-state]').textContent,'Ready');
         assert.equal(page.intervals.size,0);
@@ -1885,7 +1912,7 @@ test('a delayed example cannot replace the current shape, and an interrupted req
       ++calls;
       if(calls===1) await new Promise(resolve=>{finish=resolve});
       if(calls===2) throw Error('offline');
-      if(calls===3) browser.FormShapeLessons=require('../src/shape-lessons.js');
+      if(calls===3) browser.FormShapeLessons=rehearsals();
     }};
   }});
   const {q,click}=page;
@@ -1898,7 +1925,7 @@ test('a delayed example cannot replace the current shape, and an interrupted req
   await new Promise(resolve=>setImmediate(resolve));
   q('[data-lesson-content]').querySelector('[data-lessons-retry]').click();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(q('.level-examples').querySelectorAll('.lesson-response').length,6);
+  assert.equal(q('.level-examples').querySelectorAll('.lesson-response').length,1);
   assert.ok(q('.level-examples').textContent.includes(browser.FormShapeLessons.stream.cube.setup));
   page.app.destroy();
 });
