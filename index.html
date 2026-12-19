@@ -519,6 +519,25 @@ body.pwa-offline #site-music-panel { display: none !important; }
         });
         observer.observe(panel);
       })();
+    </script><template id="nature-motion" data-online-only>
+      <script src="src/true-nature.js?v=75c4fcaf9b53"></script>
+    </template><script data-online-only>
+      // Playback never waits for the illustration. Keep the offline and
+      // installed versions, and visitors who never play, free of its cost.
+      (() => {
+        const slot = document.getElementById('nature-motion');
+        function start(event) {
+          if (event.target.id !== 'site-song') return;
+          document.removeEventListener('play', start, {capture:true});
+          const script = document.importNode(slot.content.firstElementChild, true);
+          script.onerror = () => {
+            script.remove();
+            document.addEventListener('play', start, {capture:true});
+          };
+          slot.before(script);
+        }
+        document.addEventListener('play', start, {capture:true});
+      })();
     </script>
     </div>
   </aside>

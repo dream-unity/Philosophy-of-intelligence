@@ -174,3 +174,109 @@ test('first paint has inline styles, a preview, and matching compact and large i
     assert.ok(html.includes('src="' + url + '"'));
   }
 });
+
+test('True Nature only loads its local score on play and safely retries a failed request', () => {
+  const html = source();
+  const motion = html.match(/<template id="nature-motion" data-online-only>([\s\S]*?)<\/template><script data-online-only>([\s\S]*?)<\/script>/);
+  assert.match(motion[1], /src="src\/true-nature\.js\?v=[a-f0-9]{12}"/);
+  const document = new EventTarget();
+  const loaded = [];
+  const slot = {content:{firstElementChild:{}},before(node) { loaded.push(node); }};
+  document.getElementById = () => slot;
+  document.importNode = () => ({remove() {}});
+  require('node:vm').runInNewContext(motion[2], {document});
+  const play = () => document.dispatchEvent(new Event('play'));
+  play();
+  assert.equal(loaded.length, 0, 'unrelated audio must not start the coastal animation');
+  document.id = 'site-song';
+  play();
+  assert.equal(loaded.length, 1);
+  loaded[0].onerror();
+  play();
+  play();
+  assert.equal(loaded.length, 2);
+});
+
+test('True Nature seeks by media position, sleeps when hidden and returns to the print on end', () => {
+  const script = fs.readFileSync(path.join(root,'src','true-nature.js'),'utf8');
+  const audio = Object.assign(new EventTarget(),{readyState:4,currentTime:30});
+  const document = new EventTarget(), window = new EventTarget(), motion = new EventTarget();
+  const callbacks = new Map();
+  let id = 0, observer, depth = 0, draws = 0, trace = 0;
+  const record = (...args) => {
+    for (const value of args) {
+      if (typeof value !== 'number') continue;
+      if (!Number.isFinite(value)) throw Error('invalid drawing coordinate');
+      trace = (Math.imul(trace,31) + Math.round(1000*value)) | 0;
+    }
+  };
+  const ctx = new Proxy({
+    save() {depth++;}, restore() { depth--; },
+    clearRect() {draws++;trace=0;},
+    createLinearGradient:()=>({addColorStop:record}),
+    createRadialGradient:()=>({addColorStop:record})
+  },{get:(target,key)=>target[key] ?? record});
+  const canvas = {style:{},getContext:()=>ctx,setAttribute(){}};
+  const host = {appendChild(){}, getBoundingClientRect:()=>({width:980})};
+  const frame = () => {
+    assert.equal(callbacks.size,1);
+    const [token,draw] = callbacks.entries().next().value;
+    callbacks.delete(token);
+    draw(100*id);
+    assert.equal(depth,0);
+  };
+  class Observer {
+    constructor(f){observer = visible => f([{isIntersecting:visible}]);}
+    observe(){}
+  }
+  class Path2D { moveTo(){} lineTo(){} bezierCurveTo(){} quadraticCurveTo(){} closePath(){} }
+  window.matchMedia = () => motion;
+  window.IntersectionObserver = Observer;
+  document.getElementById = () => audio;
+  document.querySelector = () => host;
+  let firstCanvas=true;
+  document.createElement = () => {
+    if (firstCanvas) { firstCanvas=false; return canvas; }
+    const scratch = new Proxy({createRadialGradient:()=>({addColorStop(){}})}, {get:(o,k)=>o[k] ?? (()=>{})});
+    return {getContext:()=>scratch};
+  };
+  require('node:vm').runInNewContext(script,{
+    document,window,Path2D,IntersectionObserver:Observer,performance,atob,devicePixelRatio:1,
+    requestAnimationFrame(f) {callbacks.set(++id,f);return id;},
+    cancelAnimationFrame(k){callbacks.delete(k);}
+  });
+  const fire = event => audio.dispatchEvent(new Event(event));
+  frame();
+  const gulls=trace;
+  frame();
+  assert.equal(draws,1,'a stalled clock cannot advance the water');
+  fire('waiting');
+  frame();
+  assert.equal(callbacks.size,0);
+  audio.paused=true;
+  fire('pause');
+  for(const t of [2,21,25,34.5,41,47,52,60,65,71,94,103,110,116,124,129,139,146,
+    156,168,184,191,197,204,211,216,226,236,257,273,30]) {
+    audio.currentTime=t;
+    fire('seeking'); fire('seeked');
+    frame();
+    assert.equal(callbacks.size,0,'a paused seek draws once');
+    if(t!==30) assert.notEqual(trace,gulls);
+  }
+  assert.equal(trace,gulls,'backward seek recreates the same flight, tide and light');
+  audio.paused=false; fire('playing'); frame();
+  observer(false);
+  assert.equal(callbacks.size,0);
+  audio.currentTime=112;
+  observer(true); frame();
+  assert.notEqual(trace,gulls);
+  motion.matches=true; motion.dispatchEvent(new Event('change'));
+  assert.ok(canvas.hidden);
+  assert.equal(callbacks.size,0);
+  motion.matches=false; motion.dispatchEvent(new Event('change')); frame();
+  audio.ended=true; fire('ended');
+  assert.equal(canvas.style.opacity,'0');
+  assert.equal(callbacks.size,0);
+  audio.ended=false; audio.currentTime=2; fire('playing'); frame();
+  assert.equal(canvas.style.opacity,'1');
+});
