@@ -199,19 +199,14 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
   });
 });
 
-test('index.html exposes Download app icon button without offline HTML download, keeps button visible after install in browser, and removes music in standalone/offline modes', async () => {
+test('homepage has no download prompt and keeps offline and standalone behaviour', async () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.match(html, /<link\b[^>]*rel="manifest"[^>]*href="manifest\.webmanifest"/i);
   assert.match(html, /<link\b[^>]*rel="apple-touch-icon"[^>]*href="assets\/apple-touch-icon\.png"/i);
-  assert.match(html, /id="download-app-button"[^>]*>[\s\S]*?<svg\b[\s\S]*?<span>Download app<\/span>/i);
-
-  // Issue 1: Verify offline HTML copy button and link are completely removed from install dialog
-  const dialogMarkup = html.match(/<dialog id="pwa-install-dialog"[\s\S]*?<\/dialog>/i)[0];
-  assert.doesNotMatch(dialogMarkup, /Download offline HTML copy/i);
-  assert.doesNotMatch(dialogMarkup, /Philosophy-of-Intelligence-Offline\.html/i);
-  assert.doesNotMatch(dialogMarkup, /<a\b/i);
-  assert.match(dialogMarkup, /id="pwa-install-confirm"[^>]*>Install app now<\/button>/i);
-
+  assert.doesNotMatch(html, /download-app-button|pwa-install-dialog|Download app/i);
+  assert.doesNotMatch(html, /portal--world|portal-connections|portal-bridge|unity-ink-ring/);
+  assert.match(html, /portal--machine/);
+  assert.match(html, /portal--maker/);
   const bootstrap = html.match(/<script id="pwa-bootstrap"[^>]*>([\s\S]*?)<\/script>/)[1];
 
   function createElement(id) {
@@ -233,19 +228,10 @@ test('index.html exposes Download app icon button without offline HTML download,
 
   function runBootstrap({ standalone = false, online = true, userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' } = {}) {
     const elements = new Map([
-      ['download-app-button', createElement('download-app-button')],
-      ['pwa-install-dialog', createElement('pwa-install-dialog')],
-      ['pwa-install-close', createElement('pwa-install-close')],
-      ['pwa-install-actions', createElement('pwa-install-actions')],
-      ['pwa-install-confirm', createElement('pwa-install-confirm')],
-      ['pwa-install-steps', createElement('pwa-install-steps')],
-      ['pwa-install-lead', createElement('pwa-install-lead')],
       ['offline-indicator', createElement('offline-indicator')],
       ['site-music-panel', createElement('site-music-panel')],
       ['site-song', createElement('site-song')]
     ]);
-    elements.get('pwa-install-actions').hidden = true;
-    elements.get('pwa-install-confirm').hidden = true;
     elements.get('offline-indicator').hidden = true;
 
     const bodyClasses = new Set();
@@ -304,23 +290,12 @@ test('index.html exposes Download app icon button without offline HTML download,
     };
   }
 
-  // 1. Browser mode (online): Download app visible, music visible, SW registered
+  // Online browser mode
   const ctx = runBootstrap({ standalone: false, online: true });
   ctx.win.dispatchEvent(new Event('load'));
   assert.equal(ctx.swRegistered.script, './sw.js');
   assert.equal(ctx.swRegistered.opts.scope, './');
-  assert.equal(ctx.elements.get('download-app-button').hidden, false);
   assert.equal(ctx.elements.get('site-music-panel').hidden, false);
-
-  // Clicking Download app without beforeinstallprompt opens iOS guidance dialog and keeps button visible
-  ctx.elements.get('download-app-button').dispatchEvent(new Event('click'));
-  assert.equal(ctx.elements.get('pwa-install-dialog').open, true);
-  assert.equal(ctx.elements.get('download-app-button').hidden, false);
-  assert.ok(ctx.elements.get('pwa-install-steps').children.some(li => /Add to Home Screen/i.test(li.textContent)));
-
-  // Close dialog
-  ctx.elements.get('pwa-install-close').dispatchEvent(new Event('click'));
-  assert.equal(ctx.elements.get('pwa-install-dialog').open, false);
 
   // Issue 2: Offline hides music panel & toggles offline indicator; returning online restores music panel
   ctx.setOnline(false);
@@ -335,34 +310,14 @@ test('index.html exposes Download app icon button without offline HTML download,
   assert.equal(ctx.elements.get('site-music-panel').hidden, false);
   assert.equal(ctx.bodyClasses.has('pwa-offline'), false);
 
-  // Issue 1 & 3: Capturing beforeinstallprompt reveals Install app now inside dialog;
-  // accepting install AND firing appinstalled in browser keeps Download app button visible!
-  let prompted = false;
-  const bip = new Event('beforeinstallprompt');
-  bip.preventDefault = () => {};
-  bip.prompt = async () => { prompted = true; };
-  bip.userChoice = Promise.resolve({ outcome: 'accepted' });
-  ctx.win.dispatchEvent(bip);
-  ctx.elements.get('download-app-button').dispatchEvent(new Event('click'));
-  assert.equal(ctx.elements.get('pwa-install-dialog').open, true);
-  assert.equal(ctx.elements.get('pwa-install-confirm').hidden, false);
-  assert.equal(ctx.elements.get('download-app-button').hidden, false);
-
-  ctx.elements.get('pwa-install-confirm').dispatchEvent(new Event('click'));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(prompted, true);
-  assert.equal(ctx.elements.get('pwa-install-dialog').open, false);
-  assert.equal(ctx.elements.get('download-app-button').hidden, false, 'Download app button must remain visible in browser after install');
   assert.equal(ctx.bodyClasses.has('pwa-standalone'), false, 'Browser tab must not be marked standalone after install');
 
   ctx.win.dispatchEvent(new Event('appinstalled'));
-  assert.equal(ctx.elements.get('download-app-button').hidden, false, 'Download app button must remain visible after appinstalled event');
   assert.equal(ctx.elements.get('site-music-panel').hidden, false, 'Browser music player stays visible in browser tab');
 
-  // Issue 2: Installed standalone PWA hides Download app AND completely removes music player even when online
+  // Standalone mode keeps music hidden.
   const standaloneCtx = runBootstrap({ standalone: true, online: true });
   assert.equal(standaloneCtx.bodyClasses.has('pwa-standalone'), true);
-  assert.equal(standaloneCtx.elements.get('download-app-button').hidden, true);
   assert.equal(standaloneCtx.elements.get('site-music-panel').hidden, true);
   assert.equal(standaloneCtx.elements.get('site-song').removed, true);
 

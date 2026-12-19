@@ -42,7 +42,7 @@
   <template id="practice-base-style" data-local-assets>
     <link rel="stylesheet" href="src/training.css?v=ed1797f23180">
   </template>
-  <link rel="stylesheet" href="src/landing.css?v=2fce75f48ba9">
+  <link rel="stylesheet" href="src/landing.css?v=a060d4078c34">
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
   <style id="practice-level-choices">
@@ -188,17 +188,6 @@
   </header>
 
   <main id="main" tabindex="-1">
-    <nav class="home-download-nav" aria-label="App download" data-online-only>
-      <button type="button" id="download-app-button" class="download-app-btn" aria-label="Download app">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-          <rect x="4" y="2.5" width="16" height="19" rx="2" />
-          <path d="M12 6.5v7.5" />
-          <path d="M8.75 11.25 12 14.5l3.25-3.25" />
-          <path d="M8.5 17.75h7" />
-        </svg>
-        <span>Download app</span>
-      </button>
-    </nav>
     <section id="view-journey" class="view journey-view">
       <div class="portal-page">
         <div class="portal-hero">
@@ -212,35 +201,10 @@
               document.querySelector('.portal-image').loading = 'eager';
             }
           </script>
-          <svg class="portal-connections" viewBox="0 0 1254 1254" aria-hidden="true" focusable="false">
-            <defs>
-              <path id="portal-bridge-curve" d="M354 755 C359 813 448 831 540 866" />
-              <marker id="portal-bridge-arrow" viewBox="-1 -11 27 22" refX="24" refY="0" markerWidth="27" markerHeight="22" markerUnits="userSpaceOnUse" orient="auto-start-reverse" overflow="visible">
-                <path class="bridge-arrow" d="M0 -8 L24 0 L0 8 L7 0 Z" />
-                <path class="bridge-arrow-etch" d="M7 -4 L19 0 L7 4" />
-              </marker>
-              <!-- One engraved bridge, reflected about the shared portal axis. -->
-              <g id="portal-bridge" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                <use class="bridge-wash" href="#portal-bridge-curve" />
-                <path class="bridge-rail" d="M349 755 C354 816 443 835 538 871 M359 755 C364 809 453 827 542 861" />
-                <path class="bridge-sketch" d="M350 768 C357 815 431 832 481 851 M378 789 C412 818 489 837 529 854 M405 815 L445 834 M491 853 L530 869" />
-                <path class="bridge-hatching" d="M373 789 L366 797 M377 793 L371 801 M381 796 L377 803 M421 817 L417 825 M427 820 L423 828 M433 822 L430 829 M482 839 L478 848 M488 842 L485 849 M494 844 L491 852" />
-                <use class="bridge-spine" href="#portal-bridge-curve" marker-start="url(#portal-bridge-arrow)" marker-end="url(#portal-bridge-arrow)" />
-              </g>
-            </defs>
-            <use href="#portal-bridge" />
-            <use href="#portal-bridge" transform="translate(1252 0) scale(-1 1)" />
-          </svg>
           <!-- Blank parchment covers the lettering embedded in the original engraving. -->
           <div class="portal portal-card portal--machine" aria-hidden="true"><span class="portal-caption"></span></div>
           <div class="portal portal-card portal--maker" aria-hidden="true"><span class="portal-caption"></span></div>
           <div class="portal portal-card portal--unity"><span class="portal-caption"><img class="portal-eye" loading="lazy" decoding="async" src="assets/etched-eye.webp?v=8f1f9c0a48b0" width="480" height="480" alt="Hand-etched graphite eye filling the central circle" draggable="false" /></span></div>
-          <div class="portal portal-card portal--world">
-            <span class="unity-guide-ring" aria-hidden="true"></span>
-            <img loading="lazy" decoding="async" class="unity-ink-ring ink-cross" src="assets/archive-ring.webp?v=ecb8f106fb55" width="414" height="414" alt="" draggable="false" />
-            <img loading="lazy" decoding="async" class="unity-ink-ring" src="assets/archive-ring.webp?v=ecb8f106fb55" width="414" height="414" alt="" draggable="false" />
-            <span class="portal-caption" aria-hidden="true"></span>
-          </div>
         </div>
   <details id="site-music-panel" class="site-music-panel" open>
   <summary>Music</summary>
@@ -619,36 +583,11 @@
       handleRoute();
     })();
   </script>
-  <dialog id="pwa-install-dialog" class="pwa-install-dialog" aria-labelledby="pwa-install-title" data-online-only>
-    <div class="pwa-install-dialog-head">
-      <h2 id="pwa-install-title">Install Philosophy of Intelligence</h2>
-      <button type="button" id="pwa-install-close" class="pwa-install-close" aria-label="Close install dialog">×</button>
-    </div>
-    <p id="pwa-install-lead" class="pwa-install-lead">Install Philosophy of Intelligence on your device for full offline practice — shapes, relational models, breath guide, and your private archive.</p>
-    <ol id="pwa-install-steps" class="pwa-install-steps">
-      <li>Open your browser menu or look for the install icon in the address bar.</li>
-      <li>Choose <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</li>
-      <li>Launch Philosophy of Intelligence directly from your home screen or desktop, even offline.</li>
-    </ol>
-    <div id="pwa-install-actions" class="pwa-install-actions" hidden>
-      <button type="button" id="pwa-install-confirm" class="pwa-install-primary" hidden>Install app now</button>
-    </div>
-    <p class="pwa-install-note">Includes Philosophy of Intelligence practice, theory, and archive only. Your saved notes stay private on this device.</p>
-  </dialog>
   <aside id="offline-indicator" class="offline-indicator" role="status" aria-live="polite" hidden data-online-only>Offline — saved app active on this device.</aside>
   <script id="pwa-bootstrap" data-online-only>
     (() => {
-      const downloadBtn = document.getElementById('download-app-button');
-      const dialog = document.getElementById('pwa-install-dialog');
-      const closeBtn = document.getElementById('pwa-install-close');
-      const actionsEl = document.getElementById('pwa-install-actions');
-      const confirmBtn = document.getElementById('pwa-install-confirm');
-      const stepsEl = document.getElementById('pwa-install-steps');
-      const leadEl = document.getElementById('pwa-install-lead');
       const offlineBadge = document.getElementById('offline-indicator');
       const musicPanel = document.getElementById('site-music-panel');
-
-      let deferredPrompt = null;
 
       function isStandaloneMode() {
         const mediaStandalone = typeof window.matchMedia === 'function' && (
@@ -659,14 +598,6 @@
         );
         const referrerStandalone = /^android-app:\/\//i.test(document.referrer || '');
         return Boolean(mediaStandalone || window.navigator.standalone === true || referrerStandalone);
-      }
-
-      function detectPlatform() {
-        const ua = navigator.userAgent || '';
-        const isIos = /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && Number(navigator.maxTouchPoints || 0) > 1);
-        if (isIos) return 'ios';
-        if (/Android/i.test(ua)) return 'android';
-        return 'desktop';
       }
 
       function syncMusicVisibility() {
@@ -688,7 +619,6 @@
           document.documentElement.classList.toggle('pwa-standalone', standalone);
         }
         document.body.classList.toggle('pwa-standalone', standalone);
-        if (downloadBtn) downloadBtn.hidden = standalone;
         syncMusicVisibility();
       }
 
@@ -702,111 +632,7 @@
         syncMusicVisibility();
       }
 
-      function syncInstallConfirmButton() {
-        const canPrompt = Boolean(deferredPrompt);
-        if (confirmBtn) confirmBtn.hidden = !canPrompt;
-        if (actionsEl) actionsEl.hidden = !canPrompt;
-      }
-
-      function populateInstallGuide() {
-        if (!stepsEl || !leadEl) return;
-        const platform = detectPlatform();
-        const items = platform === 'ios'
-          ? [
-              'Tap the Share icon at the bottom or top of Safari.',
-              'Scroll down and tap "Add to Home Screen".',
-              'Tap "Add" to keep Philosophy of Intelligence on your home screen for offline use.'
-            ]
-          : platform === 'android'
-            ? [
-                'Tap the browser menu icon in the top-right corner.',
-                'Choose "Install app" or "Add to Home screen".',
-                'Confirm to launch Philosophy of Intelligence as a standalone offline app.'
-              ]
-            : [
-                'Click the install icon in your browser address bar, or open the browser menu.',
-                'Choose "Install Philosophy of Intelligence" (or "Add to Dock" in Safari).',
-                'Confirm to launch Philosophy of Intelligence directly from your desktop or home screen, even offline.'
-              ];
-        stepsEl.textContent = '';
-        for (const text of items) {
-          const li = document.createElement('li');
-          li.textContent = text;
-          stepsEl.appendChild(li);
-        }
-        syncInstallConfirmButton();
-      }
-
-      function openInstallDialog() {
-        populateInstallGuide();
-        if (dialog && typeof dialog.showModal === 'function') {
-          if (!dialog.open) dialog.showModal();
-        } else if (dialog) {
-          dialog.setAttribute('open', '');
-        }
-      }
-
-      function closeInstallDialog() {
-        if (!dialog) return;
-        if (typeof dialog.close === 'function' && dialog.open) dialog.close();
-        else dialog.removeAttribute('open');
-      }
-
-      async function triggerNativeInstall() {
-        if (!deferredPrompt) {
-          openInstallDialog();
-          return;
-        }
-        const promptEvent = deferredPrompt;
-        deferredPrompt = null;
-        syncInstallConfirmButton();
-        try {
-          await promptEvent.prompt();
-          const outcome = await promptEvent.userChoice;
-          if (outcome && outcome.outcome === 'accepted') {
-            closeInstallDialog();
-          }
-        } catch {
-          openInstallDialog();
-        } finally {
-          syncStandaloneState();
-        }
-      }
-
-      window.addEventListener('beforeinstallprompt', event => {
-        event.preventDefault();
-        deferredPrompt = event;
-        syncInstallConfirmButton();
-        syncStandaloneState();
-      });
-
-      window.addEventListener('appinstalled', () => {
-        deferredPrompt = null;
-        syncInstallConfirmButton();
-        closeInstallDialog();
-        syncStandaloneState();
-      });
-
-      if (downloadBtn) {
-        downloadBtn.addEventListener('click', () => {
-          openInstallDialog();
-        });
-      }
-
-      if (confirmBtn) {
-        confirmBtn.addEventListener('click', triggerNativeInstall);
-      }
-
-      if (closeBtn) {
-        closeBtn.addEventListener('click', closeInstallDialog);
-      }
-
-      if (dialog) {
-        dialog.addEventListener('click', event => {
-          if (event.target === dialog) closeInstallDialog();
-        });
-      }
-
+      window.addEventListener('appinstalled', syncStandaloneState);
       window.addEventListener('online', syncOnlineState);
       window.addEventListener('offline', syncOnlineState);
       if (typeof window.matchMedia === 'function') {

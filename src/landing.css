@@ -4,7 +4,7 @@ body[data-view="practice"] .site-music-panel>summary{display:list-item;cursor:po
 body[data-view="practice"] .site-music-panel .site-music{margin-top:0;margin-bottom:8px}
 
 /* Original artwork and portal composition from the owner's dream-unity/one.
-   Labels are live HTML. The matching paper captions cover the raster labels. */
+   Matching paper covers the lettering in the source artwork. */
 :root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
 body { background: #ebe4d5 url("../assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
 body::before, body::after { display: none; }
@@ -26,27 +26,18 @@ body[data-view="journey"] .skip-link { display: none; }
 .portal--machine { --x: 28.229665%; --y: 50%; --diameter: 20.414673%; z-index: 2; }
 .portal--unity { --x: 49.920255%; --y: 48.165869%; --diameter: 29.665072%; z-index: 2; }
 .portal--maker { --x: 71.69059%; --y: 50%; --diameter: 20.414673%; z-index: 2; }
-/* The lower portal shares the centre ring's axis and clears its lower rim.
-   Its smaller footprint leaves more paper between it and the outer ink band. */
-.portal--world { --x: 49.920255%; --y: 74%; --diameter: 17%; z-index: 2; }
 .portal-caption { position: absolute; left: 50%; top: 50%; display: grid; place-content: center; width: 50.78125%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: #ebe4d5 url("../assets/parchment-texture.svg") repeat; background-size: 21.37161cqw 21.37161cqw; color: #302b23; font-size: clamp(11px, 2.05cqw, 26px); line-height: 1.15; text-align: center; pointer-events: none; }
 /* The eye contains transparent graphite ink so the original paper shows through. */
 .portal--unity .portal-caption { top: 56.182796%; width: 56.989247%; place-content: normal; place-items: center; overflow: hidden; clip-path: circle(50%); }
 .portal-eye { position: absolute; left: 50%; top: 50%; display: block; width: 107%; max-width: none; height: 107%; transform: translate(-50%, -50%); aspect-ratio: 1; object-fit: contain; user-select: none; pointer-events: none; }
-.portal--world .portal-caption { width: 61%; font-size: clamp(11px, 2.05cqw, 26px); }
-.unity-ink-ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
-.ink-cross { rotate: 90deg; }
-.unity-guide-ring { position: absolute; inset: 3%; border: 1px solid #71634e; border-radius: 50%; opacity: .7; }
-/* Static ink bridges share the artwork's coordinate system. Their mirrored
-   pen strokes and two arrowheads stay crisp without adding animation work. */
-.portal-connections { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; color: #4b4234; pointer-events: none; }
-.bridge-wash { stroke-width: 11; opacity: .12; }
-.bridge-rail { stroke-width: 1.35; opacity: .65; }
-.bridge-sketch { stroke-width: .85; opacity: .44; }
-.bridge-hatching { stroke-width: .9; opacity: .55; }
-.bridge-spine { stroke-width: 2.4; opacity: .94; }
-.bridge-arrow { fill: currentColor; stroke: none; }
-.bridge-arrow-etch { fill: none; stroke: #e4dccb; stroke-width: .85; opacity: .8; }
+/* Match the grain scale of the page, with a faint shadow inside each ink rim. */
+.portal--machine .portal-caption, .portal--maker .portal-caption {
+  background-size: 268px 268px;
+  background-position: 15% 32%;
+  filter: brightness(.84) contrast(1.55) saturate(.8);
+  box-shadow: inset 0 .22cqw .62cqw #49391e33, inset 0 0 .25cqw #5f4a2b2b;
+}
+.portal--maker .portal-caption { background-position: 76% 59%; }
 /* The introduction sits to the left of the symbol on wide screens. */
 .creation-intro { flex: none; width: min(calc(100% - 40px), 440px); margin: 28px auto; color: var(--ink); font-family: var(--serif); font-size: 16px; line-height: 1.65; text-align: center; text-wrap: pretty; }
 .creation-intro::before { content: ""; display: block; width: 72px; height: 1px; margin: 0 auto 20px; background: linear-gradient(to right, transparent, #8b795c, transparent); }
@@ -68,7 +59,6 @@ body[data-view="journey"] .skip-link { display: none; }
   .practice-resources { width: calc(100% - 40px); }
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-@media (max-width: 420px) { .portal--machine .portal-caption, .portal--maker .portal-caption { width: 64%; } .portal--world .portal-caption { width: 67%; } .portal-title { letter-spacing: .2em; padding-left: .2em; } }
 
 @media (max-width: 600px) {
   .portal-title { font-size: clamp(8px, 1.65cqw, 12px); letter-spacing: .18em; }
@@ -180,7 +170,6 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
   }
   .portal-title { font-size: 1.65cqw; letter-spacing: .3em; padding-left: .3em; }
   .portal-caption { width: 50.78125%; font-size: 2.05cqw; }
-  .portal--world .portal-caption { width: 61%; font-size: 2.05cqw; }
 }
 
 .home-game-nav {
@@ -218,18 +207,6 @@ body:not([data-view="journey"]) .home-game-nav,
 }
 @media print { .home-game-nav { display: none; } }
 
-/* Top-right "Download app" icon button on the front home page */
-.home-download-nav {
-  position: relative;
-  z-index: 5;
-  width: min(100%, 1800px);
-  margin-inline: auto;
-}
-body:not([data-view="journey"]) .home-download-nav,
-html.pwa-standalone .home-download-nav,
-body.pwa-standalone .home-download-nav,
-.opening-practice .home-download-nav { display: none; }
-
 /* Remove online music player completely in the installed PWA and when offline */
 html.pwa-standalone #site-music-panel,
 body.pwa-standalone #site-music-panel,
@@ -262,7 +239,6 @@ body.pwa-offline .universe-tattoo {
 }
 
 @media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen), (display-mode: window-controls-overlay) {
-  .home-download-nav,
   #site-music-panel {
     display: none !important;
   }
@@ -274,155 +250,7 @@ body.pwa-offline .universe-tattoo {
     margin-bottom: 0;
   }
 }
-.download-app-btn {
-  position: absolute;
-  z-index: 5;
-  inset-block-start: clamp(10px, 1.5vw, 22px);
-  inset-inline-end: clamp(12px, 2.4vw, 42px);
-  display: inline-flex;
-  align-items: center;
-  gap: .5em;
-  min-height: 44px;
-  padding: .4em .95em;
-  border: 1px solid #796f59;
-  border-radius: 2px;
-  background: #efe8d9;
-  box-shadow: inset 0 0 0 2px #efe8d9, inset 0 0 0 3px #b5aa93, 0 1px 2px rgb(48 43 35 / 8%);
-  color: #302b23;
-  font: 600 clamp(13px, 1.02vw, 15px)/1.15 Georgia, "Palatino Linotype", serif;
-  letter-spacing: .02em;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-.download-app-btn:hover {
-  background: #e5ddc9;
-  border-color: #5b523f;
-  color: #1c1914;
-}
-.download-app-btn:active {
-  transform: translateY(1px);
-}
-.download-app-btn:focus-visible {
-  outline: 3px solid #244b40;
-  outline-offset: 3px;
-}
-.download-app-btn svg {
-  width: 1.25em;
-  height: 1.25em;
-  flex: none;
-}
-@media screen and (max-width: 740px) {
-  .home-download-nav {
-    height: 58px;
-  }
-  .download-app-btn {
-    inset-block-start: 10px;
-    inset-inline-end: 12px;
-    min-height: 42px;
-    padding: .35em .8em;
-    font-size: 13px;
-  }
-}
-@media print {
-  .home-download-nav,
-  .offline-indicator,
-  .pwa-install-dialog { display: none; }
-}
-
-/* Install guidance modal */
-.pwa-install-dialog {
-  width: min(calc(100% - 28px), 440px);
-  margin: auto;
-  padding: 24px 24px 22px;
-  border: 1px solid #796f59;
-  border-radius: 3px;
-  background: #f3ede0;
-  box-shadow: inset 0 0 0 3px #f3ede0, inset 0 0 0 4px #c2b79f, 0 18px 44px rgb(48 43 35 / 26%);
-  color: #302b23;
-  font-family: Georgia, "Palatino Linotype", serif;
-}
-.pwa-install-dialog::backdrop {
-  background: rgb(42 37 29 / 48%);
-}
-.pwa-install-dialog-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-.pwa-install-dialog-head h2 {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: #2b271f;
-}
-.pwa-install-close {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid #9d927b;
-  border-radius: 2px;
-  background: #efe8d9;
-  color: #302b23;
-  font: 400 22px/1 Georgia, serif;
-  cursor: pointer;
-}
-.pwa-install-close:hover { background: #e5ddc9; }
-.pwa-install-close:focus-visible { outline: 3px solid #244b40; outline-offset: 2px; }
-.pwa-install-lead {
-  margin: 0 0 14px;
-  font-size: 15px;
-  line-height: 1.55;
-  color: #464034;
-}
-.pwa-install-steps {
-  margin: 0 0 18px;
-  padding-left: 20px;
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: #302b23;
-}
-.pwa-install-steps li { margin-bottom: 6px; }
-.pwa-install-steps li:last-child { margin-bottom: 0; }
-.pwa-install-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-.pwa-install-actions[hidden] {
-  display: none;
-}
-.pwa-install-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 42px;
-  padding: 8px 18px;
-  border: 1px solid #302b23;
-  border-radius: 2px;
-  background: #302b23;
-  color: #f6f1e6;
-  font: 600 14px/1.2 Georgia, serif;
-  text-decoration: none;
-  cursor: pointer;
-}
-.pwa-install-primary:hover { background: #1f1c16; }
-.pwa-install-primary:focus-visible { outline: 3px solid #244b40; outline-offset: 2px; }
-.pwa-install-note {
-  margin: 14px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid #cfc5b0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: #5d5748;
-}
+@media print { .offline-indicator { display: none; } }
 
 /* Subtle offline status notice */
 .offline-indicator {
