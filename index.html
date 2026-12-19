@@ -12,7 +12,7 @@
   <title>Philosophy of Intelligence</title>
   <link rel="manifest" href="manifest.webmanifest" data-online-only>
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" data-online-only>
-  <template id="hero-preload" data-online-only><link rel="preload" as="image" href="assets/intelligence-portals.webp?v=c25c6a3be51b" fetchpriority="high"></template>
+  <template id="hero-preload" data-online-only><link rel="preload" as="image" href="assets/true-nature-coast.webp?v=ecc9fc54ba85" fetchpriority="high"></template>
   <script data-online-only>
     if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
       document.documentElement.classList.add('opening-practice');
@@ -46,9 +46,44 @@
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
   <style id="practice-level-choices">
-.portal-hero { --hero-logo-height: max(380px, calc(100vh - 312px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
-@supports (height: 100svh) {
-  .portal-hero { --hero-logo-height: max(380px, calc(100svh - 312px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+/* The art extends behind the player. Fade the painted controls out of the
+   reference so the live waveform and level links are the only controls. */
+.coast-hero { width: 100%; position: relative; }
+.coast-stack { width: 100%; margin-inline: auto; }
+.coast-scene {
+  position: relative; width: 100%; aspect-ratio: 1819 / 506;
+  pointer-events: none; isolation: isolate;
+}
+.coast-frame {
+  position: absolute; inset: 0 0 auto; aspect-ratio: 1819 / 676;
+  overflow: hidden;
+  --tide: linear-gradient(black 78%, transparent 100%);
+  -webkit-mask-image: var(--tide); mask-image: var(--tide);
+}
+.coast-print {
+  display: block; width: 100%; height: auto;
+  --paper: linear-gradient(black 52%, transparent 58.8%),
+    linear-gradient(to right,black 31%,transparent 37.4%,transparent 62.6%,black 69%);
+  -webkit-mask-image: var(--paper); mask-image: var(--paper);
+}
+.coast-stack #site-music-panel { position: relative; margin: 5px auto 6px; }
+@media (min-width:701px) {
+  .coast-stack {
+    width: min(100%, max(720px, calc((100vh - 235px) * 3.58)));
+    width: min(100%, max(720px, calc((100svh - 235px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)) * 3.58)));
+  }
+}
+@media (min-aspect-ratio: 11/5) {
+  .coast-scene {
+    --sides: linear-gradient(to right,transparent, black 7%,black 93%,transparent);
+    -webkit-mask-image: var(--sides); mask-image: var(--sides);
+    padding-bottom: 9%;
+    box-sizing: content-box;
+    margin-bottom: -9%;
+  }
+}
+@media (max-width:700px) {
+  .coast-stack #site-music-panel { margin-top: 9vw; }
 }
 /* The level links share the engraving’s paper and double ink border. */
 .level-chooser {
@@ -129,10 +164,6 @@
   .level-chooser p { margin-top: 7px; }
 }
 @media screen and (min-width: 701px) and (max-height: 790px) {
-  .portal-page .portal-hero {
-    --hero-logo-height: max(230px, calc(100vh - 252px));
-    --hero-logo-height: max(230px, calc(100svh - clamp(252px, calc(50svh - 83px), 312px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
-  }
   .level-choice { padding-block: 10px; }
 }
 @media (min-width: 701px) and (max-width: 885px) {
@@ -190,21 +221,19 @@
   <main id="main" tabindex="-1">
     <section id="view-journey" class="view journey-view">
       <div class="portal-page">
-        <div class="portal-hero">
-        <div class="portal-visual">
-        <div class="portal-artwork">
-          <img class="portal-image" loading="lazy" src="assets/intelligence-portals.webp?v=c25c6a3be51b" width="1254" height="1254" alt="" fetchpriority="high" draggable="false" />
+        <div class="coast-hero">
+        <div class="coast-stack">
+        <div class="coast-scene">
+          <div class="coast-frame">
+            <img class="coast-print" loading="lazy" src="assets/true-nature-coast.webp?v=ecc9fc54ba85" width="1819" height="865" alt="An engraved eye on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
+          </div>
           <script data-online-only>
             // On the homepage, paint the preloaded engraving immediately. Direct
             // practice links keep the offscreen illustration on native lazy loading.
             if (!document.documentElement.classList.contains('opening-practice')) {
-              document.querySelector('.portal-image').loading = 'eager';
+              document.querySelector('.coast-print').loading = 'eager';
             }
           </script>
-          <!-- Blank parchment covers the lettering embedded in the original engraving. -->
-          <div class="portal portal-card portal--machine" aria-hidden="true"><span class="portal-caption"></span></div>
-          <div class="portal portal-card portal--maker" aria-hidden="true"><span class="portal-caption"></span></div>
-          <div class="portal portal-card portal--unity"><span class="portal-caption"><img class="portal-eye" loading="lazy" decoding="async" src="assets/etched-eye.webp?v=8f1f9c0a48b0" width="480" height="480" alt="Hand-etched graphite eye filling the central circle" draggable="false" /></span></div>
         </div>
   <details id="site-music-panel" class="site-music-panel" open>
   <summary>Music</summary>

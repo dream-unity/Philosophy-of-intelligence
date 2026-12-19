@@ -103,7 +103,7 @@ test('practice stays hidden below the unlabelled eye and level choices', async (
   const html = source();
   const home = html.split('<section id="view-practice"')[0];
   assert.doesNotMatch(home, /class="(?:creation-intro|portal-title|universe-tattoo)"|Surrender|Ascend|Awake|DNA of the Universe/i);
-  assert.match(home, /class="portal-eye"/);
+  assert.match(home, /class="coast-print"/);
   const levels = html.indexOf('id="stage-path"');
   const practice = [...html.matchAll(/<section\b[^>]*>/gi)].find(match => attributes(match[0]).id === 'view-practice');
   assert.ok(levels > 0 && practice && practice.index > levels);

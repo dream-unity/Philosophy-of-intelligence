@@ -40,7 +40,7 @@ test('PWA path exclusion strictly excludes Common Earth and server metadata whil
     '/manifest.webmanifest',
     '/styles.css?v=abc',
     '/src/app.js',
-    '/assets/intelligence-portals.webp',
+    '/assets/true-nature-coast.webp',
     '/assets/pwa-512x512.png',
     '/deneuraliser/',
     '/hidden/'
@@ -205,8 +205,8 @@ test('homepage has no download prompt and keeps offline and standalone behaviour
   assert.match(html, /<link\b[^>]*rel="apple-touch-icon"[^>]*href="assets\/apple-touch-icon\.png"/i);
   assert.doesNotMatch(html, /download-app-button|pwa-install-dialog|Download app/i);
   assert.doesNotMatch(html, /portal--world|portal-connections|portal-bridge|unity-ink-ring/);
-  assert.match(html, /portal--machine/);
-  assert.match(html, /portal--maker/);
+  assert.match(html, /true-nature-coast/);
+  assert.doesNotMatch(html, /portal--machine|portal--maker/);
   const bootstrap = html.match(/<script id="pwa-bootstrap"[^>]*>([\s\S]*?)<\/script>/)[1];
 
   function createElement(id) {
