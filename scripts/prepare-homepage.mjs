@@ -27,10 +27,39 @@ function openingPlaces(directory){
   return JSON.stringify(pins.map(pin=>({...pin,story:nav.scenario(pin.place)}))).replaceAll('<','\\u003c');
 }
 
+// Keep the initial controls and the fully loaded practice UI identical.
+// The template is inert until a level is chosen. Its IDs have a separate
+// prefix so later drawings in the exercise can start at geometry 1.
+export function practiceNavigation() {
+  const runtime = {};
+  for (const file of ['geometry', 'shape-practice', 'training']) {
+    runInNewContext(readFileSync(resolve(root, 'src', file + '.js'), 'utf8'), runtime);
+  }
+  const stages = runtime.FormShapePractice.STAGES;
+  const icons = stages.map(stage => runtime.FormGeometry.miniIcon(stage.id, 54)
+    .replace(/form-geometry-(?=\d)/g, 'picker-geometry-'));
+  return runtime.FormTraining.navigationHTML(stages, icons);
+}
+
 // The three level links are native HTML. Shapes belong to the selected task.
 export function preparePracticeHome() {
   const path = resolve(root, 'index.html');
-  writeFileSync(path, versionAssets(readFileSync(path, 'utf8'), root));
+  const html = readFileSync(path, 'utf8').replace(
+    /(<template id="practice-navigation" data-online-only>)[\s\S]*?<\/template>/,
+    (_, tag) => tag + '<div data-practice-surface>' + practiceNavigation() + '</div></template>'
+  );
+  const page = versionAssets(html, root);
+  writeFileSync(path, page);
+
+  // Reuse the exact requests the page makes. Installing unversioned copies
+  // forces a second download and leaves first-time offline opens mismatched.
+  const files = new Map(Array.from(page.matchAll(/(?:src|href)="([^"?]+)(\?v=[a-f0-9]{12})"/g),
+    ([, file, version]) => ['/' + file, version]));
+  const worker = resolve(root, 'sw.js');
+  const source = readFileSync(worker, 'utf8').replace(/const PRECACHE_URLS = \[[\s\S]*?\];/, list =>
+    list.replace(/'(\/[^'?]*)(?:\?v=[a-f0-9]{12})?'/g, (_, file) => "'" + file + (files.get(file) || '') + "'"));
+  const release = createHash('sha256').update(page).digest('hex').slice(0, 12);
+  writeFileSync(worker, source.replace(/const CACHE_NAME = '[^']+';/, "const CACHE_NAME = 'poi-app-v12-" + release + "';"));
 }
 
 export function prepareHomepage() {

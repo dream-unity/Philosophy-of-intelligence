@@ -38,7 +38,6 @@
   <style id="home-visibility">body[data-view="journey"] .site-header, body[data-view="journey"] .site-footer, body[data-view="journey"] .skip-link { display: none; }</style>
   <style>
     .opening-practice #view-journey {display:none}
-    .opening-practice #view-practice[hidden], .opening-practice #practice-loading[hidden] {display:block!important}
     #practice-loading {margin:2rem auto;padding:0 1rem;text-align:center;font-family:var(--serif)}
   </style>
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=69d49b562939">
@@ -1471,9 +1470,9 @@ document.addEventListener('play',start,{capture:true});
     </section>
 
     <section id="view-practice" class="view practice-view" aria-label="Unity Psiduction practice" tabindex="-1" hidden>
-      <div id="practice-loading" hidden><span role="status">Opening practice…</span> <button type="button" id="practice-retry" hidden>Try again</button> <a href="#stage-path">Back to levels</a></div>
       <div id="open-streaming-root" hidden></div>
       <div id="training-root"></div>
+      <div id="practice-loading" hidden><span role="status">Opening practice…</span> <button type="button" id="practice-retry" hidden>Try again</button> <a href="#stage-path">Back to levels</a></div>
     </section>
 
     <div id="practice-resources" class="practice-resources" hidden>
@@ -1582,6 +1581,155 @@ document.addEventListener('play',start,{capture:true});
 <li><a href="https://pubmed.ncbi.nlm.nih.gov/33658191/" target="_blank" rel="noopener noreferrer">Wagner et al. (2021) · Method of loci and memory</a></li>
 </ul>
 </template>
+  <template id="practice-navigation-style" data-online-only>
+    <style id="first-navigation">
+/* First-tap layout while the full practice styles are in flight. */
+#view-practice {max-width:1320px;margin:auto;padding:max(10px,env(safe-area-inset-top)) 5% 0;outline:none;scroll-margin-top:0}
+#view-practice::before {display:none}
+#training-root {max-width:1080px;margin:auto;padding:12px 0 0;--line:#bcb29c;--muted:#706858}
+#training-root .training-topline {display:flex;align-items:center;justify-content:space-between;gap:24px;margin:0 0 6px}
+#training-root .back-link {display:inline-flex;align-items:center;min-height:44px;color:#463e30;font:16px var(--serif);text-decoration:none}
+#training-root .current-level {font:600 14px/1.25 var(--serif);text-transform:uppercase;letter-spacing:.13em;color:#224e49}
+#training-root .training-category-title {margin:0 0 14px;text-align:center;color:#2b271f;font:600 clamp(19px,2.2vw,27px)/1.25 "Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;letter-spacing:.22em;text-indent:.22em;text-transform:uppercase}
+#training-root .training-exercises {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:16px;border:1px solid #a29882;border-radius:4px;overflow:hidden}
+#training-root [data-exercise] {border:0;min-height:44px;color:inherit;cursor:pointer;text-align:center;font:16px/1.3 var(--serif);padding:11px 7px;background:#fffaf42b}
+#training-root .training-exercises button+button {border-left:1px solid #b9b298}
+#training-root [data-exercise][aria-pressed=true] {color:#fffbf1;background:#284c46;box-shadow:none}
+#training-root button {touch-action:manipulation}
+#training-root button:focus-visible {outline:2px solid #8b4b23;outline-offset:-3px}
+#training-root .training-shape-picker {display:flex;align-items:center;gap:12px;font:15px/1.6 var(--serif);color:var(--muted)}
+#training-root [data-shape] {border-radius:2px}
+#practice-loading a {display:none}
+@media(max-width:900px){
+  #training-root .training-shape-picker {font-size:0;gap:0}
+  #training-root .training-shape-picker select {max-width:195px;margin:0}
+}
+@media(max-width:850px){#training-root [data-exercise]{font-size:clamp(14px,2vw,16px)}}
+@media(max-width:700px){#training-root .training-exercises button{font-size:clamp(11px,2.2vw,14px);padding:8px 4px;overflow-wrap:anywhere}}
+@media(max-width:600px){
+  #view-practice{padding-inline:20px}
+  #training-root .training-exercises{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #training-root .training-exercises button:nth-child(odd){border-left:0}
+  #training-root .training-exercises button:nth-child(5){grid-column:1/-1}
+  #training-root .training-exercises button:nth-child(n+3){border-top:1px solid #b9b298}
+}
+.shape-path {padding-bottom:12px;border-bottom:1px solid var(--line);margin:auto}
+.shape-path-heading,.shape-result {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.shape-path-heading {margin-bottom:8px}
+#training-root .shape-path-heading [data-shape] {font:16px/1.3 var(--serif);width:218px;min-height:40px;padding:7px 6px;background:#fff9ed54;border:1px solid #aba089;color:var(--ink)}
+.shape-path-heading [data-path-count] {font:15px/1.4 var(--serif);color:#594e3b;font-variant-numeric:tabular-nums}
+.shape-sequence {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.shape-sequence button {
+  display:grid;position:relative;grid-template-columns:auto minmax(0,1fr);align-items:center;justify-items:start;
+  padding:5px 4px 5px 1px;min-width:0;min-height:54px;border:1px solid transparent;
+  background:transparent;border-radius:3px;cursor:pointer;color:var(--ink);font:14px/1.15 var(--serif);text-align:left
+}
+.shape-sequence .shape-ink {display:block;width:clamp(34px,4.1vw,50px);aspect-ratio:1}
+.shape-ink svg {display:block;width:100%;height:100%}
+.shape-sequence .shape-index {display:none}
+.shape-sequence .shape-caption {overflow-wrap:anywhere}
+.shape-sequence button:hover {background:#fff9e767;border-color:#c0b69d}
+.shape-sequence button[aria-pressed=true] {box-shadow:inset 0 -2px #284c46;border-color:#708579;background:#fbf8eb;color:#1a4340}
+@media(max-width:1080px) {
+  .shape-sequence button {grid-template-columns:1fr;justify-items:center;padding:3px 0 5px;text-align:center;align-content:start}
+  .shape-sequence .shape-ink {width:42px}
+  .shape-sequence .shape-caption {font-size:13px}
+}
+@media(max-width:850px) {
+  .shape-sequence .shape-caption {display:none}
+  .shape-sequence .shape-index {display:block;font:12px/1.1 var(--serif);font-variant-numeric:tabular-nums;order:2}
+  .shape-sequence .shape-ink {width:min(100%,45px)}
+  .shape-sequence button {align-content:center;justify-items:center;padding:0 0 5px}
+  .shape-sequence .mastered::after {font-size:11px;top:0;right:0}
+  #training-root [data-exercise] {font-size:clamp(14px,2vw,16px)}
+}
+@media(max-width:580px) {
+  #view-practice {padding-inline:14px}
+  #training-root .current-level {font-size:12px}
+  #training-root .training-topline .back-link {font-size:15px}
+  #training-root .training-category-title {font-size:18px;letter-spacing:.16em}
+  #training-root .shape-path-heading [data-shape] {font-size:15px;width:min(49vw,190px);min-height:44px}
+  .shape-sequence {gap:2px}
+  .shape-path-heading [data-path-count] {font-size:13px}
+  .shape-sequence .shape-ink {width:min(100%,40px)}
+}
+@media(max-width:355px) {
+  #training-root [data-exercise] {font-size:13px;padding-inline:2px}
+  .shape-path-heading [data-path-count] {font-size:12px}
+}
+    </style>
+  </template>
+  <template id="practice-navigation" data-online-only><div data-practice-surface><div class="training-topline">
+          <a class="back-link" href="#stage-path">← Back to levels</a>
+          <strong class="current-level">Beginner</strong>
+        </div>
+        <h2 class="training-category-title" id="unity-psiduction-title">Unity Psiduction</h2>
+        <div class="training-exercises" role="group" aria-labelledby="unity-psiduction-title"><button type="button" data-exercise="body" aria-pressed="true">Signal Psiduction <small hidden></small></button><button type="button" data-exercise="frequency" aria-pressed="false">Frequency Psiduction <small hidden></small></button><button type="button" data-exercise="stream" aria-pressed="false">Wave Psiduction <small hidden></small></button><button type="button" data-exercise="unitive" aria-pressed="false">Oscillatory Psiduction <small hidden></small></button><button type="button" data-exercise="open" aria-pressed="false">Synchronised Psiduction <small hidden></small></button></div>
+        <section class="shape-path" aria-label="Choose a shape">
+        <div class="shape-path-heading">
+          <label class="training-shape-picker">Shape <select data-shape aria-label="Choose a shape"><option value="circle">01 · Circle</option><option value="half-circle">02 · Half-circle</option><option value="triangle">03 · Triangle</option><option value="square">04 · Square</option><option value="pentagon">05 · Pentagon</option><option value="hexagon">06 · Hexagon</option><option value="heptagon">07 · Heptagon</option><option value="octagon">08 · Octagon</option><option value="prism">09 · Triangular prism</option><option value="cube">10 · Cube</option><option value="dodecahedron">11 · Dodecahedron</option><option value="icosahedron">12 · Icosahedron</option><option value="geodesic">13 · Geodesic sphere</option><option value="sphere">14 · Sphere</option></select></label>
+          <span data-path-count role="status"></span>
+        </div>
+        <div class="shape-sequence" role="group" aria-label="Circle to Sphere">
+        <button type="button" title="Circle" aria-label="1. Circle" data-pick-shape="circle" aria-pressed="true">
+          <span class="shape-index">01</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--circle" data-stage="circle" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-1-title" aria-describedby="picker-geometry-1-description" focusable="false"><title id="picker-geometry-1-title">Circle</title><desc id="picker-geometry-1-description">Circle, a geometric representation of this stage.</desc><g id="picker-geometry-1-motion" class="form-geometry-motion"><path d="M120 34 A86 86 0 1 1 119.999 34 Z" fill="#363227" fill-opacity="0.012" stroke="#363227" stroke-width="5.8" stroke-linejoin="round"/></g></svg></span>
+          <span class="shape-caption">Circle</span>
+        </button><button type="button" title="Half-circle" aria-label="2. Half-circle" data-pick-shape="half-circle" aria-pressed="false">
+          <span class="shape-index">02</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--half-circle" data-stage="half-circle" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-2-title" aria-describedby="picker-geometry-2-description" focusable="false"><title id="picker-geometry-2-title">Half-circle</title><desc id="picker-geometry-2-description">Half-circle, a geometric representation of this stage.</desc><g id="picker-geometry-2-motion" class="form-geometry-motion"><path d="M34 155 A86 86 0 0 1 206 155 L34 155 Z" fill="#363227" fill-opacity="0.012" stroke="#363227" stroke-width="5.8" stroke-linejoin="round"/></g></svg></span>
+          <span class="shape-caption">Half-circle</span>
+        </button><button type="button" title="Triangle" aria-label="3. Triangle" data-pick-shape="triangle" aria-pressed="false">
+          <span class="shape-index">03</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--triangle" data-stage="triangle" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-3-title" aria-describedby="picker-geometry-3-description" focusable="false"><title id="picker-geometry-3-title">Triangle</title><desc id="picker-geometry-3-description">Triangle, a geometric representation of this stage.</desc><g id="picker-geometry-3-motion" class="form-geometry-motion"><polygon points="120,45.522 34,194.478 206,194.478" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"></g><g class="form-geometry-visible" opacity="0.88"><line x1="120" y1="45.522" x2="34" y2="194.478"/><line x1="34" y1="194.478" x2="206" y2="194.478"/><line x1="206" y1="194.478" x2="120" y2="45.522"/></g></g></g></svg></span>
+          <span class="shape-caption">Triangle</span>
+        </button><button type="button" title="Square" aria-label="4. Square" data-pick-shape="square" aria-pressed="false">
+          <span class="shape-index">04</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--square" data-stage="square" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-4-title" aria-describedby="picker-geometry-4-description" focusable="false"><title id="picker-geometry-4-title">Square</title><desc id="picker-geometry-4-description">Square, a geometric representation of this stage.</desc><g id="picker-geometry-4-motion" class="form-geometry-motion"><polygon points="206,34 34,34 34,206 206,206" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"></g><g class="form-geometry-visible" opacity="0.88"><line x1="206" y1="34" x2="34" y2="34"/><line x1="34" y1="34" x2="34" y2="206"/><line x1="34" y1="206" x2="206" y2="206"/><line x1="206" y1="206" x2="206" y2="34"/></g></g></g></svg></span>
+          <span class="shape-caption">Square</span>
+        </button><button type="button" title="Pentagon" aria-label="5. Pentagon" data-pick-shape="pentagon" aria-pressed="false">
+          <span class="shape-index">05</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--pentagon" data-stage="pentagon" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-5-title" aria-describedby="picker-geometry-5-description" focusable="false"><title id="picker-geometry-5-title">Pentagon</title><desc id="picker-geometry-5-description">Pentagon, a geometric representation of this stage.</desc><g id="picker-geometry-5-motion" class="form-geometry-motion"><polygon points="120,38.209 34,100.692 66.849,201.791 173.151,201.791 206,100.692" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"></g><g class="form-geometry-visible" opacity="0.88"><line x1="120" y1="38.209" x2="34" y2="100.692"/><line x1="34" y1="100.692" x2="66.849" y2="201.791"/><line x1="66.849" y1="201.791" x2="173.151" y2="201.791"/><line x1="173.151" y1="201.791" x2="206" y2="100.692"/><line x1="206" y1="100.692" x2="120" y2="38.209"/></g></g></g></svg></span>
+          <span class="shape-caption">Pentagon</span>
+        </button><button type="button" title="Hexagon" aria-label="6. Hexagon" data-pick-shape="hexagon" aria-pressed="false">
+          <span class="shape-index">06</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--hexagon" data-stage="hexagon" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-6-title" aria-describedby="picker-geometry-6-description" focusable="false"><title id="picker-geometry-6-title">Hexagon</title><desc id="picker-geometry-6-description">Hexagon, a geometric representation of this stage.</desc><g id="picker-geometry-6-motion" class="form-geometry-motion"><polygon points="120,34 45.522,77 45.522,163 120,206 194.478,163 194.478,77" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"></g><g class="form-geometry-visible" opacity="0.88"><line x1="120" y1="34" x2="45.522" y2="77"/><line x1="45.522" y1="77" x2="45.522" y2="163"/><line x1="45.522" y1="163" x2="120" y2="206"/><line x1="120" y1="206" x2="194.478" y2="163"/><line x1="194.478" y1="163" x2="194.478" y2="77"/><line x1="194.478" y1="77" x2="120" y2="34"/></g></g></g></svg></span>
+          <span class="shape-caption">Hexagon</span>
+        </button><button type="button" title="Heptagon" aria-label="7. Heptagon" data-pick-shape="heptagon" aria-pressed="false">
+          <span class="shape-index">07</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--heptagon" data-stage="heptagon" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-7-title" aria-describedby="picker-geometry-7-description" focusable="false"><title id="picker-geometry-7-title">Heptagon</title><desc id="picker-geometry-7-description">Heptagon, a geometric representation of this stage.</desc><g id="picker-geometry-7-motion" class="form-geometry-motion"><polygon points="120,36.156 51.033,69.369 34,143.997 81.726,203.844 158.274,203.844 206,143.997 188.967,69.369" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"></g><g class="form-geometry-visible" opacity="0.88"><line x1="120" y1="36.156" x2="51.033" y2="69.369"/><line x1="51.033" y1="69.369" x2="34" y2="143.997"/><line x1="34" y1="143.997" x2="81.726" y2="203.844"/><line x1="81.726" y1="203.844" x2="158.274" y2="203.844"/><line x1="158.274" y1="203.844" x2="206" y2="143.997"/><line x1="206" y1="143.997" x2="188.967" y2="69.369"/><line x1="188.967" y1="69.369" x2="120" y2="36.156"/></g></g></g></svg></span>
+          <span class="shape-caption">Heptagon</span>
+        </button><button type="button" title="Octagon" aria-label="8. Octagon" data-pick-shape="octagon" aria-pressed="false">
+          <span class="shape-index">08</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--octagon" data-stage="octagon" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-8-title" aria-describedby="picker-geometry-8-description" focusable="false"><title id="picker-geometry-8-title">Octagon</title><desc id="picker-geometry-8-description">Octagon, a geometric representation of this stage.</desc><g id="picker-geometry-8-motion" class="form-geometry-motion"><polygon points="120,34 59.189,59.189 34,120 59.189,180.811 120,206 180.811,180.811 206,120 180.811,59.189" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"></g><g class="form-geometry-visible" opacity="0.88"><line x1="120" y1="34" x2="59.189" y2="59.189"/><line x1="59.189" y1="59.189" x2="34" y2="120"/><line x1="34" y1="120" x2="59.189" y2="180.811"/><line x1="59.189" y1="180.811" x2="120" y2="206"/><line x1="120" y1="206" x2="180.811" y2="180.811"/><line x1="180.811" y1="180.811" x2="206" y2="120"/><line x1="206" y1="120" x2="180.811" y2="59.189"/><line x1="180.811" y1="59.189" x2="120" y2="34"/></g></g></g></svg></span>
+          <span class="shape-caption">Octagon</span>
+        </button><button type="button" title="Triangular prism" aria-label="9. Triangular prism" data-pick-shape="prism" aria-pressed="false">
+          <span class="shape-index">09</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--prism" data-stage="prism" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-9-title" aria-describedby="picker-geometry-9-description" focusable="false"><title id="picker-geometry-9-title">Triangular prism</title><desc id="picker-geometry-9-description">Triangular prism, with 6 vertices, 9 edges and 5 faces. Faint dashed lines show the rear edges.</desc><g id="picker-geometry-9-motion" class="form-geometry-motion"><polygon points="158.919,44.118 99.63,63.768 34,163.022 93.29,143.372" fill="#363227" opacity="0.03"/><polygon points="93.29,143.372 34,163.022 146.71,195.882 206,176.232" fill="#363227" opacity="0.012"/><polygon points="206,176.232 158.919,44.118 93.29,143.372" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"><line x1="99.63" y1="63.768" x2="146.71" y2="195.882"/></g><g class="form-geometry-visible" opacity="0.88"><line x1="99.63" y1="63.768" x2="34" y2="163.022"/><line x1="99.63" y1="63.768" x2="158.919" y2="44.118"/><line x1="34" y1="163.022" x2="146.71" y2="195.882"/><line x1="34" y1="163.022" x2="93.29" y2="143.372"/><line x1="146.71" y1="195.882" x2="206" y2="176.232"/><line x1="158.919" y1="44.118" x2="93.29" y2="143.372"/><line x1="158.919" y1="44.118" x2="206" y2="176.232"/><line x1="93.29" y1="143.372" x2="206" y2="176.232"/></g></g></g></svg></span>
+          <span class="shape-caption">Triangular prism</span>
+        </button><button type="button" title="Cube" aria-label="10. Cube" data-pick-shape="cube" aria-pressed="false">
+          <span class="shape-index">10</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--cube" data-stage="cube" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-10-title" aria-describedby="picker-geometry-10-description" focusable="false"><title id="picker-geometry-10-title">Cube</title><desc id="picker-geometry-10-description">Cube, with 8 vertices, 12 edges and 6 faces. Faint dashed lines show the rear edges.</desc><g id="picker-geometry-10-motion" class="form-geometry-motion"><polygon points="39.598,73.457 39.598,178.423 105.751,138.965 105.751,34" fill="#363227" opacity="0.03"/><polygon points="105.751,138.965 39.598,178.423 134.249,206 200.402,166.543" fill="#363227" opacity="0.012"/><polygon points="105.751,34 105.751,138.965 200.402,166.543 200.402,61.577" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"><line x1="39.598" y1="73.457" x2="134.249" y2="101.035"/><line x1="134.249" y1="206" x2="134.249" y2="101.035"/><line x1="134.249" y1="101.035" x2="200.402" y2="61.577"/></g><g class="form-geometry-visible" opacity="0.88"><line x1="39.598" y1="178.423" x2="105.751" y2="138.965"/><line x1="39.598" y1="178.423" x2="39.598" y2="73.457"/><line x1="39.598" y1="178.423" x2="134.249" y2="206"/><line x1="105.751" y1="138.965" x2="105.751" y2="34"/><line x1="105.751" y1="138.965" x2="200.402" y2="166.543"/><line x1="39.598" y1="73.457" x2="105.751" y2="34"/><line x1="105.751" y1="34" x2="200.402" y2="61.577"/><line x1="134.249" y1="206" x2="200.402" y2="166.543"/><line x1="200.402" y1="166.543" x2="200.402" y2="61.577"/></g></g></g></svg></span>
+          <span class="shape-caption">Cube</span>
+        </button><button type="button" title="Dodecahedron" aria-label="11. Dodecahedron" data-pick-shape="dodecahedron" aria-pressed="false">
+          <span class="shape-index">11</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--dodecahedron" data-stage="dodecahedron" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-11-title" aria-describedby="picker-geometry-11-description" focusable="false"><title id="picker-geometry-11-title">Dodecahedron</title><desc id="picker-geometry-11-description">Dodecahedron, with 20 vertices, 30 edges and 12 faces. Faint dashed lines show the rear edges.</desc><g id="picker-geometry-11-motion" class="form-geometry-motion"><polygon points="59.991,144.615 34,132.094 60.104,169.023 102.228,204.367 102.159,189.282" fill="#363227" opacity="0.03"/><polygon points="89.658,93.665 59.991,144.615 102.159,189.282 157.886,165.938 150.16,106.843" fill="#363227" opacity="0.012"/><polygon points="192.397,166.595 157.886,165.938 102.159,189.282 102.228,204.367 157.998,190.345" fill="#363227" opacity="0.012"/><polygon points="89.658,93.665 82.002,49.655 47.603,73.405 34,132.094 59.991,144.615" fill="#363227" opacity="0.03"/><polygon points="137.772,35.633 82.002,49.655 89.658,93.665 150.16,106.843 179.896,70.977" fill="#363227" opacity="0.012"/><polygon points="150.16,106.843 157.886,165.938 192.397,166.595 206,107.906 179.896,70.977" fill="#363227" opacity="0.012"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"><line x1="60.104" y1="169.023" x2="89.84" y2="133.157"/><line x1="47.603" y1="73.405" x2="82.114" y2="74.062"/><line x1="150.342" y1="146.335" x2="89.84" y2="133.157"/><line x1="150.342" y1="146.335" x2="157.998" y2="190.345"/><line x1="150.342" y1="146.335" x2="180.009" y2="95.385"/><line x1="137.841" y1="50.718" x2="82.114" y2="74.062"/><line x1="137.841" y1="50.718" x2="180.009" y2="95.385"/><line x1="137.841" y1="50.718" x2="137.772" y2="35.633"/><line x1="89.84" y1="133.157" x2="82.114" y2="74.062"/><line x1="180.009" y1="95.385" x2="206" y2="107.906"/></g><g class="form-geometry-visible" opacity="0.88"><line x1="60.104" y1="169.023" x2="102.228" y2="204.367"/><line x1="60.104" y1="169.023" x2="34" y2="132.094"/><line x1="102.159" y1="189.282" x2="102.228" y2="204.367"/><line x1="102.159" y1="189.282" x2="157.886" y2="165.938"/><line x1="102.159" y1="189.282" x2="59.991" y2="144.615"/><line x1="47.603" y1="73.405" x2="34" y2="132.094"/><line x1="47.603" y1="73.405" x2="82.002" y2="49.655"/><line x1="89.658" y1="93.665" x2="82.002" y2="49.655"/><line x1="89.658" y1="93.665" x2="59.991" y2="144.615"/><line x1="89.658" y1="93.665" x2="150.16" y2="106.843"/><line x1="192.397" y1="166.595" x2="157.886" y2="165.938"/><line x1="192.397" y1="166.595" x2="157.998" y2="190.345"/><line x1="192.397" y1="166.595" x2="206" y2="107.906"/><line x1="179.896" y1="70.977" x2="150.16" y2="106.843"/><line x1="179.896" y1="70.977" x2="137.772" y2="35.633"/><line x1="179.896" y1="70.977" x2="206" y2="107.906"/><line x1="102.228" y1="204.367" x2="157.998" y2="190.345"/><line x1="34" y1="132.094" x2="59.991" y2="144.615"/><line x1="157.886" y1="165.938" x2="150.16" y2="106.843"/><line x1="82.002" y1="49.655" x2="137.772" y2="35.633"/></g></g></g></svg></span>
+          <span class="shape-caption">Dodecahedron</span>
+        </button><button type="button" title="Icosahedron" aria-label="12. Icosahedron" data-pick-shape="icosahedron" aria-pressed="false">
+          <span class="shape-index">12</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--icosahedron" data-stage="icosahedron" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-12-title" aria-describedby="picker-geometry-12-description" focusable="false"><title id="picker-geometry-12-title">Icosahedron</title><desc id="picker-geometry-12-description">Icosahedron, with 12 vertices, 30 edges and 20 faces. Faint dashed lines show the rear edges.</desc><g id="picker-geometry-12-motion" class="form-geometry-motion"><polygon points="34,127.522 87.984,201.123 72.463,146.051" fill="#363227" opacity="0.03"/><polygon points="72.463,146.051 87.984,201.123 156.833,178.715" fill="#363227" opacity="0.012"/><polygon points="156.833,178.715 87.984,201.123 170.515,180.374" fill="#363227" opacity="0.012"/><polygon points="69.485,59.626 34,127.522 72.463,146.051" fill="#363227" opacity="0.03"/><polygon points="72.463,146.051 156.833,178.715 145.401,91.265" fill="#363227" opacity="0.012"/><polygon points="206,112.478 156.833,178.715 170.515,180.374" fill="#363227" opacity="0.012"/><polygon points="145.401,91.265 156.833,178.715 206,112.478" fill="#363227" opacity="0.03"/><polygon points="145.401,91.265 69.485,59.626 72.463,146.051" fill="#363227" opacity="0.012"/><polygon points="152.016,38.877 69.485,59.626 145.401,91.265" fill="#363227" opacity="0.012"/><polygon points="152.016,38.877 145.401,91.265 206,112.478" fill="#363227" opacity="0.03"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"><line x1="94.599" y1="148.735" x2="87.984" y2="201.123"/><line x1="94.599" y1="148.735" x2="34" y2="127.522"/><line x1="94.599" y1="148.735" x2="83.167" y2="61.285"/><line x1="94.599" y1="148.735" x2="170.515" y2="180.374"/><line x1="94.599" y1="148.735" x2="167.537" y2="93.949"/><line x1="34" y1="127.522" x2="83.167" y2="61.285"/><line x1="69.485" y1="59.626" x2="83.167" y2="61.285"/><line x1="83.167" y1="61.285" x2="167.537" y2="93.949"/><line x1="83.167" y1="61.285" x2="152.016" y2="38.877"/><line x1="170.515" y1="180.374" x2="167.537" y2="93.949"/><line x1="167.537" y1="93.949" x2="152.016" y2="38.877"/><line x1="167.537" y1="93.949" x2="206" y2="112.478"/></g><g class="form-geometry-visible" opacity="0.88"><line x1="87.984" y1="201.123" x2="34" y2="127.522"/><line x1="87.984" y1="201.123" x2="156.833" y2="178.715"/><line x1="87.984" y1="201.123" x2="72.463" y2="146.051"/><line x1="87.984" y1="201.123" x2="170.515" y2="180.374"/><line x1="34" y1="127.522" x2="69.485" y2="59.626"/><line x1="34" y1="127.522" x2="72.463" y2="146.051"/><line x1="156.833" y1="178.715" x2="72.463" y2="146.051"/><line x1="156.833" y1="178.715" x2="170.515" y2="180.374"/><line x1="156.833" y1="178.715" x2="145.401" y2="91.265"/><line x1="156.833" y1="178.715" x2="206" y2="112.478"/><line x1="69.485" y1="59.626" x2="72.463" y2="146.051"/><line x1="69.485" y1="59.626" x2="145.401" y2="91.265"/><line x1="69.485" y1="59.626" x2="152.016" y2="38.877"/><line x1="72.463" y1="146.051" x2="145.401" y2="91.265"/><line x1="170.515" y1="180.374" x2="206" y2="112.478"/><line x1="145.401" y1="91.265" x2="152.016" y2="38.877"/><line x1="145.401" y1="91.265" x2="206" y2="112.478"/><line x1="152.016" y1="38.877" x2="206" y2="112.478"/></g></g></g></svg></span>
+          <span class="shape-caption">Icosahedron</span>
+        </button><button type="button" title="Geodesic sphere" aria-label="13. Geodesic sphere" data-pick-shape="geodesic" aria-pressed="false">
+          <span class="shape-index">13</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--geodesic" data-stage="geodesic" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-13-title" aria-describedby="picker-geometry-13-description" focusable="false"><title id="picker-geometry-13-title">Geodesic sphere</title><desc id="picker-geometry-13-description">Geodesic sphere, with 42 vertices, 120 edges and 80 faces. Faint dashed lines show the rear edges.</desc><g id="picker-geometry-13-motion" class="form-geometry-motion"><polygon points="34,127.522 50.632,172.105 41.509,139.734" fill="#363227" opacity="0.03"/><polygon points="87.984,201.123 73.24,182.996 50.632,172.105" fill="#363227" opacity="0.012"/><polygon points="72.463,146.051 41.509,139.734 73.24,182.996" fill="#363227" opacity="0.012"/><polygon points="50.632,172.105 73.24,182.996 41.509,139.734" fill="#363227" opacity="0.03"/><polygon points="72.463,146.051 73.24,182.996 113.708,169.825" fill="#363227" opacity="0.012"/><polygon points="87.984,201.123 122.832,202.195 73.24,182.996" fill="#363227" opacity="0.012"/><polygon points="156.833,178.715 113.708,169.825 122.832,202.195" fill="#363227" opacity="0.03"/><polygon points="73.24,182.996 122.832,202.195 113.708,169.825" fill="#363227" opacity="0.012"/><polygon points="156.833,178.715 122.832,202.195 171.342,189.999" fill="#363227" opacity="0.012"/><polygon points="87.984,201.123 130.873,203.17 122.832,202.195" fill="#363227" opacity="0.03"/><polygon points="122.832,202.195 130.873,203.17 171.342,189.999" fill="#363227" opacity="0.012"/><polygon points="69.485,59.626 39.759,88.935 62.366,99.826" fill="#363227" opacity="0.012"/><polygon points="34,127.522 41.509,139.734 39.759,88.935" fill="#363227" opacity="0.03"/><polygon points="72.463,146.051 62.366,99.826 41.509,139.734" fill="#363227" opacity="0.012"/><polygon points="39.759,88.935 41.509,139.734 62.366,99.826" fill="#363227" opacity="0.012"/><polygon points="69.485,59.626 68.658,50.001 39.759,88.935" fill="#363227" opacity="0.03"/><polygon points="72.463,146.051 113.708,169.825 106.988,118.423" fill="#363227" opacity="0.012"/><polygon points="156.833,178.715 156.58,137.622 113.708,169.825" fill="#363227" opacity="0.012"/><polygon points="145.401,91.265 106.988,118.423 156.58,137.622" fill="#363227" opacity="0.03"/><polygon points="113.708,169.825 156.58,137.622 106.988,118.423" fill="#363227" opacity="0.012"/><polygon points="206,112.478 192.2,150.09 200.241,151.065" fill="#363227" opacity="0.012"/><polygon points="156.833,178.715 171.342,189.999 192.2,150.09" fill="#363227" opacity="0.03"/><polygon points="192.2,150.09 171.342,189.999 200.241,151.065" fill="#363227" opacity="0.012"/><polygon points="145.401,91.265 156.58,137.622 185.48,98.689" fill="#363227" opacity="0.012"/><polygon points="156.833,178.715 192.2,150.09 156.58,137.622" fill="#363227" opacity="0.03"/><polygon points="206,112.478 185.48,98.689 192.2,150.09" fill="#363227" opacity="0.012"/><polygon points="156.58,137.622 192.2,150.09 185.48,98.689" fill="#363227" opacity="0.012"/><polygon points="145.401,91.265 105.238,67.623 106.988,118.423" fill="#363227" opacity="0.03"/><polygon points="69.485,59.626 62.366,99.826 105.238,67.623" fill="#363227" opacity="0.012"/><polygon points="72.463,146.051 106.988,118.423 62.366,99.826" fill="#363227" opacity="0.012"/><polygon points="105.238,67.623 62.366,99.826 106.988,118.423" fill="#363227" opacity="0.03"/><polygon points="69.485,59.626 109.127,36.83 68.658,50.001" fill="#363227" opacity="0.012"/><polygon points="152.016,38.877 109.127,36.83 153.748,55.427" fill="#363227" opacity="0.012"/><polygon points="69.485,59.626 105.238,67.623 109.127,36.83" fill="#363227" opacity="0.03"/><polygon points="145.401,91.265 153.748,55.427 105.238,67.623" fill="#363227" opacity="0.012"/><polygon points="109.127,36.83 105.238,67.623 153.748,55.427" fill="#363227" opacity="0.012"/><polygon points="152.016,38.877 153.748,55.427 189.368,67.895" fill="#363227" opacity="0.03"/><polygon points="145.401,91.265 185.48,98.689 153.748,55.427" fill="#363227" opacity="0.012"/><polygon points="206,112.478 189.368,67.895 185.48,98.689" fill="#363227" opacity="0.012"/><polygon points="153.748,55.427 185.48,98.689 189.368,67.895" fill="#363227" opacity="0.03"/><g fill="none" stroke="#363227" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><g class="form-geometry-hidden" opacity="0.2" stroke-dasharray="9 12"><line x1="94.599" y1="148.735" x2="54.52" y2="141.311"/><line x1="94.599" y1="148.735" x2="86.252" y2="184.573"/><line x1="94.599" y1="148.735" x2="134.762" y2="172.377"/><line x1="94.599" y1="148.735" x2="83.42" y2="102.378"/><line x1="94.599" y1="148.735" x2="133.012" y2="121.577"/><line x1="87.984" y1="201.123" x2="86.252" y2="184.573"/><line x1="34" y1="127.522" x2="54.52" y2="141.311"/><line x1="34" y1="127.522" x2="47.8" y2="89.91"/><line x1="83.167" y1="61.285" x2="83.42" y2="102.378"/><line x1="83.167" y1="61.285" x2="47.8" y2="89.91"/><line x1="83.167" y1="61.285" x2="126.292" y2="70.175"/><line x1="83.167" y1="61.285" x2="68.658" y2="50.001"/><line x1="83.167" y1="61.285" x2="117.168" y2="37.805"/><line x1="170.515" y1="180.374" x2="134.762" y2="172.377"/><line x1="170.515" y1="180.374" x2="130.873" y2="203.17"/><line x1="170.515" y1="180.374" x2="177.634" y2="140.174"/><line x1="170.515" y1="180.374" x2="171.342" y2="189.999"/><line x1="170.515" y1="180.374" x2="200.241" y2="151.065"/><line x1="167.537" y1="93.949" x2="133.012" y2="121.577"/><line x1="167.537" y1="93.949" x2="126.292" y2="70.175"/><line x1="167.537" y1="93.949" x2="177.634" y2="140.174"/><line x1="167.537" y1="93.949" x2="166.76" y2="57.004"/><line x1="167.537" y1="93.949" x2="198.491" y2="100.266"/><line x1="152.016" y1="38.877" x2="117.168" y2="37.805"/><line x1="152.016" y1="38.877" x2="166.76" y2="57.004"/><line x1="206" y1="112.478" x2="198.491" y2="100.266"/><line x1="54.52" y1="141.311" x2="86.252" y2="184.573"/><line x1="54.52" y1="141.311" x2="50.632" y2="172.105"/><line x1="54.52" y1="141.311" x2="83.42" y2="102.378"/><line x1="54.52" y1="141.311" x2="47.8" y2="89.91"/><line x1="86.252" y1="184.573" x2="50.632" y2="172.105"/><line x1="86.252" y1="184.573" x2="134.762" y2="172.377"/><line x1="86.252" y1="184.573" x2="130.873" y2="203.17"/><line x1="134.762" y1="172.377" x2="130.873" y2="203.17"/><line x1="134.762" y1="172.377" x2="133.012" y2="121.577"/><line x1="134.762" y1="172.377" x2="177.634" y2="140.174"/><line x1="83.42" y1="102.378" x2="47.8" y2="89.91"/><line x1="83.42" y1="102.378" x2="133.012" y2="121.577"/><line x1="83.42" y1="102.378" x2="126.292" y2="70.175"/><line x1="47.8" y1="89.91" x2="39.759" y2="88.935"/><line x1="47.8" y1="89.91" x2="68.658" y2="50.001"/><line x1="133.012" y1="121.577" x2="126.292" y2="70.175"/><line x1="133.012" y1="121.577" x2="177.634" y2="140.174"/><line x1="126.292" y1="70.175" x2="117.168" y2="37.805"/><line x1="126.292" y1="70.175" x2="166.76" y2="57.004"/><line x1="177.634" y1="140.174" x2="200.241" y2="151.065"/><line x1="177.634" y1="140.174" x2="198.491" y2="100.266"/><line x1="68.658" y1="50.001" x2="117.168" y2="37.805"/><line x1="200.241" y1="151.065" x2="198.491" y2="100.266"/><line x1="109.127" y1="36.83" x2="117.168" y2="37.805"/><line x1="117.168" y1="37.805" x2="166.76" y2="57.004"/><line x1="166.76" y1="57.004" x2="198.491" y2="100.266"/><line x1="166.76" y1="57.004" x2="189.368" y2="67.895"/><line x1="198.491" y1="100.266" x2="189.368" y2="67.895"/></g><g class="form-geometry-visible" opacity="0.88"><line x1="87.984" y1="201.123" x2="50.632" y2="172.105"/><line x1="87.984" y1="201.123" x2="130.873" y2="203.17"/><line x1="87.984" y1="201.123" x2="73.24" y2="182.996"/><line x1="87.984" y1="201.123" x2="122.832" y2="202.195"/><line x1="34" y1="127.522" x2="50.632" y2="172.105"/><line x1="34" y1="127.522" x2="41.509" y2="139.734"/><line x1="34" y1="127.522" x2="39.759" y2="88.935"/><line x1="156.833" y1="178.715" x2="122.832" y2="202.195"/><line x1="156.833" y1="178.715" x2="113.708" y2="169.825"/><line x1="156.833" y1="178.715" x2="171.342" y2="189.999"/><line x1="156.833" y1="178.715" x2="156.58" y2="137.622"/><line x1="156.833" y1="178.715" x2="192.2" y2="150.09"/><line x1="69.485" y1="59.626" x2="39.759" y2="88.935"/><line x1="69.485" y1="59.626" x2="62.366" y2="99.826"/><line x1="69.485" y1="59.626" x2="68.658" y2="50.001"/><line x1="69.485" y1="59.626" x2="105.238" y2="67.623"/><line x1="69.485" y1="59.626" x2="109.127" y2="36.83"/><line x1="72.463" y1="146.051" x2="73.24" y2="182.996"/><line x1="72.463" y1="146.051" x2="41.509" y2="139.734"/><line x1="72.463" y1="146.051" x2="113.708" y2="169.825"/><line x1="72.463" y1="146.051" x2="62.366" y2="99.826"/><line x1="72.463" y1="146.051" x2="106.988" y2="118.423"/><line x1="145.401" y1="91.265" x2="156.58" y2="137.622"/><line x1="145.401" y1="91.265" x2="106.988" y2="118.423"/><line x1="145.401" y1="91.265" x2="185.48" y2="98.689"/><line x1="145.401" y1="91.265" x2="105.238" y2="67.623"/><line x1="145.401" y1="91.265" x2="153.748" y2="55.427"/><line x1="152.016" y1="38.877" x2="109.127" y2="36.83"/><line x1="152.016" y1="38.877" x2="153.748" y2="55.427"/><line x1="152.016" y1="38.877" x2="189.368" y2="67.895"/><line x1="206" y1="112.478" x2="192.2" y2="150.09"/><line x1="206" y1="112.478" x2="200.241" y2="151.065"/><line x1="206" y1="112.478" x2="185.48" y2="98.689"/><line x1="206" y1="112.478" x2="189.368" y2="67.895"/><line x1="50.632" y1="172.105" x2="73.24" y2="182.996"/><line x1="50.632" y1="172.105" x2="41.509" y2="139.734"/><line x1="130.873" y1="203.17" x2="122.832" y2="202.195"/><line x1="130.873" y1="203.17" x2="171.342" y2="189.999"/><line x1="73.24" y1="182.996" x2="41.509" y2="139.734"/><line x1="73.24" y1="182.996" x2="122.832" y2="202.195"/><line x1="73.24" y1="182.996" x2="113.708" y2="169.825"/><line x1="41.509" y1="139.734" x2="39.759" y2="88.935"/><line x1="41.509" y1="139.734" x2="62.366" y2="99.826"/><line x1="122.832" y1="202.195" x2="113.708" y2="169.825"/><line x1="122.832" y1="202.195" x2="171.342" y2="189.999"/><line x1="113.708" y1="169.825" x2="156.58" y2="137.622"/><line x1="113.708" y1="169.825" x2="106.988" y2="118.423"/><line x1="171.342" y1="189.999" x2="192.2" y2="150.09"/><line x1="171.342" y1="189.999" x2="200.241" y2="151.065"/><line x1="39.759" y1="88.935" x2="62.366" y2="99.826"/><line x1="39.759" y1="88.935" x2="68.658" y2="50.001"/><line x1="62.366" y1="99.826" x2="106.988" y2="118.423"/><line x1="62.366" y1="99.826" x2="105.238" y2="67.623"/><line x1="68.658" y1="50.001" x2="109.127" y2="36.83"/><line x1="156.58" y1="137.622" x2="106.988" y2="118.423"/><line x1="156.58" y1="137.622" x2="192.2" y2="150.09"/><line x1="156.58" y1="137.622" x2="185.48" y2="98.689"/><line x1="106.988" y1="118.423" x2="105.238" y2="67.623"/><line x1="192.2" y1="150.09" x2="200.241" y2="151.065"/><line x1="192.2" y1="150.09" x2="185.48" y2="98.689"/><line x1="185.48" y1="98.689" x2="153.748" y2="55.427"/><line x1="185.48" y1="98.689" x2="189.368" y2="67.895"/><line x1="105.238" y1="67.623" x2="109.127" y2="36.83"/><line x1="105.238" y1="67.623" x2="153.748" y2="55.427"/><line x1="109.127" y1="36.83" x2="153.748" y2="55.427"/><line x1="153.748" y1="55.427" x2="189.368" y2="67.895"/></g></g></g></svg></span>
+          <span class="shape-caption">Geodesic sphere</span>
+        </button><button type="button" title="Sphere" aria-label="14. Sphere" data-pick-shape="sphere" aria-pressed="false">
+          <span class="shape-index">14</span>
+          <span class="shape-ink" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="form-shape form-shape--sphere" data-stage="sphere" width="54" height="54" viewBox="0 0 240 240" role="img" aria-labelledby="picker-geometry-14-title" aria-describedby="picker-geometry-14-description" focusable="false"><title id="picker-geometry-14-title">Sphere</title><desc id="picker-geometry-14-description">A smooth sphere, drawn with curved meridians and parallels.</desc><g id="picker-geometry-14-motion" class="form-geometry-motion"><defs><radialGradient id="picker-geometry-14-surface" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#eee7d5" stop-opacity="0"/><stop offset="1" stop-color="#363227" stop-opacity="0.075"/></radialGradient></defs><circle cx="120" cy="120" r="86" fill="url(#picker-geometry-14-surface)"/><g fill="none" stroke="#363227" stroke-width="4.8" stroke-linecap="round"><g opacity="0.15" stroke-dasharray="9 12"><path d="M198.048 139.094L198.582 133.693L198.779 128.234L198.639 122.739L198.162 117.233L197.35 111.738L196.208 106.279L194.738 100.878L192.949 95.56L190.848 90.346L188.442 85.259L185.744 80.32L182.765 75.552L179.516 70.974L176.013 66.606L172.27 62.467L168.303 58.574L164.129 54.944L159.767 51.592L155.234 48.534L150.55 45.781L145.735 43.346L140.81 41.24L135.796 39.471L130.714 38.047L125.587 36.973L120.435 36.255L115.282 35.896L110.149 35.897L105.058 36.258L100.031 36.978L95.089 38.053L90.255 39.479L85.547 41.25L80.987 43.358"/><path d="M159.013 196.642L163.405 194.206L167.612 191.452L171.615 188.392L175.398 185.039L178.942 181.407L182.235 177.513L185.261 173.372L188.007 169.003L190.462 164.424L192.616 159.655L194.459 154.716L195.982 149.628L197.181 144.414L198.048 139.094"/><path d="M160.081 43.922L156.264 42.056L152.291 40.524L148.18 39.332L143.949 38.485L139.615 37.988L135.197 37.841L130.714 38.047L126.186 38.603L121.63 39.508L117.068 40.758L112.518 42.347L108 44.268L103.534 46.514L99.138 49.074L94.832 51.939L90.633 55.094L86.56 58.528L82.63 62.225L78.86 66.169L75.267 70.344L71.865 74.731L68.669 79.312L65.693 84.068L62.949 88.977L60.45 94.019L58.206 99.172L56.226 104.415L54.52 109.724L53.093 115.078L51.954 120.452L51.106 125.825L50.552 131.172L50.296 136.472L50.339 141.701L50.68 146.837L51.318 151.858L52.25 156.743L53.472 161.471L54.978 166.021L56.764 170.374L58.82 174.511L61.138 178.415L63.708 182.068L66.519 185.456L69.559 188.564L72.816 191.378L76.274 193.886L79.919 196.078"/><path d="M127.98 34.39L128.723 34.76L129.428 35.495L130.093 36.592L130.714 38.047L131.29 39.852L131.818 42L132.294 44.483L132.719 47.289L133.088 50.406L133.402 53.821L133.658 57.52L133.856 61.486L133.994 65.702L134.073 70.152L134.091 74.814L134.049 79.671L133.947 84.699L133.785 89.879L133.564 95.188L133.285 100.604L132.949 106.102L132.557 111.66L132.112 117.253L131.615 122.859L131.068 128.452L130.474 134.009L129.835 139.506L129.154 144.919L128.434 150.226L127.677 155.403L126.888 160.428L126.069 165.281L125.224 169.94L124.357 174.384L123.471 178.596L122.57 182.557L121.659 186.25L120.74 189.66L119.818 192.771L118.897 195.57L117.98 198.046L117.072 200.188L116.177 201.986L115.298 203.433L114.439 204.523L113.604 205.251L112.797 205.614L112.02 205.61"/><path d="M182.235 177.513L184.044 176.472L185.555 175.365L186.763 174.196"/><path d="M41.171 154.342L41.847 155.767L42.835 157.215L44.13 158.679L45.727 160.153L47.619 161.631L49.798 163.105L52.255 164.571L54.978 166.021L57.958 167.449L61.18 168.85L64.631 170.217L68.296 171.545L72.16 172.827L76.206 174.058L80.416 175.234L84.773 176.348L89.257 177.397L93.851 178.375L98.533 179.279L103.284 180.105L108.085 180.848L112.913 181.506L117.748 182.077L122.57 182.557L127.359 182.945L132.093 183.238L136.752 183.437L141.316 183.539L145.766 183.545L150.083 183.453L154.248 183.266L158.244 182.983L162.053 182.606L165.659 182.137L169.046 181.576L172.201 180.928L175.109 180.194L177.758 179.378L180.136 178.483L182.235 177.513"/><path d="M192.949 95.56L194.758 94.519L196.27 93.412L197.478 92.243L198.377 91.018L198.964 89.741L199.235 88.418L199.19 87.055L198.829 85.658"/><path d="M53.237 65.804L52.337 67.029L51.751 68.306L51.48 69.628L51.525 70.991L51.886 72.388L52.562 73.814L53.549 75.262L54.844 76.726L56.441 78.2L58.333 79.677L60.512 81.152L62.969 82.617L65.693 84.068L68.672 85.496L71.894 86.897L75.345 88.264L79.011 89.591L82.874 90.874L86.92 92.105L91.13 93.281L95.487 94.395L99.972 95.444L104.565 96.422L109.247 97.326L113.999 98.151L118.799 98.895L123.627 99.553L128.463 100.124L133.285 100.604L138.073 100.991L142.807 101.285L147.466 101.483L152.03 101.586L156.481 101.591L160.798 101.5L164.963 101.313L168.958 101.03L172.767 100.653L176.373 100.183L179.761 99.623L182.915 98.975L185.823 98.241L188.472 97.424L190.851 96.529L192.949 95.56"/></g><g opacity="0.68"><path d="M80.987 43.358L76.595 45.794L72.388 48.548L68.385 51.608L64.602 54.961L61.058 58.593L57.765 62.487L54.739 66.628L51.993 70.997L49.538 75.576L47.384 80.345L45.541 85.284L44.018 90.372L42.819 95.586L41.952 100.906L41.418 106.307L41.221 111.766L41.361 117.261L41.838 122.767L42.65 128.262L43.792 133.721L45.262 139.122L47.051 144.44L49.152 149.654L51.558 154.741L54.256 159.68L57.235 164.448L60.484 169.026L63.987 173.394L67.73 177.533L71.697 181.426L75.871 185.056L80.233 188.408L84.766 191.466L89.45 194.219L94.265 196.654L99.19 198.76L104.204 200.529L109.286 201.953L114.413 203.027L119.565 203.745L124.718 204.104L129.851 204.103L134.942 203.742L139.969 203.022L144.911 201.947L149.745 200.521L154.453 198.75L159.013 196.642"/><path d="M188.894 114.175L189.448 108.828L189.704 103.528L189.661 98.299L189.32 93.163L188.682 88.142L187.75 83.257L186.528 78.529L185.022 73.979L183.236 69.626L181.18 65.489L178.862 61.585L176.292 57.932L173.481 54.544L170.441 51.436L167.184 48.622L163.726 46.114L160.081 43.922"/><path d="M79.919 196.078L83.736 197.944L87.709 199.476L91.82 200.668L96.051 201.515L100.385 202.012L104.803 202.159L109.286 201.953L113.814 201.397L118.37 200.492L122.932 199.242L127.482 197.653L132 195.732L136.466 193.486L140.862 190.926L145.168 188.061L149.367 184.906L153.44 181.472L157.37 177.775L161.14 173.831L164.733 169.656L168.135 165.269L171.331 160.688L174.307 155.932L177.051 151.023L179.55 145.981L181.794 140.828L183.774 135.585L185.48 130.276L186.907 124.922L188.046 119.548L188.894 114.175"/><path d="M110.846 95.081L111.566 89.774L112.323 84.597L113.112 79.572L113.931 74.719L114.776 70.06L115.643 65.616L116.529 61.404L117.43 57.443L118.341 53.75L119.26 50.34L120.182 47.229L121.103 44.43L122.02 41.954L122.928 39.812L123.823 38.014L124.702 36.567L125.561 35.477L126.396 34.749L127.203 34.386L127.98 34.39"/><path d="M112.02 205.61L111.277 205.24L110.572 204.505L109.907 203.408L109.286 201.953L108.71 200.148L108.182 198L107.706 195.517L107.281 192.711L106.912 189.594L106.598 186.179L106.342 182.48L106.144 178.514L106.006 174.298L105.927 169.848L105.909 165.186L105.951 160.329L106.053 155.301L106.215 150.121L106.436 144.812L106.715 139.396L107.051 133.898L107.443 128.34L107.888 122.747L108.385 117.141L108.932 111.548L109.526 105.991L110.165 100.494L110.846 95.081"/><path d="M186.763 174.196L187.663 172.971L188.249 171.694L188.52 170.372L188.475 169.009L188.114 167.612L187.438 166.186L186.451 164.738L185.156 163.274L183.559 161.8L181.667 160.323L179.488 158.848L177.031 157.383L174.307 155.932L171.328 154.504L168.106 153.103L164.655 151.736L160.989 150.409L157.126 149.126L153.08 147.895L148.87 146.719L144.513 145.605L140.028 144.556L135.435 143.578L130.753 142.674L126.001 141.849L121.201 141.105L116.373 140.447L111.537 139.876L106.715 139.396L101.927 139.009L97.193 138.715L92.534 138.517L87.97 138.414L83.519 138.409L79.202 138.5L75.037 138.687L71.042 138.97L67.233 139.347L63.627 139.817L60.239 140.377L57.085 141.025L54.177 141.759L51.528 142.576L49.149 143.471L47.051 144.44L45.242 145.481L43.73 146.588L42.522 147.757L41.623 148.982L41.036 150.259L40.765 151.582L40.81 152.945L41.171 154.342"/><path d="M198.829 85.658L198.153 84.233L197.165 82.785L195.87 81.321L194.273 79.847L192.381 78.369L190.202 76.895L187.745 75.429L185.022 73.979L182.042 72.551L178.82 71.15L175.369 69.783L171.704 68.455L167.84 67.173L163.794 65.942L159.584 64.766L155.227 63.652L150.743 62.603L146.149 61.625L141.467 60.721L136.716 59.895L131.915 59.152L127.087 58.494L122.252 57.923L117.43 57.443L112.641 57.055L107.907 56.762L103.248 56.563L98.684 56.461L94.234 56.455L89.917 56.547L85.752 56.734L81.756 57.017L77.947 57.394L74.341 57.863L70.954 58.424L67.799 59.072L64.891 59.806L62.242 60.622L59.864 61.517L57.765 62.487L55.956 63.528L54.445 64.635L53.237 65.804"/></g></g><circle cx="120" cy="120" r="86" fill="none" stroke="#363227" stroke-width="5.7"/></g></svg></span>
+          <span class="shape-caption">Sphere</span>
+        </button>
+        </div>
+      </section></div></template>
   <template id="reference-scripts" data-local-assets>
     <script src="src/relational-models.js?v=373a4f71f8b6"></script>
     <script src="src/model-view.js?v=ccdb16ecc73f"></script>
@@ -1591,31 +1739,36 @@ document.addEventListener('play',start,{capture:true});
     <script src="src/geometry.js?v=fd51b263b87e"></script>
     <script src="src/shape-practice.js?v=3a58fced336e"></script>
     <script src="src/exercises.js?v=f37af7a92d60"></script>
-    <script src="src/training-store.js?v=f753e02e8e10"></script>
+    <script src="src/training-store.js?v=2315126caae6"></script>
     <script src="src/agency-practice.js?v=0d801993ae35"></script>
     <script src="src/agency-map.js?v=3d1c720eb81b"></script>
     <script src="src/wave-examples.js?v=de1cc936ea6b"></script>
-    <script src="src/wave-models.js?v=974f1490a746"></script>
-    <script src="src/wave-practice.js?v=ca2019dabdee"></script>
+    <script src="src/wave-models.js?v=2a521f970ade"></script>
+    <script src="src/wave-practice.js?v=1ca75011ee6f"></script>
     <script src="src/practice-levels.js?v=ce1f68930ee9"></script>
-    <script src="src/training.js?v=5136743def44"></script>
+    <script src="src/training.js?v=bfa5b1fb6c8a"></script>
   </template>
   <template id="practice-entry" data-local-assets>
-    <script src="src/app.js?v=61dcf124395d"></script>
+    <script src="src/app.js?v=2aa609ffa37b"></script>
   </template>
-  <template id="entry-preload" data-online-only><link rel="preload" as="script" href="src/app.js?v=61dcf124395d"></template>
+  <template id="entry-preload" data-online-only>
+    <link rel="preload" as="script" href="src/training.js?v=bfa5b1fb6c8a">
+    <link rel="preload" as="script" href="src/wave-examples.js?v=de1cc936ea6b">
+    <link rel="preload" as="script" href="src/app.js?v=2aa609ffa37b">
+  </template>
   <script data-online-only>
     (() => {
       const get = id => document.getElementById(id);
       const resources = new Map();
       // Import only the local, versioned nodes declared in the templates above.
       // Classic scripts download together and execute in their declared order.
-      function loadGroup(id) {
+      function loadGroup(id, background = false) {
         const template = get(id);
         return Promise.all(Array.from(template.content.children, source => {
           if (!resources.has(source)) {
             const node = document.importNode(source, true);
             if (node.tagName === 'SCRIPT') node.async = false;
+            if (background) node.fetchPriority = 'low';
             const ready = new Promise((resolve, reject) => {
               node.onload = resolve;
               node.onerror = () => {
@@ -1633,38 +1786,101 @@ document.addEventListener('play',start,{capture:true});
       window.FormAssets = {loadReference: () => loadGroup('reference-scripts')};
       const levels = get('stage-path');
       const view = get('view-practice');
+      const host = get('training-root');
       const pending = get('practice-loading');
       const message = pending.querySelector('[role="status"]');
       const retry = get('practice-retry');
       const needsApp = () => /^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash);
-      let loading;
-      let nearLevels;
+      let opening, engine, surface, picker, ready = false;
+      const tasks = {body:'signal', frequency:'frequency', stream:'wave', unitive:'oscillatory', open:'open'};
+
+      // Use the real task buttons and SVGs from the page while lessons load.
+      // The full controller adopts these nodes and reads the latest URL.
+      function attachNavigation() {
+        if (surface) return;
+        if (!ready) host.append(get('practice-navigation-style').content);
+        host.append(get('practice-navigation').content);
+        surface = host.querySelector('[data-practice-surface]');
+        picker = surface.querySelector('[data-shape]');
+        surface.addEventListener('click', choose);
+        picker.addEventListener('change', choose);
+      }
+      function showNavigation() {
+        attachNavigation();
+        const [,tier,mode,shape] = location.hash.split('/');
+        const tiered = ['beginner','intermediate','advanced'].includes(tier);
+        const level = tiered ? tier : 'beginner';
+        const task = mode === 'wave' || mode === 'stream' ? 'stream'
+          : ['heart','frequency','transmutation'].includes(mode) ? 'frequency'
+          : ['oscillatory','oscillatory-connections','oscillatory-combined'].includes(mode) ? 'unitive'
+          : mode === 'open' ? 'open' : 'body';
+        surface.dataset.practiceLevel = level;
+        surface.querySelector('.current-level').textContent = level[0].toUpperCase()+level.slice(1);
+        picker.value = (tiered ? shape : tier) || 'circle';
+        if (!picker.value) picker.value = 'circle';
+        for (const item of surface.querySelectorAll('[data-exercise],[data-pick-shape]')) {
+          const active = item.dataset.exercise === task || item.dataset.pickShape === picker.value;
+          if (item.getAttribute('aria-pressed') !== String(active)) item.setAttribute('aria-pressed', active);
+        }
+      }
+      function choose(event) {
+        const button = event.target.closest('button');
+        if (!button && event.type !== 'change') return;
+        const current = surface.querySelector('[data-exercise][aria-pressed="true"]').dataset.exercise;
+        const task = button?.dataset.exercise;
+        if (task === current) return;
+        const mode = task ? tasks[task] : location.hash.split('/')[2] || tasks[current];
+        const shape = button?.dataset.pickShape || picker.value;
+        history.replaceState(null, '', '#practice/'+surface.dataset.practiceLevel+'/'+mode+'/'+shape);
+        showNavigation();
+      }
+      function warm(event) {
+        if (engine) return engine;
+        const background = event === 'idle';
+        const preload = get('entry-preload').content;
+        if (background) for (const link of preload.children) link.fetchPriority = 'low';
+        document.head.append(preload);
+        const groups = ['practice-base-style','practice-styles','practice-scripts'];
+        engine = Promise.all(groups.map(id => loadGroup(id, background)));
+        engine.then(() => {
+          ready = true;
+          // Prepare the menu offscreen once. Keep routing, storage and
+          // exercise initialisation on demand until a level is selected.
+          attachNavigation();
+        }, () => { engine = null; });
+        return engine;
+      }
       function start() {
-        if (loading) return;
+        if (opening) return;
         message.textContent = 'Opening practice…';
         retry.hidden = true;
-        document.head.append(get('entry-preload').content);
-        loading = Promise.all(['practice-base-style','practice-styles','practice-scripts'].map(loadGroup))
-          .then(() => loadGroup('practice-entry'))
-          .then(() => {
+        opening = warm().then(() => {
+          if (!needsApp()) { opening = null; return; }
+          return loadGroup('practice-entry').then(() => {
             pending.hidden = true;
             window.removeEventListener('hashchange', handleRoute);
-            window.removeEventListener('scroll', watchLevels);
-            nearLevels?.disconnect();
-            for (const event of ['pointerenter','touchstart','focusin']) levels.removeEventListener(event, start);
-          })
-          .catch(() => {
-            loading = null;
-            message.textContent = 'Practice could not load. Check your connection and try again.';
-            retry.hidden = false;
+            surface?.removeEventListener('click', choose);
+            picker?.removeEventListener('change', choose);
+            get('first-navigation')?.remove();
+            for (const event of ['pointerenter','touchstart','focusin']) levels.removeEventListener(event, warm);
           });
+        }).catch(() => {
+          opening = null;
+          message.textContent = 'Practice could not load. Check your connection and try again.';
+          pending.hidden = false;
+          retry.hidden = false;
+        });
       }
       function handleRoute() {
         if (needsApp()) {
           view.hidden = false;
-          pending.hidden = false;
-          if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
-            document.documentElement.classList.add('opening-practice');
+          pending.hidden = ready;
+          const practice = /^#(?:practice|studio)(?:\/|$)/.test(location.hash);
+          document.documentElement.classList.toggle('opening-practice',practice);
+          host.hidden = !practice;
+          if (practice) {
+            showNavigation();
+            view.focus({preventScroll:true});
             view.scrollIntoView({block:'start',behavior:'instant'});
           }
           start();
@@ -1672,23 +1888,27 @@ document.addEventListener('play',start,{capture:true});
           document.documentElement.classList.remove('opening-practice');
           view.hidden = true;
           pending.hidden = true;
-          if (location.hash === '#journey' || location.hash === '#stage-path') levels.scrollIntoView({block:'start',behavior:'instant'});
+          if (location.hash === '#journey' || location.hash === '#stage-path') {
+            levels.focus({preventScroll:true});
+            levels.scrollIntoView({block:'start',behavior:'instant'});
+          }
         }
       }
-      // Warm practice as the visitor approaches the level choices. Leave a stationary
-      // homepage free to use its connection for the introductory artwork.
-      function watchLevels() {
-        if (!('IntersectionObserver' in window) || loading || navigator.connection?.saveData) return;
-        nearLevels = new IntersectionObserver(entries => {
-          if (entries.some(entry => entry.isIntersecting)) {
-            nearLevels.disconnect();
-            start();
-          }
-        }, {rootMargin:'160px'});
-        nearLevels.observe(levels);
+      // The choices already fit on most screens. Don't require a scroll or
+      // a hover on touch devices. Keep the artwork and audio ahead of lessons.
+      function warmWhenIdle() {
+        const network = navigator.connection;
+        if (engine || network?.saveData || network?.downlink < 2 ||
+            /(?:2g|3g)$/.test(network?.effectiveType) || performance.now() > 2500) return;
+        const prepare = () => {
+          const song = get('site-song');
+          if (!document.hidden && (!song || song.paused)) warm('idle');
+        };
+        if (window.requestIdleCallback) window.requestIdleCallback(prepare);
+        else setTimeout(prepare,150);
       }
-      for (const event of ['pointerenter','touchstart','focusin']) levels.addEventListener(event, start, {passive:true});
-      window.addEventListener('scroll', watchLevels, {once:true, passive:true});
+      for (const event of ['pointerenter','touchstart','focusin']) levels.addEventListener(event, warm, {passive:true});
+      window.addEventListener('load', warmWhenIdle, {once:true});
       window.addEventListener('hashchange', handleRoute);
       retry.addEventListener('click', start);
       handleRoute();
@@ -1763,7 +1983,15 @@ document.addEventListener('play',start,{capture:true});
           const register = () => navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
           // Give visible content and the first audio request priority over offline installation.
           if (typeof window.setTimeout !== 'function') return register();
-          window.setTimeout(register, 6000);
+          function installWhenQuiet() {
+            const song = document.getElementById('site-song');
+            if (song && !song.paused && (song.seeking || song.readyState < 4 || song.currentTime < 2)) {
+              window.setTimeout(installWhenQuiet, 3000);
+              return;
+            }
+            register();
+          }
+          window.setTimeout(installWhenQuiet, 6000);
         });
       }
     })();

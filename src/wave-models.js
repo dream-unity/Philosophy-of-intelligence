@@ -2,13 +2,32 @@
 (function (root) {
   'use strict';
 
-  // Give each situation a complete register using the same edge order as the live shape.
+  // Only static geometry and worked examples are shared between levels.
+  // Notes, choices and session state always stay with the active practice.
+  function immutable(value) {
+    if (value && typeof value==='object' && !Object.isFrozen(value)) {
+      for (const child of Object.values(value)) immutable(child);
+      Object.freeze(value);
+    }
+    return value;
+  }
+  const meshes=new Map(), models=new Map();
   function meshData(id) {
-    const mesh = root.FormGeometry.meshFor(id === 'sphere' ? 'geodesic' : id);
-    const faces = mesh.edges.map(([a,b]) => mesh.faces.flatMap((face,i) =>
-      face.some((v,j) => (v === a && face[(j+1)%face.length] === b) ||
-        (v === b && face[(j+1)%face.length] === a)) ? [i+1] : []));
-    return {...mesh, borders:faces};
+    const shape=id==='sphere'?'geodesic':id;
+    if (meshes.has(shape)) return meshes.get(shape);
+    const mesh=root.FormGeometry.meshFor(shape);
+    // Index each face once, in the same order as the live edge register.
+    const key=(a,b)=>a<b?a+'/'+b:b+'/'+a;
+    const adjacent=new Map();
+    mesh.faces.forEach((face,i)=>face.forEach((a,j)=>{
+      const edge=key(a,face[(j+1)%face.length]);
+      if (!adjacent.has(edge)) adjacent.set(edge,[]);
+      adjacent.get(edge).push(i+1);
+    }));
+    const borders=mesh.edges.map(([a,b])=>adjacent.get(key(a,b)));
+    const result=immutable({...mesh,borders});
+    meshes.set(shape,result);
+    return result;
   }
   const vertex = i => 'V'+(i+1);
   function architecture(m) {
@@ -224,10 +243,13 @@
   };
   const makers={dodecahedron:architecture,icosahedron:duality,geodesic:resolution,sphere:wholeness};
   function model(id) {
+    if (models.has(id)) return models.get(id);
     const mesh=makers[id]?meshData(id):null;
     const examples=mesh?makers[id](mesh):root.FormWaveExamples[id];
     const edges=mesh?mesh.edges:flatEdges(examples[0].roles.length,examples[0].links.length);
-    return {examples,mesh,edges,key:i=>mesh?vertex(i):String.fromCharCode(65+i),instructions:instructions[id]};
+    const result=immutable({examples,mesh,edges,key:i=>mesh?vertex(i):String.fromCharCode(65+i),instructions:instructions[id]});
+    models.set(id,result);
+    return result;
   }
-  root.FormWaveModels={model};
+  root.FormWaveModels={model, meshData, instructions:immutable(instructions)};
 })(typeof window !== 'undefined' ? window : globalThis);

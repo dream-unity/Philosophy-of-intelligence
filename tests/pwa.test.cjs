@@ -161,8 +161,15 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
     for (const url of precached) {
       assert.equal(/common-earth/i.test(url), false, `SW must never precache ${url}`);
       if (url === '/') continue;
-      const diskPath = path.join(root, url.replace(/^\//, ''));
+      const diskPath = path.join(root, url.split('?')[0].replace(/^\//, ''));
       assert.equal(fs.existsSync(diskPath), true, `Precached asset missing on disk: ${url}`);
+    }
+
+    const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    for (const [, asset] of page.matchAll(/(?:src|href)="((?:src\/)?[^"?]+?\.(?:css|js)\?v=[a-f0-9]{12})"/g)) {
+      if (!asset.startsWith('src/true-nature.js')) {
+        assert.ok(precached.includes('/'+asset), 'The offline copy must share the page URL for '+asset);
+      }
     }
 
     // Verify fetch handler bypasses standalone games and cross-origin URLs
@@ -194,7 +201,7 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
     let poiResponded = false;
     fetchHandler({
       request: { method: 'GET', url: 'https://www.philosophyofintelligence.life/styles.css?v=123', mode: 'no-cors' },
-      respondWith() { poiResponded = true; }
+      respondWith() { poiResponded = true; }, waitUntil() {}
     });
     assert.equal(poiResponded, true, 'SW should handle PoI asset requests');
   });
@@ -369,7 +376,7 @@ test('hashed practice assets use the requested version with an offline fallback 
   });
   async function get(version){
     let pending;
-    handlers.get('fetch')({request:{url:origin+'/src/landing.css?v='+version,method:'GET',mode:'no-cors'},respondWith(p){pending=p}});
+    handlers.get('fetch')({request:{url:origin+'/src/landing.css?v='+version,method:'GET',mode:'no-cors'},respondWith(p){pending=p},waitUntil(){}});
     return (await pending).text;
   }
   saved.set('/src/landing.css',{text:'installed'});
@@ -379,4 +386,26 @@ test('hashed practice assets use the requested version with an offline fallback 
   assert.equal(fetches,1);
   assert.equal(await get('b'),'installed');
   assert.equal(fetches,2);
+});
+
+test('network responses reach practice before the offline write completes',async t=>{
+  const handlers = new Map(), origin='https://www.philosophyofintelligence.life';
+  const self={location:{origin},addEventListener(type,listener){handlers.set(type,listener)}};
+  let release, pending, saved;
+  const flushing = new Promise(resolve=>{release=resolve});
+  t.after(release);
+  const cache={match: async()=>undefined,put:()=>flushing};
+  const file={ok:true,type:'basic',clone:()=>({})};
+  vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{
+    self, URL, caches:{open:async()=>cache}, fetch:async()=>file
+  });
+  handlers.get('fetch')({
+    request:{url:origin+'/src/training.js?v=changed',method:'GET',mode:'no-cors'},
+    respondWith(result){pending=result}, waitUntil(result){saved=result}
+  });
+  const first=await Promise.race([pending,new Promise(resolve=>setImmediate(()=>resolve('blocked')))]);
+  assert.equal(first,file);
+  assert.ok(saved);
+  release();
+  await saved;
 });

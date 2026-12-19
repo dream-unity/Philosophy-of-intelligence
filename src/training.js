@@ -1873,6 +1873,33 @@
   "unitive": []
 };
 
+  const exerciseNames = {stream:'Wave Psiduction', frequency:'Frequency Psiduction', heart:'Heart Activation', body:'Signal Psiduction', unitive:'Oscillatory Psiduction', open:'Synchronised Psiduction'};
+  const exerciseOrder = ['body','frequency','stream','unitive','open'];
+
+  // Shared with the static homepage so the first tap can open the same
+  // controls even while the remaining lessons are still downloading.
+  function navigationHTML(stages, icons) {
+    return `<div class="training-topline">
+          <a class="back-link" href="#stage-path">← Back to levels</a>
+          <strong class="current-level">Beginner</strong>
+        </div>
+        <h2 class="training-category-title" id="unity-psiduction-title">Unity Psiduction</h2>
+        <div class="training-exercises" role="group" aria-labelledby="unity-psiduction-title">${exerciseOrder.map(name=>`<button type="button" data-exercise="${name}" aria-pressed="${name==='body'}">${exerciseNames[name]} <small hidden></small></button>`).join('')}</div>
+        <section class="shape-path" aria-label="Choose a shape">
+        <div class="shape-path-heading">
+          <label class="training-shape-picker">Shape <select data-shape aria-label="Choose a shape">${stages.map((s,i)=>`<option value="${esc(s.id)}">${String(i+1).padStart(2,'0')} · ${esc(s.name)}</option>`).join('')}</select></label>
+          <span data-path-count role="status"></span>
+        </div>
+        <div class="shape-sequence" role="group" aria-label="Circle to Sphere">
+        ${stages.map((s,i)=>`<button type="button" title="${esc(s.name)}" aria-label="${i+1}. ${esc(s.name)}" data-pick-shape="${esc(s.id)}" aria-pressed="${i===0}">
+          <span class="shape-index">${String(i+1).padStart(2,'0')}</span>
+          <span class="shape-ink" aria-hidden="true">${icons[i]}</span>
+          <span class="shape-caption">${esc(s.name)}</span>
+        </button>`).join('')}
+        </div>
+      </section>`;
+  }
+
   function mount({root: host, level = 'beginner', stageId, onStageChange, initialExercise, onExerciseChange}) {
     const D = root.FormShapePractice, E = root.FormExercises, G = root.FormGeometry;
     let storage; try { storage = root.localStorage; } catch (_) { storage = null; }
@@ -1888,8 +1915,14 @@
     }
     let profile = profileFor(level);
     let {store,drafts,waveSettings} = profile;
-    // Cache the small drawings, which are identical across tasks and levels.
-    const pathIcons = D.STAGES.map(shape => G.miniIcon(shape.id,54));
+    // A stage has one large symbol per slot, with a different SVG ID for
+    // the exercise and the loci example. Reuse each drawing across tasks.
+    const symbols = new Map();
+    function symbolFor(id, size) {
+      const key = id + '/' + size;
+      if (!symbols.has(key)) symbols.set(key, G.miniIcon(id, size));
+      return symbols.get(key);
+    }
     const resolveStage = id => id === 'open-streaming' ? {__proto__:D.getStage('circle'), id:'open-streaming', name:'Open Streaming'} : D.getStage(id);
     const routeExercise = mode => ({
       __proto__: null,
@@ -1908,9 +1941,6 @@
     const rhythmStorageKey='form-breath-timing-v1';
     try { const saved=JSON.parse(storage?.getItem(rhythmStorageKey)||'null'); if(saved&&E.validBreathTiming(saved.inhaleSeconds,saved.exhaleSeconds)){inhaleSeconds=saved.inhaleSeconds;exhaleSeconds=saved.exhaleSeconds;} } catch (_) {}
     const pacingByExercise = {stream:'paced', frequency:'paced', heart:'paced', body:'paced', unitive:'paced', open:'natural'};
-    const exerciseNames = {stream:'Wave Psiduction', frequency:'Frequency Psiduction', heart:'Heart Activation', body:'Signal Psiduction', unitive:'Oscillatory Psiduction', open:'Synchronised Psiduction'};
-
-    const exerciseOrder = ['body','frequency','stream','unitive','open'];
     const volumes = {0:1,1:.48,2:.48,3:.48,8:1,10:1,12:1};
     const q = selector => host.querySelector(selector);
     const all = selector => [...host.querySelectorAll(selector)];
@@ -2074,16 +2104,9 @@
       if (stage.relationCount <= 12) return WAVE[stage.id].relationships;
       const meshId = stage.id === 'sphere' ? 'geodesic' : stage.id;
       if (!waveMeshRegisters.has(meshId)) {
-        const mesh = G.meshFor(meshId);
-        const faceNumbers = new Map();
-        const edgeKey = (a, b) => a < b ? a + '/' + b : b + '/' + a;
-        mesh.faces.forEach((face, faceIndex) => face.forEach((a, i) => {
-          const key = edgeKey(a, face[(i + 1) % face.length]);
-          if (!faceNumbers.has(key)) faceNumbers.set(key, []);
-          faceNumbers.get(key).push(faceIndex + 1);
-        }));
-        waveMeshRegisters.set(meshId, mesh.edges.map(([a, b]) => {
-          const [left, right] = faceNumbers.get(edgeKey(a, b));
+        const mesh=root.FormWaveModels.meshData(meshId);
+        waveMeshRegisters.set(meshId, mesh.edges.map(([a,b],i) => {
+          const [left,right]=mesh.borders[i];
           return 'This edge joins vertices ' + (a + 1) + ' and ' + (b + 1) + ' and borders faces ' + left + ' and ' + right + '.';
         }));
       }
@@ -2132,7 +2155,8 @@
     }
     function pause() {
       if (clock && clock.snapshot().status === 'running') clock.pause();
-      audio.stop();testAudio.stop();tick();
+      audio.stop();testAudio.stop();
+      if (clock) tick();
     }
     function end() {
       audio.stop();testAudio.stop();
@@ -2533,7 +2557,7 @@
         lociExampleIndex=index;
         const shape=D.STAGES[index], lesson=currentLociLesson(shape.id);
         const before=index?D.STAGES[index-1].name:null;
-        container.innerHTML=`<div class="loci-progression-head"><span>${String(index+1).padStart(2,'0')} / ${D.STAGES.length}</span><strong>${before?esc(before)+' → ':''}${esc(shape.name)}</strong></div><div class="loci-progression-grid"><div class="loci-progression-copy"><h4 data-loci-progress-title tabindex="-1">${esc(lesson.name)}</h4><p>${esc(lesson.prompt)}</p><p class="loci-recall-check">${esc(lesson.check)}</p></div><div class="loci-progression-symbol" aria-label="${esc(shape.name)}"><span class="loci-progress-icon" aria-hidden="true">${G.miniIcon(shape.id,140)}</span><strong>${esc(shape.name)}</strong><small>${esc(lociScale(shape))}</small></div><div class="loci-progression-copy"><h4>Example</h4><p>${esc(lesson.example)}</p></div></div><div class="loci-progression-nav"><button type="button" class="text-button" data-loci-prev ${index===0?'disabled':''}>← Previous example</button><button type="button" class="text-button" data-loci-next ${index===D.STAGES.length-1?'disabled':''}>Next example →</button></div>`;
+        container.innerHTML=`<div class="loci-progression-head"><span>${String(index+1).padStart(2,'0')} / ${D.STAGES.length}</span><strong>${before?esc(before)+' → ':''}${esc(shape.name)}</strong></div><div class="loci-progression-grid"><div class="loci-progression-copy"><h4 data-loci-progress-title tabindex="-1">${esc(lesson.name)}</h4><p>${esc(lesson.prompt)}</p><p class="loci-recall-check">${esc(lesson.check)}</p></div><div class="loci-progression-symbol" aria-label="${esc(shape.name)}"><span class="loci-progress-icon" aria-hidden="true">${symbolFor(shape.id,140)}</span><strong>${esc(shape.name)}</strong><small>${esc(lociScale(shape))}</small></div><div class="loci-progression-copy"><h4>Example</h4><p>${esc(lesson.example)}</p></div></div><div class="loci-progression-nav"><button type="button" class="text-button" data-loci-prev ${index===0?'disabled':''}>← Previous example</button><button type="button" class="text-button" data-loci-next ${index===D.STAGES.length-1?'disabled':''}>Next example →</button></div>`;
         container.querySelector('[data-loci-prev]').addEventListener('click',()=>{if(index>0){index--;draw(true);}});
         container.querySelector('[data-loci-next]').addEventListener('click',()=>{if(index<D.STAGES.length-1){index++;draw(true);}});
         if(focus)container.querySelector('[data-loci-progress-title]').focus({preventScroll:true});
@@ -2543,22 +2567,6 @@
     function taskGuide(focus) {
       if (exercise==='stream' || stage.id==='open-streaming') return null;
       return root.FormPracticeLevels.guide({level,exercise,stage,frequencyModule,lociStep,signalFocus:focus});
-    }
-
-    function shapePath() {
-      return `<section class="shape-path" aria-label="Choose a shape">
-        <div class="shape-path-heading">
-          <label class="training-shape-picker">Shape <select data-shape aria-label="Choose a shape">${D.STAGES.map((s,i)=>`<option value="${esc(s.id)}" ${s.id===stage.id?'selected':''}>${String(i+1).padStart(2,'0')} · ${esc(s.name)}</option>`).join('')}</select></label>
-          <span data-path-count role="status"></span>
-        </div>
-        <div class="shape-sequence" role="group" aria-label="Circle to Sphere">
-        ${D.STAGES.map((s,i)=>`<button type="button" title="${esc(s.name)}" aria-label="${i+1}. ${esc(s.name)}" data-pick-shape="${esc(s.id)}" aria-pressed="${s.id===stage.id}">
-          <span class="shape-index">${String(i+1).padStart(2,'0')}</span>
-          <span class="shape-ink" aria-hidden="true">${pathIcons[i]}</span>
-          <span class="shape-caption">${esc(s.name)}</span>
-        </button>`).join('')}
-        </div>
-      </section>`;
     }
 
     function practiceInstructions() {
@@ -2593,6 +2601,79 @@
       }
     }
 
+    // Keep navigation and its fourteen engraved SVGs in the document.
+    // Only the exercise content below the path changes when switching.
+    let surface, shapePicker, shapeButtons, taskButtons, taskPanels = [];
+    function mountNavigation() {
+      surface=q('[data-practice-surface]');
+      if (!surface || q('[data-lab-surface]')) {
+        const icons=D.STAGES.map(shape=>G.miniIcon(shape.id,54));
+        host.innerHTML=`<div data-practice-surface>${navigationHTML(D.STAGES,icons)}</div>`;
+        surface=q('[data-practice-surface]');
+      }
+      const lab=document.createElement('div');
+      lab.innerHTML=`
+        <section class="learning-lab" data-lab-surface hidden aria-labelledby="lab-title">
+          <button type="button" class="text-button lab-back" data-close-lab>← Back to practice</button>
+          <p class="eyebrow">LEARNING LABORATORY</p><h1 id="lab-title" data-lab-title tabindex="-1">Learn the practice</h1>
+          <p class="lab-intro">Pick something to try. You can take as long as you like.</p>
+          <div class="training-exercises lab-tabs" data-lab-tabs role="group" aria-label="Choose a learning topic"></div>
+          <div class="training-body-steps lab-modules" data-lab-modules role="group" aria-label="Frequency Psiduction learning modules" hidden></div>
+          <p class="lab-research-jump"><button type="button" class="text-button" data-lab-research-jump>Read the research ↓</button></p>
+          <article class="lab-lesson" data-lab-content></article>
+          <section id="lab-theory" class="lab-theory" data-lab-theory aria-label="Theory and research"></section>
+        </section>`;
+      host.appendChild(lab.children[0]);
+      shapePicker=q('[data-shape]');
+      shapeButtons=all('[data-pick-shape]');
+      taskButtons=all('[data-exercise]');
+      q('[data-close-lab]').addEventListener('click',closeLab);
+      q('[data-lab-research-jump]').addEventListener('click',()=>q('[data-lab-theory]').scrollIntoView({behavior:'smooth',block:'start'}));
+      shapePicker.addEventListener('change',e=>onStageChange(e.target.value,routeMode()));
+      shapeButtons.forEach(button => button.addEventListener('click',()=>{
+        const id = button.dataset.pickShape;
+        if(id!==stage.id)onStageChange(id,routeMode(),'[data-pick-shape="'+id+'"]');
+      }));
+      taskButtons.forEach(button => button.addEventListener('click', () => {
+        const target=button.dataset.exercise;
+        if (target===exercise || (target==='frequency' && frequencyActive())) return;
+        end();
+        clock=null;
+        exercise=target;
+        if (exercise==='frequency' && frequencyModule==='heart') frequencyModule='integrated';
+        onExerciseChange(routeMode());
+        shapeFocus=0;
+        pacing=pacingByExercise[exercise];
+        duration=15;
+        peek=null;
+        lastPrompt='';
+        announcement='';
+        render();
+        if (document.activeElement!==button) button.focus({preventScroll:true});
+      }));
+    }
+    function updateNavigation() {
+      if (!surface) mountNavigation();
+      if (surface.hidden) {
+        surface.hidden=false;
+        q('[data-lab-surface]').hidden=true;
+      }
+      if (surface.dataset.practiceLevel!==level) {
+        surface.dataset.practiceLevel=level;
+        q('.current-level').textContent=levelNames[level];
+      }
+      const value=stage.id==='open-streaming'?D.STAGES[0].id:stage.id;
+      if (shapePicker.value!==value) shapePicker.value=value;
+      for (const button of shapeButtons) {
+        const selected=String(button.dataset.pickShape===stage.id);
+        if (button.getAttribute('aria-pressed')!==selected) button.setAttribute('aria-pressed',selected);
+      }
+      for (const button of taskButtons) {
+        const selected=String(button.dataset.exercise===(frequencyActive()?'frequency':exercise));
+        if (button.getAttribute('aria-pressed')!==selected) button.setAttribute('aria-pressed',selected);
+      }
+    }
+
     function render() {
       if (agencyMap) agencyMap.destroy();
       agencyMap=null;
@@ -2600,7 +2681,7 @@
       if (isTransmutation()) pacing='paced';
       modelState=0;selectedRelationship='';walkthroughStep=0;
       previewLociCue=false;
-      const savedPractice=store.data, ready=savedPractice.readiness[stage.id]||{};
+      const savedPractice=store.data;
       recordOpened=false;
       const wave = exercise === 'stream' ? WAVE[stage.id] : null;
       const basicChair = wave ? document.getElementById('wave-chair-basic')?.innerHTML || '' : '';
@@ -2611,15 +2692,10 @@
       const guideKey = level + '/' + stage.id + '/' + routeMode();
       const previousGuide = q('.practice-guide');
       const keepGuideOpen = previousGuide?.open && previousGuide.dataset.guideKey === guideKey;
-      const shapeIcon=stage.id==='open-streaming'?'':G.miniIcon(stage.id,65);
-      host.innerHTML=`<div data-practice-surface data-practice-level="${level}">
-        <div class="training-topline">
-          <a class="back-link" href="#stage-path">← Back to levels</a>
-          <strong class="current-level">${levelNames[level]}</strong>
-        </div>
-        <h2 class="training-category-title" id="unity-psiduction-title">Unity Psiduction</h2>
-        <div class="training-exercises" role="group" aria-labelledby="unity-psiduction-title">${['body','frequency','stream','unitive','open'].map(name=>`<button type="button" data-exercise="${name}" aria-pressed="${name==='frequency'?frequencyActive():exercise===name}">${exerciseNames[name]} <small hidden>${ready[name]?'Self-assessed: ready':''}</small></button>`).join('')}</div>
-        ${shapePath()}
+      const shapeIcon=stage.id==='open-streaming'?'':symbolFor(stage.id,65);
+      updateNavigation();
+      const panels=document.createElement('div');
+      panels.innerHTML=`
         ${wave?'<section data-wp aria-label="Wave practice and examples"></section>':''}
         <p class="practice-poem">${esc(PRACTICE_POEMS[category])}</p>
         ${frequencyActive()?`<div class="training-body-steps training-frequency-modules" role="group" aria-label="Frequency Psiduction modules">${['heart','transmutation','integrated'].map(name=>`<button type="button" data-frequency-module="${name}" aria-pressed="${name==='heart'?exercise==='heart':exercise==='frequency'&&frequencyModule===name}">${name==='integrated'?'Frequency Practice':name==='heart'?'Heart Activation':'Transmutation'}</button>`).join('')}</div>`:''}
@@ -2662,17 +2738,10 @@
         ${exercise==='unitive'?'</div>':''}
         <section class="training-reference" aria-label="${esc(stage.name)} worked reference" data-reference hidden><details class="training-examples" data-examples><summary>More detail · four practice turns</summary><div data-example-content></div></details></section>
         <details hidden class="training-record"><summary>Your practice record <span data-record-count></span></summary><p class="training-fine">Downloads include your private notes.</p><div data-record></div><div class="training-record-actions"><button type="button" class="text-button" data-export>Download practice record (includes notes)</button><button type="button" class="text-button" data-original hidden>Download original saved data</button><button type="button" class="text-button" data-reload hidden>Load saved version</button><button type="button" class="text-button" data-reset>Clear this practice record</button></div></details>
-        <p hidden class="training-attribution"><a href="#palace">Earlier saved observations →</a></p></div>
-        <section class="learning-lab" data-lab-surface hidden aria-labelledby="lab-title">
-          <button type="button" class="text-button lab-back" data-close-lab>← Back to practice</button>
-          <p class="eyebrow">LEARNING LABORATORY</p><h1 id="lab-title" data-lab-title tabindex="-1">Learn the practice</h1>
-          <p class="lab-intro">Pick something to try. You can take as long as you like.</p>
-          <div class="training-exercises lab-tabs" data-lab-tabs role="group" aria-label="Choose a learning topic"></div>
-          <div class="training-body-steps lab-modules" data-lab-modules role="group" aria-label="Frequency Psiduction learning modules" hidden></div>
-          <p class="lab-research-jump"><button type="button" class="text-button" data-lab-research-jump>Read the research ↓</button></p>
-          <article class="lab-lesson" data-lab-content></article>
-          <section id="lab-theory" class="lab-theory" data-lab-theory aria-label="Theory and research"></section>
-        </section>`;
+        <p hidden class="training-attribution"><a href="#palace">Earlier saved observations →</a></p>`;
+      for (const previous of taskPanels) previous.remove();
+      taskPanels=[...panels.children];
+      surface.append(...taskPanels);
       wavePractice = wave && root.FormWavePractice ? root.FormWavePractice.mount({
         host,stage,level,pairing:wave,settings:waveSettings,
         onUpdate(index){
@@ -2712,15 +2781,7 @@
         openLociStep(next);
       });
       q('[data-open-lab]').addEventListener('click',openLab);
-      q('[data-close-lab]').addEventListener('click',closeLab);
-      q('[data-lab-research-jump]').addEventListener('click',()=>q('[data-lab-theory]').scrollIntoView({behavior:'smooth',block:'start'}));
-      q('[data-shape]').addEventListener('change',e=>onStageChange(e.target.value,routeMode()));
-      all('[data-pick-shape]').forEach(button => button.addEventListener('click',()=>{
-        const id = button.dataset.pickShape;
-        if(id!==stage.id)onStageChange(id,routeMode(),'[data-pick-shape="'+id+'"]');
-      }));
       bindWorkedExample();
-      all('[data-exercise]').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.exercise===exercise||(el.dataset.exercise==='frequency'&&frequencyActive()))return;end();clock=null;exercise=el.dataset.exercise;if(exercise==='frequency'&&frequencyModule==='heart')frequencyModule='integrated';onExerciseChange(routeMode());shapeFocus=0;pacing=pacingByExercise[exercise];duration=15;peek=null;lastPrompt='';announcement='';render();q('[data-exercise="'+exercise+'"]').focus();}));
       all('[data-frequency-module]').forEach(el=>el.addEventListener('click',()=>{const next=el.dataset.frequencyModule;if((next==='heart'&&exercise==='heart')||(exercise==='frequency'&&frequencyModule===next))return;end();clock=null;exercise=next==='heart'?'heart':'frequency';frequencyModule=next;onExerciseChange(routeMode());shapeFocus=0;pacing=pacingByExercise[exercise];duration=15;peek=null;lastPrompt='';announcement='';render();q('[data-frequency-module="'+next+'"]').focus();}));
       q('[data-duration]').addEventListener('change',e=>{duration=Number(e.target.value);tick();});
       q('[data-pacing]').addEventListener('change',e=>setPacing(e.target.value));
@@ -2756,7 +2817,7 @@
           renderRecord();
         }
       });
-      renderFields(savedPractice.entries);renderReadiness(ready);renderRecord(savedPractice);renderStorage();updateRhythmLabels();tick();
+      renderFields(savedPractice.entries);renderReadiness(savedPractice.readiness);renderRecord(savedPractice);renderStorage();updateRhythmLabels();tick();
       q('[data-sound-summary]').textContent=soundSummary();
     }
     function renderFields(entries) {
@@ -2797,18 +2858,24 @@
       const result=save(data);
       if(store.data.entries.some(e=>e.id===id)){d.source='';d.recollection='';d.relation='';d.revision='';d.locked=false;d.reference=null;d.revealed=false;renderFields();renderRecord();if(result.ok)message('Entry kept. Its original wording and the earlier original are preserved.');}
     }
-    function renderReadiness(ready=store.data.readiness[stage.id]||{}) {
+    function renderReadiness(progress=store.data.readiness) {
       const el=q('[data-readiness]');if(!el)return;
       const next=D.STAGES[D.STAGES.indexOf(stage)+1];
       const other=exerciseOrder[(exerciseOrder.indexOf(exercise)+1)%exerciseOrder.length];
-      const progress=store.data.readiness;
+      const ready=progress[stage.id]||{};
+      for (const button of taskButtons) {
+        const note=button.querySelector('small'), label=ready[button.dataset.exercise]?'Self-assessed: ready':'';
+        if (note.textContent!==label) note.textContent=label;
+      }
       const task=frequencyActive()?'frequency':exercise;
       const count=D.STAGES.filter(s=>progress[s.id]?.[task]).length;
       const complete=count===D.STAGES.length;
       const subject=levelNames[level]+' · '+exerciseNames[task];
-      q('[data-path-count]').textContent=complete?'All 14 mastered':count+' of 14 mastered';
-      all('[data-pick-shape]').forEach((button,index)=>{
+      const status=q('[data-path-count]'), label=complete?'All 14 mastered':count+' of 14 mastered';
+      if (status.textContent!==label) status.textContent=label;
+      shapeButtons.forEach((button,index)=>{
         const s=D.STAGES[index],done=!!progress[s.id]?.[task];
+        if (button.classList.contains('mastered')===done) return;
         button.classList.toggle('mastered',done);
         button.setAttribute('aria-label',(index+1)+'. '+s.name+(done?', mastered':''));
       });
@@ -2858,7 +2925,11 @@
       q('[data-finished]').hidden=!finished;q('[data-finished]').textContent=s.status==='completed'?'Practice complete.':'Practice ended.';
       q('[data-live-pace]').hidden=!active||exercise==='body'||isTransmutation();q('[data-live-pace]').textContent=pacing==='natural'?'Use my '+inhaleSeconds+' / '+exhaleSeconds+' guide':'Use my own rhythm';
       // Switching shapes ends and records the old period in setStage().
-      q('[data-shape]').disabled=false;all('[data-exercise], [data-frequency-module]').forEach(el=>el.disabled=s.status==='running');
+      const locked=s.status==='running';
+      for (const button of taskButtons) {
+        if (button.disabled!==locked) button.disabled=locked;
+      }
+      if (frequencyActive()) all('[data-frequency-module]').forEach(el=>el.disabled=locked);
       if (exercise === 'unitive') {
         all('[data-loci-tab]').forEach(tab => {tab.disabled=active || Number(tab.dataset.lociTab)>unlockedLoci;});
         const proceed=q('[data-loci-continue]');
@@ -3029,7 +3100,7 @@
     render();root.addEventListener('storage',storageChanged);
     return {get level(){return level;},setStage,pause,showRoute,routeMode,showWave(){if(exercise!=='stream')q('[data-exercise="stream"]').click();},showOpen(){if(exercise!=='open')q('[data-exercise="open"]').click();},hasDraft:dirty,destroy(){walkthroughGeneration++;pause();if(agencyMap)agencyMap.destroy();clearInterval(interval);audio.destroy();testAudio.destroy();root.removeEventListener('storage',storageChanged);}};
   }
-  root.FormTraining = Object.freeze({mount});
+  root.FormTraining = Object.freeze({mount,navigationHTML});
 })(typeof window !== 'undefined' ? window : globalThis);
 
 

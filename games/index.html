@@ -5,7 +5,8 @@
 <meta name="theme-color" content="#0e1618"><title>Games</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500&display=swap" media="print" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500&display=swap"></noscript>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0e1618;color:#eff2e9;font:16px/1.5 system-ui,sans-serif}
 main{width:min(1100px,100%);margin:auto;padding:clamp(20px,5vw,64px)}nav{border-bottom:1px solid #354340;padding-bottom:14px}
@@ -116,12 +117,17 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
   .emergent-copy { padding: 8px 24px 26px; gap: 14px; }
 }
 </style>
-<link rel="stylesheet" href="/cognivision/catalogue-card.css">
+<link rel="stylesheet" href="/cognivision/catalogue-card.css" media="print" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/cognivision/catalogue-card.css"></noscript>
+<!-- Only warm the chosen document on sustained interest. Keep game engines and artwork on demand. -->
+<script type="speculationrules">
+{"prefetch":[{"source":"document","where":{"selector_matches":"main a[href^='/']"},"eagerness":"moderate"}]}
+</script>
 </head>
 <body><main><nav><a href="/">Philosophy of Intelligence</a></nav><h1>Games</h1>
 <article class="emergent-card" aria-labelledby="emergent-title">
   <div class="emergent-cover">
-    <img src="/games/emergent-mathematics-cover.webp" width="1200" height="800" fetchpriority="high" alt="">
+    <img src="/games/emergent-mathematics-cover.webp" width="1200" height="800" decoding="async" fetchpriority="high" alt="">
   </div>
   <div class="emergent-copy">
     <h2 id="emergent-title">Emergent Mathematics</h2>
@@ -131,7 +137,7 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 </article>
 <article class="chess-card" aria-labelledby="chess-title" aria-describedby="chess-status" aria-disabled="true">
 <div class="chess-shell">
-<div class="chess-cover"><img class="chess-art" src="/games/4d-chess-cover.webp" width="1672" height="941" fetchpriority="high" decoding="async" alt=""></div>
+<div class="chess-cover"><img class="chess-art" src="/games/4d-chess-cover.webp" width="1672" height="941" loading="lazy" decoding="async" alt=""></div>
 <div class="chess-copy">
 <h2 id="chess-title">4D-Chess</h2>
 <p class="chess-status" id="chess-status"><svg class="chess-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path><path d="M12 14v3"></path></svg><span><span class="visually-hidden">Locked. </span>Coming Soon</span></p>
@@ -148,7 +154,7 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 </div>
 </article>
 <article class="cognivision-card"><a href="/cognivision/" aria-label="Open CogniVision">
-<img class="art" src="/cognivision/catalogue-cover.svg" width="420" height="300" alt="">
+<img class="art" src="/cognivision/catalogue-cover.svg" width="420" height="300" loading="lazy" decoding="async" alt="">
 <div class="copy cognivision-copy">
 <p class="cognivision-kicker">Pattern reasoning × working memory</p>
 <h2>Cogni<span>Vision</span></h2>
@@ -192,7 +198,7 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 <div class="copy"><h2>Mine Storm</h2><p>Fly through a vector minefield. Blast drifting mines, dodge returning fire and jump across space.</p><span class="play">Play game</span></div>
 </a></article>
 <article><a href="/friend-or-foe/" aria-label="Play Friend or Foe">
-<img class="art" src="/friend-or-foe/gallery-cover.png" width="270" height="180" loading="lazy" alt="">
+<img class="art" src="/friend-or-foe/gallery-cover.png" width="270" height="180" decoding="async" loading="lazy" alt="">
 <div class="copy"><h2>Friend or Foe</h2><p>Ten approaching suspects. Weigh all six contact files, dispatch times, and coupled cross-checks to clear every marked target before they pass.</p><span class="play">Play game</span></div>
 </a></article>
 <article><a href="/trauma-medicine/" aria-label="Play Trauma Doctor">
