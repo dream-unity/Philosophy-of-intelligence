@@ -276,7 +276,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
 @media print { .level-chooser { margin-top: 0; } }
   </style>
   <template id="practice-styles" data-local-assets>
-    <link rel="stylesheet" href="src/psiduction.css?v=cdb9337ed3c7">
+    <link rel="stylesheet" href="src/psiduction.css?v=b303967427a7">
     <link rel="stylesheet" href="src/wave-levels.css?v=bae3655c29d5">
     <link rel="stylesheet" href="src/agency-map.css?v=bbd64e65fccc">
   </template>
@@ -1450,21 +1450,21 @@ document.addEventListener('play',start,{capture:true});
           <div class="level-choices">
             <a class="level-choice" data-level="beginner" href="#practice/beginner" aria-describedby="beginner-cue" aria-label="Beginner">
               <span class="level-mark" aria-hidden="true">I</span>
-              <strong>Beginner</strong><span id="beginner-cue">Notice what arises</span>
+              <strong>Beginner</strong><span id="beginner-cue">Notice a detail</span>
               <span class="level-arrow" aria-hidden="true">→</span>
             </a>
             <a class="level-choice" data-level="intermediate" href="#practice/intermediate" aria-describedby="intermediate-cue" aria-label="Intermediate">
               <span class="level-mark" aria-hidden="true">II</span>
-              <strong>Intermediate</strong><span id="intermediate-cue">Explore relationships</span>
+              <strong>Intermediate</strong><span id="intermediate-cue">Compare what changes</span>
               <span class="level-arrow" aria-hidden="true">→</span>
             </a>
             <a class="level-choice" data-level="advanced" href="#practice/advanced" aria-describedby="advanced-cue" aria-label="Advanced">
               <span class="level-mark" aria-hidden="true">III</span>
-              <strong>Advanced</strong><span id="advanced-cue">Express patterns in symbols</span>
+              <strong>Advanced</strong><span id="advanced-cue">Test a rule with symbols</span>
               <span class="level-arrow" aria-hidden="true">→</span>
             </a>
           </div>
-          <p>Choose a level for each task. All three follow the same fourteen shapes from Circle to Sphere.</p>
+          <p>Choose how to practise each task. At every level, work through the same fourteen shapes from Circle to Sphere.</p>
         </section>
       </div>
     </section>
@@ -1730,6 +1730,9 @@ document.addEventListener('play',start,{capture:true});
         </button>
         </div>
       </section></div></template>
+  <template id="lesson-scripts" data-local-assets>
+    <script src="src/shape-lessons.js?v=ce53af4a15c9"></script>
+  </template>
   <template id="reference-scripts" data-local-assets>
     <script src="src/relational-models.js?v=373a4f71f8b6"></script>
     <script src="src/model-view.js?v=ccdb16ecc73f"></script>
@@ -1741,18 +1744,18 @@ document.addEventListener('play',start,{capture:true});
     <script src="src/exercises.js?v=f37af7a92d60"></script>
     <script src="src/training-store.js?v=2315126caae6"></script>
     <script src="src/agency-practice.js?v=0d801993ae35"></script>
-    <script src="src/agency-map.js?v=3d1c720eb81b"></script>
+    <script src="src/agency-map.js?v=c7ac19baa442"></script>
     <script src="src/wave-examples.js?v=de1cc936ea6b"></script>
     <script src="src/wave-models.js?v=2a521f970ade"></script>
     <script src="src/wave-practice.js?v=1ca75011ee6f"></script>
-    <script src="src/practice-levels.js?v=ce1f68930ee9"></script>
-    <script src="src/training.js?v=bfa5b1fb6c8a"></script>
+    <script src="src/practice-levels.js?v=6d76a7f19d1e"></script>
+    <script src="src/training.js?v=fa568a839c4b"></script>
   </template>
   <template id="practice-entry" data-local-assets>
     <script src="src/app.js?v=2aa609ffa37b"></script>
   </template>
   <template id="entry-preload" data-online-only>
-    <link rel="preload" as="script" href="src/training.js?v=bfa5b1fb6c8a">
+    <link rel="preload" as="script" href="src/training.js?v=fa568a839c4b">
     <link rel="preload" as="script" href="src/wave-examples.js?v=de1cc936ea6b">
     <link rel="preload" as="script" href="src/app.js?v=2aa609ffa37b">
   </template>
@@ -1783,7 +1786,10 @@ document.addEventListener('play',start,{capture:true});
           return resources.get(source);
         }));
       }
-      window.FormAssets = {loadReference: () => loadGroup('reference-scripts')};
+      window.FormAssets = {
+        loadReference: () => loadGroup('reference-scripts'),
+        loadLessons: () => loadGroup('lesson-scripts')
+      };
       const levels = get('stage-path');
       const view = get('view-practice');
       const host = get('training-root');

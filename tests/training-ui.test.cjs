@@ -1686,6 +1686,8 @@ test('Wave offers five independent inspectable problems on every shape, with act
       for(let k=1;k<=5;k++)click('[data-wp-next]');
       assert.equal(q('[data-wave-relationship]').hidden,true);
       assert.equal(q('[data-wp-restore]').hidden,false);
+      click('[data-signal-vector]');
+      assert.equal(q('[data-wave-relationship]').hidden,true,'a vector tap preserves recall until the learner checks');
       click('[data-wp-free]');
       assert.equal(q('[data-wp-chair]').hidden,false);
     }
@@ -1829,4 +1831,89 @@ test('mastery, guided distances and drafts stay with the chosen level and task, 
   assert.equal(fresh.q('[data-path-count]').textContent,'1 of 14 mastered');
   assert.equal(fresh.q('[data-wp-note]').value,'');
   app.destroy();fresh.app.destroy();
+});
+
+test('the correct guided turn and six example readings follow all nine routes without changing the session',()=>{
+  const page=harness({initialExercise:'',beforeMount(host,browser){
+    browser.FormShapeLessons=require('../src/shape-lessons.js');
+  }});
+  const {q,click,app,host}=page;
+  const cases=require('../src/shape-lessons.js');
+  const tracks={signal:'body',frequency:'frequency',heart:'heart',transmutation:'transmutation',
+    wave:'stream',oscillatory:'encode','oscillatory-connections':'connect','oscillatory-combined':'combined',open:'open'};
+  for (const level of ['beginner','intermediate','advanced']) {
+    for (const [route,track] of Object.entries(tracks)) {
+      if(track==='connect'||track==='combined') click('[data-loci-continue]');
+      for (const id of ['circle','sphere']) {
+        app.setStage(id,route,level);
+        const data=cases[track][id];
+        const guide=q('.practice-guide'), examples=q('.level-examples');
+        assert.equal(examples.dataset.shapeLessons,track);
+        assert.equal(guide.open,false);
+        assert.equal(examples.open,false);
+        assert.equal(q('[data-lesson-content]').children.length,0);
+        guide.open=true;
+        guide.dispatch('toggle');
+        const turn=q('[data-guided-turn]');
+        for(const t of [data.setup,...data[level]]) assert.ok(turn.textContent.includes(t),[track,id,level,t].join('/'));
+        assert.equal(turn.querySelector('details').open,false);
+        click('[data-compare-jump]');
+        assert.equal(guide.open,false);
+        assert.equal(examples.open,true);
+        assert.equal(examples.querySelectorAll('.lesson-response').length,6);
+        assert.equal(q('.lesson-reveal').open,false);
+        assert.deepEqual(examples.querySelectorAll('.selected-reading').map(el=>el.dataset.reading),[level,level]);
+        assert.equal(host.querySelector('[data-start-orb]').textContent,'Start');
+        click('[data-lessons-practice]');
+        assert.equal(examples.open,false);
+        assert.equal(q('[data-start-orb]').focused,true);
+        assert.equal(app.level,level);
+        assert.equal(q('[data-session-state]').textContent,'Ready');
+        assert.equal(page.intervals.size,0);
+      }
+    }
+  }
+  assert.equal(page.raw.has(page.key),false);
+  app.destroy();
+});
+
+test('a delayed example cannot replace the current shape, and an interrupted request can retry',async()=>{
+  let finish, browser, calls=0;
+  const page=harness({initialExercise:'',beforeMount(host,context){
+    browser=context;
+    context.FormAssets={loadLessons:async()=>{
+      ++calls;
+      if(calls===1) await new Promise(resolve=>{finish=resolve});
+      if(calls===2) throw Error('offline');
+      if(calls===3) browser.FormShapeLessons=require('../src/shape-lessons.js');
+    }};
+  }});
+  const {q,click}=page;
+  click('[data-review-examples]');
+  assert.equal(calls,1);
+  page.app.setStage('cube','wave','advanced');
+  finish(); await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(q('[data-lesson-content]').textContent,'');
+  click('[data-review-examples]');
+  await new Promise(resolve=>setImmediate(resolve));
+  q('[data-lesson-content]').querySelector('[data-lessons-retry]').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(q('.level-examples').querySelectorAll('.lesson-response').length,6);
+  assert.ok(q('.level-examples').textContent.includes(browser.FormShapeLessons.stream.cube.setup));
+  page.app.destroy();
+});
+
+test('palace previews never replace the chosen shape and own rhythm exposes the cues immediately',()=>{
+  const page=harness({stageId:'triangle',initialExercise:'oscillatory'});
+  const {q,click,choose}=page;
+  click('[data-loci-next]');
+  assert.equal(q('[data-shape]').value,'triangle');
+  assert.ok(q('[data-preview-return]').textContent.includes('Triangle'));
+  click('[data-loci-continue]');
+  assert.equal(page.host.querySelector('[data-preview-return]'),null);
+  choose('[data-pacing]','natural');
+  click('[data-start-orb]');
+  assert.equal(q('[data-signal-vector]').hidden,false);
+  assert.equal(q('[data-breath-label]').textContent,'Own rhythm');
+  page.app.destroy();
 });

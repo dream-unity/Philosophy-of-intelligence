@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-53492e2207f9';
+const CACHE_NAME = 'poi-app-v12-83519b7be75b';
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
@@ -12,7 +12,7 @@ const PRECACHE_URLS = [
   '/icon.svg?v=69d49b562939',
   '/src/landing.css?v=a060d4078c34',
   '/src/training.css?v=ed1797f23180',
-  '/src/psiduction.css?v=cdb9337ed3c7',
+  '/src/psiduction.css?v=b303967427a7',
   '/src/agency-map.css?v=bbd64e65fccc',
   '/src/relational-models.js?v=373a4f71f8b6',
   '/src/model-view.js?v=ccdb16ecc73f',
@@ -22,13 +22,14 @@ const PRECACHE_URLS = [
   '/src/exercises.js?v=f37af7a92d60',
   '/src/training-store.js?v=2315126caae6',
   '/src/agency-practice.js?v=0d801993ae35',
-  '/src/agency-map.js?v=3d1c720eb81b',
+  '/src/agency-map.js?v=c7ac19baa442',
   '/src/wave-examples.js?v=de1cc936ea6b',
   '/src/wave-models.js?v=2a521f970ade',
   '/src/wave-practice.js?v=1ca75011ee6f',
   '/src/wave-levels.css?v=bae3655c29d5',
-  '/src/practice-levels.js?v=ce1f68930ee9',
-  '/src/training.js?v=bfa5b1fb6c8a',
+  '/src/shape-lessons.js?v=ce53af4a15c9',
+  '/src/practice-levels.js?v=6d76a7f19d1e',
+  '/src/training.js?v=fa568a839c4b',
   '/src/app.js?v=2aa609ffa37b',
   '/src/pwa-helpers.js',
   '/assets/coast-858.webp?v=7d07136b0cca',

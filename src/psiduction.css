@@ -469,3 +469,94 @@
   #training-root [data-exercise] {font-size:13px;padding-inline:2px}
   .shape-path-heading [data-path-count] {font-size:12px}
 }
+
+/* The reading area uses the same paper, rules and serif as the practice page. */
+#training-root .lesson-context {
+  display:flex; align-items:center; justify-content:center; gap:13px;
+  color:#725623; margin:0 auto 6px;
+  font:600 13px/1.35 var(--serif); letter-spacing:.115em; text-transform:uppercase;
+}
+#training-root .lesson-context::before, #training-root .lesson-context::after {
+  content:''; flex:0 1 50px; border-top:1px solid #876c3a82;
+}
+#training-root .lesson-tools {
+  max-width:760px; margin:14px auto 23px; font:17px/1.52 var(--serif);
+  text-align:left; overflow-wrap:anywhere; color:#363429;
+}
+#training-root .lesson-tools .practice-guide,
+#training-root .lesson-tools .level-examples {max-width:none; margin:0; border-block:1px solid var(--line)}
+#training-root .lesson-tools .level-examples {border-top:0}
+#training-root .lesson-tools summary {
+  cursor:pointer; color:#204f4b; padding:11px 4px; min-height:46px; font:500 17px/1.4 var(--serif);
+}
+#training-root .level-examples>summary {display:flex; align-items:center; gap:.65em; list-style:none}
+#training-root .level-examples>summary::-webkit-details-marker {display:none}
+#training-root .level-examples>summary::before {
+  content:''; width:.44em; height:.44em; flex:none; border:solid currentColor;
+  border-width:2px 2px 0 0; transform:rotate(45deg);
+}
+#training-root .level-examples[open]>summary::before {transform:rotate(135deg)}
+#training-root .lesson-tools summary:hover {background:#fffbed5c}
+#training-root .lesson-tools :focus-visible {outline:2px solid #8d5b20; outline-offset:-2px}
+#training-root .lesson-tools summary, #training-root .training-symbol-header {scroll-margin-top:12px}
+#training-root .lesson-tools :is(h3,h4,h5) {color:#204e49; text-transform:none; letter-spacing:normal; text-wrap:pretty}
+#training-root .lesson-method, #training-root .lesson-notes {max-width:68ch; margin:0 auto}
+#training-root .lesson-method h3, #training-root .lesson-spread h3 {margin:4px 0 6px; font:600 22px/1.26 var(--serif)}
+#training-root .lesson-method p, #training-root .lesson-spread p {font:inherit; margin:0 0 .55em; text-wrap:pretty}
+#training-root .lesson-method dl {margin:1em 0}
+#training-root .lesson-method dt {margin:.6em 0 0; color:#214e49; font-weight:600}
+#training-root .lesson-method dd {margin:0}
+#training-root .lesson-method .task-example {margin:1em 0; padding:12px 16px; border-left:2px solid #9c8150; background:#fffbed73}
+#training-root .lesson-method .task-example h4 {font:600 18px/1.35 var(--serif);margin:0 0 9px}
+#training-root .lesson-method .task-example .lesson-response {font-style:italic;color:#194c45}
+#training-root .lesson-method .task-example summary {padding:9px 0}
+#training-root .lesson-method .sign-key {margin-bottom:1em;border-block:1px solid var(--line)}
+#training-root .lesson-method .lesson-mastery strong, #training-root .level-reading .lesson-check strong {display:block}
+#training-root .lesson-method [data-compare-jump] {font:500 16px/1.4 var(--serif)}
+#training-root .lesson-method p.lesson-mastery {margin:12px 0 0}
+#training-root .lesson-notes {border-top:1px solid var(--line)}
+#training-root .lesson-method [data-compare-jump] {margin:0 0 10px;min-height:44px;text-align:left}
+#training-root .lesson-spread {margin:6px auto 14px}
+#training-root .lesson-spread h4 {font:600 20px/1.3 var(--serif); margin:1.1em 0 .45em}
+#training-root .lesson-spread .lesson-note {font-size:16px;color:#5f5543}
+#training-root .lesson-spread .lesson-scene {font-size:19px;line-height:1.45;margin:0 0 .8em}
+#training-root .level-reading {
+  display:grid; grid-template-columns:145px minmax(0,1fr); gap:15px;
+  padding:15px 15px 15px 13px; border-top:1px solid var(--line); border-left:3px solid transparent;
+}
+#training-root .level-reading.selected-reading {background:#fffbee85;border-left-color:#23544d}
+#training-root .level-reading h5 {margin:0; font:600 18px/1.4 var(--serif)}
+#training-root .level-reading span {font-size:15px;color:#635842}
+#training-root .level-reading small {display:block;margin-top:5px;color:#73501f;font:600 12px/1.35 var(--serif);text-transform:uppercase;letter-spacing:.1em}
+#training-root .level-reading p:last-child {margin:0}
+#training-root .level-reading .lesson-response {color:#194c45; font-style:italic; font-size:18px}
+#training-root .level-reading .lesson-check {font-size:16px;color:#514635}
+#training-root .lesson-reveal {border-block:1px solid var(--line)}
+#training-root .lesson-links {display:flex;gap:10px; flex-wrap:wrap;justify-content:space-between;padding-top:12px}
+#training-root .lesson-links button, #training-root .loci-preview-note button {min-height:44px}
+#training-root .lesson-ready, #training-root .loci-preview-note {max-width:64ch;margin:0 auto 12px;font:16px/1.5 var(--serif); text-align:center; text-wrap:pretty}
+#training-root .training-frequency-modules, #training-root .loci-tabs {margin-top:18px}
+@media(max-width:650px){
+  #training-root .lesson-tools, #training-root .lesson-tools summary {font-size:16px}
+  #training-root .lesson-context {font-size:12px;gap:8px;letter-spacing:.09em}
+  #training-root .lesson-method h3, #training-root .lesson-spread h3 {font-size:20px}
+  #training-root .level-reading {display:block;padding:12px 10px}
+  #training-root .level-reading>div:first-child {display:flex;flex-wrap:wrap;column-gap:9px;align-items:baseline;margin-bottom:6px}
+  #training-root .level-reading small {margin-top:0}
+  #training-root .level-reading .lesson-response {font-size:17px}
+  #training-root .lesson-spread .lesson-scene {font-size:18px}
+}
+
+/* Separate the short projected edges of the Cube when labelled with words. */
+#training-root :not(.wave-header) > .training-page-symbol:has(.form-shape--cube) .signal-shape-labels:has(:nth-child(12)) {
+  & :nth-child(2) {margin:-8% 0 0 -4%}
+  & :nth-child(7) {margin-top:8%}
+  & :nth-child(11) {margin-top:4%}
+  & :nth-child(9) {margin-top:-4%}
+}
+#training-root .signal-shape-label {max-width:150px}
+#training-root .signal-shape-label:nth-child(13) {max-width:25%; white-space:normal; overflow-wrap:anywhere; margin-left:-5%}
+#training-root .signal-shape-label:nth-child(14) {margin-left:-6%}
+#training-root .training-page-symbol:has(.form-shape--icosahedron) .signal-shape-label:nth-child(6) {margin-top:-4%}
+/* A collapsed practice question should not expose answers to text selection. */
+#training-root .lesson-tools details:not([open]) > :not(summary) { display:none }
