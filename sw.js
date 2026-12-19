@@ -86,6 +86,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (isExcludedPath(url.pathname)) return;
+  // Let the browser handle byte ranges when seeking through the song.
+  if (url.pathname === '/assets/true-nature.mp3') return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
