@@ -150,3 +150,27 @@ test('startup keeps the practice engine and worked-model atlas off the homepage 
   const preload = group('hero-preload').match(/href="([^"]+)"/)[1];
   assert.ok(html.includes('src="' + preload + '"'), 'the preloaded engraving matches the version displayed');
 });
+
+test('the homepage mounts the player before any tap or visibility event', () => {
+  const song = songPage({hash:'', supportsObserver:true});
+  assert.equal(song.mounts, 1);
+  const html = source();
+  assert.match(html, /data-stream="assets\/true-nature-stream\.mp3" preload="metadata"/);
+  assert.ok(fs.statSync(path.join(root, 'assets/true-nature-stream.mp3')).size <
+            fs.statSync(path.join(root, 'assets/true-nature.mp3')).size);
+});
+
+test('first paint has inline styles, a preview, and matching compact and large image hints', () => {
+  const html = source();
+  const initial = html.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, '');
+  assert.doesNotMatch(initial, /<link rel="stylesheet"/);
+  assert.match(initial, /\.coast-print\s*\{[^}]+data:image\/webp;base64/);
+  for (const [width, limit] of [[858, 65000], [1819, 300000]]) {
+    const asset = 'assets/coast-' + width + '.webp';
+    const data = fs.readFileSync(path.join(root, asset));
+    const url = asset + '?v=' + createHash('sha256').update(data).digest('hex').slice(0, 12);
+    assert.ok(data.length < limit);
+    assert.ok(html.includes('href="' + url + '"'));
+    assert.ok(html.includes('src="' + url + '"'));
+  }
+});
