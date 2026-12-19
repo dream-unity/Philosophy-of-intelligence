@@ -2,7 +2,30 @@
 
 Choose a shape and Consciousness Stream, Heart-Coherence or Body-Sensation Mapping. Read the theory and four worked cycles. All fourteen shapes remain available.
 
-## One complete return
+## Wave Psiduction
+
+Choose a shape and **Wave Psiduction**. Begin with your own stream or select **See 5 worked examples**. Each of the fourteen shapes offers five different situations. Open a situation, inspect its labelled diagram and try predicting the change before you reveal the worked answer.
+
+- **Intuitive** follows the experience in words and imagery.
+- **Symbolic** gives each participant a short name and each link a compact expression. Open **Read aloud** to check the meaning.
+- **Integrated** presents both readings together. This is the starting mode.
+
+For Circle, compare two matching puddles after the same time under the same conditions except for light. In the example the sunnier one has less water left. Call sunlight S and water left W. Read S↑ ⇒ W↓ as “S up, W down under this rule”. This does not establish a proportional law, and less water alone cannot identify the cause. For Half-circle, keep both participants and find a second independent relation.
+
+Select **Practise this situation** to move its links to the numbered controls. You can use the clock or work at your own pace. The six steps advance manually, so that you decide how long to spend on each.
+
+1. **Notice** one precise relationship.
+2. **Hold together** the parts and then the connected links. Retain each relationship as you introduce another.
+3. **Change** one part. Follow the consequences, including what stays fixed or uncertain.
+4. **Trace back** from the result. Consider more than one possible explanation.
+5. **Compress** links into a short name X. Try combining X with a second group Y.
+6. **Reopen** your model from memory. Check the original links and transfer the structure to a new scene.
+
+The optional writing area keeps separate notes for each step, shape and situation during this page visit. Reloading clears these practice notes. **Return to my own stream** restores the teaching chair and original register.
+
+The small diagrams show selected relationships, so a connection need not imply causation. For large models each numbered control on the practice shape selects a group of ten edges. In the reader choose any individual link to bring it to the front. Its V labels are endpoints and its F labels identify the two adjoining faces. A Dodecahedron links adjacent regions through a shared boundary. An Icosahedron lets you switch between following and crossing an edge. A Geodesic sphere resolves details between original samples. Sphere uses the same mesh to test a rule across the entire system. Work on one patch at a time and expand only as far as you can still reconstruct the links.
+
+## One complete return in Oscillatory Psiduction
 
 1. **Inhale: receive and choose** the meaningful relationship or relational model actually available.
 2. **Exhale: encode first** at a distinct address in your imagined home or another palace.
