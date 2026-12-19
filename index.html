@@ -167,6 +167,29 @@ body.pwa-offline #site-music-panel { display: none !important; }
     linear-gradient(to right,black 31%,transparent 37.4%,transparent 62.6%,black 69%);
   -webkit-mask-image: var(--paper); mask-image: var(--paper);
 }
+/* Preserve the original pen lines. A soft paper wash covers only the eye,
+   including its animated iris. Coordinates are relative to the 1819 x 676 frame. */
+.coast-frame::after {
+  content: ""; position: absolute; pointer-events: none;
+  left: 49.945%; top: 37.426%; width: 5.39%; aspect-ratio: 98 / 60;
+  transform: translate(-50%,-50%);
+  background: radial-gradient(ellipse closest-side, #efdfc565, #efdfc543 52%, transparent);
+}
+.coast-grain {
+  position: absolute; inset: 0; pointer-events: none;
+}
+.coast-grain::before, .coast-grain::after {
+  content: ""; position: absolute; top: 37.35%; width: 2.86%; aspect-ratio: 1;
+  transform: translate(-50%,-50%); border-radius: 50%;
+  background: var(--print) no-repeat;
+  background-size: 2332.05% 1108.97%;
+  opacity: .68;
+  -webkit-mask-image: radial-gradient(circle closest-side, black 60%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, black 60%, transparent 100%);
+}
+/* Sample 78 units across each shore, with the sea level at the same height. */
+.coast-grain::before { left: 43.98%; background-position: 31.65% 27.13%; }
+.coast-grain::after { left: 55.965%; background-position: 69.33% 27.13%; }
 .coast-stack #site-music-panel { position: relative; margin: 5px auto 6px; }
 @media (min-width:701px) {
   .coast-stack {
@@ -338,7 +361,14 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 const fallback = slot.content.children[small ? 0 : 1].getAttribute('src');
                 if (!document.documentElement.classList.contains('opening-practice')) image.loading = 'eager';
                 image.addEventListener('error', () => { image.src = fallback; }, {once:true});
-                slot.replaceWith(image);
+                const grain = document.createElement('span');
+                grain.className = 'coast-grain';
+                grain.setAttribute('aria-hidden','true');
+                // Reuse the decoded print, including the small-screen fallback.
+                const texture = () => grain.style.setProperty('--print', 'url("' + image.currentSrc + '")');
+                image.addEventListener('load', texture, {once:true});
+                slot.replaceWith(image, grain);
+                if (image.naturalWidth) texture();
               })();
             </script>
           </div>
@@ -897,7 +927,7 @@ function makeGaze(print) {
     const a=points[i-1], b=points[i], u=smooth((t-a[0])/(b[0]-a[0]));
     const shift=a[1]+(b[1]-a[1])*u, y=a[2]+(b[2]-a[2])*u;
     const x=908.6+shift+.48*sin(2.35*t);
-    const pupil=10+.58*sin(t*2.1)+1.27*sin(t*.62)+.72*cos(.27*t);
+    const pupil=8.7+.4*sin(t*2.1)+.85*sin(t*.62)+.45*cos(.27*t);
     const focus=1-exp(-3.2*t);
     c.save();
     c.clip(eye);
@@ -906,10 +936,10 @@ function makeGaze(print) {
     c.fillRect(885,230,47,47);
     c.beginPath();c.arc(x,254+y,20.96,0,2*PI);c.clip();
     c.drawImage(print,887.5*scale,233*scale,42*scale,42*scale,x-21,233+y,42,42);
-    c.fillStyle='#2e251b';
+    c.fillStyle='#48392c';
     c.beginPath();c.arc(x,254+y,pupil,0,PI*2);c.fill();
     c.fillStyle='#fff9e5';
-    c.beginPath();c.arc(x-5+.92*sin(1.4*t),249+y*.5,2.33,0,2*PI);c.fill();
+    c.beginPath();c.arc(x-5+.92*sin(1.4*t),249+y*.5,1.64,0,2*PI);c.fill();
     c.restore();
     // During the opening, two small curved mirrors scan the headwater
     // and its destination. They empty as rain gathers in the brass cups.
@@ -924,10 +954,10 @@ function makeGaze(print) {
       const r=(j?95:66)+19*cos(.32*t+j);
       c.save();
       c.beginPath();c.arc(cx,252,24,0,2*PI);c.clip();
-      c.globalAlpha=.78*alpha;
+      c.globalAlpha=.39*alpha;
       c.drawImage(print,(sx-r)*scale,(sy-r)*scale,2*r*scale,2*r*scale,cx-25,227,50,50);
       c.beginPath();c.arc(cx,252,21,3.36+.09*sin(t),4.6+.24*sin(.8*t));
-      c.lineWidth=2.4;c.globalAlpha=.92*alpha;c.strokeStyle='#fffcee';c.stroke();
+      c.lineWidth=1.35;c.globalAlpha=.48*alpha;c.strokeStyle='#fffcee';c.stroke();
       c.restore();
     }
   };
