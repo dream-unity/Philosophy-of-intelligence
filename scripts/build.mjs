@@ -49,6 +49,8 @@ export function buildOfflineHtml(source, { fromDirectory = projectRoot, rootDire
   let cssCount = 0;
   let iconCount = 0;
   let imageCount = 0;
+  source = source.replace(/<template id="site-song-source">[\s\S]*?<\/template>/,
+    '<template id="site-song-source"><p class="music-offline">Music is available on the website.</p></template>');
   // The online song is optional. Offline exercises must never fetch a remote
   // iframe or introduce a provider link in place of the player.
   source = source.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi, frame => {
