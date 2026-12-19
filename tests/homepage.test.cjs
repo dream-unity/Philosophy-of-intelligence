@@ -202,7 +202,7 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
   const audio = Object.assign(new EventTarget(),{readyState:4,currentTime:30});
   const document = new EventTarget(), window = new EventTarget(), motion = new EventTarget();
   const callbacks = new Map();
-  let id = 0, observer, depth = 0, draws = 0, trace = 0;
+  let id = 0, observer, depth = 0, draws = 0, trace = 0, skyWashes = 0;
   const record = (...args) => {
     for (const value of args) {
       if (typeof value !== 'number') continue;
@@ -212,7 +212,8 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
   };
   const ctx = new Proxy({
     save() {depth++;}, restore() { depth--; },
-    clearRect() {draws++;trace=0;},
+    clearRect() {draws++;trace=skyWashes=0;},
+    fillRect(x,y,w,h) { if(w>=1819 && h>350) skyWashes++; record(x,y,w,h); },
     createLinearGradient:()=>({addColorStop:record}),
     createRadialGradient:()=>({addColorStop:record})
   },{get:(target,key)=>target[key] ?? record});
@@ -265,9 +266,9 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
   };
   // Include the first and second flights, the skiff and the release of the
   // quills. Cache warm-up and traversal direction must not affect a pose.
-  const samples=[2,4.77,21,25,34.5,41.3,47,52,54.1,60,65,71,74.1,81.22,94,103,
-    110,116,125.7,129,131.91,139,146,156,159.51,168.99,176.24,184,191,197,
-    203.93,211,216.64,226,235.6,240.05,257,258,269.04,273];
+  const samples=[2,4.77,12.9,16.86,21,25,34.5,41.3,47,52,54.1,60,65,71,74.1,81.22,94,103,
+    110,111.63,116,125.7,129,131.91,139,146,156,159.51,168.99,176.24,184,191,197,
+    203.93,211,216.64,226,229.52,232.88,235.6,240.05,257,258,261.54,269.04,273];
   const poses=samples.map(seek);
   assert.equal(new Set(poses).size,samples.length);
   assert.deepEqual([...samples].reverse().map(seek).reverse(),poses);
@@ -286,6 +287,18 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
   audio.ended=true; fire('ended');
   assert.equal(canvas.style.opacity,'0');
   assert.equal(callbacks.size,0);
-  audio.ended=false; audio.currentTime=2; fire('playing'); frame();
+  audio.ended=false; audio.currentTime=0; fire('playing'); frame();
+  assert.equal(canvas.style.opacity,'0');
+  let previous=0;
+  for(const t of [1,2,3,4,5,6,7,8,9,10,11,12,13,13.11]) {
+    audio.currentTime=t;
+    frame();
+    const opacity=Number(canvas.style.opacity);
+    assert.equal(skyWashes,0,'the first bars stay in the daylight of the original print');
+    assert.ok(opacity>previous && opacity-previous<.12,'gradual reveal until the first lyric');
+    previous=opacity;
+  }
   assert.equal(canvas.style.opacity,'1');
+  audio.currentTime=169; frame();
+  assert.ok(skyWashes>0,'a cooler sky belongs to the later refrain');
 });
