@@ -83,6 +83,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (isExcludedPath(url.pathname)) return;
+  // Online-only motion uses the browser cache keyed by its full versioned URL.
+  if (url.pathname === '/src/true-nature.js') return;
   // Let the browser handle byte ranges when seeking through the song.
   if (request.destination === 'audio' || url.pathname === '/assets/true-nature.mp3' ||
       url.pathname === '/assets/true-nature-stream.mp3') return;
