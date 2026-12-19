@@ -42,8 +42,104 @@
   <template id="practice-base-style" data-local-assets>
     <link rel="stylesheet" href="src/training.css?v=ed1797f23180">
   </template>
-  <link rel="stylesheet" href="src/landing.css?v=528b56257805">
+  <link rel="stylesheet" href="src/landing.css?v=c1488aca5244">
 
+  <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
+  <style id="practice-level-choices">
+.portal-hero { --hero-logo-height: max(380px, calc(100vh - 312px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+@supports (height: 100svh) {
+  .portal-hero { --hero-logo-height: max(380px, calc(100svh - 312px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+}
+/* The level links share the engraving’s paper and double ink border. */
+.level-chooser {
+  flex: none;
+  width: min(calc(100% - 36px), 980px);
+  margin: 20px auto 14px;
+  text-align: center;
+}
+.level-chooser h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1em;
+  margin: 0 0 13px;
+  font: 600 13px/1.3 var(--serif);
+  letter-spacing: .2em;
+  text-transform: uppercase;
+}
+.level-chooser h2::before, .level-chooser h2::after {
+  content: "";
+  width: min(20%, 124px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #83745a);
+}
+.level-chooser h2::after { transform: rotate(180deg); }
+.level-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.45vw, 19px);
+}
+.level-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: clamp(8px, 1.3vw, 17px);
+  row-gap: 3px;
+  padding: 14px clamp(12px, 1.7vw, 20px);
+  color: var(--ink);
+  border: 1px solid #796f59;
+  border-radius: 3px;
+  background-color: #faf3e566;
+  box-shadow: inset 0 0 0 3px #ebe4d5, inset 0 0 0 4px #b5aa9399;
+  text-align: left;
+  font: 14px/1.3 var(--serif);
+  transition: background-color .16s ease, border-color .16s ease;
+}
+.level-choice strong {
+  font-size: clamp(19px, 2.2vw, 24px);
+  line-height: 1.15;
+  font-weight: 400;
+}
+.level-choice span[id] { color: #5c5445; text-wrap: balance; }
+.level-mark, .level-arrow {
+  grid-row: 1 / 3;
+  color: #6b573b;
+  text-align: center;
+}
+.level-mark {
+  grid-column: 1;
+  min-width: 1.7em;
+  font-size: 16px;
+  letter-spacing: .07em;
+}
+.level-arrow { grid-column: 3; font-size: 22px; }
+.level-choice:hover, .level-choice:focus-visible { background-color: #fff9e9c9; border-color: #453922; }
+.level-choice:focus-visible, #practice-loading a:focus-visible { outline: 3px solid #244b40; outline-offset: 3px; }
+.level-chooser p {
+  margin: 12px auto 0;
+  font: 15px/1.45 var(--serif);
+  text-wrap: balance;
+  color: #564f43;
+}
+#practice-loading a { display: inline-block; padding: .6em; text-decoration: underline; text-underline-offset: .2em; }
+@media (min-width: 701px) and (max-width: 885px) {
+  .level-choices .level-choice { grid-template-columns: auto minmax(0, 1fr); }
+  .level-choices .level-arrow { display: none; }
+  .level-choices .level-mark { font-size: 13px; }
+}
+@media (max-width: 700px) {
+  .level-chooser { max-width: 420px; }
+  .level-choices { grid-template-columns: minmax(0, 1fr); }
+  .level-choice { padding: 11px 16px; column-gap: 15px; }
+  .level-choice strong { font-size: 21px; }
+}
+@media (max-width: 340px) {
+  .level-choice { column-gap: 8px; padding-inline: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .level-choice { transition: none; } }
+@media (forced-colors: active) { .level-choice { border-color: CanvasText; color: CanvasText; } }
+@media print { .level-chooser { margin-top: 0; } }
+  </style>
   <template id="practice-styles" data-local-assets>
     <link rel="stylesheet" href="src/psiduction.css?v=cdb9337ed3c7">
     <link rel="stylesheet" href="src/wave-levels.css?v=bae3655c29d5">

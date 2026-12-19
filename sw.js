@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v8';
+const CACHE_NAME = 'poi-app-v9';
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
@@ -103,6 +103,29 @@ self.addEventListener('fetch', event => {
             .then(cached => cached || caches.match('/index.html'))
         )
     );
+    return;
+  }
+
+  // A content hash identifies the precise version required by this page.
+  // Older styles and scripts are fallback copies only when the network fails.
+  if (url.searchParams.has('v') && PRECACHE_URLS.includes(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const exact = await cache.match(request);
+      if (exact) return exact;
+      try {
+        const response = await fetch(request);
+        if (response.ok && response.type === 'basic') {
+          await cache.put(request, response.clone()).catch(() => {});
+        }
+        if (response.ok) return response;
+        return await cache.match(url.pathname) || response;
+      } catch (error) {
+        const fallback = await cache.match(url.pathname);
+        if (fallback) return fallback;
+        throw error;
+      }
+    })());
     return;
   }
 

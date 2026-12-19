@@ -139,6 +139,7 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
   const cachesObj = {
     open: async () => ({
       addAll: async urls => { precached = urls; },
+      match: async () => new Response('ok'),
       put: async () => {}
     }),
     keys: async () => [],
@@ -391,4 +392,34 @@ test('index.html exposes Download app icon button without offline HTML download,
     assert.equal(mounted, false, `site-song-loader must not mount Suno iframe when ${scenario.name}`);
     assert.equal(detailsEl.hidden, true, `site-music-panel must be hidden when ${scenario.name}`);
   }
+});
+
+
+test('hashed practice assets use the requested version with an offline fallback to the installed copy',async()=>{
+  const origin='https://www.philosophyofintelligence.life', handlers=new Map(), saved=new Map();
+  let online=true,fetches=0;
+  const cache={
+    match:async req=>saved.get(typeof req==='string'?req:req.url),
+    put:async (req,copy)=>saved.set(req.url,copy)
+  };
+  const self={location:{origin},addEventListener(type,listener){handlers.set(type,listener)}};
+  vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{
+    self,URL,caches:{open:async()=>cache},fetch:async req=>{
+      fetches++;
+      if(!online)throw Error('offline');
+      return {ok:true,type:'basic',text:'fresh',clone:()=>({text:'fresh'})};
+    }
+  });
+  async function get(version){
+    let pending;
+    handlers.get('fetch')({request:{url:origin+'/src/landing.css?v='+version,method:'GET',mode:'no-cors'},respondWith(p){pending=p}});
+    return (await pending).text;
+  }
+  saved.set('/src/landing.css',{text:'installed'});
+  assert.equal(await get('a'),'fresh');
+  online=false;
+  assert.equal(await get('a'),'fresh');
+  assert.equal(fetches,1);
+  assert.equal(await get('b'),'installed');
+  assert.equal(fetches,2);
 });
