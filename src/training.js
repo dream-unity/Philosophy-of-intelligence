@@ -92,7 +92,7 @@
       "abstract": {
         "definition": "Opposite corners of a square are joined by two distinct two-step paths. A network exists when the same endpoints connect through more than one independent route.",
         "label": "Test it",
-        "check": "If one route disappeared, would the second still connect the exact same two ends through a different intermediate?"
+        "check": "If one route disappeared, would the second still connect the exact same two ends through a different middle point?"
       }
     },
     "pentagon": {
@@ -120,7 +120,7 @@
     },
     "hexagon": {
       "name": "Mediation",
-      "why": "Notice an intermediate part linking two others, and its relation on each side.",
+      "why": "Notice a middle part linking two others, and its relation on each side.",
       "example": "The two tan strips never touch. Through the wide green strip, upper tan covers green and green covers lower tan; through the narrow green strip, that order reverses.",
       "check": "What sat between two separate parts, and how did it relate differently to each side?",
       "note": "Triangle notices that three parts belong together; Hexagon tracks a directed two-step relay across a bridge—and notices that swapping the bridge can reverse the outcome.",
@@ -774,7 +774,7 @@
       },
       "geodesic": {
         "name": "Resolution",
-        "prompt": "Refine a connection within a group by giving it a more precise intermediate cue. Keep both the broad route and its detail available.",
+        "prompt": "Refine a connection within a group by giving it a more precise cue in the middle. Keep both the broad route and its detail available.",
         "example": "Return to the gap that calls the pencil back. Imagine a red arrow pointing from the gap to the exact place for the tip to land. At a glance, the gap means “repair”. Up close, follow gap → arrow → landing point to recover where repair begins.",
         "check": "Move the arrow to the far end of the gap. Which detail of the pencil’s repair changes?",
         "labels": [
@@ -862,7 +862,7 @@
       },
       "square": {
         "name": "Network",
-        "prompt": "Give a memory two routes to the same destination. Use four connections so each route has its own intermediate cue.",
+        "prompt": "Give a memory two routes to the same destination. Use four connections so each route has its own middle cue.",
         "example": "At the pencil, choose a cue. Draw a bell and follow its ring to the lamp. Or draw a star on a map in your palace and follow the star to the same lamp. You now have two ways to retrieve the lamp from the pencil.",
         "check": "If the ringing no longer brings the lamp to mind, can you still reach it through the map?",
         "labels": [
@@ -914,7 +914,7 @@
       },
       "hexagon": {
         "name": "Mediation",
-        "prompt": "Develop six connections by giving one route a relay. Let an intermediate memory translate the cue it receives into a different cue.",
+        "prompt": "Develop six connections by giving one route a relay. Let a memory in the middle translate the cue it receives into a different cue.",
         "example": "Keep the map route and the lamp’s shadow returning to the pencil. Change the bell route. Let the bell shake a mirror at another location, then let its flash light the lamp. Sound calls up the mirror, and reflected light calls up the lamp.",
         "check": "Start with the ring. Which memory turns it into the cue that retrieves the lamp?",
         "labels": [
@@ -1550,7 +1550,7 @@
       },
       "geodesic": {
         "name": "Resolution",
-        "prompt": "Refine one association at a time. Give a link between palace entries an intermediate cue that preserves a detail you would otherwise lose.",
+        "prompt": "Refine one association at a time. Give a link between palace entries a cue in the middle that preserves a detail you would otherwise lose.",
         "example": "At the pencil, refine “size” into “read the scale, then measure”. At the plan’s location, use its scale marking to reach the ruler. A two-centimetre line on a plan drawn at one tenth scale now calls up a twenty-centimetre cut. Use this finer route in the shelf and curtain plans.",
         "check": "Keep the drawn line at two centimetres. If each centimetre now represents twenty, what full-size length should the ruler show?",
         "labels": [
@@ -2413,7 +2413,7 @@
         ], refs:["seli"]},
         {title:"The inner world as a navigable space", paragraphs:[
           "An image need not be treated only as something observed. A scene can have depth, a sense of location and paths through it; attention may approach, enter, move through or leave it. An imagined tunnel or wormhole can provide initial momentum, after which the scene is free to develop in its own way.",
-          "This suggests an advanced possibility: the stream is not only a flow of content but also a changing field in which a person can explore their own imagined position and movement. Spatial vividness varies greatly and is not a measure of success; words, sound, felt direction or an abstract sense of place are equally valid ways in."
+          "This suggests a possibility. the stream is not only a flow of content but also a changing field in which a person can explore their own imagined position and movement. Spatial vividness varies greatly and is not a measure of success; words, sound, felt direction or an abstract sense of place are equally valid ways in."
         ], refs:[]},
         {title:"Perspective and the sense of self", paragraphs:[
           "An optional exploration is to imagine being a UFO moving through an inner landscape. Experience the movement from within the craft, looking forward toward a destination; then imagine seeing the craft from outside, already at that destination. The scene can continue to change as you follow it.",
@@ -2570,11 +2570,11 @@
 
     function teachingGuide(wave,lesson) {
       const name = frequencyActive() ? labModuleNames[exercise==='heart'?'heart':frequencyModule] :
-        exerciseNames[exercise];
+        exercise==='unitive' ? 'Oscillatory · '+LOCI_COURSE[lociStep].title : exerciseNames[exercise];
       if(stage.id==='open-streaming') return `<details class="practice-guide"><summary>How to practise ${esc(name)}</summary>${practiceInstructions()}</details>`;
-      const {track,goal,method,operation} = root.FormPracticeLevels.teaching({exercise,level,frequencyModule,lociStep});
-      const heading = wave ? wave.name+' · '+goal.title : lesson.title;
-      const explanation = wave ? wave.why : lesson.summary;
+      const {track,goal,method,operation,skill,test,repair} = root.FormPracticeLevels.teaching({exercise,level,frequencyModule,lociStep});
+      const heading = wave ? wave.name+' · '+goal.title : skill;
+      const explanation = wave ? operation : lesson.summary;
       const number = D.STAGES.indexOf(stage)+1;
       const subject = levelNames[level]+' · '+stage.name;
       let shapeHint = '';
@@ -2592,9 +2592,9 @@
       } else if(exercise==='frequency') {
         shapeHint=FEELING_AND_STORY[stage.id].freq.why;
       } else if(wave) {
-        shapeHint=wave.check;
+        shapeHint=wave.why;
       } else {
-        shapeHint='Keep this cue optional. Even on Sphere, you can let the next event arrive by itself.';
+        shapeHint='Let the next event arrive by itself. The example below is one possible path through this shape. You can let it go as soon as the stream moves elsewhere.';
       }
       const key=level+'/'+stage.id+'/'+routeMode();
       const previous=q('.practice-guide');
@@ -2604,133 +2604,52 @@
           <h3>${esc(heading)}</h3>
           <p>${esc(explanation)}</p>
         </section>
-        <div class="lesson-tools">
-          <details class="practice-guide open-introduction${wave?' wave-guide':''}" data-guide-key="${esc(key)}"${keepOpen?' open':''}>
-            <summary>How to practise ${esc(name)}</summary>
+        <div class="lesson-tools" data-shape-lessons="${track}">
+          <details class="practice-guide${wave?' wave-guide':''}" data-guide-key="${esc(key)}"${keepOpen?' open':''}>
+            <summary aria-label="How to practise ${esc(name)}">${root.FormLessonBook.icon('guide')}<span>How to practise</span></summary>
             <div class="lesson-method">
-              <h3>${levelNames[level]} · ${esc(goal.title)}</h3>
-              <p>${esc(operation)}</p>
+              <h3>${esc(name)} · ${esc(stage.name)}</h3>
+              <p class="book-purpose">${esc(wave?skill:operation)}</p>
               <dl><dt>Begin</dt><dd>${esc(method[0])}</dd>
                 <dt>Follow the guide</dt><dd>${esc(method[1])}</dd>
-                <dt>On ${esc(stage.name)}</dt><dd>${esc(shapeHint)}</dd>
-                <dt>If you lose the thread</dt><dd>${esc(method[2])}</dd></dl>
+                <dt>On ${esc(stage.name)}</dt><dd>${esc(shapeHint)} <span data-shape-skill></span></dd></dl>
+              ${level==='advanced'?'<details class="sign-key"><summary>A key to the notation</summary><p>Choose a letter for each part. If W is warmth, W↑ means it increases and W↓ means it decreases. W₁ and W₂ are the first and second readings. W₂ ≈ W₁ means they feel much alike.</p><p>Define the link too. A → B might mean “A brings B to mind”. Try A again and see if B returns. Use ? when you cannot tell. Each example defines its own signs.</p></details>':''}
               <div data-guided-turn></div>
-              ${level==='advanced'?`<details class="sign-key"><summary>A key to the notation</summary>
-                <p>Pick a letter for each part. If W is warmth, W↑ means it increases and W↓ means it decreases. W₁ and W₂ are the first and second readings. W₂ ≈ W₁ means they feel much alike.</p>
-                <p>Define the link too. A → B might mean “A brings B to mind”. To test it, try A again and notice whether B returns. Use ? when you cannot tell. Each example defines its own signs.</p></details>`:''}
-              <p class="lesson-mastery"><strong>Before moving on</strong> ${esc(goal.test)}</p>
-              <button type="button" class="text-button" data-compare-jump>Compare this shape across levels ↓</button>
+              <dl><dt>If you lose the thread</dt><dd>${esc(method[2])}</dd>
+                <dt>Before moving on</dt><dd>${esc(test)}</dd></dl>
+              <details class="book-repair"><summary>What if I’m unsure?</summary><p>${esc(repair)}</p></details>
+              <div class="lesson-links"><button type="button" class="text-button" data-next-rehearsal>Try the next example →</button>
+                <button type="button" class="text-button" data-lessons-practice>Return to practice ↓</button></div>
             </div>
             <details class="lesson-notes"><summary>${wave?'Five stages of Wave N-back':'More about '+esc(name)}</summary>
               ${practiceInstructions()}
             </details>
           </details>
-          <details class="level-examples" data-shape-lessons="${track}">
-            <summary>Compare levels · 2 worked examples</summary>
+          <button type="button" class="book-trigger" data-open-cases aria-expanded="false" aria-controls="case-book">${root.FormLessonBook.icon('cases')}<span>5 examples</span></button>
+          <button type="button" class="book-trigger" data-open-comparison aria-haspopup="dialog" aria-controls="comparison-book">${root.FormLessonBook.icon('compare')}<span>Compare levels</span></button>
+          <section class="level-examples" hidden id="case-book" aria-label="${esc(subject)} examples">
             <div data-lesson-content></div>
-          </details>
+          </section>
+          <dialog class="lesson-comparison" aria-labelledby="comparison-title" id="comparison-book">
+            <header><div><span class="book-kicker">${esc(name)} · ${esc(stage.name)}</span>
+              <h3 id="comparison-title">Compare levels</h3></div>
+              <div class="book-options"><button type="button" class="book-close" data-compare-top aria-label="Back to comparison overview">↑</button>
+              <button type="button" class="book-close" data-close-comparison aria-label="Close comparison" autofocus>Close ×</button></div></header>
+            <div class="comparison-scroll" data-comparison-content></div>
+          </dialog>
         </div>`;
     }
 
-    // Learning is independent of the clock. Reading another level never
-    // changes the live selection, the saved draft or the mastery record.
     function bindTeachingGuide() {
       const box=q('[data-shape-lessons]');
       if(!box) return;
-      const track=box.dataset.shapeLessons;
-      const tier=level, shape=stage;
-      const content=box.querySelector('[data-lesson-content]');
-      const jump=(element,block='start')=>{
-        element.focus({preventScroll:true});
-        element.scrollIntoView({block,behavior:'instant'});
-      };
-      const guide=q('.practice-guide');
-      const turn=q('[data-guided-turn]');
-      let pending=false, drawn=false;
-      const context={
-        stream:'Use the distance given in each rehearsal. For your selected distance, choose See 5 worked examples below.',
-        body:'The timed cycle starts with Awareness. Try this example when you reach '+signalAnchor()?.label+'.',
-        transmutation:'Follow the roles on your own star if the qualities appear in a different order.',
-        open:'Each response is a possibility. Let the next event arrive in its own time.',
-        frequency:'The numbered positions are yours to assign. The qualities below are examples.',
-        heart:'Use your own experience. A faint or absent feeling is a valid observation.'
-      }[track] || 'Try this route in imagination. The pencil demonstration below uses a separate set of places.';
-      async function show() {
-        if ((!box.open && !guide.open) || pending || drawn) return;
-        pending=true;
-        try {
-          if(!root.FormShapeLessons) {
-            turn.innerHTML=content.innerHTML='<p role="status">Opening examples…</p>';
-            await root.FormAssets.loadLessons();
-          }
-          if (q('[data-shape-lessons]')!==box) return;
-          const row=root.FormShapeLessons[track][shape.id];
-          if(!row) throw new Error('Missing examples');
-          const [action,answer,check]=row[tier];
-          turn.innerHTML=`<section class="task-example">
-            <h4>Guided turn · ${esc(row.focus)}</h4>
-            <p>${esc(row.setup)}</p>
-            <p>${esc(action)}</p>
-            <details><summary>Check your response</summary>
-              <p class="lesson-response">${esc(answer)}</p>
-              <p>${esc(check)}</p>
-            </details></section>`;
-          const rows=(transfer=false)=>Object.keys(levelNames).map((id,i)=>{
-            const [action,answer,check]=row[id];
-            const active=id===tier;
-            const goal=root.FormPracticeLevels.levelGoals[id];
-            return `<div class="level-reading${active?' selected-reading':''}" data-reading="${id}">
-                <div><h5>${levelNames[id]}</h5><span>${esc(goal.title)}</span>${active?'<small>Your level</small>':''}</div>
-                <div>${transfer?'':`<p>${esc(action)}</p>`}
-                  <p class="lesson-response">${esc(transfer?row.transfer[i+1]:answer)}</p>
-                  ${active&&!transfer?`<p class="lesson-check"><strong>Check</strong> ${esc(check)}</p>`:''}
-                </div></div>`;
-          }).join('');
-          content.innerHTML=`<article class="lesson-spread">
-              <h3>${esc(shape.name)} · ${esc(row.focus)}</h3>
-              <p>At each level, the shapes run from Circle to Sphere. Compare how you work with the same situation here.</p>
-              <p class="lesson-note">${esc(context)}</p>
-              <h4>01 · One situation, three readings</h4>
-              <p class="lesson-scene">${esc(row.setup)}</p>
-              ${rows()}
-              <h4>02 · Try it yourself</h4>
-              <p class="lesson-scene">${esc(row.transfer[0])}</p>
-              <p><strong>${levelNames[tier]}</strong> · ${esc(root.FormPracticeLevels.levelGoals[tier].task)}</p>
-              <details class="lesson-reveal"><summary>Show the three possible responses</summary>${rows(true)}</details>
-              <div class="lesson-links"><button type="button" class="text-button" data-lessons-shapes>↑ Choose a shape</button>
-                <button type="button" class="text-button" data-lessons-practice>Return to practice ↓</button></div>
-            </article>`;
-          content.querySelector('[data-lessons-shapes]').addEventListener('click',()=>jump(shapePicker,'center'));
-          content.querySelector('[data-lessons-practice]').addEventListener('click',()=>{
-            box.open=guide.open=false;
-            const control=q('[data-start-orb]');
-            jump(control, 'center');
-          });
-          drawn=true;
-        } catch(error) {
-          if(q('[data-shape-lessons]')!==box) return;
-          for (const target of [turn,content]) {
-            target.innerHTML='<p role="status">The examples could not load. Your practice is still available.</p><button type="button" class="text-button" data-lessons-retry>Try again</button>';
-            target.querySelector('[data-lessons-retry]').addEventListener('click',()=>{
-              jump((target===turn ? guide : box).querySelector('summary'));
-              show();
-            });
-          }
-        } finally { pending=false; }
-      }
-      function compare() {
-        guide.open=false;
-        box.open=true;
-        show();
-        jump(box.querySelector('summary'));
-      }
-      box.addEventListener('toggle',show);
-      guide.addEventListener('toggle',show);
-      if (guide.open) show();
-      q('[data-compare-jump]').addEventListener('click',compare);
-      q('[data-review-examples]').addEventListener('click',compare);
+      root.FormLessonBook.bind({
+        host,box,level,levelNames,stage,shapePicker,esc,
+        anchor:exercise==='body'?signalAnchor().label:'',
+        options:{exercise,frequencyModule,lociStep},
+        status:()=>clock?.snapshot().status
+      });
     }
-
 
     function practiceInstructions() {
       switch (exercise) {
@@ -2885,7 +2804,7 @@
           </div>
         </section>
         ${exercise==='unitive' && lociStep<LOCI_COURSE.length-1?`<div class="loci-step-next"><button type="button" class="button secondary" data-loci-continue>Continue to ${esc(LOCI_COURSE[lociStep+1].title)} →</button></div>`:''}
-        ${stage.id==='open-streaming'?'':'<div class="lab-open-wrap"><button type="button" class="button secondary" data-review-examples>Review examples and levels ↑</button></div>'}
+        ${stage.id==='open-streaming'?'':'<div class="lab-open-wrap"><button type="button" class="button secondary" data-review-examples>Review the five examples ↑</button></div>'}
         <p class="practice-poem">${esc(PRACTICE_POEMS[category])}</p>
         <details hidden data-return class="training-panel training-return"><summary>Private notes</summary><p class="training-fine">Pause to write. Entries, not timer breaths, set the return distance.</p><form data-return-form><div data-fields></div><button type="submit" class="button primary" data-keep>Keep this entry</button><p class="training-fine">Saved in this browser.</p></form></details>
         <section data-readiness class="training-panel training-readiness"></section>
@@ -3037,7 +2956,7 @@
       el.hidden=stage.id==='open-streaming';
       const shared = frequencyActive() ? 'This mark covers the three Frequency modules.' :
         exercise==='unitive' ? 'This mark covers the three Oscillatory steps.' : '';
-      el.innerHTML=`<p class="lesson-ready">${esc(root.FormPracticeLevels.levelGoals[level].test)}${shared?' '+shared:''}</p><div class="shape-result">
+      el.innerHTML=`<p class="lesson-ready">${esc((root.FormPracticeLevels.teaching({exercise,level,frequencyModule,lociStep})?.test || root.FormPracticeLevels.levelGoals[level].test))}${shared?' '+shared:''}</p><div class="shape-result">
         <label class="training-check"><input type="checkbox" data-ready ${ready[task]?'checked':''}> I’ve mastered ${esc(stage.name)} · ${esc(subject)}</label>
         ${complete?`<a class="text-link" href="#stage-path">Level complete · Back to levels →</a>`:next?`<button type="button" class="text-button" data-next-shape>Next shape · ${esc(next.name)} →</button>`:'<a class="text-link" href="#stage-path">Back to levels →</a>'}
         <button type="button" data-other hidden>Try ${exerciseNames[other]} →</button>
@@ -3257,7 +3176,7 @@
     function storageChanged(event){if(event.key===root.FormTrainingStore.storageKey(level)||event.key===null){pause();save(store.data);renderStorage();message('Another tab changed the saved record. Your existing data is preserved; practice can continue without saving.');}}
     if (exercise === 'unitive' && initialExercise !== routeMode()) onExerciseChange(routeMode());
     render();root.addEventListener('storage',storageChanged);
-    return {get level(){return level;},setStage,pause,showRoute,routeMode,showWave(){if(exercise!=='stream')q('[data-exercise="stream"]').click();},showOpen(){if(exercise!=='open')q('[data-exercise="open"]').click();},hasDraft:dirty,destroy(){walkthroughGeneration++;pause();if(agencyMap)agencyMap.destroy();clearInterval(interval);audio.destroy();testAudio.destroy();root.removeEventListener('storage',storageChanged);}};
+    return {get level(){return level;},setStage,pause,showRoute,routeMode,closeComparison(){q('.lesson-comparison')?.close?.();},showWave(){if(exercise!=='stream')q('[data-exercise="stream"]').click();},showOpen(){if(exercise!=='open')q('[data-exercise="open"]').click();},hasDraft:dirty,destroy(){walkthroughGeneration++;pause();if(agencyMap)agencyMap.destroy();clearInterval(interval);audio.destroy();testAudio.destroy();root.removeEventListener('storage',storageChanged);}};
   }
   root.FormTraining = Object.freeze({mount,navigationHTML});
 })(typeof window !== 'undefined' ? window : globalThis);

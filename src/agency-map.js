@@ -173,7 +173,7 @@
       textIfChanged(title,frame.stage.title);
       textIfChanged(stepText, (info.shapeName || stage.name || stageId.replaceAll('-',' ')) + ' · '+stage.count+(stage.count===1?' quality':' qualities'));
       const repeat=order.length===stage.count && stage.level<=5;
-      const prompt=repeat ? frame.stage.prompt.replace(/[^.]+\.$/, ' Your order fills one group, so it repeats on the next inhale.') : frame.stage.prompt;
+      const prompt=frame.stage.prompt + (repeat ? ' Your order fills one group, so it repeats.' : '');
       textIfChanged(guide,hiddenGuide ? 'Bring your chosen blend to mind at the heart. Sustain it through the breath and recall how it feels as a whole.' : busy ? frame.cue : prompt);
       textIfChanged(phaseGuide,frame.phaseCue || '');
       if (editing) {

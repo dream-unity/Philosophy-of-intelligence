@@ -75,7 +75,7 @@
 #training-root .training-body-instructions { margin-top: 22px; }
 #training-root .training-body-instructions[hidden] { display: none !important; }
 @media (max-width: 700px) {
-  #training-root .training-exercises button { font-size: clamp(11px,2.2vw,14px); padding: 8px 4px; overflow-wrap: anywhere; }
+  #training-root .training-exercises button { font-size: clamp(14px,3.7vw,16px); padding: 8px 4px; overflow-wrap: anywhere; }
   #training-root .training-body-instructions { margin-top: 12px; }
 }
 
@@ -479,72 +479,149 @@
 #training-root .lesson-context::before, #training-root .lesson-context::after {
   content:''; flex:0 1 50px; border-top:1px solid #876c3a82;
 }
+/* The three controls share a ruled strip. Only the native guide expands
+   in row one. Its summary and the other triggers keep their own columns. */
 #training-root .lesson-tools {
-  max-width:760px; margin:14px auto 23px; font:17px/1.52 var(--serif);
-  text-align:left; overflow-wrap:anywhere; color:#363429;
+  --margin:clamp(12px,3vw,25px); --cell:52px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start;
+  margin:19px auto 25px; max-width:760px;
+  font:17px/1.52 var(--serif); text-align:left; overflow-wrap:anywhere; color:var(--ink);
 }
-#training-root .lesson-tools .practice-guide,
-#training-root .lesson-tools .level-examples {max-width:none; margin:0; border-block:1px solid var(--line)}
-#training-root .lesson-tools .level-examples {border-top:0}
+#training-root .lesson-tools .practice-guide {
+  grid-area:1/1/2/4; max-width:none; margin:0; border:0; padding:0;
+}
+#training-root .lesson-tools .practice-guide>summary,
+#training-root .book-trigger {
+  display:flex; align-items:center; justify-content:center; gap:9px; margin:0;
+  height:var(--cell); padding:5px; text-align:center; text-wrap:balance;
+  border:solid #8678559c; border-width:1px 0 1px 1px; border-radius:0;
+  cursor:pointer; color:#174e48; font:500 17px/1.25 var(--serif); background:#fbf6e866;
+}
+#training-root .lesson-tools .practice-guide>summary {width:33.33333%}
+#training-root .lesson-tools .practice-guide>summary::before {display:none}
+#training-root .lesson-tools .book-trigger {grid-area:1/2/2/3; z-index:1; width:100%}
+#training-root .lesson-tools [data-open-comparison] {
+  grid-column:3; border:3px double #88724d; color:#6b4917; background:#f6ecd4a8;
+}
+#training-root .lesson-tools :is(.book-trigger,.practice-guide>summary):hover {background:#fffbea9c}
+#training-root .lesson-tools :is(.book-trigger[aria-expanded=true],.practice-guide[open]>summary) {
+  background:#244e47; color:#fff8e8; box-shadow:inset 0 0 0 3px #244e47,inset 0 0 0 4px #f9eccc80;
+}
+#training-root .book-trigger svg,#training-root .practice-guide>summary svg {flex:none}
+#training-root .level-examples {grid-column:1/-1}
 #training-root .lesson-tools summary {
   cursor:pointer; color:#204f4b; padding:11px 4px; min-height:46px; font:500 17px/1.4 var(--serif);
 }
-#training-root .level-examples>summary {display:flex; align-items:center; gap:.65em; list-style:none}
-#training-root .level-examples>summary::-webkit-details-marker {display:none}
-#training-root .level-examples>summary::before {
-  content:''; width:.44em; height:.44em; flex:none; border:solid currentColor;
-  border-width:2px 2px 0 0; transform:rotate(45deg);
-}
-#training-root .level-examples[open]>summary::before {transform:rotate(135deg)}
 #training-root .lesson-tools summary:hover {background:#fffbed5c}
-#training-root .lesson-tools :focus-visible {outline:2px solid #8d5b20; outline-offset:-2px}
-#training-root .lesson-tools summary, #training-root .training-symbol-header {scroll-margin-top:12px}
+#training-root .lesson-tools :focus-visible {outline:2px solid #a36616;outline-offset:-2px}
+#training-root .lesson-tools summary, #training-root .book-trigger, #training-root .lesson-spread {scroll-margin-top:12px}
 #training-root .lesson-tools :is(h3,h4,h5) {color:#204e49; text-transform:none; letter-spacing:normal; text-wrap:pretty}
-#training-root .lesson-method, #training-root .lesson-notes {max-width:68ch; margin:0 auto}
-#training-root .lesson-method h3, #training-root .lesson-spread h3 {margin:4px 0 6px; font:600 22px/1.26 var(--serif)}
+#training-root .lesson-method, #training-root .lesson-notes, #training-root .level-examples {
+  padding:0 var(--margin); width:100%; border-bottom:1px solid var(--line); background:#fffaec42;
+}
+#training-root .lesson-method {padding-block:18px 10px}
+#training-root .lesson-method h3, #training-root .lesson-spread h3 {margin:0 0 5px; font:600 22px/1.26 var(--serif)}
 #training-root .lesson-method p, #training-root .lesson-spread p {font:inherit; margin:0 0 .55em; text-wrap:pretty}
-#training-root .lesson-method dl {margin:1em 0}
-#training-root .lesson-method dt {margin:.6em 0 0; color:#214e49; font-weight:600}
+#training-root .lesson-method .book-purpose {font-size:18px; color:#514735}
+#training-root .lesson-method dl {margin:.8em 0}
+#training-root .lesson-method dt {margin:.6em 0 0;color:#214e49;font-weight:600}
 #training-root .lesson-method dd {margin:0}
-#training-root .lesson-method .task-example {margin:1em 0; padding:12px 16px; border-left:2px solid #9c8150; background:#fffbed73}
-#training-root .lesson-method .task-example h4 {font:600 18px/1.35 var(--serif);margin:0 0 9px}
-#training-root .lesson-method .task-example .lesson-response {font-style:italic;color:#194c45}
+#training-root .lesson-method .task-example, #training-root .case-page {
+  margin:1em 0; padding:14px var(--margin); border-left:2px solid #9c8150; background:#fffbed82;
+}
+#training-root .book-kicker {
+  font:600 12px/1.45 var(--serif); letter-spacing:.115em; text-transform:uppercase; color:#765424;
+}
+#training-root .lesson-method .task-example h4, #training-root .lesson-spread h4 {font:600 21px/1.3 var(--serif);margin:3px 0 9px}
+#training-root .lesson-tools .lesson-response {font-size:18px;font-style:italic;color:#194c45}
 #training-root .lesson-method .task-example summary {padding:9px 0}
-#training-root .lesson-method .sign-key {margin-bottom:1em;border-block:1px solid var(--line)}
-#training-root .lesson-method .lesson-mastery strong, #training-root .level-reading .lesson-check strong {display:block}
-#training-root .lesson-method [data-compare-jump] {font:500 16px/1.4 var(--serif)}
-#training-root .lesson-method p.lesson-mastery {margin:12px 0 0}
-#training-root .lesson-notes {border-top:1px solid var(--line)}
-#training-root .lesson-method [data-compare-jump] {margin:0 0 10px;min-height:44px;text-align:left}
-#training-root .lesson-spread {margin:6px auto 14px}
-#training-root .lesson-spread h4 {font:600 20px/1.3 var(--serif); margin:1.1em 0 .45em}
+#training-root .lesson-method :is(.book-repair,.sign-key), #training-root .lesson-reveal {border-top:1px solid var(--line)}
+#training-root .lesson-notes[open] {padding-bottom:1em}
+#training-root .lesson-spread {margin:0 auto 13px}
+#training-root .lesson-spread:focus {outline:0}
+#training-root .case-heading, #training-root .lesson-comparison>header {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+}
+#training-root .case-heading {padding:14px 0 10px}
+#training-root .case-list {display:flex; gap:4px; flex-wrap:wrap}
+#training-root .case-list button, #training-root .book-close {
+  background:#fffaf04a; border:1px solid #9f9073; border-radius:2px; color:#584726;
+  min-width:44px; min-height:44px; font:16px/1.25 var(--serif); cursor:pointer;
+}
+#training-root .case-list button:hover, #training-root .book-close:hover {background:#fff9e6bd}
+#training-root .case-list [aria-pressed=true] {background:#234e48; color:#fff9e7; outline:1px solid #f5e7c6aa; outline-offset:-4px}
 #training-root .lesson-spread .lesson-note {font-size:16px;color:#5f5543}
 #training-root .lesson-spread .lesson-scene {font-size:19px;line-height:1.45;margin:0 0 .8em}
+#training-root .lesson-spread .case-step strong {color:#204e49;margin-right:.3em}
+#training-root .lesson-spread blockquote {margin:12px 0;padding:10px 14px;background:#d5c39e38;font-style:italic}
+#training-root .lesson-spread blockquote strong {display:block;font-style:normal;color:#67471c}
+#training-root .lesson-spread .lesson-check {color:#514635;font-size:16px}
+#training-root .lesson-reveal .lesson-check strong {display:block}
+#training-root .case-browse,#training-root .lesson-links {display:flex; gap:6px; flex-wrap:wrap; justify-content:space-between}
+#training-root .lesson-spread .lesson-links {border-top:1px solid var(--line); margin-top:6px; padding-top:5px}
+#training-root .lesson-tools .text-button,#training-root .loci-preview-note button {min-height:44px;font:16px/1.3 var(--serif);padding-inline:0}
+#training-root .lesson-ready, #training-root .loci-preview-note {max-width:64ch;margin:0 auto 12px;font:16px/1.5 var(--serif); text-align:center; text-wrap:pretty}
+#training-root .training-frequency-modules, #training-root .loci-tabs {margin-top:18px}
+/* A separate reading space, with the exit always in view. */
+#training-root .lesson-comparison {
+  position:fixed; inset:0; margin:auto; padding:0; font:inherit; color:inherit; max-width:840px;
+  width:calc(100% - 26px); max-height:90vh; max-height:90dvh; overflow:hidden;
+}
+#training-root .lesson-comparison[open] {display:flex; flex-direction:column}
+#training-root .lesson-comparison::backdrop {background:#231c10a3}
+html:has(.lesson-comparison[open]) {overflow:hidden}
+#training-root .lesson-comparison>header {
+  flex:none; flex-wrap:nowrap; padding:12px var(--margin); border-bottom:3px double #9f8f6e;
+}
+#training-root .lesson-comparison>header h3 {margin:0;font:500 26px/1.25 var(--serif)}
+#training-root .book-close {padding:4px 11px; flex:none}
+#training-root .book-options {display:flex; gap:4px; flex:none}
+#training-root .level-overview {margin-top:12px}
+#training-root .level-overview button {
+  display:grid; grid-template-columns:minmax(94px,20%) 1fr auto; gap:8px;
+  align-items:center; width:100%; min-height:44px; padding:7px 10px;
+  border:0; border-bottom:1px solid var(--line); border-left:3px solid transparent;
+  text-align:left; background:transparent; color:var(--ink); font:16px/1.28 var(--serif); cursor:pointer;
+}
+#training-root .level-overview span:first-child {color:#194c45; font-weight:600}
+#training-root .level-overview small {display:block;font:600 10px/1.3 var(--serif);text-transform:uppercase;letter-spacing:.09em;color:#704919}
+#training-root .level-overview [aria-current] {border-left-color:#23544d; background:#fffbee85}
+#training-root .level-overview button:hover {background:#fff9e6}
+#training-root .comparison-scroll {overflow:auto; overscroll-behavior:contain; padding:0 var(--margin) 10px; min-height:0}
 #training-root .level-reading {
-  display:grid; grid-template-columns:145px minmax(0,1fr); gap:15px;
-  padding:15px 15px 15px 13px; border-top:1px solid var(--line); border-left:3px solid transparent;
+  display:grid; grid-template-columns:132px minmax(0,1fr); gap:12px;
+  padding:15px; border-top:1px solid var(--line); border-left:3px solid transparent;
 }
 #training-root .level-reading.selected-reading {background:#fffbee85;border-left-color:#23544d}
 #training-root .level-reading h5 {margin:0; font:600 18px/1.4 var(--serif)}
-#training-root .level-reading span {font-size:15px;color:#635842}
 #training-root .level-reading small {display:block;margin-top:5px;color:#73501f;font:600 12px/1.35 var(--serif);text-transform:uppercase;letter-spacing:.1em}
 #training-root .level-reading p:last-child {margin:0}
-#training-root .level-reading .lesson-response {color:#194c45; font-style:italic; font-size:18px}
-#training-root .level-reading .lesson-check {font-size:16px;color:#514635}
-#training-root .lesson-reveal {border-block:1px solid var(--line)}
-#training-root .lesson-links {display:flex;gap:10px; flex-wrap:wrap;justify-content:space-between;padding-top:12px}
-#training-root .lesson-links button, #training-root .loci-preview-note button {min-height:44px}
-#training-root .lesson-ready, #training-root .loci-preview-note {max-width:64ch;margin:0 auto 12px;font:16px/1.5 var(--serif); text-align:center; text-wrap:pretty}
-#training-root .training-frequency-modules, #training-root .loci-tabs {margin-top:18px}
+#training-root .level-reading>div>strong {display:block; margin:0 0 .25em}
 @media(max-width:650px){
+  #training-root .lesson-tools {--cell:80px}
+  #training-root .lesson-tools :is(.practice-guide>summary,.book-trigger)>span {display:grid;place-items:center;min-height:2.5em}
+  #training-root .level-overview button {font-size:15px; padding-inline:5px}
+  #training-root .lesson-comparison>header h3 {font-size:19px}
+  #training-root .book-close {padding-inline:7px; font-size:15px}
+  #training-root .lesson-comparison>header .book-kicker {letter-spacing:.06em; font-size:11px;display:block;text-wrap:balance}
+  #training-root .lesson-tools :is(.practice-guide>summary,.book-trigger) {
+    font-size:15px; flex-direction:column; gap:4px; padding-inline:4px;
+  }
   #training-root .lesson-tools, #training-root .lesson-tools summary {font-size:16px}
   #training-root .lesson-context {font-size:12px;gap:8px;letter-spacing:.09em}
   #training-root .lesson-method h3, #training-root .lesson-spread h3 {font-size:20px}
   #training-root .level-reading {display:block;padding:12px 10px}
   #training-root .level-reading>div:first-child {display:flex;flex-wrap:wrap;column-gap:9px;align-items:baseline;margin-bottom:6px}
   #training-root .level-reading small {margin-top:0}
-  #training-root .level-reading .lesson-response {font-size:17px}
-  #training-root .lesson-spread .lesson-scene {font-size:18px}
+  #training-root .lesson-tools .lesson-response {font-size:17px}
+  #training-root .lesson-spread .lesson-scene, #training-root .lesson-method .book-purpose {font-size:17px}
+  #training-root .lesson-tools .text-button {font-size:15px}
+  #training-root .case-list {flex:auto;max-width:290px}
+  #training-root .case-list button {flex:1}
+}
+@media(max-width:390px){
+  #training-root .lesson-tools .text-button {font-size:14px}
+  #training-root .lesson-tools .lesson-links {gap:0}
 }
 
 /* Separate the short projected edges of the Cube when labelled with words. */
