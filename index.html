@@ -12,12 +12,16 @@
   <title>Philosophy of Intelligence</title>
   <link rel="manifest" href="manifest.webmanifest" data-online-only>
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" data-online-only>
-  <template id="hero-preload" data-online-only><link rel="preload" as="image" href="assets/true-nature-coast.webp?v=ecc9fc54ba85" fetchpriority="high"></template>
+  <template id="hero-preload" data-online-only>
+    <link rel="preload" as="image" href="assets/coast-1819.webp?v=47d23ac20415" fetchpriority="high">
+    <link rel="preload" as="image" href="assets/coast-858.webp?v=7d07136b0cca" fetchpriority="high">
+  </template>
   <script data-online-only>
     if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
       document.documentElement.classList.add('opening-practice');
     } else {
-      document.head.append(document.getElementById('hero-preload').content);
+      const compact = window.innerWidth <= 700 || navigator.connection?.saveData;
+      document.head.append(document.getElementById('hero-preload').content.children[compact ? 1 : 0]);
     }
     if ((typeof window.matchMedia === 'function' && (
       window.matchMedia('(display-mode: standalone)').matches ||
@@ -38,11 +42,98 @@
     #practice-loading {margin:2rem auto;padding:0 1rem;text-align:center;font-family:var(--serif)}
   </style>
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=69d49b562939">
-  <link rel="stylesheet" href="styles.css?v=ea95505f83bd">
+  <style id="first-paint">
+:root { --serif: Georgia, 'Times New Roman', serif; --sans: var(--serif); --coral: #805c45; }
+* { box-sizing: border-box }
+[hidden] {display:none!important}
+body {margin:0;color:var(--ink);font:16px/1.7 var(--serif);-webkit-font-smoothing:antialiased}
+.portal-page a {color:inherit;text-decoration:none}
+.portal-page button {border:0;cursor:pointer}
+.portal-page button,.portal-page a {touch-action:manipulation}
+.portal-page svg {display:block}
+.portal-page button:focus-visible {outline:3px solid #244b40;outline-offset:3px}
+.level-chooser p {margin-bottom:0}
+.nature-play[aria-busy="true"] {color:#865119}
+.site-music-panel>summary{display:none}
+body[data-view="practice"] .site-music-panel{width:min(1080px,90%);margin:0 auto}
+body[data-view="practice"] .site-music-panel>summary{display:list-item;cursor:pointer;font-size:13px;color:var(--muted);padding:8px 0;min-height:36px}
+body[data-view="practice"] .site-music-panel .site-music{margin-top:0;margin-bottom:8px}
+:root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
+body { background: #ebe4d5 url("assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
+body::before, body::after { display: none; }
+body[data-view="journey"] .site-header,
+body[data-view="journey"] .site-footer,
+body[data-view="journey"] .skip-link { display: none; }
+#view-journey { max-width: none; padding: 0; }
+#view-journey[hidden] { display: none !important; }
+.portal-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100svh; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) max(12px, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px); }
+.site-music { width: min(292px, calc(100% - 24px)); min-height: 0; margin: 12px auto 0; }
+#site-music-panel { width: min(316px, 92vw); margin: 6px auto; }
+.portal-visual > #site-music-panel { align-self: center; flex-shrink: 0; margin-inline: 0; }
+#site-music-panel .site-music { width: 100%; margin: 0; }
+.music-player-window {
+  position: relative; min-height: 80px; color: #392e20;
+  background: linear-gradient(105deg,#b998571a,#fff8e655 52%,#baa77d18);
+  border: 3px double #97815a; border-radius: 48px 5px 5px 48px;
+  box-shadow: 0 3px 9px #513d1512, inset 0 1px #fff9;
+}
+.nature-play {
+  background: transparent; padding: 2px; display: flex; gap: 11px; align-items: center;
+  color: inherit; font: italic 23px/1.2 var(--serif); border-radius: 48px 0 0 48px;
+}
+.nature-play svg { width: 70px; height: 70px; }
+.nature-play span { align-self: flex-start; margin-top: 9px; }
+.nature-play:hover, .nature-play.playing { color: #865119; }
+.nature-play.playing .play-symbol, .nature-play:not(.playing) .pause-symbol { display: none; }
+.nature-clock { position: absolute; top: 17px; right: 15px; font: 13px var(--serif); font-variant-numeric: tabular-nums; }
+.nature-track { position: absolute; left: 85px; right: 15px; top: 38px; height: 36px; }
+.nature-track svg { width: 100%; height: 22px; margin-top: 5px; color: #846e49; }
+.nature-track::after { content: ''; position: absolute; left: var(--position,0%); top: 2px; height: 28px; width: 2px; background: #44240e; }
+.nature-track input { position: absolute; inset: 0; margin: 0; padding: 0; height: 100%; opacity: 0; cursor: pointer; z-index: 1; }
+.nature-track:focus-within { outline: 2px solid #785120; }
+.nature-error:not(:empty), .music-offline { display: block; margin: 0 12px 10px 45px; font-size: 13px; }
+@media(max-width:310px) { .nature-play {font-size:18px} .nature-clock {right:7px} }
+body[data-view="journey"] .portal-page { justify-content: flex-start; }
+html.pwa-standalone #site-music-panel,
+body.pwa-standalone #site-music-panel,
+html.pwa-offline #site-music-panel,
+body.pwa-offline #site-music-panel { display: none !important; }
+@media print { .offline-indicator { display: none; } }
+
+/* Subtle offline status notice */
+.offline-indicator {
+  position: fixed;
+  z-index: 40;
+  inset-block-end: max(14px, env(safe-area-inset-bottom, 0px));
+  inset-inline-end: max(14px, env(safe-area-inset-right, 0px));
+  max-width: calc(100vw - 28px);
+  padding: 9px 14px;
+  border: 1px solid #796f59;
+  border-radius: 2px;
+  background: #efe8d9;
+  box-shadow: inset 0 0 0 2px #efe8d9, inset 0 0 0 3px #b5aa93, 0 4px 14px rgb(48 43 35 / 14%);
+  color: #302b23;
+  font: 600 13px/1.35 Georgia, serif;
+}
+.offline-indicator[hidden] { display: none; }
+/* Give the dial and the title separate hit areas above and beside the waveform. */
+.music-player-window .nature-play {width:74px;height:74px;padding:2px;justify-content:center}
+.music-player-window .nature-play span {
+  position:absolute;left:83px;top:0;height:41px;margin:0;
+  display:flex;align-items:center;white-space:nowrap;touch-action:manipulation
+}
+.music-player-window .nature-track {top:43px;height:31px}
+.music-player-window .nature-track svg {margin-top:1px}
+.music-player-window .nature-track::after {top:0;height:25px}
+.music-player-window .nature-clock {top:14px}
+.music-player-window .nature-play[aria-busy="true"] ~ .nature-clock {font-size:12px}
+@media(max-width:310px){.music-player-window .nature-play[aria-busy="true"] ~ .nature-clock {font-size:0}}
+  </style>
   <template id="practice-base-style" data-local-assets>
+    <link rel="stylesheet" href="styles.css?v=ea95505f83bd">
     <link rel="stylesheet" href="src/training.css?v=ed1797f23180">
+    <link rel="stylesheet" href="src/landing.css?v=a060d4078c34">
   </template>
-  <link rel="stylesheet" href="src/landing.css?v=a060d4078c34">
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
   <style id="practice-level-choices">
@@ -61,6 +152,7 @@
   -webkit-mask-image: var(--tide); mask-image: var(--tide);
 }
 .coast-print {
+  background: center top / 100% 100% no-repeat url("data:image/webp;base64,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");
   display: block; width: 100%; height: auto;
   --paper: linear-gradient(black 52%, transparent 58.8%),
     linear-gradient(to right,black 31%,transparent 37.4%,transparent 62.6%,black 69%);
@@ -225,22 +317,29 @@
         <div class="coast-stack">
         <div class="coast-scene">
           <div class="coast-frame">
-            <img class="coast-print" loading="lazy" src="assets/true-nature-coast.webp?v=ecc9fc54ba85" width="1819" height="865" alt="An engraved eye on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
+            <template id="coast-images">
+              <img class="coast-print" loading="lazy" src="assets/coast-1819.webp?v=47d23ac20415" width="1819" height="865" alt="An engraved eye on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
+              <img class="coast-print" loading="lazy" src="assets/coast-858.webp?v=7d07136b0cca" width="1819" height="865" alt="An engraved eye on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
+            </template>
+            <script>
+              (() => {
+                const slot = document.getElementById('coast-images');
+                const small = window.innerWidth <= 700 || navigator.connection?.saveData;
+                const image = slot.content.children[small ? 1 : 0];
+                const fallback = slot.content.children[small ? 0 : 1].getAttribute('src');
+                if (!document.documentElement.classList.contains('opening-practice')) image.loading = 'eager';
+                image.addEventListener('error', () => { image.src = fallback; }, {once:true});
+                slot.replaceWith(image);
+              })();
+            </script>
           </div>
-          <script data-online-only>
-            // On the homepage, paint the preloaded engraving immediately. Direct
-            // practice links keep the offscreen illustration on native lazy loading.
-            if (!document.documentElement.classList.contains('opening-practice')) {
-              document.querySelector('.coast-print').loading = 'eager';
-            }
-          </script>
         </div>
   <details id="site-music-panel" class="site-music-panel" open>
   <summary>Music</summary>
   <aside class="site-music" aria-label="True Nature music player">
     <div class="music-player-window">
     <template id="site-song-source">
-      <audio id="site-song" data-src="assets/true-nature.mp3" preload="none" title="True Nature"></audio>
+      <audio id="site-song" data-src="assets/true-nature.mp3" data-stream="assets/true-nature-stream.mp3" preload="metadata" title="True Nature"></audio>
       <button class="nature-play" type="button" aria-label="Play True Nature">
         <svg viewBox="0 0 70 70" aria-hidden="true" fill="none" stroke="currentColor">
           <circle cx="35" cy="35" r="32" stroke-width=".65"/>
@@ -293,39 +392,97 @@
           const clock = panel.querySelector('.nature-clock');
           const error = panel.querySelector('.nature-error');
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+          let wanted = false, waiting = false, attempt = 0, watchdog;
+          let fallback = false, resume = null;
           function update() {
-            const playing = !audio.paused && !audio.ended;
-            const t = audio.ended ? 0 : audio.currentTime;
-            toggle.classList.toggle('playing', playing);
-            toggle.setAttribute('aria-label', (playing ? 'Pause' : 'Play') + ' True Nature');
-            if (Number.isFinite(audio.duration)) seek.max = audio.duration;
+            const t = resume ?? (audio.ended ? 0 : audio.currentTime);
+            toggle.classList.toggle('playing', wanted);
+            toggle.setAttribute('aria-label', (wanted ? 'Pause' : 'Play') + ' True Nature');
+            toggle.setAttribute('aria-busy', String(waiting));
+            if (Number.isFinite(audio.duration) && audio.duration > 0) seek.max = audio.duration;
             seek.value = t;
             seek.setAttribute('aria-valuetext', time(t) + ' of 4:37');
-            clock.textContent = t || playing ? time(t) : '4:37';
+            const label = waiting ? 'Loading…' : (t || wanted ? time(t) : '4:37');
+            if (clock.textContent !== label) clock.textContent = label;
             seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
           }
-          function connectSong() {
-            if (!audio.hasAttribute('src')) audio.src = audio.dataset.src;
+          function stop(message = '') {
+            ++attempt;
+            wanted = waiting = false;
+            clearTimeout(watchdog);
+            audio.pause();
+            error.textContent = message;
+            update();
+          }
+          function connect() {
+            const path = fallback ? audio.dataset.src : audio.dataset.stream;
+            if (audio.getAttribute('src') !== path) audio.src = path;
             else if (audio.error) audio.load();
           }
-          function failed() {
-            error.textContent = 'Unable to play. Press play to retry.';
+          function recover() {
+            if (!wanted) return;
+            if (fallback || isOffline()) {
+              stop('Connection interrupted. Press play to retry.');
+              return;
+            }
+            resume = resume ?? audio.currentTime;
+            fallback = true;
+            play();
+          }
+          function buffering() {
+            if (!wanted) return;
+            waiting = true;
+            clearTimeout(watchdog);
+            const start = audio.currentTime;
+            watchdog = setTimeout(() => {
+              if (wanted && audio.currentTime <= start) recover();
+            }, fallback ? 18000 : 9000);
             update();
           }
-          toggle.addEventListener('click', () => {
-            if (!audio.paused) return audio.pause();
+          function play() {
+            const token = ++attempt;
+            wanted = true;
             error.textContent = '';
-            connectSong();
-            audio.play().catch(e => { if (e.name !== 'AbortError') failed(); });
-          });
+            connect();
+            buffering();
+            // Start directly in the tap event for mobile playback permission.
+            audio.play().catch(e => {
+              if (token !== attempt || !wanted) return;
+              if (e.name === 'NotAllowedError') stop('Tap play to start the song.');
+              else recover();
+            });
+          }
+          toggle.addEventListener('click', () => wanted ? stop() : play());
+          function applySeek() {
+            if (resume !== null && audio.readyState >= 1) {
+              audio.currentTime = Math.min(resume, audio.duration || resume);
+              resume = null;
+            }
+            update();
+          }
           seek.addEventListener('input', () => {
-            connectSong();
-            audio.currentTime = Number(seek.value);
+            resume = Number(seek.value);
+            connect();
+            applySeek();
+          });
+          audio.addEventListener('loadedmetadata', applySeek);
+          audio.addEventListener('playing', () => {
+            wanted = true;
+            waiting = false;
+            clearTimeout(watchdog);
+            error.textContent = '';
             update();
           });
-          for (const event of ['play','pause','timeupdate','loadedmetadata','ended']) audio.addEventListener(event, update);
-          audio.addEventListener('error', failed);
-          window.addEventListener('offline', () => audio.pause());
+          audio.addEventListener('waiting', buffering);
+          audio.addEventListener('timeupdate', update);
+          audio.addEventListener('pause', () => {
+            if (wanted && audio.paused && !audio.error && !audio.ended) stop();
+          });
+          audio.addEventListener('ended', () => { resume = null; stop(); });
+          audio.addEventListener('error', () => { if (audio.error && wanted) recover(); });
+          window.addEventListener('offline', () => stop());
+          if (nav?.connection?.saveData) audio.preload = 'none';
+          if (audio.preload !== 'none') connect();
           update();
         }
         // In the installed PWA, remove the online music player completely.
@@ -337,6 +494,10 @@
         if (!source.content.querySelector('audio')) { mount(); return; }
         if (isOffline() && details) {
           details.hidden = true;
+        }
+        if (!isOffline() && !/^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash)) {
+          mount();
+          return;
         }
         panel.tabIndex = 0;
         panel.addEventListener('pointermove', mount);
@@ -596,7 +757,7 @@
       // Warm practice as the visitor approaches the level choices. Leave a stationary
       // homepage free to use its connection for the introductory artwork.
       function watchLevels() {
-        if (!('IntersectionObserver' in window) || loading) return;
+        if (!('IntersectionObserver' in window) || loading || navigator.connection?.saveData) return;
         nearLevels = new IntersectionObserver(entries => {
           if (entries.some(entry => entry.isIntersecting)) {
             nearLevels.disconnect();
@@ -678,7 +839,10 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+          const register = () => navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+          // Give visible content and the first audio request priority over offline installation.
+          if (typeof window.setTimeout !== 'function') return register();
+          window.setTimeout(register, 6000);
         });
       }
     })();
