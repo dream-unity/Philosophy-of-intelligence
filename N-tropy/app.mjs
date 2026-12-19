@@ -11,7 +11,7 @@ import {
   summarizeSession,
   applyAutoProgression
 } from './engine.mjs';
-import { NtropyScene } from './scene.mjs';
+import { NtropyScene } from './scene.mjs?v=quick1';
 import { shapeLibrary } from './shapes.mjs';
 import { NtropyAudioEngine } from './audio.mjs';
 
@@ -64,7 +64,7 @@ function initApp() {
   const audio = new NtropyAudioEngine();
 
   shapeLibrary.load().catch(() => {});
-  audio.preloadPack(settings.audioSet);
+  let preparedPack;
 
   let playing = false;
   let sequence = [];
@@ -155,6 +155,10 @@ function initApp() {
 
     $('label-shape').textContent = getShapeButtonLabel();
     const active = new Set(getActiveModalities(settings));
+    if (active.has('audio') && preparedPack !== settings.audioSet) {
+      preparedPack = settings.audioSet;
+      audio.preloadPack(preparedPack);
+    }
     for (const m of MODALITIES) {
       matchButtons[m].hidden = !active.has(m);
       const keyLabel = (settings.keybindings[m] || DEFAULT_KEYBINDINGS[m]).toUpperCase();
@@ -261,6 +265,7 @@ function initApp() {
     const completedTrials = cancelled ? Math.max(0, trialIndex + 1) : sequence.length;
     const elapsedMs = performance.now() - sessionStartMs;
     playing = false;
+    stage.lockRenderer = false;
     document.body.dataset.state = 'results';
     playBtn.textContent = 'Play';
     playBtn.dataset.start = 'true';
@@ -402,7 +407,7 @@ function initApp() {
       voiceVolume: settings.voiceVolume
     });
     audio.startSessionAudio();
-    audio.preloadPack(settings.audioSet);
+    if (getActiveModalities(settings).includes('audio')) audio.preloadPack(settings.audioSet);
     clearButtonStates();
 
     sequence = generateSequence(settings);
@@ -417,9 +422,21 @@ function initApp() {
     playBtn.blur();
     counterEl.textContent = String(sequence.length);
 
-    trialTimerId = window.setTimeout(() => {
-      runNextTrial();
-    }, 220);
+    // Hold the first trial for a pending 3D view. Never swap canvases
+    // mid-round. A failed or slow download uses the classic CSS display.
+    const round = sequence;
+    const begin = () => {
+      if (!playing || sequence !== round || stage.lockRenderer) return;
+      clearTimeout(trialTimerId);
+      stage.lockRenderer = true;
+      const elapsed = performance.now() - sessionStartMs;
+      sessionStartMs += Math.max(0, elapsed - 220);
+      trialTimerId = window.setTimeout(runNextTrial, Math.max(0, 220 - elapsed));
+    };
+    if (stage.wantsMorph && stage.morphPending) {
+      trialTimerId = window.setTimeout(begin, 2000);
+      stage.morphPending.then(begin);
+    } else begin();
   }
 
   function handleModalityPress(modality) {
@@ -647,7 +664,6 @@ function initApp() {
 
   $('set-audio').addEventListener('change', (e) => {
     settings.audioSet = e.target.value;
-    audio.preloadPack(settings.audioSet);
     persistSettings();
     syncUI();
   });
@@ -906,6 +922,7 @@ function initApp() {
   });
 
   window.addEventListener('beforeunload', () => {
+    stage.lockRenderer = true;
     clearTimers();
     audio.stop();
     if (stage.morphStage) stage.morphStage.dispose();

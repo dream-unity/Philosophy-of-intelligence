@@ -1944,3 +1944,18 @@ test('palace previews never replace the chosen shape and own rhythm exposes the 
   assert.equal(q('[data-breath-label]').textContent,'Own rhythm');
   page.app.destroy();
 });
+
+test('rapid task and shape changes retain one handler per shared session control', () => {
+  const page = harness();
+  const bell = page.q('[data-bell-toggle]');
+  const form = page.q('[data-breath-form]');
+  page.selectExercise('stream');
+  page.selectExercise('body');
+  page.app.setStage('square');
+  assert.equal(page.q('[data-bell-toggle]'), bell);
+  assert.equal(page.q('[data-breath-form]'), form);
+  assert.equal(bell.listeners.get('click').length, 1);
+  assert.equal(form.listeners.get('submit').length, 1);
+  bell.click();
+  assert.equal(page.q('[data-bell]').checked, false);
+});

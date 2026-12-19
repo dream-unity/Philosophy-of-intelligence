@@ -356,3 +356,15 @@ test('the early picker matches the controller at every task and shape', async ()
   assert.doesNotMatch(menu, /id="form-geometry-/, 'the exercise can reuse the SVG numbering');
   assert.doesNotMatch(menu, /<img|<script|<link/, 'no additional request before the first choice');
 });
+
+test('online practice bundles stay in sync with the individual offline sources', async () => {
+  const { practiceBundles } = await import('../scripts/prepare-homepage.mjs');
+  const bundles = practiceBundles(source());
+  assert.deepEqual([...bundles.keys()], ['src/entry-base.css', 'src/entry-practice.css', 'src/entry-core.js']);
+  const packed = source().match(/<template id="packed-practice"[^>]*>([\s\S]*?)<\/template>/)[1];
+  for (const [name, bytes] of bundles) {
+    assert.equal(fs.readFileSync(path.join(root, name), 'utf8') === bytes, true, name);
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    assert.ok(packed.includes(name + '?v=' + hash), name);
+  }
+});

@@ -14,7 +14,6 @@ import {
   getSvgUrl,
   preloadStimulus
 } from './shapes.mjs';
-import { MorphingLatticeStage } from './morph-stage.mjs';
 import {
   resolveVideoSceneDescriptor,
   drawVideoSceneFrame
@@ -198,16 +197,6 @@ export class NtropyScene {
     this.morphBadge.dataset.testid = 'morph-shape-label';
     this.mountEl.appendChild(this.morphBadge);
 
-    try {
-      this.morphStage = new MorphingLatticeStage(this.wrapMorph, {
-        onShapeChange: (state) => {
-          this.morphBadge.innerHTML = `<span class="nt-caption-kicker">Form</span><span class="nt-caption-sep" aria-hidden="true">&middot;</span><span class="nt-caption-value">${state.label}</span>`;
-        }
-      });
-    } catch {
-      this.morphStage = null;
-    }
-
     // 1. Classic CSS 3D Rotating Cube container
     this.wrap3D = document.createElement('div');
     this.wrap3D.className = 'nt-stage-3d';
@@ -359,6 +348,34 @@ export class NtropyScene {
     return show3D && this.morphEnabled && Boolean(this.morphStage);
   }
 
+  // A 2D or pulse session never needs a WebGL context. Build one
+  // on first use and preserve the existing CSS fallback if it fails.
+  _ensureMorphStage() {
+    if (this.morphAttempted || this.morphPending || this.lockRenderer) return;
+    if (!this.MorphStage) {
+      this.morphPending = import('./morph-stage.mjs').then(({ MorphingLatticeStage }) => {
+        this.morphPending = null;
+        this.MorphStage = MorphingLatticeStage;
+        // Settings may have changed while fetching. Recheck the latest view.
+        if (!this.lockRenderer) this.configure(this);
+      }).catch(() => {
+        this.morphPending = null;
+        this.morphAttempted = true;
+      });
+      return;
+    }
+    this.morphAttempted = true;
+    try {
+      this.morphStage = new this.MorphStage(this.wrapMorph, {
+        onShapeChange: (state) => {
+          this.morphBadge.innerHTML = `<span class="nt-caption-kicker">Form</span><span class="nt-caption-sep" aria-hidden="true">&middot;</span><span class="nt-caption-value">${state.label}</span>`;
+        }
+      });
+    } catch {
+      this.morphStage = null;
+    }
+  }
+
   configure({ theme, mode, grid, rotationSpeed, rotationChaos, morphEnabled, morphSpeed, morphFx, cubeVisuals, isMobile }) {
     this.theme = theme === 'dark' ? 'dark' : 'light';
     this.mode = mode || 'four';
@@ -393,6 +410,8 @@ export class NtropyScene {
     const showAudioOnly = this.mode === 'audioPulse' || this.mode === 'atally';
     const show2D = !showCrank && !showAudioOnly && this.grid === 'static2D';
     const show3D = !showCrank && !showAudioOnly && !show2D;
+    this.wantsMorph = show3D && this.morphEnabled;
+    if (this.wantsMorph) this._ensureMorphStage();
     const useMorph = show3D && this.morphEnabled && Boolean(this.morphStage);
 
     this.wrapMorph.classList.toggle('hidden', !useMorph);

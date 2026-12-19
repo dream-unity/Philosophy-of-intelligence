@@ -36,12 +36,12 @@ import {
   sampleManifoldMetrics,
   createChaoticRotationController,
 } from './manifold.mjs';
-import { LOCUS_IDENTITIES } from './curriculum.mjs';
+import { LOCUS_IDENTITIES } from './curriculum.mjs?v=manifold4';
 import {
   resolveAnimationDescriptor,
   drawRelationalAnimationFrame,
   drawOperatorAnimationFrame,
-} from './animations.mjs';
+} from './animations.mjs?v=manifold4';
 
 const LINE_SEGMENTS = 14;
 const SHELL_SEGMENTS = 12;

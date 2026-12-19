@@ -35,6 +35,7 @@
     const cases=q('[data-open-cases]'), compare=q('[data-open-comparison]');
     const dialog=q('.lesson-comparison'), table=q('[data-comparison-content]');
     const track=box.dataset.shapeLessons;
+    root.FormAssets?.prepareLesson?.(track);
     const lesson=tier=>root.FormPracticeLevels.teaching({...options,level:tier});
     const mine=lesson(level);
     const context={

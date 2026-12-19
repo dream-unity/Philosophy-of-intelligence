@@ -1,4 +1,7 @@
-(function () {
+(function (start) {
+  if (window.FormAssets?.onReady) window.FormAssets.onReady(start);
+  else start();
+})(function () {
   'use strict';
   const C = window.FormShapePractice, P = window.FormProgress, G = window.FormGeometry;
   if (!C || !P || !G) {
@@ -12,7 +15,13 @@
   const esc = value => String(value === undefined || value === null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const stages = C.STAGES;
   const stageById = id => id === 'open-streaming' ? {id:'open-streaming', name:'Open Streaming'} : stages.find(stage => stage.id === id) || stages[0];
-  const dateLabel = value => { const d = new Date(value); return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, {month:'short',day:'numeric'}) : ''; };
+  let archiveDate;
+  function dateLabel(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '';
+    archiveDate ||= new Intl.DateTimeFormat(undefined, {month:'short',day:'numeric'});
+    return archiveDate.format(date);
+  }
   let storage;
   try { storage = window.localStorage; } catch (_) { storage = null; }
   const loaded = P.loadProgress(storage);
@@ -219,15 +228,17 @@
   }
   function renderCurrent(){
     if(currentView==='practice')renderPractice();
-    if($('archive-panel').open)renderPalace();
-    renderPhilosophy();
+    if(!$('practice-resources').hidden){
+      if($('archive-panel').open)renderPalace();
+      renderPhilosophy();
+    }
   }
   function scrollToSection(element){
     element.focus({preventScroll:true});
     element.scrollIntoView({block:'start',behavior:'instant'});
   }
   function updateArchiveVisibility(){
-    const open=$('archive-panel').open;
+    const open=!$('practice-resources').hidden && $('archive-panel').open;
     currentView=open?'palace':hasSelectedShape?'practice':'journey';
     $('storage-warning').hidden=!open||(!archiveWarning&&!storageConflict&&!saveWarningShown);
     if(open){
@@ -281,7 +292,7 @@
       scrollToSection($('stage-path'));
     }
     focusShapePicker='';
-    document.title='Philosophy of Intelligence';
+    if(document.title!=='Philosophy of Intelligence') document.title='Philosophy of Intelligence';
   }
   window.addEventListener('hashchange',route);
   window.addEventListener('storage',event=>{if(event.key===P.STORAGE_KEY||event.key===null)noticeStorageConflict();});
@@ -292,4 +303,4 @@
   const loadingNotice = document.getElementById('practice-loading');
   if (loadingNotice) loadingNotice.hidden = true;
   applyMotion();route();
-})();
+});

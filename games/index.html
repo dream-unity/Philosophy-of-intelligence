@@ -5,8 +5,8 @@
 <meta name="theme-color" content="#0e1618"><title>Games</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500&display=swap" media="print" onload="this.onload=null;this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500&display=swap"></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500&amp;display=swap&amp;text=Emergent%20Mathematics%20Play%20N-tropy" media="print" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500&amp;display=swap&amp;text=Emergent%20Mathematics%20Play%20N-tropy"></noscript>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0e1618;color:#eff2e9;font:16px/1.5 system-ui,sans-serif}
 main{width:min(1100px,100%);margin:auto;padding:clamp(20px,5vw,64px)}nav{border-bottom:1px solid #354340;padding-bottom:14px}
@@ -116,7 +116,9 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
   .emergent-cover::after { background: linear-gradient(180deg, transparent 82%, #03191a); }
   .emergent-copy { padding: 8px 24px 26px; gap: 14px; }
 }
+img[data-cover]:not([src]) { visibility: hidden; }
 </style>
+<noscript><style>article img[data-cover]{display:none!important}article noscript{display:contents}</style></noscript>
 <link rel="stylesheet" href="/cognivision/catalogue-card.css" media="print" onload="this.onload=null;this.media='all'">
 <noscript><link rel="stylesheet" href="/cognivision/catalogue-card.css"></noscript>
 <!-- Only warm the chosen document on sustained interest. Keep game engines and artwork on demand. -->
@@ -137,7 +139,7 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 </article>
 <article class="chess-card" aria-labelledby="chess-title" aria-describedby="chess-status" aria-disabled="true">
 <div class="chess-shell">
-<div class="chess-cover"><img class="chess-art" src="/games/4d-chess-cover.webp" width="1672" height="941" loading="lazy" decoding="async" alt=""></div>
+<div class="chess-cover"><img class="chess-art" data-cover="/games/4d-chess-cover.webp" width="1672" height="941" decoding="async" alt=""><noscript><img class="chess-art" src="/games/4d-chess-cover.webp" width="1672" height="941" loading="lazy" decoding="async" alt=""></noscript></div>
 <div class="chess-copy">
 <h2 id="chess-title">4D-Chess</h2>
 <p class="chess-status" id="chess-status"><svg class="chess-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path><path d="M12 14v3"></path></svg><span><span class="visually-hidden">Locked. </span>Coming Soon</span></p>
@@ -146,7 +148,7 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 </article>
 <article class="simulacron-card" aria-labelledby="simulacron-title" aria-describedby="simulacron-status" aria-disabled="true">
 <div class="simulacron-shell">
-<div class="simulacron-cover"><img class="simulacron-art" src="/games/simulacron-cover.webp" width="1536" height="1024" loading="lazy" decoding="async" alt=""></div>
+<div class="simulacron-cover"><img class="simulacron-art" data-cover="/games/simulacron-cover.webp" width="1536" height="1024" decoding="async" alt=""><noscript><img class="simulacron-art" src="/games/simulacron-cover.webp" width="1536" height="1024" loading="lazy" decoding="async" alt=""></noscript></div>
 <div class="simulacron-copy">
 <h2 id="simulacron-title">SIMULACRON</h2>
 <p class="simulacron-status" id="simulacron-status"><svg class="simulacron-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path><path d="M12 14v3"></path></svg><span>Coming Soon</span></p>
@@ -198,7 +200,7 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
 <div class="copy"><h2>Mine Storm</h2><p>Fly through a vector minefield. Blast drifting mines, dodge returning fire and jump across space.</p><span class="play">Play game</span></div>
 </a></article>
 <article><a href="/friend-or-foe/" aria-label="Play Friend or Foe">
-<img class="art" src="/friend-or-foe/gallery-cover.png" width="270" height="180" decoding="async" loading="lazy" alt="">
+<img class="art" data-cover="/friend-or-foe/gallery-cover.png" width="270" height="180" decoding="async" alt=""><noscript><img class="art" src="/friend-or-foe/gallery-cover.png" width="270" height="180" decoding="async" loading="lazy" alt=""></noscript>
 <div class="copy"><h2>Friend or Foe</h2><p>Ten approaching suspects. Weigh all six contact files, dispatch times, and coupled cross-checks to clear every marked target before they pass.</p><span class="play">Play game</span></div>
 </a></article>
 <article><a href="/trauma-medicine/" aria-label="Play Trauma Doctor">
@@ -347,4 +349,77 @@ article.ntropy-card a:hover .play.ntropy-play{background:linear-gradient(180deg,
   </div>
   <span class="play ntropy-play">Play N-tropy</span>
 </div>
-</a></article></main></body></html>
+</a></article></main>
+<script>
+(() => {
+  // Native lazy loading can still fetch the whole gallery on mobile. Reserve
+  // each cover at its real aspect ratio and decode just ahead of the scroll.
+  const covers = document.querySelectorAll('img[data-cover]');
+  const show = image => { image.src = image.dataset.cover; };
+  if ('IntersectionObserver' in window) {
+    const near = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        near.unobserve(entry.target);
+        show(entry.target);
+      }
+    }, {rootMargin: '220px 0px'});
+    for (const image of covers) near.observe(image);
+  } else covers.forEach(show);
+
+  // Native rules handle pointer intent in supporting browsers. Extend this
+  // to keyboard selection and older browsers without intercepting any click.
+  const connection = navigator.connection || {};
+  const nativeRules = HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules');
+  // On deliberate focus or hover, warm the selected card's first sheet.
+  // The two small canvas games can also reuse their compact controllers.
+  // Never evaluate another game, fetch media or guess at locked destinations.
+  const assets = new Map([
+    ['/cognivision/', ['suite.css?v=sentience1']],
+    ['/sentience-n-back/', ['style.css']],
+    ['/mine-storm/', ['screen.css', 'flight.js?v=3']],
+    ['/4sided-tetris/', ['game.css?v=4', 'gameplay.js?v=6']],
+    ['/friend-or-foe/', ['covert-gallery.css?v=fof20']],
+    ['/trauma-medicine/', ['trauma.css']],
+    ['/N-tropy/', ['style.css']]
+  ]);
+  const warmed = new Set();
+  let timer;
+  function cancel() { clearTimeout(timer); }
+  function hint(url, type) {
+    const tag = document.createElement('link');
+    tag.rel = 'prefetch';
+    tag.as = type;
+    tag.href = url;
+    tag.fetchPriority = 'low';
+    document.head.append(tag);
+  }
+  function warm(link, keyboard) {
+    cancel();
+    timer = setTimeout(() => {
+      if (document.hidden || warmed.size >= 2 || warmed.has(link.href) || link.origin !== location.origin ||
+          connection.saveData || /2g|3g/.test(connection.effectiveType) || connection.downlink < 2 ||
+          (keyboard && document.activeElement !== link)) return;
+      if (keyboard || !nativeRules) hint(link.href, 'document');
+      for (const path of assets.get(link.pathname) || []) {
+        hint(new URL(path, link.href), path.includes('.css') ? 'style' : 'script');
+      }
+      warmed.add(link.href);
+    }, keyboard ? 240 : 210);
+  }
+  let tabbing = false;
+  document.addEventListener('keydown', event => { tabbing = event.key === 'Tab'; });
+  document.addEventListener('pointerdown', () => { tabbing = false; cancel(); }, {passive:true});
+  for (const link of document.querySelectorAll('main a[href^="/"]')) {
+    link.addEventListener('focus', () => {
+      if (tabbing && !link.matches(':hover')) warm(link, true);
+    });
+    link.addEventListener('blur', cancel);
+    link.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'mouse') warm(link, false);
+    });
+    link.addEventListener('pointerleave', cancel);
+  }
+  addEventListener('pagehide', () => { cancel(); tabbing = false; warmed.clear(); });
+})();
+</script>
+</body></html>
