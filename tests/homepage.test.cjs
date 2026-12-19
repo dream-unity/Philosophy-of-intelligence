@@ -255,14 +255,23 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
   assert.equal(callbacks.size,0);
   audio.paused=true;
   fire('pause');
-  for(const t of [2,21,25,34.5,41,47,52,60,65,71,94,103,110,116,124,129,139,146,
-    156,168,184,191,197,204,211,216,226,236,257,273,30]) {
+  const seek = t => {
     audio.currentTime=t;
     fire('seeking'); fire('seeked');
     frame();
     assert.equal(callbacks.size,0,'a paused seek draws once');
     if(t!==30) assert.notEqual(trace,gulls);
-  }
+    return trace;
+  };
+  // Include the first and second flights, the skiff and the release of the
+  // quills. Cache warm-up and traversal direction must not affect a pose.
+  const samples=[2,4.77,21,25,34.5,41.3,47,52,54.1,60,65,71,74.1,81.22,94,103,
+    110,116,125.7,129,131.91,139,146,156,159.51,168.99,176.24,184,191,197,
+    203.93,211,216.64,226,235.6,240.05,257,258,269.04,273];
+  const poses=samples.map(seek);
+  assert.equal(new Set(poses).size,samples.length);
+  assert.deepEqual([...samples].reverse().map(seek).reverse(),poses);
+  seek(30);
   assert.equal(trace,gulls,'backward seek recreates the same flight, tide and light');
   audio.paused=false; fire('playing'); frame();
   observer(false);
