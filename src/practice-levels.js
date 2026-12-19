@@ -174,7 +174,7 @@
     'Name each quality you feel with a sign. Show how the pattern shifts.');
   const star = task(transmutation,
     'Follow the highlighted qualities', 'Compare the shifts', 'Represent the blend',
-    'Follow the star through the end of this breath.',
+    'Let the shading guide you for one breath.',
     'Follow the highlighted qualities.',
     'Let signs stand for the highlighted qualities. Trace the changes you actually feel.');
   const palace = [
@@ -216,15 +216,15 @@
       return {
         title: practice.advanced, summary: invitation + notice + ' ' + practice.encodeCue,
         example: experience + ' ' + notation,
-        inhale: notice + ' Choose your own shorthand.',
+        inhale: notice + ' Give it a sign.',
         exhale: 'In your own symbols · ' + question,
-        natural: invitation + notice + ' Show the pattern in your own symbols.'
+        natural: invitation + notice + ' Test the pattern in your own symbols.'
       };
     }
     if (level === 'intermediate') {
       return {
         title: practice.intermediate, summary: invitation + notice + ' ' + question,
-        example: experience + ' ' + practice.compare,
+        example: experience + ' ' + question,
         inhale: notice + ' ' + practice.compare, exhale: question,
         natural: invitation + notice + ' ' + question
       };
@@ -235,5 +235,136 @@
       natural: invitation + notice
     };
   }
-  return Object.freeze({guide});
+  // The level changes the mental operation. A shape changes the material
+  // that operation works on. Keep these independent of pacing and progress.
+  const levelGoals = {
+    beginner: {
+      title:'Notice',
+      task:'Stay with one experience. Pick out something you could recognise again, even if it changes or fades.',
+      test:'Try it once without the example. Can you recognise the detail again, or say when you lost it?'
+    },
+    intermediate: {
+      title:'Compare',
+      task:'Keep a first observation in mind as you take a second. Say what stayed the same and what changed, in your own words.',
+      test:'Try a different example. Can you name both sides of the comparison and one detail that supports it?'
+    },
+    advanced: {
+      title:'Model and test',
+      task:'Give each part a sign. Express a relationship, change one part and check what your rule predicts. Read your signs back in words.',
+      test:'Try the rule on a fresh case. Can you reconstruct the observations and find a case where the rule needs revising?'
+    }
+  };
+
+  function trackFor({exercise,frequencyModule,lociStep}) {
+    if (exercise==='frequency' && frequencyModule==='transmutation') return 'transmutation';
+    if (exercise==='unitive') return ['encode','connect','combined'][lociStep] || 'encode';
+    return exercise;
+  }
+
+  // What the learner actually does on this surface, including what can
+  // change without changing the selected exercise or its clock.
+  const methods = {
+    body:[
+      'Begin with a comfortable point of contact. A vector is one way to explore a sensation, such as where it is or how strong it feels.',
+      'Select a word on the shape to preview its questions. Start always begins with Awareness. Follow one question per breath. Each inhale brings the next word, then the sequence repeats.',
+      'If you lose the sensation, return to a contact you can feel. It is fine to find no movement or no change.'
+    ],
+    heart:[
+      'Rest your attention in the chest. Invite the feeling of love gently. A quiet, uncertain or neutral response is a usable starting point.',
+      'Notice the feeling itself on the inhale. On the exhale, stay with the quality named on this shape and see how it settles. Follow an ordinary breath at your own pace.',
+      'If the word “love” is clearer than the sensation, check for a small detail such as warmth or ease. Leave it uncertain if you cannot find one.'
+    ],
+    frequency:[
+      'Begin with the feeling you explored in Heart Activation. Here a quality is something you can distinguish within it, such as warmth, softness or openness.',
+      'Give each quality you notice a numbered place on the shape. Select a number to bring that quality back to mind. Keep its meaning steady as you move between places.',
+      'You can leave places empty. When two qualities seem identical, see if you can find a moment when one changes and the other stays.'
+    ],
+    transmutation:[
+      'Start with the feeling of care. Pick a starting triangle on the star or use Set a personal order. Let the shading guide your attention. What you feel may be different.',
+      'Circle through Pentagon build from one to five qualities. From Hexagon, hold five for five breaths while their roles rotate. When your order contains exactly enough qualities, the same group repeats.',
+      'If the blend blurs, recover just the lead and one companion. Rejoin the rest when you can distinguish the two. You can rehearse a smaller blend on an earlier shape.'
+    ],
+    stream:[
+      'Choose a distance before starting. Count a complete inhale and exhale as one breath. At 2-back, keep the first two moments. On breath 3 return to 1, then on 4 return to 2.',
+      'The shape tells you which links to attend to. The number tells you how far back to look. Intuitive, Symbolic and Integrated change only how the five examples are displayed.',
+      'If a return is missing, leave that gap and keep the present moment for its turn. A more familiar memory cannot fill the gap.'
+    ],
+    encode:[
+      'Pick a familiar place and one precise spot there. On the first exhale, place one experience there in imagination. Give the image an unmistakable point of contact.',
+      'Look away in your mind, then revisit the spot. Let it bring the entry back. On later shapes, build the cues around that one entry over several visits.',
+      'If you remember the room but lose the entry, make the contact more specific. Try the same spot again before adding a cue.'
+    ],
+    connect:[
+      'Revisit a familiar place and let its entry return. On Circle that is the entire task. For a link between entries, first check that each can be recalled at its own place.',
+      'From Half-circle, follow a cue from one stored entry to another. Pause at the destination and retrieve what belongs there. Trace the path one link at a time.',
+      'If a cue brings back the wrong entry, revisit each place on its own. Change the cue that sent you astray and retry that link.'
+    ],
+    combined:[
+      'Let one fresh event enter awareness. Give it a precise spot in the palace on the exhale. Return to that spot and recover it before extending the route.',
+      'When the shape calls for a connection, follow a cue to an earlier entry. Keep the new and remembered experiences at separate places, then retrace the route.',
+      'If the two memories merge, describe each from its own place. Rebuild the connection only after you can recover both.'
+    ],
+    open:[
+      'Use your own rhythm. Let a sound, a thought or a bodily sensation draw your attention. This shape offers a possibility to notice whenever it arises.',
+      'Follow what comes next. If a sensation recalls a place or changes a feeling, stay with that link briefly, then release it. You can do this silently.',
+      'If you find yourself planning the next event, let the plan itself become the next thing you notice. There is no required sequence.'
+    ]
+  };
+
+  const tasksByLevel = {
+    body:{
+      beginner:'Choose one sensation. As each word lights up, use it to notice just one detail. You can keep the answer to yourself.',
+      intermediate:'On the inhale find the feature named on the shape. On the exhale compare it with another place or moment. Keep the feature the same for both readings.',
+      advanced:'Name a feature and its reference with signs. Predict how the relation might change when attention moves. Check it when that vector returns.'
+    },
+    heart:{
+      beginner:'Feel the heart area for one breath. Accept the faintest impression, even if you cannot name it.',
+      intermediate:'Keep the feeling of care in view. Follow what happens to your body, attention or thoughts alongside it. Which changes first?',
+      advanced:'Give the feeling and one accompanying response separate signs. Write a rule in your mind for how they vary together. Look for an exception on the next breath.'
+    },
+    frequency:{
+      beginner:'Choose a quality in the feeling of love that you can recognise. Follow it through an easy breath.',
+      intermediate:'Compare the same quality at two moments, or follow two qualities in parallel. Find a change they share or a point where they part.',
+      advanced:'Give the qualities signs. Represent their order, timing or dependence, then try to reconstruct the feeling from those signs. Mark what they leave out.'
+    },
+    transmutation:{
+      beginner:'Follow the shaded triangles with your attention. Notice one felt detail as each quality takes its turn.',
+      intermediate:'Track the highlighted roles through the breath. Which changes of emphasis can you feel, and which can you see only on the star?',
+      advanced:'Represent the changing roles in your blend with signs. Predict the next shift from your pattern. Check the shading and your own response separately.'
+    },
+    stream:{
+      beginner:'Let a moment arrive on the inhale. On the exhale keep one connection from it. When a return is due, notice a likeness or difference with the earlier moment.',
+      intermediate:'On the inhale, name what relates to what and in which direction. On the exhale, hold that link alongside the earlier one. Describe what stayed, changed or reversed.',
+      advanced:'On the inhale, form a symbolic expression for the current relationships. On the exhale, retrieve the earlier expression and hold both while you model the change. Then compare two such changes.'
+    },
+    encode:{
+      beginner:'Place one vivid detail at one precise spot. Close the scene, then revisit it. Let that spot bring the detail back.',
+      intermediate:'Compare the original image with the one you retrieve. Which part of the cue helped, and what detail did you supply afterwards?',
+      advanced:'Give the place, entry and cue distinct signs. Trace the action in shorthand, hide the entry and try to reconstruct it from the cue.'
+    },
+    connect:{
+      beginner:'Visit one place and notice what returns. When there is a link, follow it once and identify the destination.',
+      intermediate:'Compare what each place recalls by itself with what the connecting cue brings back. Track where your route first changes.',
+      advanced:'Give each place and entry a sign. Mark which way each cue works and test the reverse separately. Keep untested links open.'
+    },
+    combined:{
+      beginner:'Place the new experience, step away and return. Once you recognise it again, follow any connection called for by this shape.',
+      intermediate:'Distinguish what you just placed from what you recalled. Trace the detail that joins them and see what each place still brings back on its own.',
+      advanced:'Mark new and recalled entries separately. Trace the route in symbols and change one cue. Predict which other recalls will change, then test the route.'
+    },
+    open:{
+      beginner:'Allow the next event to arrive freely. Notice one detail, then follow whatever comes next.',
+      intermediate:'If two moments seem connected, notice what carries over and what changes. Let the comparison go as the stream moves on.',
+      advanced:'When a pattern emerges, give it a short sign. Test it against a later moment if one fits. Let the sign go if it starts to direct the stream.'
+    }
+  };
+
+
+  function teaching(options) {
+    const track=trackFor(options);
+    const goal=levelGoals[options.level];
+    const method=methods[track];
+    return goal && method ? {track,goal,method,operation:tasksByLevel[track][options.level]} : null;
+  }
+  return Object.freeze({guide,teaching,levelGoals});
 });

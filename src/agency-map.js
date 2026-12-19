@@ -172,7 +172,9 @@
       figure.hidden = hiddenGuide;
       textIfChanged(title,frame.stage.title);
       textIfChanged(stepText, (info.shapeName || stage.name || stageId.replaceAll('-',' ')) + ' · '+stage.count+(stage.count===1?' quality':' qualities'));
-      textIfChanged(guide,hiddenGuide ? 'Bring your chosen blend to mind at the heart. Sustain it through the breath and recall how it feels as a whole.' : busy ? frame.cue : frame.stage.prompt);
+      const repeat=order.length===stage.count && stage.level<=5;
+      const prompt=repeat ? frame.stage.prompt.replace(/[^.]+\.$/, ' Your order fills one group, so it repeats on the next inhale.') : frame.stage.prompt;
+      textIfChanged(guide,hiddenGuide ? 'Bring your chosen blend to mind at the heart. Sustain it through the breath and recall how it feels as a whole.' : busy ? frame.cue : prompt);
       textIfChanged(phaseGuide,frame.phaseCue || '');
       if (editing) {
         announceDraft();
@@ -182,7 +184,9 @@
           stage.count===1 ? 'The shaded triangle is your quality for this breath.' : 'Shaded triangles form the blend. Darker shading shows where attention is directed.';
         textIfChanged(caption, description);
       } else {
-        textIfChanged(caption, order.length ? 'Choose a starting triangle. Selecting one outside your sequence returns to the full hexagram.' : 'Choose a starting triangle, then press Start.');
+        textIfChanged(caption, order.length && order.length<stage.count
+          ? 'This shape needs '+stage.count+' qualities. The remaining places use the standard order. Set a personal order to choose them.'
+          : order.length ? 'Choose a starting triangle. Selecting one outside your sequence returns to the full hexagram.' : 'Choose a starting triangle, then press Start.');
       }
 
       const active = new Map(frame.members.map(member => [member.id,member]));

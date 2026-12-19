@@ -64,3 +64,37 @@ test('Frequency examples stay with felt experience, Synchronised remains optiona
     assert.match(lessons.at(-1).natural, /Optional/);
   }
 });
+
+test('every shape and method offers two situations with three independent worked readings', () => {
+  const cases = require('../src/shape-lessons.js');
+  const {teaching} = require('../src/practice-levels.js');
+  const situations=new Set(), responses=new Set();
+  for (const [index,options] of [...routes,{exercise:'stream'}].entries()) {
+    const track=['body','heart','frequency','transmutation','encode','connect','combined','open','stream'][index];
+    const guides=levels.map(level=>teaching({...options,level}));
+    assert.equal(new Set(guides.map(g=>g.operation)).size,3);
+    assert.deepEqual(Object.keys(cases[track]),STAGES.map(s=>s.id));
+    for(const stage of STAGES) {
+      const row=cases[track][stage.id];
+      assert.ok(row.focus && row.setup);
+      assert.equal(row.transfer.length,4);
+      situations.add(row.setup);
+      situations.add(row.transfer[0]);
+      if(['heart','frequency','transmutation'].includes(track))
+        assert.doesNotMatch(JSON.stringify(row),/\b(someone|friends?|loved one|playground|party|crowd|new student|celebration)\b|let a scene come to mind/i);
+      for(const [i,level] of levels.entries()) {
+        assert.equal(guides[i].track,track);
+        assert.equal(row[level].length,3);
+        for(const text of [...row[level], ...row.transfer, ...guides[i].method, guides[i].operation]) {
+          assert.ok(text && text.trim().length>5);
+          assert.doesNotMatch(text,/undefined|NaN|\[object Object\]/);
+        }
+        responses.add(row[level][1]);
+        responses.add(row.transfer[i+1]);
+      }
+      assert.doesNotMatch(row.beginner[1],/[↑↓→=]/);
+    }
+  }
+  assert.equal(situations.size,9*14*2);
+  assert.equal(responses.size,9*14*2*3);
+});
