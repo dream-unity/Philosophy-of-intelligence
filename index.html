@@ -122,11 +122,8 @@
   color: #564f43;
 }
 #practice-loading a { display: inline-block; padding: .6em; text-decoration: underline; text-underline-offset: .2em; }
-/* The side columns share the artwork row. Keep their margins from
-   pushing the level choices below the player on laptop screens. */
+/* Keep the level choices close to the player on laptop screens. */
 @media screen and (min-width: 701px) {
-  .portal-hero > .creation-intro { margin-block: 12px; }
-  .portal-hero > .universe-tattoo { margin-bottom: 60px; }
   .level-chooser { margin-block: 8px 0; }
   .level-chooser h2 { margin-bottom: 9px; }
   .level-chooser p { margin-top: 7px; }
@@ -136,12 +133,6 @@
     --hero-logo-height: max(230px, calc(100vh - 252px));
     --hero-logo-height: max(230px, calc(100svh - clamp(252px, calc(50svh - 83px), 312px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
   }
-  .portal-hero > .creation-intro {
-    width: min(90%, 340px);
-    font-size: clamp(12px, min(1.35vw, 2.5vh), 16px);
-    line-height: 1.45;
-  }
-  .portal-hero > .creation-intro::before { margin-bottom: 12px; }
   .level-choice { padding-block: 10px; }
 }
 @media (min-width: 701px) and (max-width: 885px) {
@@ -211,14 +202,8 @@
     <section id="view-journey" class="view journey-view">
       <div class="portal-page">
         <div class="portal-hero">
-        <div class="creation-intro">
-          <p>In the beginning was a connection, and between its ends, light. One became two; two, four; four, eight. And a universe began to awaken within.</p>
-          <p>Then came the gift of sentience: to receive the world, kindle its likeness in the mind, and give its light back through creation.</p>
-          <p>These shapes trace that becoming, from one relation to a living whole. This is the <em>Philosophy of Intelligence</em>: the universe meeting its reflection, mind answering mind, one connection at a time.</p>
-        </div>
         <div class="portal-visual">
-        <div class="portal-artwork" aria-describedby="portal-connections-description">
-          <h1 class="portal-title">Philosophy of Intelligence</h1>
+        <div class="portal-artwork">
           <img class="portal-image" loading="lazy" src="assets/intelligence-portals.webp?v=c25c6a3be51b" width="1254" height="1254" alt="" fetchpriority="high" draggable="false" />
           <script data-online-only>
             // On the homepage, paint the preloaded engraving immediately. Direct
@@ -246,17 +231,17 @@
             <use href="#portal-bridge" />
             <use href="#portal-bridge" transform="translate(1252 0) scale(-1 1)" />
           </svg>
-          <div class="portal portal-card portal--machine"><span class="portal-caption"><span>Surrender</span></span></div>
+          <!-- Blank parchment covers the lettering embedded in the original engraving. -->
+          <div class="portal portal-card portal--machine" aria-hidden="true"><span class="portal-caption"></span></div>
+          <div class="portal portal-card portal--maker" aria-hidden="true"><span class="portal-caption"></span></div>
           <div class="portal portal-card portal--unity"><span class="portal-caption"><img class="portal-eye" loading="lazy" decoding="async" src="assets/etched-eye.webp?v=8f1f9c0a48b0" width="480" height="480" alt="Hand-etched graphite eye filling the central circle" draggable="false" /></span></div>
-          <div class="portal portal-card portal--maker"><span class="portal-caption"><span>Ascend</span></span></div>
           <div class="portal portal-card portal--world">
             <span class="unity-guide-ring" aria-hidden="true"></span>
             <img loading="lazy" decoding="async" class="unity-ink-ring ink-cross" src="assets/archive-ring.webp?v=ecb8f106fb55" width="414" height="414" alt="" draggable="false" />
             <img loading="lazy" decoding="async" class="unity-ink-ring" src="assets/archive-ring.webp?v=ecb8f106fb55" width="414" height="414" alt="" draggable="false" />
-            <span class="portal-caption"><span>Awake</span></span>
+            <span class="portal-caption" aria-hidden="true"></span>
           </div>
         </div>
-        <p id="portal-connections-description" class="visually-hidden">Surrender, Ascend and Awake.</p>
   <details id="site-music-panel" class="site-music-panel" open>
   <summary>Music</summary>
   <aside class="site-music" aria-label="True Nature music player">
@@ -385,7 +370,6 @@
   </aside>
   </details>
         </div>
-        <div class="universe-tattoo"><img loading="lazy" decoding="async" src="assets/universe-tattoo.svg?v=1bf860af8b88" width="380" height="280" alt="DNA of the Universe" draggable="false"></div>
         </div>
         <section id="stage-path" class="level-chooser" aria-labelledby="level-heading" tabindex="-1">
           <h2 id="level-heading">Choose a level</h2>

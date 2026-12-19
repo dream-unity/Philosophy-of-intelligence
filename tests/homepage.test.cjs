@@ -98,13 +98,15 @@ test('the introductory symbol retains its original noninteractive artwork', asyn
   assert.doesNotMatch(home[2], /\bonclick\s*=/i);
 });
 
-test('practice is shipped hidden below the complete introductory writing', async () => {
+test('practice stays hidden below the unlabelled eye and level choices', async () => {
   const { attributes } = await checks;
   const html = source();
-  const intro = html.match(/<div class="creation-intro">[\s\S]*?<\/div>/);
+  const home = html.split('<section id="view-practice"')[0];
+  assert.doesNotMatch(home, /class="(?:creation-intro|portal-title|universe-tattoo)"|Surrender|Ascend|Awake|DNA of the Universe/i);
+  assert.match(home, /class="portal-eye"/);
+  const levels = html.indexOf('id="stage-path"');
   const practice = [...html.matchAll(/<section\b[^>]*>/gi)].find(match => attributes(match[0]).id === 'view-practice');
-  assert.ok(intro && practice, 'the introduction and inline practice both exist');
-  assert.ok(practice.index > intro.index + intro[0].length, 'practice follows the complete introductory writing');
+  assert.ok(levels > 0 && practice && practice.index > levels);
   assert.ok(Object.hasOwn(attributes(practice[0]), 'hidden'), 'the metronome stays hidden even before app startup');
   for (const id of ['archive-panel','philosophy-panel']) {
     const panel = [...html.matchAll(/<details\b[^>]*>/gi)].find(match => attributes(match[0]).id === id);
