@@ -197,56 +197,15 @@ test('True Nature only loads its local score on play and safely retries a failed
   assert.equal(loaded.length, 2);
 });
 
-test('first light moves on the first note while the score is still loading', () => {
-  const loader = source().match(/<template id="nature-motion" data-online-only>([\s\S]*?)<\/template><script data-online-only>([\s\S]*?)<\/script>/);
-  assert.match(loader[1], /<svg viewBox="0 0 1819 676"/);
-  const media = new EventTarget();
-  const document = Object.assign(new EventTarget(),{id:'site-song',currentTime:0,readyState:4});
-  const group = n => ({children:Array.from({length:n},()=>({setAttribute(k,v){this[k]=v;}}))});
-  const surf=group(3), pool=group(2), iris=group(1).children[0];
-  const plate={style:{},children:[surf,pool,iris]};
-  const loaded=[], mounted=[], frames=[];
-  const slot = {content:{firstElementChild:{},querySelector:()=>plate},before(node){loaded.push(node);}};
-  document.getElementById = () => slot;
-  document.querySelector = () => ({appendChild:node=>mounted.push(node)});
-  document.importNode = node => node===plate ? plate : {remove(){}};
-  require('node:vm').runInNewContext(loader[2],{
-    document,window:{matchMedia:()=>media},requestAnimationFrame(f){return frames.push(f);}
-  });
-  const fire = name => document.dispatchEvent(new Event(name));
-  const tick = t => {
-    document.currentTime=t;
-    assert.equal(frames.length,1);
-    frames.shift()();
-    return [Number(plate.style.opacity),iris.transform,surf.children[0]['stroke-dashoffset']];
-  };
-  fire('play');
-  assert.equal(tick(0)[0],0,'the still and the first frame coincide');
-  const early = tick(.075);
-  assert.ok(early[0]>.15 && early[0]<.5);
-  assert.notDeepEqual(tick(.55).slice(1),early.slice(1));
-  document.paused=true;
-  fire('pause');
-  tick(.6);
-  assert.equal(frames.length,0);
-  loaded[0].onerror();
-  fire('play');
-  assert.equal(loaded.length,2);
-  assert.equal(mounted.length,1,'a retry reuses the glints');
-  assert.equal(tick(17)[0],0);
-  fire('seeked');
-  assert.deepEqual(tick(.075),early);
-  media.matches=true;
-  media.dispatchEvent(new Event('change'));
-  assert.equal(tick(.55)[0],0);
-  assert.equal(frames.length,0);
-});
-
-test('True Nature seeks by media position, sleeps when hidden and returns to the print on end', () => {
+test('True Nature moves the coast before the download, seeks by media position and sleeps offscreen', () => {
   const script = fs.readFileSync(path.join(root,'src','true-nature.js'),'utf8');
-  const audio = Object.assign(new EventTarget(),{readyState:4,currentTime:30});
+  const audio = Object.assign(new EventTarget(),{id:'site-song',readyState:0,currentTime:0});
+  const loader = source().match(/<template id="nature-motion" data-online-only>[\s\S]*?<\/template><script data-online-only>([\s\S]*?)<\/script>/)[1];
   const document = new EventTarget(), window = new EventTarget(), motion = new EventTarget();
-  const callbacks = new Map();
+  const callbacks = new Map(), mounted=[], requested=[];
+  const slot = {content:{firstElementChild:{}},before(el){requested.push(el);}};
+  const print={naturalWidth:1819,naturalHeight:865};
+  let rotations=0, sprites=0;
   let id = 0, observer, depth = 0, draws = 0, trace = 0, skyWashes = 0;
   const record = (...args) => {
     for (const value of args) {
@@ -256,6 +215,8 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
     }
   };
   const ctx = new Proxy({
+    rotate(x){rotations++;record(x);},
+    drawImage(image,...args){sprites++;record(...args);},
     save() {depth++;}, restore() { depth--; },
     clearRect() {draws++;trace=skyWashes=0;},
     fillRect(x,y,w,h) { if(w>=1819 && h>350) skyWashes++; record(x,y,w,h); },
@@ -263,12 +224,12 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
     createRadialGradient:()=>({addColorStop:record})
   },{get:(target,key)=>target[key] ?? record});
   const canvas = {style:{},getContext:()=>ctx,setAttribute(){}};
-  const host = {appendChild(){}, getBoundingClientRect:()=>({width:980})};
+  const host = {appendChild(el){mounted.push(el);}, querySelector:()=>print, getBoundingClientRect:()=>({width:980})};
   const frame = () => {
     assert.equal(callbacks.size,1);
     const [token,draw] = callbacks.entries().next().value;
     callbacks.delete(token);
-    draw(100*id);
+    draw(performance.now()+90*id);
     assert.equal(depth,0);
   };
   class Observer {
@@ -278,24 +239,60 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
   class Path2D { moveTo(){} lineTo(){} bezierCurveTo(){} quadraticCurveTo(){} closePath(){} }
   window.matchMedia = () => motion;
   window.IntersectionObserver = Observer;
-  document.getElementById = () => audio;
+  document.getElementById = () => slot;
+  document.importNode = () => ({remove(){}});
+  let listener;
+  document.addEventListener = (name,fn) => {if(name==='play')listener=fn;};
   document.querySelector = () => host;
   let firstCanvas=true;
   document.createElement = () => {
     if (firstCanvas) { firstCanvas=false; return canvas; }
-    const scratch = new Proxy({createRadialGradient:()=>({addColorStop(){}})}, {get:(o,k)=>o[k] ?? (()=>{})});
-    return {getContext:()=>scratch};
+    const tile={getContext:()=>scratch};
+    const gradient=()=>({addColorStop(){}});
+    const scratch = new Proxy({canvas:tile,createRadialGradient:gradient,createLinearGradient:gradient},
+      {get:(o,k)=>o[k] ?? (()=>{})});
+    return tile;
   };
-  require('node:vm').runInNewContext(script,{
+  const context={
     document,window,Path2D,IntersectionObserver:Observer,performance,atob,devicePixelRatio:1,
     requestAnimationFrame(f) {callbacks.set(++id,f);return id;},
-    cancelAnimationFrame(k){callbacks.delete(k);}
-  });
+    cancelAnimationFrame(k){callbacks.delete(k);},
+    console:{warn(msg){throw Error(msg);}}
+  };
+  const run = require('node:vm').runInNewContext;
+  run(loader,context);
+  assert.equal(mounted.length,0);
+  listener({target:audio});
+  assert.equal(mounted.length,1);
   const fire = event => audio.dispatchEvent(new Event(event));
+  // Hold both the audio and script. Even the first two frames contain
+  // independent moving parts from the print, without starting any lyrics.
+  frame();
+  const waiting=trace;
+  assert.ok(sprites>15 && rotations>10);
+  assert.ok(Number(canvas.style.opacity)>0);
+  frame();
+  assert.notEqual(trace,waiting);
+  audio.readyState=4;
+  audio.currentTime=.12;
+  fire('playing');
+  frame();
+  const early=trace;
+  audio.currentTime=.35;
+  frame();
+  assert.notEqual(trace,early);
+  requested[0].onerror();
+  listener({target:audio});
+  assert.equal(mounted.length,1,'a retry keeps the original canvas');
+  assert.equal(requested.length,2);
+  document.currentScript=requested[1];
+  run(script,context);
+  audio.currentTime=30;
   frame();
   const gulls=trace;
+  const completedDraws=draws;
   frame();
-  assert.equal(draws,1,'a stalled clock cannot advance the water');
+  assert.equal(draws,completedDraws,'a stalled clock cannot advance the water');
   fire('waiting');
   frame();
   assert.equal(callbacks.size,0);
@@ -339,10 +336,9 @@ test('True Nature seeks by media position, sleeps when hidden and returns to the
     audio.currentTime=t;
     frame();
     const opacity=Number(canvas.style.opacity);
-    if(t===.1) assert.ok(opacity>.04 && opacity<.06,'early light without a flash');
-    if(t===1) assert.ok(opacity>.1 && opacity<.12);
+    if(t===.1)assert.ok(opacity>.45 && opacity<.75,'the local animation is visible immediately');
     assert.equal(skyWashes,0,'the first bars stay in the daylight of the original print');
-    assert.ok(opacity>previous && opacity-previous<.12,'gradual reveal until the first lyric');
+    assert.ok(opacity>=previous && opacity<=1,'no flicker through the opening');
     previous=opacity;
   }
   assert.equal(canvas.style.opacity,'1');
