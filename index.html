@@ -520,12 +520,78 @@ body.pwa-offline #site-music-panel { display: none !important; }
         observer.observe(panel);
       })();
     </script><template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=56bc7d203397"></script>
+      <script src="src/true-nature.js?v=4634b2d1aff8"></script>
+      <svg viewBox="0 0 1819 676" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden" fill="none" stroke-linecap="round">
+        <g stroke="#fffbed" stroke-width="2.6">
+          <path pathLength="100" stroke-dasharray="18 82" d="M 371 291 Q 396 346 389 406 M 378 307 Q 407 381 396 419"/>
+          <path pathLength="100" stroke-dasharray="15 85" d="M1819 232 C1641 195 1513 286 1468 399 M1471 404 C1510 293 1641 218 1799 246"/>
+          <path pathLength="100" stroke-dasharray="12 88" d="M637 400 Q700 390 838 397 T995 398 T1191 404"/>
+        </g>
+        <g stroke="#fff9dd" stroke-width="2">
+          <ellipse rx="79" ry="11"/><ellipse rx="56" ry="7"/>
+        </g>
+        <g fill="#fffbe7">
+          <path d="M-12 0L-2 -1.7 0 -11 2 -1.7 12 0 2 1.7 0 11 -2 1.7Z"/>
+          <circle r="2.6" cx="6" cy="-4"/>
+        </g>
+      </svg>
     </template><script data-online-only>
       // Playback never waits for the illustration. Keep the offline and
       // installed versions, and visitors who never play, free of its cost.
       (() => {
         const slot = document.getElementById('nature-motion');
+        // The first note has no network dependency. A few moving cuts in
+        // the print start with the audio, even if the full score is in flight.
+        let wake;
+        function firstLight(audio) {
+          const plate = slot.content.querySelector?.('svg');
+          if (!plate) return;
+          const scene = document.querySelector('.coast-frame');
+          const art = document.importNode(plate, true);
+          const [surf, pool, iris] = art.children;
+          const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+          art.style.opacity = '0';
+          scene.appendChild(art);
+          let pending = 0, last = -1, visible = true;
+          function paint() {
+            pending = 0;
+            const t = audio.currentTime;
+            if (still.matches || audio.ended || t >= 17 || document.hidden || !visible) {
+              art.style.opacity = '0';
+              last = -1;
+              return;
+            }
+            if (last !== t) {
+              last = t;
+              const {sin, cos, exp} = Math;
+              const fade = Math.min(1,(17-t)/6);
+              art.style.opacity = String((1-exp(-13*t))*(.51+.25*sin(.23*t))*fade*fade*(3-2*fade));
+              surf.children[0].setAttribute('stroke-dashoffset', 8-56*t);
+              surf.children[1].setAttribute('stroke-dashoffset', 3-17*t);
+              surf.children[2].setAttribute('stroke-dashoffset', -39-12*t);
+              for (let i=0;i<2;i++) {
+                const v=(t*.34+.17+.5*i)%1, ring=pool.children[i];
+                ring.setAttribute('transform','translate(392 417) scale('+(.18+v)+')');
+                ring.setAttribute('opacity',sin(v*Math.PI));
+              }
+              const x=900+9*sin(t*1.09), y=245-4*sin(t*.84);
+              iris.setAttribute('transform','translate('+x+' '+y+') scale('+(.72+.21*cos(t*2.6))+')');
+            }
+            if (!audio.paused && !audio.seeking && audio.readyState>=3) schedule();
+          }
+          function schedule() {
+            if (!pending) pending=requestAnimationFrame(paint);
+          }
+          for (const name of ['play','playing','pause','seeking','seeked','ended']) audio.addEventListener(name,schedule);
+          document.addEventListener('visibilitychange',schedule);
+          still.addEventListener?.('change',schedule);
+          if ('IntersectionObserver' in window) new IntersectionObserver(entries => {
+            visible = entries[entries.length-1].isIntersecting;
+            schedule();
+          }).observe(scene);
+          schedule();
+          return schedule;
+        }
         function start(event) {
           if (event.target.id !== 'site-song') return;
           document.removeEventListener('play', start, {capture:true});
@@ -535,6 +601,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             document.addEventListener('play', start, {capture:true});
           };
           slot.before(script);
+          if (!wake) wake = firstLight(event.target);
         }
         document.addEventListener('play', start, {capture:true});
       })();
