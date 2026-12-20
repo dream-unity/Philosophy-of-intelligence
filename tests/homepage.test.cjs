@@ -188,152 +188,257 @@ test('first paint has inline styles, a preview, and matching compact and large i
   }
 });
 
-// Run the actual online script with independent media clocks. Dispatching
-// load/seek events explicitly lets us reverse their order and simulate stalls.
+// Run the actual online script with independent media clocks. Decode latency,
+// visibility and asynchronous SourceBuffer updates can each race an audio seek.
 const movieCode = source().match(/<script id="coastal-film" data-online-only>([\s\S]*?)<\/script>/)[1];
-function camera({paused=true,t=0,reduced=false,width=1200,saveData=false,ready=4}={}) {
-  const event = (el,name) => el.dispatchEvent(new Event(name));
-  function element(props={}) {
-    return Object.assign(new EventTarget(),{style:{},setAttribute(){},append(){}}, props);
-  }
+const duration=6640/24;
+function segmentTimes(bytes) {
+  const index=bytes.indexOf('sidx');
+  assert.ok(index>0);
+  const scale=bytes.readUInt32BE(index+12);
+  const start=Number(bytes.readBigUInt64BE(index+16))/scale;
+  return [start,start+bytes.readUInt32BE(index+40)/scale];
+}
+function ranges(parts) {
+  const a=parts.slice();
+  return {length:a.length,start:i=>a[i][0],end:i=>a[i][1]};
+}
+function camera({paused=true,t=0,reduced=false,width=1200,saveData=false,ready=4,mse=false,hold}={}) {
+  const event=(el,name)=>el.dispatchEvent(new Event(name));
+  const element=(props={})=>Object.assign(new EventTarget(),{setAttribute(){},append(){}},props);
   const choice=element({checked:false}), button=element(), home=element({hidden:false});
-  const classes=new Set(), frame=element({classList:{add:c=>classes.add(c),remove:(...cs)=>cs.forEach(c=>classes.delete(c))}});
+  const classes=new Set(), frame=element({classList:{add:c=>classes.add(c),contains:c=>classes.has(c),
+    remove:(...cs)=>cs.forEach(c=>classes.delete(c))}});
   const media=element({matches:reduced}), doc=element(), win=element({matchMedia:()=>media});
   const audio=element({id:'site-song',paused,currentTime:t,readyState:ready,playbackRate:1,
     parentElement:{querySelector:s=>s==='.nature-play'?button:choice}});
-  const videos=[], requests=[], timers=new Map();
-  let serial=0, visibility;
+  const videos=[], requests=[], seeks=[], parts=[], trims=[];
+  let now=0, visibility, clock=0, v, buffer;
   doc.documentElement={classList:{contains:()=>false}};
   doc.querySelector=()=>frame;
   doc.getElementById=name=>name==='site-song'?audio:home;
   doc.createElement=tag=>{
-    if (tag!=='video') return element();
-    const v=element({paused:true,playbackRate:1,play(){this.paused=false;return Promise.resolve()},pause(){this.paused=true}});
-    Object.defineProperty(v,'src',{set(path){
-      requests.push(path);
-      Object.assign(v,{path,paused:true,readyState:0,currentTime:0,duration:24,seeking:false,error:null});
-    }});
+    assert.equal(tag,'video');
+    v=element({paused:true,playbackRate:1,readyState:0,buffered:ranges([[0,duration]]),
+      canPlayType:()=> 'maybe',play(){this.paused=false;return Promise.resolve()},pause(){this.paused=true}});
+    Object.defineProperties(v,{
+      src:{set(path){requests.push(path);clock=0;Object.assign(v,{paused:true,readyState:0,seeking:false,error:null})}},
+      currentTime:{get:()=>clock,set:n=>{clock=n;seeks.push(n);v.seeking=true}}
+    });
     videos.push(v);
     return v;
   };
   win.IntersectionObserver=class {constructor(fn){visibility=fn}observe(){}};
-  const later=(cb,delay=16)=>{timers.set(++serial,{cb,delay});return serial};
-  const cancel=n=>timers.delete(n);
+  const loaded=()=>{v.readyState=4;event(v,'loadedmetadata');event(v,'canplay')};
+  const decoded=()=>{v.seeking=false;event(v,'seeked');event(v,'canplay')};
+  if(mse) win.MediaSource=class extends EventTarget {
+    static isTypeSupported(type){return type.includes('avc1')}
+    addSourceBuffer() {
+      let first=true;
+      const advance=()=>{
+        buffer.updating=true;
+        queueMicrotask(()=>{
+          buffer.updating=false;
+          v.buffered=buffer.buffered=ranges(parts);
+          if(!v.readyState) loaded();
+          event(buffer,'updateend');
+        });
+      };
+      buffer=element({buffered:ranges([]),appendBuffer(bytes) {
+        const data=Buffer.from(bytes);
+        if (first) assert.ok(data.includes('moov'));
+        first=false;
+        parts.push(segmentTimes(data));
+        advance();
+      },remove(a,b){trims.push([a,b]);while(parts.length&&parts[0][1]<=b)parts.shift();advance()}});
+      return buffer;
+    }
+  };
+  const fetch=async (url,options)=>{
+    requests.push(url);
+    assert.equal(options.mode,'same-origin');
+    if (hold) await hold(url,options.signal);
+    options.signal.throwIfAborted();
+    const data=fs.readFileSync(path.join(root,url));
+    return {ok:true,arrayBuffer:async()=>data};
+  };
+  const URL={createObjectURL(src){queueMicrotask(()=>event(src,'sourceopen'));return 'blob:movie'},revokeObjectURL(){}};
   require('node:vm').runInNewContext(movieCode,{document:doc,window:win,innerWidth:width,navigator:{connection:{saveData}},
-    IntersectionObserver:win.IntersectionObserver,setTimeout:later,clearTimeout:cancel,requestAnimationFrame:later,cancelAnimationFrame:cancel});
-  function load(v){ v.readyState=4;event(v,'loadedmetadata');event(v,'canplay');event(v,'seeked'); }
-  function skip(t){audio.currentTime=t;audio.seeking=true;event(audio,'seeking');audio.seeking=false;event(audio,'seeked')}
+    IntersectionObserver:win.IntersectionObserver,MediaSource:win.MediaSource,URL,AbortController,fetch,performance:{now:()=>now},
+    setTimeout,clearTimeout});
+  function skip(time){audio.currentTime=time;audio.seeking=true;event(audio,'seeking');audio.seeking=false;event(audio,'seeked')}
   function play(){audio.paused=false;event(audio,'play');event(audio,'playing')}
-  return {videos,requests,classes,choice,media,doc,audio,home,event,load,skip,play,
-    view:value=>visibility([{isIntersecting:value}]),run:delay=>{
-      for (const [id,item] of timers) if(item.delay===delay){timers.delete(id);item.cb();return true}
-    }};
+  function advance(seconds) {
+    now+=seconds*1000;
+    audio.currentTime+=seconds;
+    if (!v.paused&&!v.seeking) clock+=seconds*v.playbackRate;
+    event(audio,'timeupdate');
+  }
+  return {videos,requests,classes,choice,doc,audio,event,loaded,decoded,skip,play,seeks,advance,parts,trims,
+    view:value=>visibility([{isIntersecting:value}])};
 }
 
-test('a late script sees an early tap or seek without requesting motion on an idle homepage',()=>{
-  for (const [paused,t,starts] of [[true,0,0],[false,0,1],[false,.4,1],[true,30,1]]) {
-    const c=camera({paused,t});
-    assert.equal(c.requests.length,starts);
-    c.play(); c.play();
-    assert.equal(c.requests.length,1);
-    c.load(c.videos[0]);
-    assert.equal(c.videos[0].currentTime,t%24);
-  }
-});
-
-test('native film is silent, defers bytes on mobile and uses the soundtrack as the master',()=>{
-  const c=camera({width:385});
+test('film prioritises the soundtrack on cold play and defers the small stream until audio is ready',()=>{
+  const c=camera({saveData:true,ready:0});
   assert.equal(c.requests.length,0);
-  c.play(); const v=c.videos[0];
-  assert.match(v.path,/phone\/00\.mp4$/);
-  assert.ok(v.playsInline && v.muted && v.defaultMuted);
-  c.load(v);
-  assert.equal(v.style.opacity,'1');
-  c.audio.currentTime=4.4; c.event(c.audio,'timeupdate');
-  assert.equal(v.currentTime,4.4);
-  c.event(c.audio,'waiting');assert.ok(v.paused);
-  c.event(c.audio,'playing');assert.ok(!v.paused);
-  c.audio.paused=true;c.event(c.audio,'pause');assert.ok(v.paused);
-  c.skip(114.5);
-  const night=c.videos[1]; c.load(night);
-  assert.match(night.path,/phone\/04\.mp4$/);
-  assert.equal(night.currentTime,18.5);
-  assert.ok(night.paused);
-  c.play();assert.ok(!night.paused);
-  c.audio.ended=true;c.event(c.audio,'ended');
-  assert.ok(c.videos.every(el=>el.paused));
-  assert.ok(!c.classes.has('filming'));
-  c.audio.ended=false;c.audio.currentTime=0;c.play();
-  assert.match(c.requests.at(-1),/00\.mp4$/);
-});
-
-test('cold play prioritises audio and starts the engraving before the first clip is ready',()=>{
-  const c=camera({width:420,ready:0,saveData:true});
   c.play();
   assert.ok(c.classes.has('first-swell'));
   assert.equal(c.requests.length,0);
   c.audio.readyState=2;
-  c.event(c.audio,'loadeddata');
-  assert.match(c.requests[0],/phone\/00\.mp4$/);
-  c.load(c.videos[0]);
+  c.event(c.audio,'loadedmetadata');
+  assert.deepEqual(c.requests,['assets/film/small/index.m3u8']);
+  c.loaded();
+  const v=c.videos[0];
+  assert.ok(v.playsInline && v.muted && v.defaultMuted);
   assert.ok(c.classes.has('filming'));
   assert.ok(!c.classes.has('first-swell'));
 });
 
-test('all 11 cuts are preloaded, never expose an empty frame and use two decoders at most',()=>{
-  const c=camera();c.play();c.load(c.videos[0]);
-  for(let i=1;i<=11;i++){
-    const before=c.videos.find(v=>v.style.opacity==='1');
-    c.audio.currentTime=i*24-5; c.event(c.audio,'timeupdate');
-    const upcoming=c.videos.find(v=>v!==before);
-    assert.equal(upcoming.path,'assets/epochs/coast/'+String(i).padStart(2,'0')+'.mp4');
-    c.load(upcoming); assert.ok(upcoming.paused);
-    assert.equal(before.style.opacity,'1');
-    c.audio.currentTime=i*24+.013; c.event(c.audio,'timeupdate');
-    assert.equal(before.style.opacity,'0');
-    assert.ok(before.paused);
-    assert.equal(upcoming.style.opacity,'1');
-    assert.ok(!upcoming.paused);
-    assert.equal(c.videos.length,2);
+test('film handles 250ms decoder latency without following each seek with another seek',async ()=>{
+  const c=camera({paused:false,t:.6});
+  c.loaded();
+  const v=c.videos[0];
+  assert.deepEqual(c.seeks,[.6]);
+  c.advance(.25);
+  c.decoded();
+  await Promise.resolve();
+  for (let step=0;step<100;step++) {
+    c.advance(.25);
+    if(v.seeking)c.decoded();
   }
-  assert.equal(c.requests.length,12);
+  assert.equal(c.seeks.length,1);
+  assert.ok(v.currentTime>25 && Math.abs(v.currentTime-c.audio.currentTime)<.1);
+  assert.equal(c.videos.length,1);
+  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8']);
 });
 
-test('reduced motion, leaving practice, hiding a tab and returning respect the audio clock',()=>{
+test('native film handles stalled audio, paused seeks, ending and replay on a single decoder',async ()=>{
+  const c=camera({width:385});
+  c.play();c.loaded();
+  const v=c.videos[0];
+  await new Promise(setImmediate);
+  c.advance(7);
+  c.event(c.audio,'waiting');assert.ok(v.paused);
+  c.event(c.audio,'playing');assert.ok(!v.paused);
+  c.audio.paused=true;c.event(c.audio,'pause');assert.ok(v.paused);
+  c.skip(114.5);c.decoded();
+  assert.equal(v.currentTime,114.5);assert.ok(v.paused);
+  await new Promise(setImmediate);
+  c.play();assert.ok(!v.paused);
+  c.audio.ended=true;c.event(c.audio,'ended');
+  assert.ok(v.paused);assert.ok(!c.classes.has('filming'));
+  await new Promise(setImmediate);
+  c.audio.ended=false;c.audio.currentTime=0;c.play();c.decoded();
+  assert.equal(v.currentTime,0);assert.ok(!v.paused);
+  assert.equal(c.videos.length,1);
+});
+
+test('film respects reduced motion, viewport and tab visibility while audio advances',async ()=>{
   const c=camera({reduced:true,paused:false});
   assert.equal(c.requests.length,0);
-  c.choice.checked=true;c.event(c.choice,'change');c.load(c.videos[0]);
-  c.view(false);assert.ok(c.videos[0].paused);
-  c.skip(87);assert.equal(c.requests.length,1);
-  c.view(true);c.load(c.videos[1]);assert.equal(c.videos[1].currentTime,15);
-  c.doc.hidden=true;c.event(c.doc,'visibilitychange');assert.ok(c.videos[1].paused);
-  c.doc.hidden=false;c.event(c.doc,'visibilitychange');assert.ok(!c.videos[1].paused);
+  c.choice.checked=true;c.event(c.choice,'change');c.loaded();
+  const v=c.videos[0];
+  await new Promise(setImmediate);
+  c.view(false);assert.ok(v.paused);
+  c.skip(87);assert.equal(c.seeks.length,0);
+  c.view(true);c.decoded();assert.equal(v.currentTime,87);
+  await new Promise(setImmediate);
+  c.doc.hidden=true;c.event(c.doc,'visibilitychange');assert.ok(v.paused);
+  c.doc.hidden=false;c.event(c.doc,'visibilitychange');assert.ok(!v.paused);
   c.choice.checked=false;c.event(c.choice,'change');
-  assert.ok(c.videos.every(v=>v.paused));assert.ok(!c.audio.paused);
+  assert.ok(v.paused);assert.ok(!c.audio.paused);
 });
 
-test('a stalled wide reel falls back once, failed video never changes the song',()=>{
+test('film failures lower the bitrate once and leave the audio running',()=>{
   const c=camera({paused:false,t:30});
-  assert.match(c.requests[0],/coast\/01.mp4$/);
-  assert.ok(c.run(2400));
-  assert.match(c.requests.at(-1),/phone\/01.mp4$/);
-  const small=c.videos.at(-1);
-  small.error={};c.event(small,'error');
-  for(let i=0;i<8;i++)c.event(c.audio,'timeupdate');
-  assert.equal(c.requests.length,2);assert.equal(c.audio.currentTime,30);assert.ok(!c.audio.paused);
-  c.skip(54);assert.match(c.requests.at(-1),/phone\/02.mp4$/);
+  const v=c.videos[0];
+  for(let i=0;i<3;i++){v.error={};c.event(v,'error');c.event(c.audio,'timeupdate')}
+  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8','assets/film/small/index.m3u8']);
+  assert.equal(c.audio.currentTime,30);assert.ok(!c.audio.paused);
 });
 
-test('all phone and wide media files contain an early MP4 index and a video track only',()=>{
-  for(const variant of ['coast','phone']) {
-    for(let i=0;i<12;i++) {
-      const file = path.join(root,'assets','epochs',variant,String(i).padStart(2,'0')+'.mp4');
-      const buf = fs.readFileSync(file);
-      const head = buf.subarray(0,buf.indexOf('mdat'));
-      assert.ok(head.indexOf('moov')>0 && head.includes('avc1') && head.includes('vide'));
-      assert.ok(!head.includes('soun'));
-      assert.ok(buf.length < (variant==='phone'?1700000:5000000));
+test('MSE film fills in sequence across every old cut, prunes decoded media and jumps directly on seek',async ()=>{
+  const c=camera({paused:false,mse:true});
+  await new Promise(setImmediate);
+  assert.ok(c.parts.length>=2&&c.parts.length<6);
+  for(let i=0;i<265;i++) {
+    c.advance(1);
+    await new Promise(setImmediate);
+    assert.ok(c.parts.some(([a,b])=>a<=c.audio.currentTime&&b>c.audio.currentTime));
+  }
+  assert.ok(c.trims.length>0);
+  assert.equal(c.seeks.length,0);
+  assert.equal(c.videos.length,1);
+  assert.equal(c.requests.filter(r=>r.endsWith('init.mp4')).length,1);
+  const segments=c.requests.filter(r=>r.endsWith('.m4s'));
+  assert.deepEqual(segments,Array.from({length:47},(_,i)=>'assets/film/wide/'+String(i).padStart(2,'0')+'.m4s'));
+  const after=c.requests.length;
+  c.skip(56.3);
+  await new Promise(setImmediate);
+  assert.equal(c.requests[after],'assets/film/wide/10.m4s');
+  assert.deepEqual(c.seeks,[56.3]);
+});
+
+test('MSE film drops stale downloads when a rapid scrub reverses direction',async ()=>{
+  const pending=[];
+  function hold(url,signal) {
+    if(url.endsWith('00.m4s')||url.endsWith('20.m4s')) {
+      return new Promise(resolve=>pending.push({signal,resolve}));
     }
+  }
+  const c=camera({mse:true,paused:false,hold});
+  await new Promise(setImmediate);
+  c.skip(117);
+  await new Promise(setImmediate);
+  c.skip(14.5);
+  await new Promise(setImmediate);
+  assert.equal(pending.length,2);
+  assert.ok(pending.every(p=>p.signal.aborted));
+  pending.reverse().forEach(p=>p.resolve());
+  await new Promise(setImmediate);
+  assert.deepEqual(c.seeks,[14.5]);
+  assert.equal(c.parts[0][0],14);
+  assert.equal(c.videos.length,1);
+  assert.ok(!c.audio.paused);
+});
+
+test('MSE film supersedes a pending seek when a second scrub evicts its undecoded target',async ()=>{
+  const c=camera({mse:true,paused:false});
+  await new Promise(setImmediate);
+  c.skip(14.5);
+  await new Promise(setImmediate);
+  assert.ok(c.videos[0].seeking);
+  c.skip(211.5);
+  await new Promise(setImmediate);
+  assert.ok(c.trims.some(([start,end])=>start<=14.5&&end>14.5));
+  assert.equal(c.requests.filter(r=>r.endsWith('init.mp4')).length,1);
+  assert.deepEqual(c.seeks,[14.5,211.5]);
+  c.decoded();
+  assert.ok(!c.videos[0].paused);
+  assert.equal(c.videos[0].currentTime,211.5);
+});
+
+test('both film playlists and their silent MP4 fragments cover all 6640 frames without gaps',()=>{
+  for(const size of ['small','wide']) {
+    const dir=path.join(root,'assets','film',size);
+    const init=fs.readFileSync(path.join(dir,'init.mp4'));
+    assert.ok(init.includes('moov') && init.includes('avc1') && init.includes('vide') && !init.includes('soun'));
+    const playlist=fs.readFileSync(path.join(dir,'index.m3u8'),'utf8');
+    assert.match(playlist,/#EXT-X-MAP:URI="init\.mp4"/);
+    assert.match(playlist,/#EXT-X-ENDLIST/);
+    const entries=[...playlist.matchAll(/#EXTINF:([\d.]+),\s+(\d+\.m4s)/g)];
+    assert.equal(entries.length,47);
+    let clock=0;
+    for(const [index,[,length,name]] of entries.entries()) {
+      assert.equal(name,String(index).padStart(2,'0')+'.m4s');
+      const bytes=fs.readFileSync(path.join(dir,name));
+      assert.ok(bytes.includes('moof')&&bytes.includes('mdat'));
+      const [a,b]=segmentTimes(bytes);
+      assert.equal(a,clock);
+      assert.ok(Math.abs(b-a-Number(length))<.00001);
+      clock=b;
+    }
+    assert.equal(Math.round(clock*24),6640);
   }
 });
 

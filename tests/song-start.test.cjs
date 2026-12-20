@@ -424,3 +424,15 @@ test('updating an existing release keeps the new player alive even when the tab 
   assert.equal(messages,1);
   assert.equal(navigations,0);
 });
+
+test('an incoming first audio packet before metadata gets a bounded grace period', () => {
+  const p=player();
+  p.tap();
+  p.tick(1500);
+  fire(p.audio,'progress');
+  p.tick(1000);
+  assert.deepEqual(p.requests.map(r=>r.src),[primary]);
+  fire(p.audio,'progress');
+  p.tick(2000);
+  assert.deepEqual(p.requests.map(r=>r.src),[primary,backup]);
+});

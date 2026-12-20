@@ -243,7 +243,16 @@ export function checkProject() {
     if (script.attributes.src) continue;
     assertScriptSyntax(script.body, 'index.html inline script');
     const isPwaBootstrap = script.attributes.id === 'pwa-bootstrap' && Object.hasOwn(script.attributes, 'data-online-only');
-    assertNoNetworkCode(script.body, 'index.html inline script', { allowServiceWorker: isPwaBootstrap });
+    let code = script.body;
+    if (script.attributes.id === 'coastal-film' && Object.hasOwn(script.attributes, 'data-online-only')) {
+      // Only the local, allowlisted, video-only fragment reader is permitted online.
+      const localFilm = "fetch('assets/film/' + s.size + '/' + file, {";
+      invariant(code.includes("mode:'same-origin'") && code.includes("redirect:'error'") &&
+        code.includes("!['small','wide'].includes(s.size)") &&
+        code.includes(String.raw`!/^(?:init\.mp4|\d{2}\.m4s)$/.test(file)`), 'Restrict the film reader to local fragments.');
+      code = code.replace(localFilm, '{');
+    }
+    assertNoNetworkCode(code, 'index.html inline script', { allowServiceWorker: isPwaBootstrap });
   }
   const icon = readFileSync(resolve(projectRoot, 'icon.svg'), 'utf8');
   assertInertSvg(icon, 'icon.svg');
