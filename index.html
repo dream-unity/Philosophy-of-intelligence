@@ -38,7 +38,7 @@
     if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
       document.documentElement.classList.add('opening-practice');
     } else {
-      const compact = window.innerWidth <= 700 || navigator.connection?.saveData;
+      const compact = window.innerWidth <= 858 || navigator.connection?.saveData || navigator.connection?.downlink < 3;
       document.head.append(document.getElementById('hero-preload').content.children[compact ? 1 : 0]);
     }
     if ((typeof window.matchMedia === 'function' && (
@@ -134,7 +134,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
 }
 .offline-indicator[hidden] { display: none; }
 /* Give the dial and the title separate hit areas above and beside the waveform. */
-.music-player-window .nature-play {width:74px;height:74px;padding:2px;justify-content:center}
+.music-player-window .nature-play {width:74px;height:74px;padding:2px;justify-content:center;touch-action:manipulation}
 .music-player-window .nature-play span {
   position:absolute;left:83px;top:0;height:41px;margin:0;
   display:flex;align-items:center;white-space:nowrap;touch-action:manipulation
@@ -179,8 +179,8 @@ body.pwa-offline #site-music-panel { display: none !important; }
   --tide: linear-gradient(black 78%, transparent 100%);
   -webkit-mask-image: var(--tide); mask-image: var(--tide);
 }
-.coast-film,.coast-film video { position:absolute; inset:0; width:100%; height:100%; opacity:0; pointer-events:none; }
-.coast-film video { display:block; object-fit:fill; }
+.coast-film { position:absolute; inset:0; width:100%; height:100%; opacity:0; pointer-events:none; }
+.coast-film { display:block; object-fit:fill; }
 .coast-film {
   --fade: linear-gradient(black 86%, transparent);
   -webkit-mask-image:var(--fade);mask-image:var(--fade);
@@ -367,7 +367,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             <script>
               (() => {
                 const slot = document.getElementById('coast-images');
-                const small = window.innerWidth <= 700 || navigator.connection?.saveData;
+                const small = window.innerWidth <= 858 || navigator.connection?.saveData || navigator.connection?.downlink < 3;
                 const image = slot.content.children[small ? 1 : 0];
                 const fallback = slot.content.children[small ? 0 : 1].getAttribute('src');
                 if (!document.documentElement.classList.contains('opening-practice')) {
@@ -449,6 +449,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
           let wanted = false, waiting = false, attempt = 0, watchdog, slowChecks = 0;
           let fallback = false, resume = null, restart = false;
+          let progress = 0;
           let seekTimer, lastSeek = -Infinity;
           let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond;
           function update() {
@@ -525,7 +526,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           function watchClock() {
             if (!wanted || watchdog !== undefined || document.hidden) return;
             const token = attempt;
-            const start = resume ?? audio.currentTime, buffered = bufferedThrough();
+            const start = resume ?? audio.currentTime, buffered = bufferedThrough(), received = progress;
             const slow = /(^|-)2g$|3g$/.test(nav?.connection?.effectiveType);
             const delay = fallback ? 6500 : slow ? 4200 : 2200;
             watchdog = setTimeout(() => {
@@ -535,7 +536,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 slowChecks = 0;
                 if (waiting && audio.readyState >= 2) playing();
                 else watchClock();
-              } else if (audio.readyState < 3 && bufferedThrough() > buffered + .1 && ++slowChecks < 5) {
+              } else if (audio.readyState < 3 && (bufferedThrough() > buffered + .1 || (progress > received && slowChecks === 0)) && ++slowChecks < 5) {
                 // Retain downloaded data while it grows. Bound the grace
                 // period in case the decoder never accepts its first sample.
                 watchClock();
@@ -650,6 +651,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           }
           audio.addEventListener('playing', playing);
           audio.addEventListener('waiting', buffering);
+          audio.addEventListener('progress', () => { progress++; });
           audio.addEventListener('stalled', () => {
             if (audio.readyState < 3) buffering();
           });
@@ -778,226 +780,253 @@ body.pwa-offline #site-music-panel { display: none !important; }
 
     <script id="coastal-film" data-online-only>
     (() => {
-      // One soundtrack. Each picture reel starts on an IDR frame at a known
-      // sample of the original 24 fps animation. No song or clock in the video.
-      const frame = document.querySelector('.coast-frame');
+      // A continuous, silent H.264 timeline. Music has its own priority and
+      // never waits for images, source-buffer operations, or a second player.
       const home = document.getElementById('view-journey');
+      const frame = document.querySelector('.coast-frame');
       const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-      const connection = navigator.connection;
-      const span = 24, last = 11;
-      let compact = innerWidth <= 800 || connection?.saveData ||
-        connection?.downlink < 3 || /(?:2g|3g)$/.test(connection?.effectiveType);
-      let audio, choice, layer, front, target, boundary, timer, slow;
-      let visible = true, blocked = false, leaving = false, engaged = false;
-      const reels = [];
-      const failed = new Set();
+      const net = navigator.connection;
+      const limited = net?.saveData || /(?:2g|3g)$/.test(net?.effectiveType) || net?.downlink < 3;
+      const duration = 6640/24, end = 46;
+      const part = t => t < 2 ? 0 : Math.min(end, 1 + Math.floor((t-2)/6));
+      const start = i => i === 0 ? 0 : 2 + (i-1)*6;
+      const filename = i => String(i).padStart(2,'0') + '.m4s';
+      let audio, choice, film, track, visible=true, away=false, engaged=false;
+      let small=innerWidth <= 800 || limited, blocked=false, denied=false;
+      let align=true, lastJump=-Infinity, lastTrim=0, running=false, stopped=false;
       const allowed = () => !motion?.matches || choice?.checked;
-      const inView = () => visible && !document.hidden && !home.hidden && !leaving &&
+      const inView = () => visible && !away && !document.hidden && !home.hidden &&
         !document.documentElement.classList.contains('opening-practice');
-      const section = () => Math.min(last, Math.floor((audio.currentTime || 0) / span));
-      const moving = () => !blocked && !audio.paused && !audio.seeking && audio.readyState >= 2;
-      const key = (variant, index) => variant + '/' + String(index).padStart(2,'0');
-      function cancelBoundary() {
-        clearTimeout(timer);
-        if (boundary) cancelAnimationFrame(boundary);
-        timer = boundary = 0;
+      const show = () => allowed() && inView() && !stopped;
+      const animate = () => !audio.paused && !audio.seeking && !audio.ended && !blocked && audio.readyState >= 2;
+      const position = () => Math.max(0,Math.min(duration-.04, audio.currentTime || 0));
+      function contains(ranges,t) {
+        for (let i=0; i<ranges.length; i++) {
+          if (ranges.start(i)<=t+.002 && ranges.end(i)>t) return true;
+        }
+        return false;
       }
-      function rest(reset = false) {
-        cancelBoundary();
-        clearTimeout(slow);
-        slow = 0;
-        for (const reel of reels) if (!reel.video.paused) reel.video.pause();
-        if (reset) {
-          frame.classList.remove('filming','first-swell');
-          if (front) front.video.style.opacity = '0';
-          front = target = null;
-        }
+      function sleep(reset=false) {
+        if (film && !film.paused) film.pause();
+        if (reset) frame.classList.remove('filming','first-swell');
+        else frame.classList.remove('first-swell');
+        align=true;
       }
-      function makeReel() {
-        if (!layer) {
-          layer = document.createElement('div');
-          layer.className = 'coast-film';
-          layer.setAttribute('aria-hidden','true');
-          frame.append(layer);
-        }
-        const video = document.createElement('video');
-        video.playsInline = video.muted = video.defaultMuted = true;
-        video.disablePictureInPicture = video.disableRemotePlayback = true;
-        video.setAttribute('playsinline','');
-        video.setAttribute('muted','');
-        video.tabIndex = -1;
-        const reel = {video, index:-1, path:'', ticket:0};
-        reels.push(reel);
-        for (const type of ['loadedmetadata','loadeddata','canplay','playing','seeked','waiting']) {
-          video.addEventListener(type, () => { if (target === reel) sync(); });
-        }
-        video.addEventListener('error', () => {
-          if (!video.error || !reel.path) return;
-          failed.add(reel.path);
-          if (target === reel) sync();
+      function dispose() {
+        if (!track) return;
+        track.pending?.abort();
+        clearTimeout(track.timer);
+        if (track.url) URL.revokeObjectURL(track.url);
+        track=null;
+      }
+      function fallback(s) {
+        if (s !== track) return;
+        dispose();
+        sleep(true);
+        if (!small) { small=true; update(); }
+        else if (!s.native && film.canPlayType('application/vnd.apple.mpegurl')) {
+          openStream(true);
+        } else stopped=true;
+      }
+      // Load one segment at a time, only a short distance ahead of the song.
+      // Each part starts on a keyframe with its original presentation time.
+      async function readPart(s, file, controller) {
+        if (!['small','wide'].includes(s.size) || !/^(?:init\.mp4|\d{2}\.m4s)$/.test(file)) throw Error('Invalid film asset');
+        const response = await fetch('assets/film/' + s.size + '/' + file, {
+          signal:controller.signal, credentials:'same-origin', mode:'same-origin',
+          cache:'force-cache', priority:'low', redirect:'error'
         });
-        layer.append(video);
-        return reel;
+        if (!response.ok) throw Error('Film unavailable');
+        return new Uint8Array(await response.arrayBuffer());
       }
-      function getReel(index, hint = false) {
-        const wide = key('coast', index), small = key('phone', index);
-        let path = compact ? small : wide;
-        if (failed.has(path)) path = compact ? wide : small;
-        if (failed.has(path) || (connection?.saveData && path === wide)) return null;
-        let reel = reels.find(r => r.path === path && !r.video.error);
-        if (reel) {
-          if (!hint && reel.video.preload !== 'auto') reel.video.preload = 'auto';
-          return reel;
-        }
-        reel = reels.find(r => r !== front && r !== target) ||
-          (reels.length < 2 ? makeReel() : reels.find(r => r !== front));
-        const v = reel.video;
-        reel.ticket++;
-        reel.index = index;
-        reel.path = path;
-        v.pause();
-        v.style.opacity = '0';
-        v.preload = hint ? 'metadata' : 'auto';
-        v.src = 'assets/epochs/' + path + '.mp4';
-        return reel;
-      }
-      function slowReel() {
-        if (slow || !target || audio.paused) return;
-        const reel = target, ticket = reel.ticket;
-        slow = setTimeout(() => {
-          slow = 0;
-          if (!inView() || !moving() || target !== reel || ticket !== reel.ticket) return;
-          if (reel.video.readyState >= 2 && !reel.video.seeking && !reel.video.paused) return;
-          // A slow video must never restart, postpone or pause the audio.
-          if (reel.path.startsWith('coast/')) {
-            compact = true;
-            failed.add(reel.path);
-            sync();
-          }
-        }, 2400);
-      }
-      function start(reel) {
-        const v = reel.video;
-        if (!v.paused || v.ended || reel.denied) return;
-        const ticket = reel.ticket;
-        const onDenied = e => {
-          if (reel.ticket !== ticket || e?.name === 'AbortError' || reel !== target) return;
-          // Low power mode can deny inline video. Retry in the next gesture.
-          if (e?.name === 'NotAllowedError') reel.denied = true;
-          else { failed.add(reel.path); sync(); }
-        };
-        try { v.play()?.catch(onDenied); } catch (e) { onDenied(e); }
-      }
-      function cueBoundary() {
-        if (!inView() || !moving() || !target) return;
-        const left = span * (target.index + 1) - audio.currentTime;
-        if (left <= 0) sync();
-        else if (left < .12) boundary = requestAnimationFrame(cueBoundary);
-        else timer = setTimeout(cueBoundary, 1000 * (left - .06) / (audio.playbackRate || 1));
-      }
-      function sync() {
-        if (!audio || !engaged) return;
-        if (audio.ended || !allowed() || (audio.paused && !audio.currentTime)) {
-          rest(true);
+      function fill(s) {
+        if (s !== track || !s.buffer || s.buffer.updating || s.pending || s.timer || !show()) return;
+        const t=position(), b=s.buffer, current=part(t);
+        let i=current;
+        const ahead = !engaged || !animate() ? 0 : limited ? 9 : 15;
+        while (i<=end && contains(b.buffered,start(i)+.10)) i++;
+        if (i>end || (i>current && start(i)>t+ahead)) return;
+        // Keep the complete opening on disk in the browser cache, and a
+        // bounded working set in the video decoder. Seek directly across gaps.
+        if (b.buffered.length && b.buffered.start(0)<t-35 && current>4) {
+          b.remove(0,start(current-4));
           return;
         }
-        if (!inView() || audio.seeking) { rest(); return; }
-        // On a cold mobile start, let the sound request get its first bytes
-        // before competing for bandwidth. The print is already in motion.
-        if (!audio.readyState && !target) return;
-        const i = section(), t = audio.currentTime - i * span;
-        const next = getReel(i);
-        if (!next) { rest(true); return; }
-        if (target !== next) {
-          rest();
-          target = next;
-          // A preloaded neighbour has a decoded first frame waiting at zero.
-          // Keep the previous frame until this reel really has pixels.
-        }
-        const v = target.video, run = moving();
-        if (!run) rest();
-        if (v.readyState >= 1 && !v.seeking) {
-          const drift = t - v.currentTime;
-          const rate = audio.playbackRate || 1;
-          if (Math.abs(drift) > (run ? .18 : .035)) {
-            v.currentTime = Math.min(t, v.duration - .01);
-          } else if (v.readyState >= 2) {
-            if (front !== target) {
-              if (front) front.video.style.opacity = '0';
-              front = target;
-              v.style.opacity = '1';
-              frame.classList.add('filming');
-              frame.classList.remove('first-swell');
-            }
-            if (slow) { clearTimeout(slow); slow = 0; }
-            const correction = Math.abs(drift) < .035 ? 0 : Math.sign(drift) * .055;
-            if (Math.abs(v.playbackRate - rate - correction) > .001) v.playbackRate = rate + correction;
+        const controller = new AbortController();
+        s.pending=controller;
+        s.loading=i;
+        const deadline=setTimeout(()=>controller.abort(),i===current && !small ? 3700 : 9800);
+        const bytes=readPart(s,filename(i),controller);
+        const init=s.initialised ? null : readPart(s,'init.mp4',controller);
+        Promise.all([init,bytes]).then(([header,body])=>{
+          if (s!==track || s.pending!==controller) return;
+          if (header) {
+            const together=new Uint8Array(header.length+body.length);
+            together.set(header); together.set(body,header.length);
+            b.appendBuffer(together);
+            s.initialised=true;
+          } else b.appendBuffer(body);
+          s.pending=null;
+          s.errors=0;
+        }).catch(()=>{
+          if (s!==track || s.pending!==controller) return;
+          controller.abort();
+          s.pending=null;
+          if (!show()) return;
+          if (++s.errors>1 || (!small && i===part(position()))) { fallback(s);return; }
+          s.timer=setTimeout(()=>{s.timer=0;fill(s)},350);
+        }).finally(()=>clearTimeout(deadline));
+      }
+      function openStream(native=false) {
+        if (!film) {
+          film=document.createElement('video');
+          film.className='coast-film';
+          film.setAttribute('aria-hidden','true');
+          film.setAttribute('playsinline','');
+          film.setAttribute('muted','');
+          film.playsInline=film.defaultMuted=film.muted=true;
+          film.disablePictureInPicture=film.disableRemotePlayback=true;
+          film.tabIndex=-1;
+          for (const name of ['loadedmetadata','loadeddata','canplay','seeked','playing']) {
+            film.addEventListener(name,update);
           }
+          film.addEventListener('error',()=>{if (track && film.error) fallback(track);});
+          frame.append(film);
         }
-        if (!run) return;
-        if (v.readyState < 2 || v.seeking) slowReel();
-        start(target);
-        if (front === target && i < last && t >= span - (connection?.saveData ? 2 : 6)) {
-          getReel(i + 1);
-          if (!timer && !boundary) cueBoundary();
+        const mime=small ? 'video/mp4; codecs="avc1.64001e"' : 'video/mp4; codecs="avc1.64001f"';
+        const s=track={size:small?'small':'wide',initialised:false,errors:0};
+        film.preload='auto';
+        if (native || !window.MediaSource?.isTypeSupported(mime)) {
+          if (!film.canPlayType('application/vnd.apple.mpegurl')) {stopped=true;return;}
+          s.native=true;
+          film.src='assets/film/'+s.size+'/index.m3u8';
+          return;
         }
+        const source=new MediaSource();
+        source.addEventListener('sourceopen',()=>{
+          if (s!==track) return;
+          try {
+            s.buffer=source.addSourceBuffer(mime);
+            source.duration=duration;
+            s.buffer.addEventListener('updateend',()=>{
+              if (s!==track) return;
+              update();fill(s);
+            });
+            s.buffer.addEventListener('error',()=>fallback(s));
+            fill(s);
+          } catch { fallback(s); }
+        },{once:true});
+        film.src=s.url=URL.createObjectURL(source);
+      }
+      function run() {
+        if (running || !film.paused || denied || film.ended) return;
+        running=true;
+        const s=track;
+        try {
+          Promise.resolve(film.play()).catch(e=>{
+            if (s!==track || e.name==='AbortError') return;
+            if (e.name==='NotAllowedError') denied=true;
+            else fallback(s);
+          }).finally(()=>{running=false;});
+        } catch {running=false; fallback(s);}
+      }
+      function update() {
+        if (!audio || !engaged) return;
+        if (audio.ended || (!audio.currentTime && audio.paused) || !allowed()) { sleep(true);return; }
+        if (!show() || audio.seeking) { sleep();return; }
+        if (!audio.readyState) return;
+        if (!track) { openStream();if(track?.native && animate()) run();return; }
+        const t=position(), s=track;
+        if (!s.native) {
+          if (!s.buffer) return;
+          if (s.pending && align && s.loading!==part(t) && !contains(s.buffer.buffered,t)) {
+            const pending=s.pending;s.pending=null;pending.abort();
+          }
+          fill(s);
+          if (!contains(s.buffer.buffered,t)) return;
+        }
+        if (film.readyState<1) {
+          if (s.native && animate()) run();
+          return;
+        }
+        const difference=t-film.currentTime;
+        // A new user seek can replace an earlier seek to an evicted frame.
+        // Only consume the target once, even if seeked is delayed.
+        if (align) {
+          align=false;
+          lastJump=performance.now();
+          if (Math.abs(difference)>.045) {film.currentTime=t;return;}
+        }
+        if (film.seeking) return;
+        if (film.readyState>=2) {
+          frame.classList.add('filming');
+          frame.classList.remove('first-swell');
+        }
+        if (animate()) run();
+        else if (!film.paused) film.pause();
+      }
+      // Only the audio clock can correct real drift. A decoder's own seeked
+      // event must never issue another seek. Normal frame jitter is ignored.
+      function beat() {
+        update();
+        if (!engaged || !track || !show() || !animate() || film.paused || film.seeking ||
+            align || !contains(film.buffered,position())) return;
+        const now=performance.now(), drift=position()-film.currentTime;
+        if (Math.abs(drift)>.75 && now-lastJump>4500) {
+          lastJump=now;
+          film.currentTime=position();
+          return;
+        }
+        if (film.readyState<3 || now-lastTrim<550) return;
+        lastTrim=now;
+        const rate=(audio.playbackRate || 1) + (Math.abs(drift)<.085?0:Math.max(-.065,Math.min(.065,drift*.24)));
+        if (Math.abs(rate-film.playbackRate)>.009) film.playbackRate=rate;
       }
       function bind(media) {
-        if (media === audio || !media || media.id !== 'site-song') return;
-        audio = media;
-        choice = media.parentElement.querySelector('.nature-motion-choice input');
-        choice?.addEventListener('change', sync);
-        for (const type of ['loadedmetadata','loadeddata','playing','seeked','timeupdate','pause','ended','ratechange','waiting','seeking','play']) {
-          audio.addEventListener(type, () => {
-            if (type === 'play' || type === 'seeking' || type === 'playing') engaged = true;
-            if (type === 'waiting') blocked = true;
-            if (type === 'playing' || type === 'seeked' || type === 'play' ||
-               (type === 'timeupdate' && audio.readyState >= 3)) blocked = false;
-            if (type === 'ended') {
-              if (audio.ended) { rest(true); engaged = false; }
-              return;
-            }
-            if (type === 'play' && inView() && allowed() && !front) frame.classList.add('first-swell');
-            sync();
-          });
+        if (!media || media===audio || media.id!=='site-song') return;
+        audio=media;
+        choice=media.parentElement.querySelector('.nature-motion-choice input');
+        choice?.addEventListener('change',update);
+        const button=media.parentElement.querySelector('.nature-play');
+        const hint=()=>{
+          if (!track && !engaged && !limited && audio.readyState && show() && window.MediaSource) openStream();
+        };
+        button.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hint(); });
+        button.addEventListener('focus',hint);
+        function begin(){
+          engaged=true;
+          if (show() && !frame.classList.contains('filming')) frame.classList.add('first-swell');
+          update();
         }
-        const button = media.parentElement.querySelector('.nature-play');
-        function hint() {
-          if (engaged || !inView() || !allowed() || connection?.saveData || audio.readyState < 1 ||
-              /(?:2g|3g)$/.test(connection?.effectiveType)) return;
-          getReel(0, true);
-        }
-        button.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hint(); });
-        button.addEventListener('focus', hint);
-        button.addEventListener('click', () => {
-          for (const r of reels) r.denied = false;
-          if (failed.size && !audio.paused) failed.clear();
-          if (!audio.paused && !audio.ended) {
-            engaged = true;
-            if (allowed() && inView() && !front) frame.classList.add('first-swell');
-            sync();
-          }
+        button.addEventListener('click',()=>{
+          if (audio.paused || audio.ended) return;
+          if (stopped) {dispose();stopped=false;}
+          denied=false;
+          begin();
         });
-        if (!media.paused || media.currentTime) { engaged = true; sync(); }
+        audio.addEventListener('play',begin);
+        audio.addEventListener('playing',()=>{blocked=false;begin();});
+        audio.addEventListener('waiting',()=>{blocked=true;sleep();});
+        audio.addEventListener('seeking',()=>{engaged=true;sleep();});
+        audio.addEventListener('seeked',()=>{blocked=false;align=true;update();});
+        audio.addEventListener('timeupdate',()=>{if (audio.readyState>=3) blocked=false;beat();});
+        audio.addEventListener('pause',()=>{if (audio.paused) sleep(audio.ended || !audio.currentTime);});
+        audio.addEventListener('ended',()=>{if (audio.ended) {sleep(true);engaged=false;}});
+        audio.addEventListener('loadedmetadata',update);
+        if (!audio.paused || audio.currentTime) begin();
       }
-      motion?.addEventListener?.('change', sync);
-      document.addEventListener('visibilitychange', sync);
-      window.addEventListener('pagehide', () => { leaving = true; rest(); });
-      window.addEventListener('pageshow', () => { leaving = false; sync(); });
-      window.addEventListener('online', () => { failed.clear(); sync(); });
+      motion?.addEventListener?.('change',update);
+      document.addEventListener('visibilitychange', update);
+      window.addEventListener('pagehide',()=>{away=true;sleep();});
+      window.addEventListener('pageshow',()=>{away=false;update();});
+      window.addEventListener('online',()=>{if(stopped){dispose();stopped=false;} update();});
       if ('IntersectionObserver' in window) {
-        new IntersectionObserver(entries => {
-          visible = entries[entries.length-1].isIntersecting;
-          sync();
+        new IntersectionObserver(entries=>{
+          visible=entries[entries.length-1].isIntersecting; update();
         }).observe(frame);
       }
-      if ('MutationObserver' in window) {
-        new MutationObserver(sync).observe(home, {attributes:true,attributeFilter:['hidden']});
-      }
-      // A direct practice link can mount the audio element after this script.
-      for (const type of ['play','seeking','loadedmetadata']) {
-        document.addEventListener(type, e => bind(e.target), true);
-      }
+      if ('MutationObserver' in window) new MutationObserver(update).observe(home,{attributes:true,attributeFilter:['hidden']});
+      for(const type of ['play','seeking','loadedmetadata']) document.addEventListener(type,e=>bind(e.target),true);
       bind(document.getElementById('site-song'));
     })();
     </script>
@@ -1352,7 +1381,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
       function canPrepare() {
         const network = navigator.connection;
         if (document.hidden || navigator.onLine === false || network?.saveData ||
-            network?.downlink < 2 || /(?:2g|3g)$/.test(network?.effectiveType)) return false;
+            network?.downlink < 3 || /(?:2g|3g)$/.test(network?.effectiveType)) return false;
         const song = get('site-song');
         return !song || (song.paused && !song.seeking);
       }
@@ -1542,7 +1571,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           };
           if (window.requestIdleCallback) idle = window.requestIdleCallback(prepare);
           else prepare();
-        }, 650);
+        }, window.innerWidth <= 858 ? 2200 : 950);
       }
       if (!needsApp()) {
         for (const event of ['load','error']) coast?.addEventListener(event, warmWhenIdle, {once:true});
@@ -1634,7 +1663,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             }
             register();
           }
-          window.setTimeout(installWhenQuiet, 6000);
+          window.setTimeout(installWhenQuiet, navigator.connection?.saveData ? 30000 : 6000);
         });
       }
     })();
