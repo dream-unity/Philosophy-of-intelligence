@@ -109,7 +109,7 @@ test('practice stays hidden below the open horizon and level choices', async () 
   const home = html.split('<section id="view-practice"')[0];
   assert.doesNotMatch(home, /class="(?:creation-intro|portal-title|universe-tattoo)"|Surrender|Ascend|Awake|DNA of the Universe/i);
   assert.match(home, /class="coast-print"/);
-  assert.match(home, /<span class="coast-aperture"[^>]*>\s*<\/span>/, 'no bird in the still artwork');
+  assert.doesNotMatch(home, /coast-(?:aperture|grain|emblem)|graphite-horizon/, 'the illuminated centre must not depend on a separate overlay');
   const levels = html.indexOf('id="stage-path"');
   const practice = [...html.matchAll(/<section\b[^>]*>/gi)].find(match => attributes(match[0]).id === 'view-practice');
   assert.ok(levels > 0 && practice && practice.index > levels);
