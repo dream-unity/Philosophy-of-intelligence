@@ -108,7 +108,7 @@ function score(t) {
     +.35*at(34.15,42.9,43.2,50.89)+.65*shine+.7*chorus+.42*coda+.17*ember)*(1-.84*oceanSky);
   return {t,flow:current(t),flight,oceanSky,dawn,section,open,echo,sea,trees,call,reply,reopen,answer,bend,free,end,
     coda,chorus,growth,tilt,storm,flood,rise,
-    moon,glass,night,ember,shadow,shine,bass,air,breath,spray,swell,sun,
+    moon,glass,dusk,night,ember,shadow,shine,bass,air,breath,spray,swell,sun,
     star:at(15.4,18.78,19.3,23.6), roots:at(33,39.64,43.8,50.77),
     mirror:at(44.6,47.89,49.08,53.46), core:at(48.12,50.89,51.35,55.88),
     pine:at(111.06,116.98,119.32,126.98), moss:at(121.92,126.68,127.3,133.42),
@@ -166,6 +166,18 @@ function atmosphere(c,s,q) {
     tint.addColorStop(.73,'#665742b5'); tint.addColorStop(1,'#75675200');
     c.fillStyle=tint; c.globalAlpha=.32*night;
     c.fillRect(0,0,W,599);
+  }
+  // Charcoal twilight follows the second verse only, fading into the
+  // parchment above the player. The horizon holds the last pale light.
+  if(s.dusk>0) {
+    const shade=c.createLinearGradient(0,0,0,595);
+    shade.addColorStop(0,'#211c18');
+    shade.addColorStop(.28,'#372e26ee');
+    shade.addColorStop(.47,'#514334aa');
+    shade.addColorStop(.68,'#332c25c9');
+    shade.addColorStop(1,'#332c2500');
+    c.fillStyle=shade;c.globalAlpha=.79*s.dusk;
+    c.fillRect(0,0,W,595);
   }
   // Only these broad, soft gradients share a small surface. Composite once
   // over the moving coast and keep every etched line on the main canvas.
@@ -732,15 +744,57 @@ const drawTidePine = (() => {
   };
 })();
 
+// The print has one moon. Its position drives both the sky and the water.
+function moonPosition(t) {
+  return 1448-180*step(104,122,t);
+}
+let lunarPlate;
+function engraveMoon() {
+  if(lunarPlate)return lunarPlate;
+  const sheet=document.createElement('canvas');
+  sheet.width=sheet.height=168;
+  const g=sheet.getContext('2d');
+  g.translate(84,84);g.scale(2,2);
+  g.beginPath();g.arc(0,0,39,0,tau);g.clip();
+  const light=g.createRadialGradient(-12,-12,4,0,0,40);
+  light.addColorStop(0,pearl); light.addColorStop(.72,'#f9efd9');
+  light.addColorStop(.94,'#e6d7ba');light.addColorStop(1,'#baaa90');
+  g.fillStyle=light;g.fillRect(-40,-40,80,80);
+  // Broken stipple in the lunar plains, fixed in place even when seeking.
+  for(const [x,y,r,h] of [[-25,-3,10,17],[-12,-14,12,11],[-8,8,9,7],
+    [4,-5,6,8],[12,-13,7,7],[18,-3,10,7],[23,5,6,5],[29,-10,4,5]]){
+    for(let i=0;i<240;i++){
+      const a=i*2.4,d=sqrt(i/240)*(1+.19*sin(3*a+x)+.15*cos(7*a));
+      const u=x+r*d*cos(a),v=y+h*d*sin(a);
+      g.beginPath();g.moveTo(u,v);g.lineTo(u+1.8,v-.75);
+      line(g,wood,.35+.68*frac(i*.39),.12+.22*frac(i*.843));
+    }
+  }
+  for(let i=1;i<86;i++){
+    const a=i*2.4,d=38*sqrt(frac(i*.716)),r=.45+1.75*frac(i*.318)**4;
+    const x=d*cos(a),y=d*sin(a);
+    ring(g,x,y,r,wood,.65,.48,PI,1.8*PI);
+    ring(g,x,y,r,pearl,.8,.96,0,.8*PI);
+  }
+  for(let i=0;i<19;i++){
+    g.beginPath();g.moveTo(-7,22);g.lineTo(-7+26*cos(i*2.4),22+26*sin(i*2.4));
+    line(g,pearl,.54,.55);
+  }
+  disc(g,-7,22,1.9,pearl,1);
+  lunarPlate=sheet;
+  return sheet;
+}
+prepareAt(100.94,engraveMoon);
+
 // Choppy crests travel toward the observer, foreshortened at the far shore.
 // The higher the tide, the farther it climbs over the base of the instrument.
 function water(c,s,q) {
-  const {flow:t,air,night,moon,glass,swell,breath,rise,shine,sun,mirror,flood,chorus,coda}=s;
+  const {flow:t,air,night,moon,swell,breath,rise,shine,sun,mirror,flood,chorus,coda}=s;
   const high=391-62*rise-19*breath-21*flood;
   const amplitude=3+12*swell;
   const path=max(shine,mirror*.58,chorus*.67,coda*.52,s.star*.74);
   const approach=span(s.t,49.08,51.72,52,56.24);
-  const moonX=1395-180*step(104,122,s.t);
+  const moonX=moonPosition(s.t);
   function ridge(x,z) {
     const u=.012*x+12*z-t*1.15;
     return high+204*z*z+amplitude*(.35+.85*z)*
@@ -810,27 +864,10 @@ function water(c,s,q) {
   c.restore();
   if(moon>.001) {
     const ly=197-116*sin(PI*step(103.4,126,s.t));
-    wash(c,moonX,ly,149,147,'#feefd8',.79*moon);
-    disc(c,moonX,ly,34,pearl,.89*moon);
-    // Engraved lunar maria, and a second optical ring caught in the river.
-    c.save(); c.translate(moonX,ly);
-    c.beginPath(); c.arc(0,0,33,0,tau); c.clip();
-    c.beginPath();
-    for(let i=0;i<78;i++) {
-      const x=64*(frac(i*.618)-.5), y=65*(frac(i*.347)-.5);
-      if(sin(x*.18)+cos(y*.18)+.019*x>.37) {
-        c.moveTo(x,y); c.lineTo(x+6+4*sin(i),y-2);
-      }
-    }
-    line(c,'#756752',1.05,.26*moon);
-    c.restore();
-    for(let i=0;i<4;i++) {
-      ring(c,moonX,ly,34+i*(2+4*glass),i%2?pearl:ink,i?1:1.4,(i?.72*glass:.55*moon));
-    }
-    if(glass>.005) {
-      const a=t*1.63, r=34+3*(2+4*glass);
-      spark(c,moonX+r*cos(a),ly+r*sin(a),9,pearl,glass);
-    }
+    wash(c,moonX,ly,162,151,cream,.27*moon);
+    wash(c,moonX,ly,70,70,pearl,.46*moon);
+    c.globalAlpha=moon;
+    c.drawImage(engraveMoon(),moonX-42,ly-42,84,84);
   }
   c.globalAlpha=1;
 }
@@ -913,7 +950,7 @@ function riverLace(c,s,q) {
   const t=s.t;
   const a=span(t,101.2,107.55,116.05,126.9);
   if(!a)return;
-  const mx=1395-180*step(104,122,t);
+  const mx=moonPosition(t);
   const curl=span(t,107.1,111.63,113.41,119.8);
   const shadows=span(t,113.2,117.9,120.2,126.7);
   const reach=.35*step(101.2,108.37,t)+.65*step(105.1,112.59,t);
@@ -923,7 +960,14 @@ function riverLace(c,s,q) {
   // Split the image of the lunar disc into wavelets. The edges pass
   // independently through the shear of each successive line of water.
   if(s.moon>0) {
-    wash(c,mx,my,115,49,'#feefd8',.56*s.moon);
+    wash(c,mx,my,87,70,cream,.37*s.moon);
+    for(let i=0;i<34;i++){
+      const u=i/34,y=383+110*u+sin(t+3*i);
+      const x=mx+(7+21*u)*sin(i*2.4+t*.83);
+      const w=(5+22*u)*(.64+.35*sin(i+t*1.6));
+      c.beginPath();c.moveTo(x-w,y);c.lineTo(x+w,y);
+      line(c,pearl,.85+u,s.moon*.62*(1-u*u));
+    }
     for(let j=0;j<2;j++) {
       c.beginPath();
       for(let i=j;i<21;i+=2) {
@@ -3689,26 +3733,8 @@ function threeWells(c,s,q){
     }
   }
   if(t>99 && t<133){
-    // A moon reflected in the ring. Its shadow traverses a pine cut from
-    // the opposite shore. Splitting the reflected lines gives moving glass.
-    const moon=span(t,99,105.6,115.24,122.83), pine=span(t,106,113.58,121.4,130);
-    const mx=-63+34*step(100,122,t), my=-98-19*sin(PI*step(99,123,t));
-    if(moon){
-      c.save();c.translate(mx,my);c.rotate(-.48);
-      c.beginPath();c.arc(0,0,41,-1.28,1.28,true);
-      c.bezierCurveTo(-26,27,-26,-27,41*cos(1.28),-41*sin(1.28));
-      fill(c,pearl,.95*moon);line(c,ink,2.6,.84*moon);
-      c.clip();c.beginPath();
-      for(let i=0;i<28;i++){c.moveTo(-43,31-i*2.5);c.lineTo(-19,21-i*2.5);}
-      line(c,wood,.83,moon*.77);c.restore();
-      c.beginPath();
-      for(let i=0;i<21;i++){
-        const f=i/21,x=mx*(1-f*.51)+8*sin(1.91*t+i*2.7);
-        const y=71+f*66,w=6+17*(1-f);
-        c.moveTo(x-w,y);c.lineTo(x+w,y+sin(t+i));
-      }
-      line(c,wood,2.78,.57*moon);line(c,pearl,1.67,moon);
-    }
+    // The pine and glass stay in the emblem beneath the open sky.
+    const pine=span(t,106,113.58,121.4,130);
     if(pine){
       c.save();c.translate(83,-54);c.scale(.48,.48);
       const g=step(106,114.9,t);
@@ -3803,7 +3829,7 @@ function paint(c,s,q) {
   const light=step(0,13.11,t);
   atmosphere(c,s,q);
   sky(c,s,q);
-  c.globalAlpha=.25+.75*light;
+  c.globalAlpha=(.25+.75*light)*(1-.6*s.dusk);
   drawRidge(c,s.flow,q,s.rise,s.sun,s.night,s.shadow);
   c.globalAlpha=1;
   headland(c,s,q);
