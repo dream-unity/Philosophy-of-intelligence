@@ -1,10 +1,10 @@
 # Current implementation contract
 
-One manual component serves fourteen shapes and three settings. Circle selects one explicit conceptual relationship (ocean contains boat), even though it has two participants. Half-circle coordinates two distinct conceptual meanings between its participants. The circular frame is not an extra self-loop; object/property lists are not the curriculum. The previous authored quiz, session and laboratory lesson engines are removed; retaining archive data does not require executing them.
+One manual component serves fourteen shapes and three settings. Circle selects one explicit conceptual relationship (ocean contains boat), even though it has two participants. Half-circle coordinates two distinct conceptual meanings between its participants. The circular frame is not an extra self-loop; object/property lists are not the curriculum. The previous authored quiz, session and laboratory lesson engines are removed.
 
 ## Routing and lifecycle
 
-`FormTraining.mount({root, stageId, onStageChange})` returns `{setStage, pause, hasDraft, destroy}`. `#practice/<stageId>` selects a shape; `#studio` forwards to practice. `app.js` owns routing, visibility, the home composition and archive access.
+`FormTraining.mount({root, stageId, onStageChange})` returns `{setStage, pause, hasDraft, destroy}`. `#practice/<stageId>` selects a shape; `#studio` forwards to practice. `app.js` owns routing, visibility and the home composition. The Archive (`#palace`) and Theory (`#philosophy`) routes have been retired. Oscillatory Psiduction still includes memory palace exercises within practice.
 
 One controller owns exercise settings, timer/audio lifecycle, drafts and its store. Stage/exercise changes end the current period. Opening notes, leaving practice or hiding the page pauses it. Drafts are scoped to shape/exercise and kept during the mount, not across reloads. Unfinished writing and accepted unsaved records activate the unload guard. Timers do not resume after reload.
 
@@ -44,10 +44,10 @@ Session fields: `id, stageId, exercise, endedAt, seconds, completed`. Both colle
 
 `data` returns a defensive copy. `save`, `reset`, `reload` return `{ok,error}`. Valid accepted work stays exportable in memory if persistence fails. Before writes, the store checks its saved baseline; conflicting changes block replacement. Corrupt originals remain accessible through `originalRaw`. Reset affects only this key. Reload/reset require deliberate UI handling. Export includes committed private records, not drafts or the clock. No current-practice import is provided.
 
-## Archive and build
+## Retired storage and build
 
-`FormProgress` retains the separate `form.progress.v1` schema, validation and archive controls. Archived active-session content remains inert, without restoration by a lesson engine. Navigation must not rewrite archive bytes. Removing lessons does not authorise deleting user records.
+The site must leave `form.progress.v1` untouched. It no longer reads, writes, exports or deletes those records. The three active practice levels keep their existing storage keys and behaviour.
 
 `FormGeometry` supplies the existing accessible SVGs. `FormModelView.render(model, breathNumber, selectedRelationId)` renders each complete semantic network with numbered roles and optional relationship highlighting. Its high-shape layouts are checked against the geometric meshes. `scripts/prepare-homepage.mjs` renders static shape links and hashes linked assets. `scripts/build.mjs` embeds local resources in application order in both offline filenames. Home artwork and styling remain unchanged.
 
-Checks cover all fourteen routes, three settings and four examples per setting; encoding before retrieval; source/recollection locks; exact N-target isolation; archive preservation; manual readiness; and clock/audio cleanup. Shapes do not claim validated capacities, physiological outcomes or IQ values.
+Checks cover all fourteen routes, three settings and four examples per setting; encoding before retrieval; source/recollection locks; exact N-target isolation; manual readiness; and clock/audio cleanup. Shapes do not claim validated capacities, physiological outcomes or IQ values.

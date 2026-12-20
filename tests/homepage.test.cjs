@@ -114,11 +114,9 @@ test('practice stays hidden below the open horizon and level choices', async () 
   const practice = [...html.matchAll(/<section\b[^>]*>/gi)].find(match => attributes(match[0]).id === 'view-practice');
   assert.ok(levels > 0 && practice && practice.index > levels);
   assert.ok(Object.hasOwn(attributes(practice[0]), 'hidden'), 'the metronome stays hidden even before app startup');
-  for (const id of ['archive-panel','philosophy-panel']) {
-    const panel = [...html.matchAll(/<details\b[^>]*>/gi)].find(match => attributes(match[0]).id === id);
-    assert.ok(panel && panel.index > practice.index, id + ' remains accessible as inline details below the practice');
-    assert.equal(Object.hasOwn(attributes(panel[0]), 'open'), false, id + ' starts collapsed');
-  }
+  assert.doesNotMatch(html, /(?:id="(?:practice-resources|archive-panel|philosophy-panel)"|href="#(?:palace|philosophy)(?:\/|")|src="src\/progress\.js)/);
+  const warning = html.match(/<[a-z][^>]*\bid="module-warning"[^>]*>/i);
+  assert.ok(warning && Object.hasOwn(attributes(warning[0]), 'hidden'), 'module warning starts hidden');
 });
 
 // A fresh HTML response must request fresh assets after a release; otherwise
@@ -509,6 +507,18 @@ test('MSE resumes at the song clock after a delayed fragment instead of playing 
   c.decoded();
   assert.ok(!v.paused);
   assert.equal(c.videos.length,1);
+});
+
+test('the fully buffered final note holds its last frame without a backward seek',async ()=>{
+  const c=camera({mse:true,paused:false,t:duration-1});
+  await new Promise(setImmediate);
+  c.decoded();
+  const v=c.videos[0], seeks=c.seeks.length;
+  c.advance(.89);
+  c.audio.currentTime-=.07;
+  c.event(v,'waiting');
+  assert.equal(c.seeks.length,seeks);
+  assert.ok(c.classes.has('filming'));
 });
 
 test('MSE film supersedes a pending seek when a second scrub evicts its undecoded target',async ()=>{
