@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-e91420fe57ad';
+const CACHE_NAME = 'poi-app-v12-b99ede79a136';
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.

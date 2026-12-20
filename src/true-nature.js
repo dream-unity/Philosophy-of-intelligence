@@ -1094,7 +1094,7 @@ function dial(c,s) {
   c.save(); c.translate(X,Y);
   if(t<43) {
     const a=span(t,8.7,14.5,36,43);
-    wash(c,0,0,37,28,'#dba149',.37*a+.29*star);
+    wash(c,0,0,37,28,'#ddbb83',.20*a+.18*star);
     if(star) {
       // A glint travels in from the shore and pauses in the opening.
       const u=step(15.4,18.78,t), px=mix(-209,-3,u);
@@ -1117,9 +1117,9 @@ function dial(c,s) {
         c.lineTo(x+k,y+2.1*sin(k*.14+v*2)-4*(k/26)**4);
       }
       c.lineTo(x+27,26);c.lineTo(x-27,26);c.closePath();
-      fill(c,'#739794',a*.56);line(c,pearl,2.1,a);
-      ring(c,x,0,20,'#314f55',2.6,a*.52,.55,2.4);
-      ring(c,x,0,19,pearl,2.9,a*.97,3.68,4.52);
+      fill(c,'#87938c',a*.28);line(c,pearl,1.6,a*.87);
+      ring(c,x,0,20,'#52615c',1.8,a*.38,.55,2.4);
+      ring(c,x,0,19,pearl,2.1,a*.76,3.68,4.52);
       disc(c,x+11,10,3.2,pearl,.73*a);
       c.restore();
     }
@@ -3201,8 +3201,8 @@ function armillary(c,s,q) {
       const x=109*side, a=arc*start;
       ring(c,x,0,19.6,copper,1.54,a);
       ring(c,x,0,15.36,dark,1.16,a);
-      disc(c,x,0,8.18,dark,a);disc(c,x,0,6.42,side>0?bronze:skyBlue,a);
-      disc(c,x-2.13,-1.88,2.56,pearl,a);
+      ring(c,x,0,7.3,dark,1.34,a*.72);disc(c,x,0,6.42,side>0?bronze:skyBlue,a*.35);
+      disc(c,x-2.13,-1.88,2.18,pearl,a*.78);
     }
     belt(moonRail,true,true);belt(sunRail,true,false);
     if(body>.001) {

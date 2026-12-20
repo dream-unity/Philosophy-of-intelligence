@@ -167,33 +167,35 @@ body.pwa-offline #site-music-panel { display: none !important; }
     linear-gradient(to right,black 31%,transparent 37.4%,transparent 62.6%,black 69%);
   -webkit-mask-image: var(--paper); mask-image: var(--paper);
 }
-/* The central opening has the same engraved horizon as the side wells.
-   The opaque paper under it remains in place even during image fallback. */
-.coast-aperture {
-  position:absolute; left:49.955%; top:37.35%; width:4.77%; aspect-ratio:1;
+/* The three openings share a horizon at y=252.5 in the original engraving.
+   Keep the opaque backing over the old eye even during image fallback.
+   Only the coastal texture is feathered. All the rim ink stays exposed. */
+.coast-aperture, .coast-grain::before, .coast-grain::after {
+  position:absolute; top:37.35%; aspect-ratio:1;
   transform:translate(-50%,-50%); border-radius:50%; overflow:hidden;
-  background:#f5e8cf; box-shadow:inset 0 0 0 .65px #765b37;
+}
+.coast-aperture {
+  left:49.955%; width:4.77%;
+  --lip:radial-gradient(circle closest-side,black 90%,#000e 94%,transparent 100%);
+  -webkit-mask-image:var(--lip); mask-image:var(--lip);
+  background:linear-gradient(#f2e5cf,#f6ead7 49%,#d7c7b0 50%,#efe2cd);
+}
+.coast-grain { position:absolute; inset:0; pointer-events:none; }
+.coast-aperture::before, .coast-grain::before, .coast-grain::after {
+  content:""; background:var(--print) no-repeat;
+  --edge:radial-gradient(circle closest-side,black 82%,#000b 94%,transparent);
+  -webkit-mask-image:var(--edge); mask-image:var(--edge);
+  opacity:.95;
 }
 .coast-aperture::before {
-  content:""; position:absolute; inset:0;
-  background:var(--print) no-repeat 71.35% 25.08% / 1173.55% 558.06%;
-  opacity:.65;
-}
-.coast-grain {
-  position: absolute; inset: 0; pointer-events: none;
+  position:absolute; inset:0;
+  background-size:1254.483% 596.552%; background-position:72.491% 25%;
 }
 .coast-grain::before, .coast-grain::after {
-  content: ""; position: absolute; top: 37.35%; width: 2.86%; aspect-ratio: 1;
-  transform: translate(-50%,-50%); border-radius: 50%;
-  background: var(--print) no-repeat;
-  background-size: 2332.05% 1108.97%;
-  opacity: .68;
-  -webkit-mask-image: radial-gradient(circle closest-side, black 60%, transparent 100%);
-  mask-image: radial-gradient(circle closest-side, black 60%, transparent 100%);
+  width:2.86%; background-size:1357.463% 645.522%;
 }
-/* Sample 78 units across each shore, with the sea level at the same height. */
-.coast-grain::before { left: 43.98%; background-position: 31.65% 27.13%; }
-.coast-grain::after { left: 55.965%; background-position: 69.33% 27.13%; }
+.coast-grain::before { left:43.98%; background-position:31.3% 25.376%; }
+.coast-grain::after { left:55.965%; background-position:76.3% 25.376%; }
 .coast-stack #site-music-panel { position: relative; margin: 5px auto 6px; }
 @media (min-width:701px) {
   .coast-stack {
@@ -565,7 +567,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         observer.observe(panel);
       })();
     </script><template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=dd0472aebe59"></script>
+      <script src="src/true-nature.js?v=a4067a39e51f"></script>
     </template><script data-online-only>
 (() => {
 'use strict';
@@ -911,7 +913,20 @@ function makeAirPair(print) {
 // wing sweep. The music clock also controls the bird resting in the coda.
 const seaEagle=(()=>{
   const {min,max,abs,hypot,sin,cos,PI}=Math;
-  const rad=PI/180, tau=PI*2, ink='#33251a', paper='#fff4d8', shade='#69482c';
+  const rad=PI/180, tau=PI*2;
+  // Tones sampled from the shaded cliffs, pine, open water and paper.
+  // A separate set of vanes retains the tree's colour in the coda. Each
+  // set is engraved only on first use, including when seeking backwards.
+  const {ink,paper,shade,quill,paint,ellipse}=plumage(
+    '#4b3f2e','#f3e4cd','#756754',[
+      ['#d7c7b0','#958773','#655844'],['#b6a791','#756754','#554835'],
+      ['#e7d7bf','#a69782','#857764'],['#fff2dc','#e7d7bf','#b6a791']
+    ],['#85776494','#453825ad','#fff2dcb0']);
+  const autumn=plumage('#33251a','#fff4d8','#69482c',[
+    ['#ae8958','#694730','#422e22'],['#987448','#4d3524','#30241c'],
+    ['#c69860','#7b5030','#493020'],['#fffbed','#e8d7b5','#ae8659']
+  ],['#99633388','#251707a6','#ffe2a572']);
+
   const unit=x=>min(1,max(0,x));
   const ease=x=>unit(x)**2*(3-2*unit(x));
   const step=(a,b,t)=>ease((t-a)/(b-a));
@@ -958,49 +973,50 @@ const seaEagle=(()=>{
     }
     return lift;
   }
-  // Only individual vanes are cached. Every quill is carried in 3D by
-  // the wrist or ulna, with delayed flex and changing projected length.
-  let plate;
-  function engrave(){
-    const a=document.createElement('canvas');a.width=196;a.height=4*48;
-    const g=a.getContext('2d');
-    for(let row=0;row<4;row++){
-      g.save();g.translate(4,24+48*row);
-      const light=row===3;
-      g.beginPath();g.moveTo(0,0);
-      g.bezierCurveTo(32,-17,94,-24,147,-14);
-      g.quadraticCurveTo(183,-9,186,-3);
-      g.bezierCurveTo(183,8,142,22,68,16);g.quadraticCurveTo(25,14,0,0);
-      const grad=g.createLinearGradient(0,-17,0,17);
-      const colors=[['#ae8958','#694730','#422e22'],['#987448','#4d3524','#30241c'],
-        ['#c69860','#7b5030','#493020'],['#fffbed','#e8d7b5','#ae8659']][row];
-      colors.forEach((col,j)=>grad.addColorStop(j/2,col));
-      g.fillStyle=grad;g.fill();g.lineWidth=2.15;g.strokeStyle=ink;g.stroke();g.clip();
-      for(const sign of [-1,1]){
-        g.beginPath();
-        for(let i=0;i<40;i++){
-          const x=4.6*i;
-          g.moveTo(x,-x*.014);
-          g.quadraticCurveTo(x+12,sign*4,x+31,sign*23);
-        }
-        g.lineWidth=1;g.strokeStyle=light?'#99633388':sign>0?'#251707a6':'#ffe2a572';g.stroke();
-      }
-      g.lineWidth=1.4;g.strokeStyle=light?shade:paper;
-      g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(102,3,181,-3);g.stroke();g.restore();
-    }
-    return a;
-  }
-  function quill(c,row,a,b,w){
-    const dx=b[0]-a[0],dy=b[1]-a[1],length=hypot(dx,dy);
-    if(length<1)return;
-    const k=w/36/length;
-    c.save();c.transform(dx/186,dy/186,-dy*k,dx*k,a[0],a[1]);
-    c.drawImage(plate,0,row*48,196,48,-4,-24,196,48);c.restore();
-  }
   function line(c,color,w){c.lineWidth=w;c.strokeStyle=color;c.stroke();}
-  function paint(c,col,w=1.35){c.fillStyle=col;c.fill();if(w)line(c,ink,w);}
-  function ellipse(c,x,y,rx,ry,col,w=0){
-    c.beginPath();c.ellipse(x,y,rx,ry,0,0,tau);paint(c,col,w);
+  function plumage(ink,paper,shade,rows,hatch){
+    let plate;
+    function engrave(){
+      const a=document.createElement('canvas');a.width=196;a.height=4*48;
+      const g=a.getContext('2d');
+      for(let row=0;row<4;row++){
+        g.save();g.translate(4,24+48*row);
+        const light=row===3;
+        g.beginPath();g.moveTo(0,0);
+        g.bezierCurveTo(32,-17,94,-24,147,-14);
+        g.quadraticCurveTo(183,-9,186,-3);
+        g.bezierCurveTo(183,8,142,22,68,16);g.quadraticCurveTo(25,14,0,0);
+        const grad=g.createLinearGradient(0,-17,0,17);
+        const colors=rows[row];
+        colors.forEach((col,j)=>grad.addColorStop(j/2,col));
+        g.fillStyle=grad;g.fill();g.lineWidth=2.15;g.strokeStyle=ink;g.stroke();g.clip();
+        for(const sign of [-1,1]){
+          g.beginPath();
+          for(let i=0;i<40;i++){
+            const x=4.6*i;
+            g.moveTo(x,-x*.014);
+            g.quadraticCurveTo(x+12,sign*4,x+31,sign*23);
+          }
+          g.lineWidth=1;g.strokeStyle=hatch[light?0:sign>0?1:2];g.stroke();
+        }
+        g.lineWidth=1.4;g.strokeStyle=light?shade:paper;
+        g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(102,3,181,-3);g.stroke();g.restore();
+      }
+      return a;
+    }
+    function quill(c,row,a,b,w){
+      const dx=b[0]-a[0],dy=b[1]-a[1],length=hypot(dx,dy);
+      if(length<1)return;
+      if(!plate)plate=engrave();
+      const k=w/36/length;
+      c.save();c.transform(dx/186,dy/186,-dy*k,dx*k,a[0],a[1]);
+      c.drawImage(plate,0,row*48,196,48,-4,-24,196,48);c.restore();
+    }
+    function paint(c,col,w=1.35){c.fillStyle=col;c.fill();if(w)line(c,ink,w);}
+    function ellipse(c,x,y,rx,ry,col,w=0){
+      c.beginPath();c.ellipse(x,y,rx,ry,0,0,tau);paint(c,col,w);
+    }
+    return {ink,paper,shade,quill,paint,ellipse};
   }
   function outline(c,points){
     c.beginPath(); for(const p of points)c.lineTo(p[0],p[1]);c.closePath();
@@ -1018,14 +1034,14 @@ const seaEagle=(()=>{
     c.lineTo(6-3*turn,21);c.lineTo(0,17);c.lineTo(-6-3*turn,21);c.lineTo(-9,12);
     c.lineTo(-14-3*turn,17);c.lineTo(-15,7);c.lineTo(-20-4*turn,10);c.closePath();
     const neck=c.createLinearGradient(-16,11,10,-18);
-    neck.addColorStop(0,'#c09f73');neck.addColorStop(.54,paper);neck.addColorStop(1,'#fffdf0');
+    neck.addColorStop(0,'#b6a791');neck.addColorStop(.54,paper);neck.addColorStop(1,'#fff2dc');
     paint(c,neck,1.65);
     c.beginPath();
     for(let j=0;j<9;j++){
       const a=-14+j*3.25;
       c.moveTo(a,4+sin(j*31));c.quadraticCurveTo(a-2*turn,10,a-6*turn,12+3*cos(j*66));
     }
-    line(c,'#9a7857',.9);
+    line(c,'#958773',.9);
     for(const d of [-1,1]){
       const visible=1-step(.3,.71,d*turn);
       if(!visible)continue;
@@ -1033,16 +1049,16 @@ const seaEagle=(()=>{
       c.scale(visible,1);
       const x=0,y=0;
       c.beginPath();c.moveTo(x-6*d,y+1);c.lineTo(x+7*d,y-3);c.lineTo(x+2*d,y+3);c.closePath();paint(c,ink,.4);
-      ellipse(c,x,y+.9,2.35,2.2,'#d59938');ellipse(c,x+.58,y+.7,1.37,1.45,ink);
+      ellipse(c,x,y+.9,2.35,2.2,'#b6a791');ellipse(c,x+.58,y+.7,1.37,1.45,ink);
       c.beginPath();c.moveTo(x-6*d,y-.3);c.lineTo(x+8*d,y-4.5);line(c,shade,1.4);
       c.restore();
     }
     c.translate(14*turn,0);if(turn<0)c.scale(-1,1);
     c.beginPath();c.moveTo(-6,4);c.quadraticCurveTo(0,17,6+6*profile,5+5*profile);
-    c.lineTo(5,3);c.closePath();paint(c,'#b67928');
+    c.lineTo(5,3);c.closePath();paint(c,'#756754');
     c.beginPath();c.moveTo(-7,4);c.quadraticCurveTo(-3,-6,5,-2);
     c.quadraticCurveTo(10+12*profile,3,13*profile,13);
-    c.quadraticCurveTo(11*profile,6,-7,4);paint(c,'#e9ac43');
+    c.quadraticCurveTo(11*profile,6,-7,4);paint(c,'#c6b7a0');
     ellipse(c,2,1.5,1.3,.75,ink);
     c.beginPath();c.moveTo(1,0);c.quadraticCurveTo(5+9*profile,2,2+12*profile,6);line(c,paper,1);
     c.restore();
@@ -1068,7 +1084,7 @@ const seaEagle=(()=>{
       c.rotate(bank);c.scale(1,.26+gap*.58);
       const span=245-156*fold;
       const shadow=c.createRadialGradient(0,0,0,0,0,span);
-      shadow.addColorStop(0,'#422710');shadow.addColorStop(1,'#42271000');
+      shadow.addColorStop(0,'#554835');shadow.addColorStop(1,'#55483500');
       c.globalAlpha=.43*step(0,.095,gap)*(1-step(.18,.61,gap));
       c.fillStyle=shadow;c.fillRect(-span,-span,2*span,2*span);c.restore();
     }
@@ -1103,7 +1119,7 @@ const seaEagle=(()=>{
           wristZ-amount*(u*127-12+fold*(130-82*u)));
       }
       outline(c,[root,elbow,end,fingerTip(1,.58),fingerTip(5,.62),fingerTip(9,.88),arm(1,.9),arm(.5,.85),arm(0,.81)]);
-      paint(c,'#503823');
+      paint(c,'#756754');
       for(let j=9;j>=0;j--){
         const a=arm(1-.13*j/9,.55*j/9);
         quill(c,1,a,fingerTip(j),(j<3?16:21)*(1-.42*fold));
@@ -1122,7 +1138,7 @@ const seaEagle=(()=>{
       c.beginPath();c.moveTo(root[0],root[1]);
       c.quadraticCurveTo((root[0]+elbow[0])/2,root[1]-6,elbow[0],elbow[1]);
       c.quadraticCurveTo((elbow[0]+end[0])/2,end[1]-7,end[0],end[1]);
-      line(c,ink,6.8);line(c,'#bb935a',3.6);line(c,paper,1.08);
+      line(c,ink,6.8);line(c,'#c6b7a0',3.6);line(c,paper,1.08);
     }
     wing(-near);
     const hip=project(0,3,-72),nape=project(0,-5,29);
@@ -1130,7 +1146,7 @@ const seaEagle=(()=>{
     c.save();c.translate(nape[0],nape[1]);
     c.rotate(Math.atan2(hip[1]-nape[1],hip[0]-nape[0])-PI/2);
     const belly=c.createLinearGradient(-28,0,27,0);
-    belly.addColorStop(0,'#39291e');belly.addColorStop(.49,'#86603d');belly.addColorStop(1,ink);
+    belly.addColorStop(0,'#655844');belly.addColorStop(.49,'#a69782');belly.addColorStop(1,ink);
     c.beginPath();c.moveTo(-18,-9);c.bezierCurveTo(-39,7,-24,reach,-8,reach+8);
     c.lineTo(10,reach+8);c.bezierCurveTo(27,reach,35,3,18,-9);c.closePath();
     paint(c,belly,1.8);c.clip();
@@ -1140,7 +1156,7 @@ const seaEagle=(()=>{
         const x=j*6+(r%2)*3,y=r*(reach+1)/8;
         c.moveTo(x-3,y);c.quadraticCurveTo(x-1,y+8,x+3,y+.5);
       }
-      line(c,'#d8b37b',.85);
+      line(c,'#e7d7bf',.85);
     }
     c.restore();
     wing(near);
@@ -1151,6 +1167,7 @@ const seaEagle=(()=>{
   // Composite all the engraved strokes once so they dissolve as one shape.
   let miniature;
   function perch(c,t,branchReady){
+    const {ink,paper,quill,paint,ellipse}=autumn;
     if(!miniature){
       const tile=document.createElement('canvas');
       tile.width=tile.height=352;
@@ -1231,7 +1248,6 @@ const seaEagle=(()=>{
 
   return function eagle(c,t,q,branchReady=true){
     if(t<=2.615 || (t>=4.4 && t<=270.25) || t>=276.1)return;
-    if(!plate)plate=engrave();
     if(t>270.25){perch(c,t,branchReady);return;}
     const k=track(pass.path,t),z=k(3);
     c.save();
@@ -1249,7 +1265,34 @@ function makeMirrors(print) {
   const {cos,sin,min,max,PI}=Math;
   const scale=print.naturalWidth/1819;
   function smooth(x){x=min(1,max(0,x));return x*x*(3-2*x);}
-  return function mirrors(c,t) {
+  // Short, broken reflections in the lower halves of the three openings.
+  // Compute each chord inside the bevel so no stroke can mask the pen line.
+  const openings=[[800,23],[909,40],[1018,23]];
+  function water(c,t,s){
+    const flow=s ? s.flow+.37*(t-s.t) : .37*t, swell=s?.swell ?? 0;
+    c.save();
+    for(let tone=0;tone<2;tone++){
+      c.beginPath();
+      for(const [x,r] of openings){
+        const n=r>24?9:5;
+        for(let j=0;j<n;j++){
+          const a=x*.027+j*2.39+flow*(2+.17*j);
+          const y=(j+1+.27*sin(a))*(r-3)/(n+1);
+          const span=Math.sqrt(r*r-y*y);
+          const w=span*(.17+.08*cos(a*1.47));
+          const mid=x+(span-w)*.86*sin(a*.63+j);
+          const h=252.5+y+tone*.85;
+          c.moveTo(mid-w,h);
+          c.quadraticCurveTo(mid,h+(.66+.36*swell)*sin(a),mid+w,h+.36*cos(a));
+        }
+      }
+      c.globalAlpha=(tone ? .52 : .21)*(1-.63*(s?.storm ?? 0));
+      c.strokeStyle=tone?'#fff2dc':'#756754';c.lineWidth=tone?1.16:.83;c.stroke();
+    }
+    c.restore();
+  }
+  return function mirrors(c,t,gust,q,s) {
+    water(c,t,s);
     // During the opening, two small curved mirrors scan the headwater
     // and its destination. They empty as rain gathers in the brass cups.
     if(t>=22)return;
@@ -1263,10 +1306,10 @@ function makeMirrors(print) {
       const r=(j?95:66)+19*cos(.32*t+j);
       c.save();
       c.beginPath();c.arc(cx,252,24,0,2*PI);c.clip();
-      c.globalAlpha=.39*alpha;
+      c.globalAlpha=.19*alpha;
       c.drawImage(print,(sx-r)*scale,(sy-r)*scale,2*r*scale,2*r*scale,cx-25,227,50,50);
       c.beginPath();c.arc(cx,252,21,3.36+.09*sin(t),4.6+.24*sin(.8*t));
-      c.lineWidth=1.35;c.globalAlpha=.48*alpha;c.strokeStyle='#fffcee';c.stroke();
+      c.lineWidth=1.15;c.globalAlpha=.34*alpha;c.strokeStyle='#fff2dc';c.stroke();
       c.restore();
     }
   };
@@ -1622,7 +1665,7 @@ function attach(audio,frame) {
     const s=music?.score(media);
     const gust=.65+.14*sin(t*1.31)+.11*cos(t*.45)+.08*sin(t*2.7)+.41*(s?.wind??.14);
     const surge=s?.swell??0;
-    for(const draw of layers) draw(c,t,gust,quality);
+    for(const draw of layers) draw(c,t,gust,quality,s);
     const depth=.54+.46*(1-exp(-.64*t));
     c.globalAlpha=depth;
     currents(c,t,gust,quality,surge);
