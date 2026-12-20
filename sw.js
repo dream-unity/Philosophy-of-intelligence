@@ -1,13 +1,13 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-2330cdd807ec';
+const CACHE_NAME = 'poi-app-v12-614e199fed84';
 const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/src/entry-base.css?v=a32c6f9672e2',
+  '/src/entry-base.css?v=5bf06a5a15c3',
   '/src/entry-practice.css?v=c313c8b3dff3',
   '/src/entry-core.js?v=a5abd8accb05',
   '/src/training.js?v=96fe8a1da29d',

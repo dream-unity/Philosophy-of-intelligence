@@ -48,7 +48,6 @@ body[data-view="journey"] .skip-link { display: none; }
 .portal-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100svh; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) max(12px, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px); }
 .site-music { width: min(292px, calc(100% - 24px)); min-height: 0; margin: 12px auto 0; }
 #site-music-panel { width: min(316px, 92vw); margin: 6px auto; }
-.portal-visual > #site-music-panel { align-self: center; flex-shrink: 0; margin-inline: 0; }
 #site-music-panel .site-music { width: 100%; margin: 0; }
 .music-player-window {
   position: relative; min-height: 80px; color: #392e20;
@@ -532,14 +531,12 @@ body[data-view="practice"] .site-header{padding-top:12px;padding-bottom:12px}
 .training-page-symbol svg{display:block;width:100%;height:100%}
 
 </style>
-    <style data-form-source="src/landing.css?v=a060d4078c34">
+    <style data-form-source="src/landing.css?v=33412dbdf484">
 .site-music-panel>summary{display:none}
 body[data-view="practice"] .site-music-panel{width:min(1080px,90%);margin:0 auto}
 body[data-view="practice"] .site-music-panel>summary{display:list-item;cursor:pointer;font-size:13px;color:var(--muted);padding:8px 0;min-height:36px}
 body[data-view="practice"] .site-music-panel .site-music{margin-top:0;margin-bottom:8px}
 
-/* Original artwork and portal composition from the owner's dream-unity/one.
-   Matching paper covers the lettering in the source artwork. */
 :root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
 body { background: #ebe4d5 url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iMjY4IiBoZWlnaHQ9IjI2OCIgdmlld0JveD0iMCAwIDI2OCAyNjgiPgogIDwhLS0gVXNlci1zdXBwbGllZCBwYXBlciBzYW1wbGUsIGRpc3BsYXllZCBhdCBpdHMgb3JpZ2luYWwgMTM0cHggc2l6ZS4KICAgICAgIE1pcnJvcmVkIG5laWdoYm91cnMgc2hhcmUgaWRlbnRpY2FsIGVkZ2UgcGl4ZWxzIGZvciBhIHNlYW1sZXNzIHJlcGVhdC4gLS0+CiAgPGRlZnM+CiAgICA8aW1hZ2UgaWQ9InBhcGVyIiB3aWR0aD0iMTM0IiBoZWlnaHQ9IjEzNCIgeGxpbms6aHJlZj0iZGF0YTppbWFnZS93ZWJwO2Jhc2U2NCxVa2xHUmhZSUFBQlhSVUpRVmxBNElBb0lBQURRTmdDZEFTcUdBSVlBUGhVS2hFR2hCQTBBQkFCUkxTZU4vWXhrVEZrRlo3MnZwZlRIL1cvL1hGVXVEbkdXdm9BMUFIUy9Vc0RqenZhWVpiKzY0WUVsRXZudFRlaHpJeUFwR3R3QmswUGF2QWhLU3RSUGVYZ3h6UHJZaGxObG9BcW0ySjBtVXlYdlJ5bnZBTk5KeVhwTGFSYytGMkE2NkdzTWJYQ21PdDA4cGRTY3dZbjZBcnhMOW83amh0Rk9pc0ZxN1hxZ0crUzk5S0ZmTDc1anpKd05mcjdRTkNrcVVNc3RCdHZ5bjFvTmh6MjNEMnhBenphNHphSDJrWUtzQ2dDMGFJZ0tFb09kdm45Ukp0TUNDT3JkUVUzRG5HM3BiZi96V3JIN2g3TFAwUmVyOVFhcU0zM25JZWNOcFZqTXhlam43YlBkU1c2Yi9jcTVLWlprQXlHalFxU1Z5eGY2NUdicGtlR0RxVDVXOHBOUjRXS0FCZ2l3bzBYSStlK0pYblZ3U1FtT0tOZFlKOWtma0ZiaUhobmMyMXF1S3lnNkdhOHUxdkhhc0ZsbXB2TU45cHViNzRPeXdsWTRlVXIrbHpWaUhMOFdCczNhYzA0aDFiNi81bnVPVlVvVDhGMHAxQUtBMFJhaXpjR2gxLzBzK3VhblluUUladU50Tm5DaTNTU2l2WFBiR2hNRDNhU0J6QnlWZENhdUJuUWd0SmdIOUVuTzZXY01wb2lEOVNVYWVrdnZMd0o4MVpoTXdKUzlwSjZqMFk3Y2E3SlVBWExxL2NCbnpBQUEvdi8rVkNacEFwMEdGa2Z4MEV3aStFLzRQLzYyK2N1K2hReGZ5T0VDdkYraGpRUkJKa1ltQU5EUjBZWGlBZGtOVjR3a1hBVU1SdmJlMFJpYkRBTFYvTmRXZWNBNDQ5M1pPQnZnWXA4ZGNhOUpBcEgzT3NNVFdla210bmpuUlA3ZjhEd21iemNRZ0ZlMlJteklLOHIyRWdHQ1o2V3NRTlVCZHJNZ2U0TFVaemhMenUvRDIrRk1kUW9RTFJsdzYvNGVWQ1FHQlpDUGQwSGI2WTZDalUvbXZvQ0IraFBSeEkrK29PSnBtTlBrUkVydDhTZVB5dDBHZnlOZm0wbUw0Z2VTRUhDeW5pNkE1YTB2MWRuZk5wMWdMbWs5WlFhS0NPTWpJUFp3TEhMUGtkTFkyU3N6TmM0cDd3TFJMcTUzRysxQ1NXbEVWUTE0NE9QUmorbVBsb25HUUFrNzlSZVUvcVNkTjRhR1ZmUmVoRjdUcXAzUGtyMmg5S2s2WUlJcWI4UVdKSUhENVh0c0ZIdTk2WUxkUDFCc0IxKy9Pems5MGxxYWY4U0tJVTFkenZNcXJBVHZuMXBRc1FRR0xqbUdySXM4cVMxd0E5ZnI4bkNzVGRUMjFub1dycEJvYW9scW1lem5OS1JZN2tZR1BIUFNVQXphbXVZZGZ1OFJwQUE5NVppZFFSc2tMcVdXYm9nMEJkQVoxMXZNTXhUK2RWTURyNE9tOTQzWnltNUh0Y1JJcGNsR1c5ZmpXdE9hdldJVVloeFFleVppM1V2Nk9BRkJZckxoZlg3RVRSR0hmUENCQUxFRFYxSWlWdzFHd0hkTVVOc3lmMnkxV0JhUW5qUlFTeUtDOHo0RFpZemFKajdkOTRqQ2xiVGd2VEZEZmNUMmlzT1lrU3BhTm9VZWlYRVcrU1lSc0NxTWtQamtkTEt3TGtWamdqbUJJMmpZa0c5aHJmWHFNZDhpNks2d0VDUVd6dFlSSmZ0OFpyMzdZZUEzcS9nOHd1RDl3Q3dVd29rdWVwQnFJN2hhM0tGVEhHdUEybjFWOWdPaGNUcFJhdFRKUlYvSDhPWG80djB3RThTOTg4QTNHalVSazlGaE5jYUdNVHdNdG10NkwrckxBWDljV0NTTnlZWlFZRXEvUmM3NkRyWk9HSUxpZlRxOGFxeUt0TURvOEluQzRaaCs5WWZuVFRSZDBDUjN3MVc4cEh2K2tLMGZqTVZzWkZ3aXRMTWZJcDhFb1BBRm9DZkZWU3ZGc0NoYWpROVhGYVJtcUVjZC85bnUzckx0VHRMZmdTd0ozQUU5SFB4UFhnd0RZOTIrQTZ0b2syTjZiYnNsZE5ZaGlTTVhJN1F1WXQ2QWJMNGVLMnNud01HVmZ4bnhzOVU1dStVb3FJbTNiak1TWWJxNUNKekp3WXlDSitmY1I4TDZCbU9xYWNuS1kvM2YvcVZaWDNmdXJpMjB3RklCM3hOa2kreXdTZzBkRU51dXNGeUVvdVU2Rk9jc1AzYmloYStWL3gzWkpyWEVTdVRBU3Vmb1ArdXpzVy90ZW5WbXd2ZFc5ek5aNkpGZzJCc0R1bVhpWmsvZmQ0K2xPcXpDRlhFYXdGc2FTTEFCQUNIMDhhMWNpdUQ4UlVMQUdjSDdHV1p1YlBFVHFYQkFvWWNoczZ6bklsQVVDWG1Eem1hUStHWlhjbmNWWFM5a0dnaFhDaWhzbWxNU092NU1Sc212bHp5US9kTlJhSW1PZC9aV2h3VXgyV25ZOXdvSmUvMzVzalhCdE5pZUovOWwwcS9mUGNOOEZGZVRJRW13N0dnTTJONzhWVHo0ckFHcU10WmppS3VHL2Y1di9rUmZPVDhMOXAweE55TkoycVlxREIvQTB6NGtKYnh0c0dBSXN5SnkzcHRCV29zRzFlbE9BWUlaUnF4bDV5bDBrODgvZmpsaUJ2VUUvdTNycGZiZDdtWkZHZXUvL1lKU3FJZ05HQnNUZW9XanMvLzFHRmpkbDVXRyswUXM3M1R4UXM2Z2tKTGMxZTlGeHpyc2VROXdNU2g2M3Y4bndpNGpUK1dPTm03VlNFOVlMSmRhaDk5bVprbllNTU02djRRM1dJVHJqaWZZRDlVQUgxNTZ1Y1ZvNnY5eDNhQVpMY1lUUW8wbVVPVzJDVmtXcFhDV2lmZHpkZ05PR1BPVmJreTRreGg2dk5PVFcrNlRDakFkbWlubVB4R0RXK3FpTk9HaGNjeUwwT050NlJQdExzUWFTSHdUanBaR2pxaWVGZ1JEQWtzd1RpanlxaEhldzA0Uit3VzJ2SlpNazJnQ0FveXl2UjArU1RGUVliWmVMTEpMa2s0YWVIakpSbmhqY2Q2bXkvWHVlMlZ5R3NoT1VqSFFkN0xpU3duZVRkQ0lYcmhjNnZHOEZ1cFBVY2dvSWJiQUMvYm1MMTNCU0VrNldjVHIrekl2N2k2TndWL3JVOFlnZ1dCTnlEMVVtRURNYTFzazZqT3RPaGNVTmVqYnJaalhDNXcyZzRCWU9iZG1NYVE5Ym5UcmNFZFRoV2xWRG0zQThqdnM4UWh3T0htZFBGd0RkOEVLaDRCTG94RUFaREtYQlp3ZEdzSlhUMXpaclk2Uk5xUVlBRGlMTVAvdkEwVTdDNzZ1aGZmRGg5M3c1ZXhnNFRUalNwd29KZXVjNFFQNXFFVEl1RFc3YUJVaUNYZ1ZqNEU0TEZGby82aktzaTYzNFJ6dUE0ZVF4VHNQeWtrSUEwb0VxNWh4dXpieHhaZ3NrdHkrd2R4YWE4RExhS1FEU2xoWVdOSFRmemJ6aHQya3ZoU2hWVk83OFBrcXl4aTFyR2x5WW1hYkJLcmVTSkNxaThCbk1wRE94ejBkcmhRQUFBQT0iIC8+CiAgPC9kZWZzPgogIDx1c2UgeGxpbms6aHJlZj0iI3BhcGVyIiAvPgogIDx1c2UgeGxpbms6aHJlZj0iI3BhcGVyIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyNjggMCkgc2NhbGUoLTEgMSkiIC8+CiAgPHVzZSB4bGluazpocmVmPSIjcGFwZXIiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMjY4KSBzY2FsZSgxIC0xKSIgLz4KICA8dXNlIHhsaW5rOmhyZWY9IiNwYXBlciIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjY4IDI2OCkgc2NhbGUoLTEgLTEpIiAvPgo8L3N2Zz4K") repeat; background-size: 268px 268px; }
 body::before, body::after { display: none; }
@@ -549,36 +546,7 @@ body[data-view="journey"] .skip-link { display: none; }
 #view-journey { max-width: none; padding: 0; }
 #view-journey[hidden] { display: none !important; }
 .portal-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100svh; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) max(12px, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px); }
-.portal-artwork { position: relative; isolation: isolate; pointer-events: none; container-type: inline-size; flex: none; width: min(100%, calc(100vh - 172px), 1254px); width: min(100%, calc(100svh - 172px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 1254px); aspect-ratio: 1; }
-/* A small copy of the artwork fills the reserved square while the full engraving arrives. */
-.portal-image { background: center / 100% 100% no-repeat url("data:image/webp;base64,UklGRqADAABXRUJQVlA4IJQDAACQFQCdASpgAGAAPuVopk4pJqQiKrldqSAciWkAEhKe/GLFsqRJk3K9PBewxvTumN/Xhd8OT2WYiGU5b6FvEb1q9v5AXXR/pjc1a6djhnwrLJUA7t2sZgAmPv5B1MenV8HULTe9dt21EDl9NAp/3OOwuPtvjL6DHgmXJRrkcSwxPba01CD2ZQakUdSwIynsx3dKIJnITTd20q/FQFGX+MWmJYx8bRjrY/PSUNCQ84XfHteTyFgAAP7z0Xv0Hxcth623avlCTM25HzDK5hzEnUsJv284FosaLyOWnNIIfDMXzsl5NhDXo/OGFjSmT6cXZ2MjhfKNUCWMEaKRKaZgtTaIwc6ABmZPDVxT+HskKSotlogV4d8KNtBbZ1M2u4XjNhVuLoogc3tUHxoxz8CnvUhCC+d9eidAyIuMsdFA2ag1uFkXm3qHTMNjijFkxyI4n3idCkkQHsJVpKRmkXAEwaeEi6Ggnv5mIQBU/Bp/OwWF5eEE/7o9kn2CC/6Ci5mai7/RyQ6B8tuuC3C3wnKcPeY6sPyDwlzrdRlhlKUm+HQv1dVh77ovikQ3REg/E2W0pueHfT7BuTep+2cFc514yoXRJ7DxAH12qdq0pDQqqcrmvoce29m40cu1ZrnleUqW1kf6Hl06nGNOF3VNYrVvjIwotjBP3SgHyPlKpm4zK/JKfXuWNK+1QAIoj2v96/TV9dWf5ERQXl61EQFC7vHsptYmGqi5R6jEZ7T0m+RR6TwFJw1YNeVlQQoK/6GeOJ6wCH7R1QkiNFFsIZBpfJXyZm4nhPjpWhZHO1LXmRLatGM+VURJYFNsCDeJSR2cY7i3NoHoIblKBRsBd6wcT1dvFWO3fjs0Wd2qq3wTJHLdsk6JVFC9kP0XJi+mguI69gvS5VfRC5Bj5WNmDcqKh600MsExvsKbWS0lCkvGebR+4W12RYR/xxj5MwG7zfV02Nuh1BliFxGYv/h46y8K33EnkceaixB7KyMtvZ98ZSgbNpMiy+1GhREY6UNGuxYXT2Rj0zRfjVpD5BlxxQDlpXNRh+QdBwtwOAS0cQ2VYX+5fMm81AxNuvy2gxrv1ZH84NnvPz9AYpacQ/lYNwyEo/YIWvjZPESGyjbAlHCdN0qfr3kvB2OT/0e5J4VrYWfNBcvNjVxpJqQxl4NInz+tGEKqJ8FuqgWyYxvW2Mo7DnZZWsyg3+U97dJ308f8FaITYEE6oOXk4AAA"); display: block; width: 100%; height: auto; aspect-ratio: 1; user-select: none; pointer-events: none; -webkit-mask-image: linear-gradient(to right, transparent, #000 2%, #000 98%, transparent); mask-image: linear-gradient(to right, transparent, #000 2%, #000 98%, transparent); }
-.portal-title { position: absolute; left: 50%; top: 6.060606%; transform: translate(-50%, -50%); z-index: 3; width: max-content; margin: 0; padding-left: .3em; color: #2b271f; font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; font-size: clamp(10px, 1.65cqw, 22px); font-weight: 600; line-height: 1.2; letter-spacing: .3em; text-shadow: 0 1px 0 rgb(255 253 243 / 65%); text-transform: uppercase; white-space: nowrap; }
-.portal-title::before, .portal-title::after { content: ""; position: absolute; top: 50%; width: 2em; height: 1px; background: linear-gradient(to right, transparent, #8b795c); }
-.portal-title::before { right: calc(100% + .85em); }
-.portal-title::after { left: calc(100% + .85em); transform: rotate(180deg); }
-.portal { position: absolute; left: var(--x); top: var(--y); width: var(--diameter); height: var(--diameter); min-width: 44px; min-height: 44px; transform: translate(-50%, -50%); border-radius: 50%; clip-path: circle(50%); background: transparent; }
-.portal-card { margin: 0; padding: 0; border: 0; color: inherit; font: inherit; text-decoration: none; pointer-events: none; }
-.portal--machine { --x: 28.229665%; --y: 50%; --diameter: 20.414673%; z-index: 2; }
-.portal--unity { --x: 49.920255%; --y: 48.165869%; --diameter: 29.665072%; z-index: 2; }
-.portal--maker { --x: 71.69059%; --y: 50%; --diameter: 20.414673%; z-index: 2; }
-.portal-caption { position: absolute; left: 50%; top: 50%; display: grid; place-content: center; width: 50.78125%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: #ebe4d5 url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iMjY4IiBoZWlnaHQ9IjI2OCIgdmlld0JveD0iMCAwIDI2OCAyNjgiPgogIDwhLS0gVXNlci1zdXBwbGllZCBwYXBlciBzYW1wbGUsIGRpc3BsYXllZCBhdCBpdHMgb3JpZ2luYWwgMTM0cHggc2l6ZS4KICAgICAgIE1pcnJvcmVkIG5laWdoYm91cnMgc2hhcmUgaWRlbnRpY2FsIGVkZ2UgcGl4ZWxzIGZvciBhIHNlYW1sZXNzIHJlcGVhdC4gLS0+CiAgPGRlZnM+CiAgICA8aW1hZ2UgaWQ9InBhcGVyIiB3aWR0aD0iMTM0IiBoZWlnaHQ9IjEzNCIgeGxpbms6aHJlZj0iZGF0YTppbWFnZS93ZWJwO2Jhc2U2NCxVa2xHUmhZSUFBQlhSVUpRVmxBNElBb0lBQURRTmdDZEFTcUdBSVlBUGhVS2hFR2hCQTBBQkFCUkxTZU4vWXhrVEZrRlo3MnZwZlRIL1cvL1hGVXVEbkdXdm9BMUFIUy9Vc0RqenZhWVpiKzY0WUVsRXZudFRlaHpJeUFwR3R3QmswUGF2QWhLU3RSUGVYZ3h6UHJZaGxObG9BcW0ySjBtVXlYdlJ5bnZBTk5KeVhwTGFSYytGMkE2NkdzTWJYQ21PdDA4cGRTY3dZbjZBcnhMOW83amh0Rk9pc0ZxN1hxZ0crUzk5S0ZmTDc1anpKd05mcjdRTkNrcVVNc3RCdHZ5bjFvTmh6MjNEMnhBenphNHphSDJrWUtzQ2dDMGFJZ0tFb09kdm45Ukp0TUNDT3JkUVUzRG5HM3BiZi96V3JIN2g3TFAwUmVyOVFhcU0zM25JZWNOcFZqTXhlam43YlBkU1c2Yi9jcTVLWlprQXlHalFxU1Z5eGY2NUdicGtlR0RxVDVXOHBOUjRXS0FCZ2l3bzBYSStlK0pYblZ3U1FtT0tOZFlKOWtma0ZiaUhobmMyMXF1S3lnNkdhOHUxdkhhc0ZsbXB2TU45cHViNzRPeXdsWTRlVXIrbHpWaUhMOFdCczNhYzA0aDFiNi81bnVPVlVvVDhGMHAxQUtBMFJhaXpjR2gxLzBzK3VhblluUUladU50Tm5DaTNTU2l2WFBiR2hNRDNhU0J6QnlWZENhdUJuUWd0SmdIOUVuTzZXY01wb2lEOVNVYWVrdnZMd0o4MVpoTXdKUzlwSjZqMFk3Y2E3SlVBWExxL2NCbnpBQUEvdi8rVkNacEFwMEdGa2Z4MEV3aStFLzRQLzYyK2N1K2hReGZ5T0VDdkYraGpRUkJKa1ltQU5EUjBZWGlBZGtOVjR3a1hBVU1SdmJlMFJpYkRBTFYvTmRXZWNBNDQ5M1pPQnZnWXA4ZGNhOUpBcEgzT3NNVFdla210bmpuUlA3ZjhEd21iemNRZ0ZlMlJteklLOHIyRWdHQ1o2V3NRTlVCZHJNZ2U0TFVaemhMenUvRDIrRk1kUW9RTFJsdzYvNGVWQ1FHQlpDUGQwSGI2WTZDalUvbXZvQ0IraFBSeEkrK29PSnBtTlBrUkVydDhTZVB5dDBHZnlOZm0wbUw0Z2VTRUhDeW5pNkE1YTB2MWRuZk5wMWdMbWs5WlFhS0NPTWpJUFp3TEhMUGtkTFkyU3N6TmM0cDd3TFJMcTUzRysxQ1NXbEVWUTE0NE9QUmorbVBsb25HUUFrNzlSZVUvcVNkTjRhR1ZmUmVoRjdUcXAzUGtyMmg5S2s2WUlJcWI4UVdKSUhENVh0c0ZIdTk2WUxkUDFCc0IxKy9Pems5MGxxYWY4U0tJVTFkenZNcXJBVHZuMXBRc1FRR0xqbUdySXM4cVMxd0E5ZnI4bkNzVGRUMjFub1dycEJvYW9scW1lem5OS1JZN2tZR1BIUFNVQXphbXVZZGZ1OFJwQUE5NVppZFFSc2tMcVdXYm9nMEJkQVoxMXZNTXhUK2RWTURyNE9tOTQzWnltNUh0Y1JJcGNsR1c5ZmpXdE9hdldJVVloeFFleVppM1V2Nk9BRkJZckxoZlg3RVRSR0hmUENCQUxFRFYxSWlWdzFHd0hkTVVOc3lmMnkxV0JhUW5qUlFTeUtDOHo0RFpZemFKajdkOTRqQ2xiVGd2VEZEZmNUMmlzT1lrU3BhTm9VZWlYRVcrU1lSc0NxTWtQamtkTEt3TGtWamdqbUJJMmpZa0c5aHJmWHFNZDhpNks2d0VDUVd6dFlSSmZ0OFpyMzdZZUEzcS9nOHd1RDl3Q3dVd29rdWVwQnFJN2hhM0tGVEhHdUEybjFWOWdPaGNUcFJhdFRKUlYvSDhPWG80djB3RThTOTg4QTNHalVSazlGaE5jYUdNVHdNdG10NkwrckxBWDljV0NTTnlZWlFZRXEvUmM3NkRyWk9HSUxpZlRxOGFxeUt0TURvOEluQzRaaCs5WWZuVFRSZDBDUjN3MVc4cEh2K2tLMGZqTVZzWkZ3aXRMTWZJcDhFb1BBRm9DZkZWU3ZGc0NoYWpROVhGYVJtcUVjZC85bnUzckx0VHRMZmdTd0ozQUU5SFB4UFhnd0RZOTIrQTZ0b2syTjZiYnNsZE5ZaGlTTVhJN1F1WXQ2QWJMNGVLMnNud01HVmZ4bnhzOVU1dStVb3FJbTNiak1TWWJxNUNKekp3WXlDSitmY1I4TDZCbU9xYWNuS1kvM2YvcVZaWDNmdXJpMjB3RklCM3hOa2kreXdTZzBkRU51dXNGeUVvdVU2Rk9jc1AzYmloYStWL3gzWkpyWEVTdVRBU3Vmb1ArdXpzVy90ZW5WbXd2ZFc5ek5aNkpGZzJCc0R1bVhpWmsvZmQ0K2xPcXpDRlhFYXdGc2FTTEFCQUNIMDhhMWNpdUQ4UlVMQUdjSDdHV1p1YlBFVHFYQkFvWWNoczZ6bklsQVVDWG1Eem1hUStHWlhjbmNWWFM5a0dnaFhDaWhzbWxNU092NU1Sc212bHp5US9kTlJhSW1PZC9aV2h3VXgyV25ZOXdvSmUvMzVzalhCdE5pZUovOWwwcS9mUGNOOEZGZVRJRW13N0dnTTJONzhWVHo0ckFHcU10WmppS3VHL2Y1di9rUmZPVDhMOXAweE55TkoycVlxREIvQTB6NGtKYnh0c0dBSXN5SnkzcHRCV29zRzFlbE9BWUlaUnF4bDV5bDBrODgvZmpsaUJ2VUUvdTNycGZiZDdtWkZHZXUvL1lKU3FJZ05HQnNUZW9XanMvLzFHRmpkbDVXRyswUXM3M1R4UXM2Z2tKTGMxZTlGeHpyc2VROXdNU2g2M3Y4bndpNGpUK1dPTm03VlNFOVlMSmRhaDk5bVprbllNTU02djRRM1dJVHJqaWZZRDlVQUgxNTZ1Y1ZvNnY5eDNhQVpMY1lUUW8wbVVPVzJDVmtXcFhDV2lmZHpkZ05PR1BPVmJreTRreGg2dk5PVFcrNlRDakFkbWlubVB4R0RXK3FpTk9HaGNjeUwwT050NlJQdExzUWFTSHdUanBaR2pxaWVGZ1JEQWtzd1RpanlxaEhldzA0Uit3VzJ2SlpNazJnQ0FveXl2UjArU1RGUVliWmVMTEpMa2s0YWVIakpSbmhqY2Q2bXkvWHVlMlZ5R3NoT1VqSFFkN0xpU3duZVRkQ0lYcmhjNnZHOEZ1cFBVY2dvSWJiQUMvYm1MMTNCU0VrNldjVHIrekl2N2k2TndWL3JVOFlnZ1dCTnlEMVVtRURNYTFzazZqT3RPaGNVTmVqYnJaalhDNXcyZzRCWU9iZG1NYVE5Ym5UcmNFZFRoV2xWRG0zQThqdnM4UWh3T0htZFBGd0RkOEVLaDRCTG94RUFaREtYQlp3ZEdzSlhUMXpaclk2Uk5xUVlBRGlMTVAvdkEwVTdDNzZ1aGZmRGg5M3c1ZXhnNFRUalNwd29KZXVjNFFQNXFFVEl1RFc3YUJVaUNYZ1ZqNEU0TEZGby82aktzaTYzNFJ6dUE0ZVF4VHNQeWtrSUEwb0VxNWh4dXpieHhaZ3NrdHkrd2R4YWE4RExhS1FEU2xoWVdOSFRmemJ6aHQya3ZoU2hWVk83OFBrcXl4aTFyR2x5WW1hYkJLcmVTSkNxaThCbk1wRE94ejBkcmhRQUFBQT0iIC8+CiAgPC9kZWZzPgogIDx1c2UgeGxpbms6aHJlZj0iI3BhcGVyIiAvPgogIDx1c2UgeGxpbms6aHJlZj0iI3BhcGVyIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyNjggMCkgc2NhbGUoLTEgMSkiIC8+CiAgPHVzZSB4bGluazpocmVmPSIjcGFwZXIiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMjY4KSBzY2FsZSgxIC0xKSIgLz4KICA8dXNlIHhsaW5rOmhyZWY9IiNwYXBlciIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjY4IDI2OCkgc2NhbGUoLTEgLTEpIiAvPgo8L3N2Zz4K") repeat; background-size: 21.37161cqw 21.37161cqw; color: #302b23; font-size: clamp(11px, 2.05cqw, 26px); line-height: 1.15; text-align: center; pointer-events: none; }
-/* The eye contains transparent graphite ink so the original paper shows through. */
-.portal--unity .portal-caption { top: 56.182796%; width: 56.989247%; place-content: normal; place-items: center; overflow: hidden; clip-path: circle(50%); }
-.portal-eye { position: absolute; left: 50%; top: 50%; display: block; width: 107%; max-width: none; height: 107%; transform: translate(-50%, -50%); aspect-ratio: 1; object-fit: contain; user-select: none; pointer-events: none; }
-/* Match the grain scale of the page, with a faint shadow inside each ink rim. */
-.portal--machine .portal-caption, .portal--maker .portal-caption {
-  background-size: 268px 268px;
-  background-position: 15% 32%;
-  filter: brightness(.84) contrast(1.55) saturate(.8);
-  box-shadow: inset 0 .22cqw .62cqw #49391e33, inset 0 0 .25cqw #5f4a2b2b;
-}
-.portal--maker .portal-caption { background-position: 76% 59%; }
-/* The introduction sits to the left of the symbol on wide screens. */
-.creation-intro { flex: none; width: min(calc(100% - 40px), 440px); margin: 28px auto; color: var(--ink); font-family: var(--serif); font-size: 16px; line-height: 1.65; text-align: center; text-wrap: pretty; }
-.creation-intro::before { content: ""; display: block; width: 72px; height: 1px; margin: 0 auto 20px; background: linear-gradient(to right, transparent, #8b795c, transparent); }
-.creation-intro p { margin: 0 0 1em; }
-.creation-intro p:last-child { margin-bottom: 0; }
-.creation-intro em { color: inherit; }
+
 /* Home and practice share the same document and preserve focus on return. */
 #stage-path, #view-practice, .practice-resource { scroll-margin-top: 24px; }
 #view-practice { padding-top: 28px; }
@@ -595,20 +563,10 @@ body[data-view="journey"] .skip-link { display: none; }
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-@media (max-width: 600px) {
-  .portal-title { font-size: clamp(8px, 1.65cqw, 12px); letter-spacing: .18em; }
-}
-@media print { .portal-page { min-height: auto; break-inside: avoid; } .portal-artwork { width: 400px; } }
+@media print { .portal-page { min-height: auto; break-inside: avoid; } }
 
-@media (forced-colors: active) {
-  .portal-caption { background: Canvas; color: CanvasText; }
-}
-
-/* Keep the original player viewport so the provider does not rearrange its
-   controls. Scale the complete player into a smaller, footer-clipped window. */
 .site-music { width: min(292px, calc(100% - 24px)); min-height: 0; margin: 12px auto 0; }
 #site-music-panel { width: min(316px, 92vw); margin: 6px auto; }
-.portal-visual > #site-music-panel { align-self: center; flex-shrink: 0; margin-inline: 0; }
 #site-music-panel .site-music { width: 100%; margin: 0; }
 .music-player-window {
   position: relative; min-height: 80px; color: #392e20;
@@ -632,157 +590,22 @@ body[data-view="journey"] .skip-link { display: none; }
 .nature-track:focus-within { outline: 2px solid #785120; }
 .nature-error:not(:empty), .music-offline { display: block; margin: 0 12px 10px 45px; font-size: 13px; }
 @media(max-width:310px) { .nature-play {font-size:18px} .nature-clock {right:7px} }
+
 /* Keep all three choices in view below the artwork and music player
    on desktop. In short windows, allow scrolling rather than shrinking the art. */
 body[data-view="journey"] .portal-page { justify-content: flex-start; }
-.portal-hero { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 1800px; margin-inline: auto; }
-.portal-visual { order: 1; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
-.portal-visual > .portal-artwork { width: min(100%, 840px, var(--hero-logo-height)); }
-.portal-visual > .site-music-panel { width: 100%; }
-.portal-hero > .creation-intro { order: 2; margin-top: 28px; }
-@media (min-width: 900px) {
-  .portal-hero { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 8px; padding-inline: 24px; align-items: start; }
-  .portal-hero > .creation-intro { grid-column: 1; grid-row: 1; align-self: center; width: min(calc(100% - 24px), 280px); margin: 24px auto 136px; }
-  .portal-visual { grid-column: 2; grid-row: 1; }
-  .portal-visual > .portal-artwork { width: min(100%, var(--hero-logo-height)); }
-}
-@media (min-width: 1200px) {
-  /* Equal side columns hold the enlarged logo on the centre of the page. */
-  .portal-hero { --hero-logo-size: min(56vw, calc(100vw - 560px), 1000px, var(--hero-logo-height)); grid-template-columns: minmax(0, 1fr) var(--hero-logo-size) minmax(0, 1fr); gap: 0; padding-inline: 0; }
-  .portal-hero > .creation-intro { width: min(calc(100% - 48px), 280px); }
-}
 @media print {
   .site-music { display: none; }
-  .portal-hero { display: flex; }
-  .portal-hero > .creation-intro { margin: 28px auto; }
-  .portal-visual > .portal-artwork { width: 400px; }
 }
-
-/* A quiet, hand-inked inscription in the open right-hand margin.
-   Outlined lettering keeps the same calligraphy on every device, offline too. */
-.portal-hero { position: relative; }
-.universe-tattoo { grid-column: 3; grid-row: 1; align-self: center; justify-self: center; width: min(calc(100% - 48px), 340px); margin: 0 0 128px; transform: rotate(-12deg); pointer-events: none; user-select: none; }
-.universe-tattoo img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
-@media (min-width: 900px) and (max-width: 1199px) {
-  .portal-hero { grid-template-columns: minmax(180px, 1fr) minmax(0, 2.4fr) minmax(140px, .8fr); gap: 0; padding-inline: 12px; }
-  .universe-tattoo { width: calc(100% - 16px); }
-}
-@media (max-width: 899px) {
-  .portal-visual > .portal-artwork { width: min(77%, var(--hero-logo-height)); align-self: flex-start; }
-  .universe-tattoo { position: absolute; right: 2%; top: min(21vw, calc(var(--hero-logo-height) * .28)); width: 25%; max-width: 205px; margin: 0; }
-}
-@media print { .universe-tattoo { position: static; width: 180px; margin: 12px auto; } }
-
-/* proportional layout */
-/* Keep the desktop composition intact as the viewport narrows. */
-@media screen and (max-width: 1199px) {
-  .portal-hero {
-    --preview-logo: min(56vw, var(--hero-logo-height));
-    --preview-player: min(292px, calc(var(--preview-logo) * .4));
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--preview-logo) minmax(0, 1fr);
-    gap: 0;
-    width: 100%;
-    padding: 0;
-    align-items: start;
-  }
-  .portal-hero > .creation-intro {
-    grid-column: 1; grid-row: 1; order: 0;
-    align-self: center; justify-self: center;
-    width: min(88%, 280px);
-    margin: 0 0 calc(var(--preview-player) * .37);
-    font-size: min(16px, 1.18vw, calc(var(--preview-logo) * .022));
-    line-height: 1.65;
-  }
-  .portal-hero > .creation-intro::before { width: 25%; margin-bottom: 1.25em; }
-  .portal-visual { grid-column: 2; grid-row: 1; order: 0; width: 100%; }
-  .portal-visual > .portal-artwork { width: 100%; align-self: center; }
-  .universe-tattoo {
-    position: static; grid-column: 3; grid-row: 1;
-    align-self: center; justify-self: center;
-    width: min(88%, 340px); max-width: none;
-    margin: 0 0 calc(var(--preview-player) * .37);
-  }
-  .portal-title { font-size: 1.65cqw; letter-spacing: .3em; padding-left: .3em; }
-  .portal-caption { width: 50.78125%; font-size: 2.05cqw; }
-}
-
-.home-game-nav {
-  position: relative;
-  z-index: 4;
-  width: min(100%, 1800px);
-  margin-inline: auto;
-}
-body:not([data-view="journey"]) .home-game-nav,
-.opening-practice .home-game-nav { display: none; }
-.common-earth-tab {
-  position: absolute;
-  z-index: 4;
-  inset-block-start: clamp(8px, 1.5vw, 22px);
-  inset-inline-end: clamp(12px, 2.4vw, 42px);
-  display: inline-flex;
-  align-items: center;
-  gap: .52em;
-  min-height: 44px;
-  padding: .35em .95em;
-  border: 1px solid #796f59;
-  border-radius: 2px;
-  background: #efe8d9;
-  box-shadow: inset 0 0 0 2px #efe8d9, inset 0 0 0 3px #b5aa93;
-  color: #39382c;
-  font: 600 clamp(13px, 1.05vw, 16px)/1.15 Georgia, serif;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.common-earth-tab:hover { color: #182f29; background: #e5ddc9; }
-.common-earth-tab:focus-visible { outline: 3px solid #244b40; outline-offset: 3px; }
-.common-earth-tab svg { width: 1.4em; height: 1.4em; flex: none; }
-@media screen and (max-width: 740px) {
-  .home-game-nav { height: 58px; }
-}
-@media print { .home-game-nav { display: none; } }
-
 /* Remove online music player completely in the installed PWA and when offline */
 html.pwa-standalone #site-music-panel,
 body.pwa-standalone #site-music-panel,
 html.pwa-offline #site-music-panel,
 body.pwa-offline #site-music-panel { display: none !important; }
 
-html.pwa-standalone .portal-hero,
-body.pwa-standalone .portal-hero,
-html.pwa-offline .portal-hero,
-body.pwa-offline .portal-hero {
-  --hero-logo-height: max(380px, calc(100vh - 200px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
-}
-@supports (height: 100svh) {
-  html.pwa-standalone .portal-hero,
-  body.pwa-standalone .portal-hero,
-  html.pwa-offline .portal-hero,
-  body.pwa-offline .portal-hero {
-    --hero-logo-height: max(380px, calc(100svh - 200px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
-  }
-}
-html.pwa-standalone .portal-hero > .creation-intro,
-body.pwa-standalone .portal-hero > .creation-intro,
-html.pwa-offline .portal-hero > .creation-intro,
-body.pwa-offline .portal-hero > .creation-intro,
-html.pwa-standalone .universe-tattoo,
-body.pwa-standalone .universe-tattoo,
-html.pwa-offline .universe-tattoo,
-body.pwa-offline .universe-tattoo {
-  margin-bottom: 0;
-}
-
 @media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen), (display-mode: window-controls-overlay) {
   #site-music-panel {
     display: none !important;
-  }
-  .portal-hero {
-    --hero-logo-height: max(380px, calc(100vh - 200px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
-  }
-  .portal-hero > .creation-intro,
-  .universe-tattoo {
-    margin-bottom: 0;
   }
 }
 @media print { .offline-indicator { display: none; } }
@@ -803,7 +626,6 @@ body.pwa-offline .universe-tattoo {
   font: 600 13px/1.35 Georgia, serif;
 }
 .offline-indicator[hidden] { display: none; }
-
 
 </style>
 
@@ -833,11 +655,13 @@ body.pwa-offline .universe-tattoo {
   --fade: linear-gradient(black 86%, transparent);
   -webkit-mask-image:var(--fade);mask-image:var(--fade);
 }
-.coast-film,.coast-paper {transition:opacity .15s linear}
+.coast-film {transition:opacity .15s linear}
 .coast-frame.filming .coast-film {opacity:1}
-.coast-frame.filming .coast-paper {opacity:0}
+/* Keep the print solid until the moving frame covers it. Fading both
+   layers at once exposes the pale page in the middle of the transition. */
+.coast-frame.filming .coast-paper {opacity:0;transition:opacity .1s linear .15s}
 @media (prefers-reduced-motion:no-preference) {
-  .coast-frame.first-swell .coast-paper { animation:first-tide 2.8s ease-out both }
+  .coast-frame:is(.first-swell,.filming) .coast-paper { animation:first-tide 2.8s ease-out both }
   @keyframes first-tide {to {transform:scale(1.012); filter:brightness(1.035)}}
 }
 /* Reserve the engraving's space, but never paint a stretched thumbnail
@@ -1903,7 +1727,7 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
           let wanted = false, waiting = false, attempt = 0, watchdog, slowChecks = 0;
           let fallback = false, resume = null, restart = false;
-          let progress = 0;
+          let progress = 0, backupProbe = null;
           let seekTimer, lastSeek = -Infinity;
           let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond;
           function update() {
@@ -1927,10 +1751,19 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             if (clock.textContent !== label) clock.textContent = label;
             seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
           }
+          function cancelProbe() {
+            if (!backupProbe) return;
+            const probe = backupProbe;
+            backupProbe = null;
+            probe.onloadedmetadata = null;
+            probe.removeAttribute('src');
+            probe.load();
+          }
           function disarm() {
             clearTimeout(watchdog);
             watchdog = undefined;
             slowChecks = 0;
+            cancelProbe();
           }
           function stop(message = '') {
             ++attempt;
@@ -1982,7 +1815,7 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             const token = attempt;
             const start = resume ?? audio.currentTime, buffered = bufferedThrough(), received = progress;
             const slow = /(^|-)2g$|3g$/.test(nav?.connection?.effectiveType);
-            const delay = fallback ? 6500 : slow ? 4200 : 2200;
+            const delay = fallback ? 6500 : backupProbe ? 3600 : slow ? 4200 : 2200;
             watchdog = setTimeout(() => {
               watchdog = undefined;
               if (token !== attempt || !wanted || document.hidden || audio.ended) return;
@@ -1993,6 +1826,18 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
               } else if (audio.readyState < 3 && (bufferedThrough() > buffered + .1 || (progress > received && slowChecks === 0)) && ++slowChecks < 5) {
                 // Retain downloaded data while it grows. Bound the grace
                 // period in case the decoder never accepts its first sample.
+                watchClock();
+              } else if (!fallback && !backupProbe && audio.readyState === 0 &&
+                  audio.networkState === 2 && !nav?.connection?.saveData && typeof window.Audio === 'function') {
+                // A cold MP3 response can take longer than our stall check.
+                // Keep the original gesture and transfer alive until either
+                // header arrives. Only the real player ever calls play().
+                const probe = backupProbe = new window.Audio();
+                probe.preload = 'metadata';
+                probe.onloadedmetadata = () => {
+                  if (probe === backupProbe && wanted && !audio.readyState) recover();
+                };
+                probe.src = audio.dataset.src;
                 watchClock();
               } else recover();
             }, delay);
@@ -2082,7 +1927,10 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             applySeek();
           });
           seek.addEventListener('change', applySeek);
-          audio.addEventListener('loadedmetadata', applySeek);
+          audio.addEventListener('loadedmetadata', () => {
+            cancelProbe();
+            applySeek();
+          });
           function suppressRestart() {
             if (wanted || performance.now() >= automaticRewind) return false;
             audio.pause();
@@ -2149,7 +1997,11 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             else watchClock();
           }
           document.addEventListener('visibilitychange', restoreClock);
-          window.addEventListener('pageshow', restoreClock);
+          // The initial pageshow can arrive several seconds after a Play
+          // gesture. Only a restored page needs to reset its stall check.
+          window.addEventListener('pageshow', event => {
+            if (event.persisted) restoreClock();
+          });
           window.addEventListener('offline', () => {
             resume ??= audio.currentTime;
             restart = true;
