@@ -2,7 +2,9 @@
 // Serve the homepage on loopback only. Nothing is added to the deployed page.
 import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,mkdtempSync} from 'node:fs';
+import {rm} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import {tmpdir} from 'node:os';
 import {join,extname} from 'node:path';
 import {once} from 'node:events';
@@ -114,7 +116,15 @@ async function check(width){
     clearTimeout(timer);
     server.close();server.closeAllConnections();
     if(chrome?.pid && chrome.exitCode===null){const done=once(chrome,'exit');chrome.kill();await done}
-    rmSync(profile,{recursive:true,force:true,maxRetries:4});
+    // Chrome helpers may finish writing the profile after the parent exits.
+    // Re-list it on each attempt so newly written files are also removed.
+    for (let attempt=1; ; attempt++) {
+      await delay(attempt * 200);
+      try { await rm(profile,{recursive:true,force:true});break; }
+      catch (e) {
+        if (!['ENOTEMPTY','EBUSY','EPERM'].includes(e.code) || attempt===8) throw e;
+      }
+    }
   }
 }
 for(const width of [390,1280])await check(width);
