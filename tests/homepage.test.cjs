@@ -224,7 +224,7 @@ test('True Nature moves the coast before the download, seeks by media position a
   const callbacks = new Map(), mounted=[], requested=[];
   const slot = {content:{firstElementChild:{}},before(el){requested.push(el);}};
   const print={naturalWidth:1819,naturalHeight:865};
-  let rotations=0, sprites=0;
+  let rotations=0, sprites=0, fills=0;
   let id = 0, observer, depth = 0, draws = 0, trace = 0, skyWashes = 0;
   const record = (...args) => {
     for (const value of args) {
@@ -235,6 +235,7 @@ test('True Nature moves the coast before the download, seeks by media position a
   };
   const ctx = new Proxy({
     rotate(x){rotations++;record(x);},
+    fill(){fills++;},
     drawImage(image,...args){sprites++;record(...args);},
     save() {depth++;}, restore() { depth--; },
     clearRect() {draws++;trace=skyWashes=0;},
@@ -376,12 +377,27 @@ test('True Nature moves the coast before the download, seeks by media position a
   assert.equal(canvas.style.opacity,'1');
   audio.currentTime=169; frame();
   assert.ok(skyWashes>0,'the deeper sky belongs to the later refrain');
-  for (const t of [0,2.6,3.06,3.7,4.5,6.08,6.2,7.1,8,8.68,9.5,10.1,10.2,14,19.9,20.2,30,45.6,91.9,108,186,257,270,271,273,275,276.2,0]) {
-    const before=sprites;
+  for (const t of [0,2.6,3.06,3.7,4.5,6.08,6.2,7.1,7.5,8,8.68,8.78,8.84,9.5,10.1,10.2,14,14.69,14.7,16,19.9,20.2,30,45.6,91.9,108,186,257,270,271,273,275,276.2,0]) {
+    const before=sprites, beforeFills=fills;
     window.drawBird(ctx,t,1);
-    const visible=(t>6.089 && t<20.12) || (t>270.25 && t<276.1);
-    assert.equal(sprites>before,visible,'opening pass, falling quill and closing perch only, at '+t+' s');
+    assert.equal(fills>beforeFills,t>6.08 && t<10.2,'opening flight at '+t+' s');
+    const featherOrPerch=(t>8.78 && t<14.7) || (t>270.25 && t<276.1);
+    assert.equal(sprites>before,featherOrPerch,'loose feather or closing perch at '+t+' s');
     assert.equal(depth,0);
+  }
+  const pose=(t,q)=>{
+    trace=0;
+    window.drawBird(ctx,t,q);
+    assert.equal(depth,0);
+    return trace;
+  };
+  for(const quality of [.25,1]){
+    for(const time of [6.8,7.7,8.6,9.1,9.55,11.3,13.6]){
+      const here=pose(time,quality);
+      assert.notEqual(pose(time+.04,quality),here,'motion continues at '+time);
+      pose(273,quality);
+      assert.equal(pose(time,quality),here,'seeking restores the same pose at '+time);
+    }
   }
 });
 

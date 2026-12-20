@@ -1059,8 +1059,6 @@ const firstLight=(()=>{
 })();
 
 // A single pass from the horizon through the centre of the engraving.
-// Rows are seconds, shoulder position, scale, heading, bank, elevation and
-// wing sweep. The music clock also controls the bird resting in the coda.
 const seaEagle=(()=>{
   const {min,max,abs,hypot,sin,cos,PI}=Math;
   const rad=PI/180, tau=PI*2;
@@ -1076,23 +1074,48 @@ const seaEagle=(()=>{
   const ease=x=>unit(x)**2*(3-2*unit(x));
   const step=(a,b,t)=>ease((t-a)/(b-a));
   const mix=(a,b,t)=>a+(b-a)*t;
-  // Opening pick attacks in both encodings. Tuck, surge through the ring,
-  // extend, then bank right. The last point is well outside the print.
-  const pass={through:3.06, beats:[[2.55,2.97,.46],[3.018,3.69,.94]],
-    path:[
-      [2.615,903,249,.029,10,14,16,0],
-      [2.75,907,247,.084,7,7,16,.035],
-      [2.835,910,249,.136,3,-2,17,.08],
-      [2.97,912,253,.223,-1,-4,18,.58],
-      [3.06,909,255,.286,-3,-6,19,.88],
-      [3.16,903,247,.384,-5,-11,20,.49],
-      [3.3,900,236,.72,-3,-7,23,.04],
-      [3.485,914,215,1.12,6,3,27,0],
-      [3.63,1015,194,1.155,27,16,23,.03],
-      [3.78,1210,208,1.105,48,28,19,.12],
-      [4.02,1576,162,.973,65,-2,19,.06],
-      [4.4,2240,-41,.69,74,-27,25,.01]
-    ]};
+  // Media seconds and the motion of the shoulder girdle. The change of
+  // heading follows the bank. Keep approaching through the turn so the
+  // body has momentum when the wings stop beating.
+  const route=[
+    // time, x, y, apparent size, yaw, bank, viewing elevation
+    [6.08,902,253,.041,  7,-4,14],
+    [6.45,906,248,.126,  4,-6,15],
+    [6.84,906,250,.248,  3,-3,16],
+    [7.10,908,249,.383,  5, 1,17],
+    [7.47,916,237,.635,  9, 4,17],
+    [7.85,945,231,.89,  16,11,16],
+    [8.20,1008,222,1.025,25,16,15],
+    [8.50,1105,218,1.082,35,19,14],
+    [8.78,1231,219,1.091,45,18,13],
+    [9.13,1427,212,1.04,54,15,12],
+    [9.53,1692,166,.937,60,10,12],
+    [10.2,2182,51,.77,71,1,17]
+  ];
+  // Humerus pitch, forearm pitch, hand pitch, rearward sweep and tail
+  // spread. Positive pitch is downwards. The elbow leads each recovery,
+  // the hand curls in and the tips continue down under their own weight.
+  const strokes=[
+    [5.95, -6, -4, -2,.02,.56],
+    [6.22,-21,-28,-37,.07,.59],
+    [6.53, 18, 26, 30,.01,.71],
+    [6.71, -4,  3, 28,.46,.70],
+    [6.94,-27,-36,-30,.21,.62],
+    [7.08,-22,-34,-45,.04,.57],
+    [7.38, 23, 29, 28,.02,.73],
+    [7.51,  9, 23, 41,.21,.80],
+    [7.69,-16, -3, 22,.49,.76],
+    [7.93,-22,-29,-19,.12,.65],
+    [8.08,-14,-22,-29,.03,.64],
+    [8.32,  3,  5, -3,.00,.79],
+    [8.60, -2, -2, -8,.02,.94],
+    [8.91, -5, -3, -5,.05,.97],
+    [9.17, -7, -8, -8,.12,.77],
+    [9.38, -9,-11,-14,.04,.68],
+    [9.71, 10, 13, 18,.01,.78],
+    [9.94, -6,  2, 14,.31,.66],
+    [10.25,-12,-14,-16,.08,.56]
+  ];
   function track(rows,t){
     let j=0;
     while(j<rows.length-2&&rows[j+1][0]<t)j++;
@@ -1107,16 +1130,6 @@ const seaEagle=(()=>{
       const right=c===d?m:tangent((d[k]-c[k])/(d[0]-c[0]));
       return mix(b[k],c[k],ease(u))+dt*u*v*(v*left-u*right);
     };
-  }
-  // Upstroke, late wrist extension, fast power stroke and a long recovery.
-  function stroke(beats,t){
-    let lift=0;
-    for(const [from,to,amount] of beats){
-      if(t<from || t>to)continue;
-      const u=(t-from)/(to-from);
-      lift+=amount*(.88*step(0,.31,u)-1.58*step(.31,.65,u)+.7*step(.65,1,u));
-    }
-    return lift;
   }
   function line(c,color,w){c.lineWidth=w;c.strokeStyle=color;c.stroke();}
   function plumage(ink,paper,shade,rows,hatch){
@@ -1163,149 +1176,277 @@ const seaEagle=(()=>{
     }
     return {ink,paper,shade,quill,paint,ellipse};
   }
-  function outline(c,points){
-    c.beginPath(); for(const p of points)c.lineTo(p[0],p[1]);c.closePath();
+  // Smooth pen contours through a strip of projected points.
+  function trace(c,p,start=true){
+    if(start)c.moveTo(p[0][0],p[0][1]);else c.lineTo(p[0][0],p[0][1]);
+    for(let i=1;i<p.length-1;i++){
+      const a=p[i],b=p[i+1];
+      c.quadraticCurveTo(a[0],a[1],(a[0]+b[0])*.5,(a[1]+b[1])*.5);
+    }
+    const end=p[p.length-1];c.lineTo(end[0],end[1]);
   }
-  // White nape, swept brow and recurved upper mandible. The head steadies
-  // against the bank while the breast and primaries roll into the turn.
-  function head(c,point,yaw,bank){
-    const [x,y,f]=point(0,-8,54);
-    c.save(); c.translate(x,y); c.scale(f,f);c.rotate(-bank*.21);
-    const profile=unit(abs(yaw)*1.44), turn=yaw<0?-profile:profile;
-    c.beginPath();c.moveTo(-19,0);
-    c.bezierCurveTo(-19,-13,-11,-20.5,0,-20.5);
-    c.bezierCurveTo(11,-20.5,19,-13,19,0);
-    c.lineTo(20-4*turn,10);c.lineTo(15,7);c.lineTo(14-3*turn,17);c.lineTo(9,12);
-    c.lineTo(6-3*turn,21);c.lineTo(0,17);c.lineTo(-6-3*turn,21);c.lineTo(-9,12);
-    c.lineTo(-14-3*turn,17);c.lineTo(-15,7);c.lineTo(-20-4*turn,10);c.closePath();
-    const neck=c.createLinearGradient(-16,11,10,-18);
-    neck.addColorStop(0,'#b6a791');neck.addColorStop(.54,paper);neck.addColorStop(1,'#fff2dc');
-    paint(c,neck,1.65);
-    c.beginPath();
-    for(let j=0;j<9;j++){
-      const a=-14+j*3.25;
-      c.moveTo(a,4+sin(j*31));c.quadraticCurveTo(a-2*turn,10,a-6*turn,12+3*cos(j*66));
+  function ramp(c,a,b,colors){
+    const g=c.createLinearGradient(a[0],a[1],b[0],b[1]);
+    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));
+    return g;
+  }
+  // The head pivots at the neck. The bill and eyes turn first while the
+  // horizon stays almost level behind the brow.
+  function gaze(c,point,yaw,bank,t,detail){
+    const look=step(7.36,8.84,t), side=unit(sin(yaw+.21*look+.095*step(7.35,8.15,t))*1.08);
+    const [x,y,f]=point(3*look,-9,56);
+    c.save();c.translate(x,y);c.scale(f,f);
+    c.rotate(-.045*bank+.036*cos(t*4.1)-.11*step(9,9.84,t));
+    const n=-18-17*side;
+    c.beginPath();c.moveTo(n,5);
+    c.bezierCurveTo(-17-8*side,-3,-18,-17,1,-17);
+    c.bezierCurveTo(13,-17,18,-12,18,-6);
+    c.quadraticCurveTo(17,2,17-5*side,10);
+    // Uneven nape hackles along the contour of the breast.
+    for(let j=0;j<10;j++){
+      const u=j/9, a=mix(17-5*side,n,u), b=9+10*sin(PI*u)+1.7*cos(16*u)-5*u*side;
+      c.lineTo(a+1.1*side,b-1.6);c.quadraticCurveTo(a-1,b-1,a-4.5*side+sin(j*1.5),b+2.1*sin(j*4.1));
     }
-    line(c,'#958773',.9);
+    c.closePath();
+    paint(c,ramp(c,[-3,17],[0,-15],['#958773','#e7d7bf','#fff2dc']),1.1);
+    if(detail){
+      c.save();c.clip();c.beginPath();
+      for(let j=0;j<39;j++){
+        const h=sin(j*53),a=-17+(j%13)*2.85,b=-8+9*Math.floor(j/13)+h*3;
+        c.moveTo(a,b);c.quadraticCurveTo(a-2*side,b+2,a-8*side+a*.17,b+5+h*3);
+      }
+      line(c,'#75675481',.76);c.restore();
+    }
     for(const d of [-1,1]){
-      const visible=1-step(.3,.71,d*turn);
+      const visible=1-step(.23,.72,d*side);
       if(!visible)continue;
-      c.save();c.translate(d*(9.3-3.6*profile)+turn*11,-5);
-      c.scale(visible,1);
-      const x=0,y=0;
-      c.beginPath();c.moveTo(x-6*d,y+1);c.lineTo(x+7*d,y-3);c.lineTo(x+2*d,y+3);c.closePath();paint(c,ink,.4);
-      ellipse(c,x,y+.9,2.35,2.2,'#b6a791');ellipse(c,x+.58,y+.7,1.37,1.45,ink);
-      c.beginPath();c.moveTo(x-6*d,y-.3);c.lineTo(x+8*d,y-4.5);line(c,shade,1.4);
-      c.restore();
+      c.save();c.translate(9.4*d+side*14,-5.2+.6*side);c.scale(visible,1);
+      c.beginPath();c.moveTo(7*d,-3);c.quadraticCurveTo(d,.8,-5*d,-.1);
+      c.quadraticCurveTo(1*d,6.5,7*d,-3);paint(c,ink,0);
+      ellipse(c,0,.95,2.22,2.08,ink);ellipse(c,.3,.9,1.4,1.3,'#c6b7a0');
+      ellipse(c,.73,.8,.97,1.16,'#372b18');ellipse(c,.15,.25,.48,.44,paper);
+      c.beginPath();c.moveTo(-4.5*d,-.8);c.quadraticCurveTo(0,-.8,8*d,-4.8);
+      line(c,'#958773',1.44);c.restore();
     }
-    c.translate(14*turn,0);if(turn<0)c.scale(-1,1);
-    c.beginPath();c.moveTo(-6,4);c.quadraticCurveTo(0,17,6+6*profile,5+5*profile);
-    c.lineTo(5,3);c.closePath();paint(c,'#756754');
-    c.beginPath();c.moveTo(-7,4);c.quadraticCurveTo(-3,-6,5,-2);
-    c.quadraticCurveTo(10+12*profile,3,13*profile,13);
-    c.quadraticCurveTo(11*profile,6,-7,4);paint(c,'#c6b7a0');
-    ellipse(c,2,1.5,1.3,.75,ink);
-    c.beginPath();c.moveTo(1,0);c.quadraticCurveTo(5+9*profile,2,2+12*profile,6);line(c,paper,1);
+    c.translate(12.5*side,-.9);
+    c.beginPath();c.moveTo(-6,4);c.quadraticCurveTo(-1,14,5+9*side,5);
+    c.lineTo(4,3);c.closePath();paint(c,'#958773',1.1);
+    c.beginPath();c.moveTo(-6,2);c.quadraticCurveTo(-2,-4,4,-2);
+    c.bezierCurveTo(10+11*side,-1,8+15*side,6.7,13*side,11.4);
+    c.bezierCurveTo(3+14*side,4.1,1,5.2,-6,4);c.closePath();
+    paint(c,ramp(c,[0,-3],[0,10],['#e7d7bf','#b6a791','#756754']),1.2);
+    ellipse(c,1.8+side,.7,1.45,.78,ink);
+    c.beginPath();c.moveTo(-8,3.6);c.quadraticCurveTo(-2,4.8,4+6*side,4.1);line(c,ink,1.04);
     c.restore();
   }
-  function draw(c,flight,k,t,q){
-    const yaw=rad*k(4),bank=rad*k(5),elev=rad*k(6),fold=k(7),size=k(3);
+  // Finger lengths, separation along the chord and tip curvature.
+  // Each long primary bends on its own shaft as the bird takes the air.
+  const fingers=[
+    [86,17,-8],[112,2,-9],[127,-15,-7],[131,-34,-4],[128,-52,-2],
+    [119,-69,1],[106,-83,1],[87,-96,3],[67,-105,3],[46,-111,4],[23,-115,3]
+  ];
+
+  // A fixed scattering of fine cuts makes the plumage follow the wing
+  // without sparkling from one frame to the next. Coarser displays only
+  // need the longer strokes. Both levels use the same set of shafts.
+  const scatter=n=>{const k=sin(49.227*n+31)*65536;return k-Math.floor(k);};
+  const mantle=Array.from({length:192},(_,n)=>[
+    .01+.99*scatter(n),.03+.72*scatter(n+350),
+    .07+.12*scatter(n-79),.042*scatter(n+262)-.021
+  ]);
+  function draw(c,t,k,q){
+    const size=k(3), yaw=k(4)*rad,bank=k(5)*rad, elev=k(6)*rad;
+    const detail=size>.36&&q>.3, fine=detail && q>.54 && size>.6;
+    const pose=track(strokes,t), load=pose(1)*rad;
     const cy=cos(yaw),sy=sin(yaw),cb=cos(bank),sb=sin(bank),ce=cos(elev),se=sin(elev);
+    // The body lifts in reaction to a downstroke. The head counter-rotates
+    // in the turn, while the tail fans into the bank and trails the hips.
+    c.translate(0,-10*sin(load)+1.3*sin(4.23*t));
     const project=(x,y,z)=>{
       const X=x*cb-y*sb,Y=y*cb+x*sb;
-      const Z=z*cy-X*sy;
-      const f=920/(920-size*(Z*ce+Y*se));
+      const Z=z*cy-X*sy, f=1370/(1370-size*(Z*ce+Y*se));
       return [(X*cy+z*sy)*f,(Y*ce-Z*se)*f,f];
     };
-    const small=size<.27;
-    const large=size>.41&&q>.35;
-    const near=yaw>=0?-1:1;
-    // The rim catches the passing shadow, which diffuses with distance.
-    const gap=t-flight.through;
-    if(gap>0 && gap<.61){
-      c.save();c.translate((909-k(1))/size,(252-k(2))/size);
-      c.beginPath();c.arc(0,0,188/size,0,tau);c.arc(0,0,157/size,0,tau,true);c.clip();
-      c.translate((k(1)-909)/size,(k(2)-252)/size+21+gap*96);
-      c.rotate(bank);c.scale(1,.26+gap*.58);
-      const span=245-156*fold;
-      const shadow=c.createRadialGradient(0,0,0,0,0,span);
-      shadow.addColorStop(0,'#554835');shadow.addColorStop(1,'#55483500');
-      c.globalAlpha=.43*step(0,.095,gap)*(1-step(.18,.61,gap));
-      c.fillStyle=shadow;c.fillRect(-span,-span,2*span,2*span);c.restore();
+    const spread=pose(5)*37, rudder=-sb*19+4*cos(3*t);
+    const tail=(u,v)=>project(u*(10+(spread-10)*v)+rudder*v,
+      7+v*(3-5*u*u-7*sin(load)+1.8*sin(t*5+u)),-49-(88-13*u*u+1.6*cos(13*u))*v);
+    c.beginPath();c.moveTo(...xy(tail(-1,0)));c.lineTo(...xy(tail(-1,1)));
+    for(let j=0;j<11;j++){
+      const a=tail((j-5)/5.5,1.03),b=tail((j+1)/5.5-1,.99+.018*sin(j*13));
+      c.quadraticCurveTo(a[0],a[1],b[0],b[1]);
     }
-    // A fan-shaped tail corrects the bank before the head turns.
-    const rudder=sin(bank)*17, spread=1-.6*fold+.12*cos(t*1.7);
-    for(let i=-4;i<=4;i++){
-      const u=i/4;
-      quill(c,3,project(9*u,0,-42),project(rudder+42*u*spread,-7-8*u*u,-132+17*u*u),22);
+    c.lineTo(...xy(tail(1,0)));c.closePath();
+    paint(c,ramp(c,tail(0,.3),tail(0,1),['#958773','#d7c7b0','#f3e4cd']),1.55);
+    c.beginPath();
+    for(let j=1;j<11;j++){
+      const a=tail(j/5.5-1,1),b=tail(j/5.5-1,.23);
+      c.moveTo(...xy(a));c.quadraticCurveTo(mix(a[0],b[0],.4)+1.8,mix(a[1],b[1],.4),b[0],b[1]);
     }
+    line(c,'#65584485',.94);
+    function xy(p){return [p[0],p[1]];}
     function wing(d){
-      const time=t-d*.05*sb;
-      const lift=stroke(flight.beats,time),hand=stroke(flight.beats,time-.115),tip=stroke(flight.beats,time-.21);
-      const trim=.044*sin(t*2.3+d*.61)+.09*sb*d;
-      const shoulder=-.09-.71*lift+trim, wrist=-.04-.77*hand+trim;
-      const finger=-.055-.84*tip-.1*hand+trim;
-      const elbowX=21+59*cos(shoulder)*(1-fold*.55),elbowY=59*sin(shoulder);
-      const wristX=elbowX+61*cos(wrist)*(1-.83*fold),wristY=elbowY+61*sin(wrist);
-      const wristZ=21-86*fold;
-      const root=project(d*13,-8,13),elbow=project(d*elbowX,elbowY,-6-43*fold);
-      const end=project(d*wristX,wristY,wristZ);
-      function arm(u,chord=0){
-        const v=unit(2*u),w=unit(2*u-1);
-        return project(d*(mix(13,elbowX,v)+(wristX-elbowX)*w+chord*7),
-          mix(-8,elbowY,v)+(wristY-elbowY)*w+chord*(14+lift*7),
-          mix(13,-6-43*fold,v)+(wristZ+6+43*fold)*w-chord*(82+20*w));
+      const p=track(strokes,t+d*(.012+.025*sb)), fold=p(4);
+      const trim=d*(1.4*sin(3.15*t)+sb*3.7);
+      const arm=(p(1)+trim-1.1)*rad, fore=(p(2)+trim-1)*rad;
+      const hand=(p(3)+trim*1.2)*rad;
+      // Fixed upper and lower arm lengths. Recover by bringing the wrist
+      // back and the elbow in. Sweep also shortens the projected span.
+      const sweep=(14+45*fold)*rad, stretch=(14+12*fold)*rad;
+      const ex=15+65*cos(arm)*cos(sweep), ey=-6+65*sin(arm), ez=20-65*cos(arm)*sin(sweep);
+      const wx=ex+69*cos(fore)*cos(stretch), wy=ey+69*sin(fore), wz=ez+69*cos(fore)*sin(stretch);
+      // A gently bowed leading edge. The convex coverts move with the
+      // bones, while the trailing web lags and feathers out at the elbow.
+      function armPoint(u,v){
+        const a=unit(u*2),b=unit(u*2-1),round=sin(PI*u);
+        const X=15+(ex-15)*a+(wx-ex)*b;
+        const Y=-6+(ey+6)*a+(wy-ey)*b;
+        const Z=20+(ez-20)*a+(wz-ez)*b;
+        const depth=84+27*round+26*u*u-20*fold;
+        return project(d*(X+v*(6+u*7-11*fold)),Y+v*(11+12*sin(fore-arm)+4*u)
+          -5*round+5*sin(PI*v),Z+9*round+6*sin(PI*2*u)-depth*v);
       }
-      function fingerTip(j,amount=1){
-        const u=j/9,reach=[102,119,128,130,124,115,101,82,62,42][j];
-        const a=finger+.036*j-.22+.035*sin(t*3+j*.86);
-        return project(d*(wristX+amount*reach*cos(a)*(1-.91*fold)),
-          wristY+amount*(reach*sin(a)+8*u),
-          wristZ-amount*(u*127-12+fold*(130-82*u)));
+      const shoulder=armPoint(0,0),wrist=armPoint(1,0),rear=armPoint(.65,1);
+      const span=12, strip=(v,offset=0)=>Array.from({length:span+1},(_,j)=>
+        armPoint(j/span,v+offset*sin(3.14*j/span)));
+      const primaries=[];
+      const opening=.94+.09*cos(hand)+.07*sb*d-.21*fold;
+      for(let j=0;j<fingers.length;j++){
+        const [length,z,kink]=fingers[j],u=j/10;
+        const a=hand+(.057*u-.031)+.014*sin(9*t+j*1.28+d)+.021*cos(4*t+j*.68);
+        const curl=kink+3.6*sin(t*6.1+d+j*.67)+7.5*sin(fore-hand);
+        const swept=fold*(.65-.42*u), dx=length*cos(a)*cos(swept);
+        const root=armPoint(.89+.08*sin(PI*u),u*.83+.035);
+        const end=project(d*(wx+dx),wy+length*sin(a)+curl+u*10,
+          wz+z*opening-length*sin(swept));
+        const mid=project(d*(wx+.54*dx),wy+.54*length*sin(a)-curl*.43+u*7,
+          wz+.47*z*opening-.42*length*sin(swept)+6-6*u);
+        primaries.push([root,mid,end]);
       }
-      outline(c,[root,elbow,end,fingerTip(1,.58),fingerTip(5,.62),fingerTip(9,.88),arm(1,.9),arm(.5,.85),arm(0,.81)]);
-      paint(c,'#756754');
-      for(let j=9;j>=0;j--){
-        const a=arm(1-.13*j/9,.55*j/9);
-        quill(c,1,a,fingerTip(j),(j<3?16:21)*(1-.42*fold));
+      // At the tips, the hand is a fan, not a bundle of parallel shafts.
+      // Project each vane using its neighbours. The first five slot open
+      // under load, then overlap as the wrist comes back on recovery.
+      const ray=(j,v)=>{
+        const [a,b,e]=primaries[j],h=1-v;
+        return [a[0]*h*h+2*b[0]*h*v+e[0]*v*v,a[1]*h*h+2*b[1]*h*v+e[1]*v*v];
+      };
+      const across=(i,v,w)=>{
+        const p=ray(i,v),other=ray(i===10?9:i+1,v);
+        const k=i===10?-w:w;
+        return [p[0]+(other[0]-p[0])*k,p[1]+(other[1]-p[1])*k];
+      };
+      const leading=strip(0);
+      c.beginPath();trace(c,leading);
+      const ends=primaries.map((_,i)=>ray(i,.56+.411*step(2,8,i)));
+      trace(c,ends,false);trace(c,strip(.98).reverse(),false);
+      c.closePath();paint(c,'#554835',.8);
+      for(let j=10;j>=0;j--){
+        const open=(1-step(3,7,j))*(1-fold);
+        const [a,b,e]=primaries[j], tipWidth=.53-.35*open;
+        const tip=across(j,1.02,.055);
+        c.beginPath();c.moveTo(...xy(a));
+        c.bezierCurveTo(...across(j,.34,-.78),...across(j,.77,-.59+.325*open),...across(j,.971,-.7*tipWidth));
+        c.quadraticCurveTo(...tip,...across(j,.99,.85*tipWidth));
+        c.bezierCurveTo(...across(j,.85,1-.76*open),...across(j,.57,1.5),...xy(a));
+        c.closePath();
+        const tipInk=j%3===1?'#463925':'#554835';
+        paint(c,fine?ramp(c,a,e,['#958773','#655844',tipInk]):tipInk,1.13);
+        c.beginPath();c.moveTo(...xy(a));c.quadraticCurveTo(...xy(b),...xy(e));
+        line(c,'#c6b7a086',.88);
+        if(detail){
+          c.beginPath();
+          for(let n=0;n<(fine?10:5);n++){
+            const v=.42+n*(fine?.047:.094);
+            c.moveTo(...ray(j,v));c.lineTo(...across(j,v+.05,(1.1-v)*.91));
+          }
+          line(c,'#e7d7bf56',.65);
+        }
       }
-      const count=small?8:13;
-      for(let j=count;j>=0;j--){
-        const u=j/count;
-        quill(c,0,arm(u,.02),arm(u,.93+.12*sin(PI*u)),small?28:19);
+      // A band of overlapping coverts, shortened towards the elbow.
+      // The wrist carries its smaller coverts out over the hand.
+      const edge=[wrist,...primaries.map((_,i)=>ray(i,.24+.145*sin(i*.45)+.032*sin(i*8)))];
+      c.beginPath();trace(c,leading);
+      trace(c,edge,false);
+      for(let j=16;j>0;j--){
+        const v=j/16, b=armPoint(v-.03,1.05+.022*sin(19*j)),e=armPoint(v-.0625,.992-.023*cos(17*j));
+        c.quadraticCurveTo(...xy(b),...xy(e));
       }
-      // Overlapping coverts hide the roots of the long flight feathers.
-      for(let j=8;j>=0;j--)quill(c,0,arm(.96,.36*j/8),fingerTip(j,.53),18);
-      for(let j=10;j>=0;j--)quill(c,2,arm(j/10),arm(j/10,.61),22);
-      if(large){
-        for(let j=12;j>=0;j--)quill(c,0,arm(j/12),arm(j/12,.33),16);
+      c.closePath();
+      paint(c,ramp(c,wrist,rear,['#958773','#756754','#655844','#4b3f2e']),1.05);
+      c.save();c.clip();
+      c.beginPath();
+      for(let j=0;j<17;j++){
+        const u=j/16,a=armPoint(u,.12),b=armPoint(u-.017,.68),e=armPoint(u,1.05);
+        c.moveTo(a[0],a[1]);c.quadraticCurveTo(b[0],b[1],e[0],e[1]);
+        if(detail) {
+          for(let n=0;n<5;n++){
+            const v=.64+n*.068;
+            c.moveTo(...xy(armPoint(u,v)));c.lineTo(...xy(armPoint(u+.034,v+.103)));
+          }
+        }
       }
-      c.beginPath();c.moveTo(root[0],root[1]);
-      c.quadraticCurveTo((root[0]+elbow[0])/2,root[1]-6,elbow[0],elbow[1]);
-      c.quadraticCurveTo((elbow[0]+end[0])/2,end[1]-7,end[0],end[1]);
-      line(c,ink,6.8);line(c,'#c6b7a0',3.6);line(c,paper,1.08);
+      line(c,'#d7c7b090',.94);
+      for(let j=0;j<2;j++){
+        c.beginPath();trace(c,leading);
+        for(let n=0;n<11;n++){
+          const u=.25+.145*sin(n*.45)-.07*j+.044*cos(n*14+j);
+          const b=across(n,u+.054,.4),e=ray(n,u);
+          c.quadraticCurveTo(...b,...e);
+        }
+        for(let n=18;n>=0;n--){
+          const u=n/18,v=.53-.26*j+.085*sin(4.6*u+1.3*j)+.055*sin(17.26*n);
+          const a=armPoint(u+.026,v+.065),b=armPoint(u,v);
+          c.quadraticCurveTo(a[0],a[1],b[0],b[1]);
+        }
+        c.closePath();
+        paint(c,ramp(c,shoulder,wrist,j?['#554835','#958773','#756754']:['#756754','#857764','#655844']),0);
+        line(c,'#d7c7b046',.96);
+      }
+      if(detail){
+        for(let j=0;j<2;j++){
+          c.beginPath();
+          for(let n=j;n<(fine?192:86);n+=2){
+            const [u,v,length,tilt]=mantle[n];
+            const a=armPoint(u,v),b=armPoint(u-.016+tilt,v+.046),e=armPoint(u+.012+tilt,v+length);
+            c.moveTo(a[0],a[1]);c.quadraticCurveTo(b[0],b[1],e[0],e[1]);
+          }
+          for(let n=0;n<(fine?38:17);n++){
+            const u=n%10,v=.014+.25*scatter(n*2+j);
+            c.moveTo(...across(u,v,.5*cos(n*13+j)));
+            c.lineTo(...across(u,v+.125,.4*sin(n*5+j)));
+          }
+          line(c,j?'#e7d7bf80':'#372b1887',.94);
+        }
+      }
+      c.restore();
+      c.beginPath();trace(c,leading);line(c,ink,1.93);
+      // Sunlight from the aperture catches the leading edge as it passes.
+      line(c,ramp(c,shoulder,wrist,['#fff2dc38','#fff2dcde','#fff2dc78']),1.25);
     }
-    wing(-near);
-    const hip=project(0,3,-72),nape=project(0,-5,29);
-    const reach=hypot(nape[0]-hip[0],nape[1]-hip[1]);
+    // Keep the same depth order as the eagle banks to its left.
+    wing(1);
+    const hip=project(0,6,-76),nape=project(0,-3,34);
+    const length=hypot(nape[0]-hip[0],nape[1]-hip[1]);
     c.save();c.translate(nape[0],nape[1]);
     c.rotate(Math.atan2(hip[1]-nape[1],hip[0]-nape[0])-PI/2);
-    const belly=c.createLinearGradient(-28,0,27,0);
-    belly.addColorStop(0,'#655844');belly.addColorStop(.49,'#a69782');belly.addColorStop(1,ink);
-    c.beginPath();c.moveTo(-18,-9);c.bezierCurveTo(-39,7,-24,reach,-8,reach+8);
-    c.lineTo(10,reach+8);c.bezierCurveTo(27,reach,35,3,18,-9);c.closePath();
-    paint(c,belly,1.8);c.clip();
-    if(!small){
-      c.beginPath();
-      for(let r=0;r<8;r++)for(let j=-4;j<=4;j++){
-        const x=j*6+(r%2)*3,y=r*(reach+1)/8;
-        c.moveTo(x-3,y);c.quadraticCurveTo(x-1,y+8,x+3,y+.5);
+    c.beginPath();c.moveTo(-13,-13);
+    c.bezierCurveTo(-36,1,-23,length*.67,-11,length+5);
+    c.quadraticCurveTo(0,length+10,13,length+4);
+    c.bezierCurveTo(23,length*.75,37,2,15,-13);c.closePath();
+    paint(c,ramp(c,[-26,0],[22,4],['#463925','#655844','#857764','#554835']),1.4);
+    c.clip();
+    if(detail){
+      for(let j=0;j<2;j++){
+        c.beginPath();
+        for(let n=j;n<(fine?155:60);n+=2){
+          const [u,v,h]=mantle[n],x=43*(u-.5),y=length*(v*1.5-.14);
+          c.moveTo(x,y);c.quadraticCurveTo(x*.96+.6,y+3,x*.81+1.7,y+48*h);
+        }
+        line(c,j?'#e7d7bf73':'#372b18b0',.84);
       }
-      line(c,'#e7d7bf',.85);
     }
     c.restore();
-    wing(near);
-    head(c,project,yaw,bank);
+    wing(-1);
+    gaze(c,project,yaw,bank,t,detail);
   }
   // A lateral view on the low limb of the last tree. The feet stay on the
   // wood as the folded primaries settle and the head looks out to sea.
@@ -1391,36 +1532,95 @@ const seaEagle=(()=>{
     c.restore();
   }
 
-  // The quill falls off the trailing wing. It turns edge-on, then follows
-  // the lower bevel like a vane in water. Its last stroke points down to
-  // the root which will emerge through this same spot in the first verse.
-  function shed(c,t) {
-    const fall=step(8.68,14.45,t), drift=step(14.4,20.12,t);
-    const x=909+128*(1-drift)+35*sin(2.9*(t-8.68))*(1-fall)+13*sin(PI*drift);
-    const y=182+215*fall+35*drift+6*sin(3*t)*sin(PI*fall);
-    const angle=-.78+1.39*sin((t-8.68)*2.1)*(1-fall)+.75*drift+.09*sin(2*t);
-    const dx=61*cos(angle),dy=61*sin(angle);
-    c.save();
-    c.globalAlpha=step(8.68,9.2,t)*(1-step(16.86,20.12,t));
-    quill(c,0,[x-dx,y-dy],[x+dx,y+dy],(20+18*Math.abs(cos(1.6*t)))*(1-.88*drift));
+  // A loose contour feather loses the bird's forward speed almost at once.
+  // The breeze rolls the vane and its tip twists a little behind the shaft.
+  function plume(c,t,q) {
+    if(t<=8.78 || t>=14.7)return;
+    const {sin,cos,exp,PI}=Math, s=t-8.78;
+    const rise=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+    const slip=1-exp(-s/.195), free=1-exp(-s/.55);
+    const eddy=2.12*s+.39*sin(1.82*s-.45);
+    const x=1144+49*slip+12*s+free*(30*sin(eddy+.45)+16*sin(1.5*s+.8));
+    const y=195+31.5*(s-.32*(1-exp(-s/.32)))+free*(6.8*sin(2*eddy-.76)+6.2*sin(2.44*s+.4));
+    const angle=-.34-.34*(1-slip)+.62*cos(eddy+.75)+.23*sin(3.44*s);
+    const roll=-.53+1.27*sin(2.87*s-.61)+.66*sin(4.84*s+.83);
+    const bend=8+5*sin(2.73*s-.31), twist=.48*sin(3.08*s-.57);
+    const arch=u=>bend*u*(1-u)-3.2*u*u;
+    const face=u=>cos(roll+twist*(u-.39));
+
+    // The translucent wash is applied once, after crossing the barbs. A
+    // single small plate is reused, including on a seek into the passage.
+    if(!plume.plate) {
+      const tile=document.createElement('canvas');
+      tile.width=120;tile.height=64;
+      plume.plate=tile.getContext('2d');
+      plume.plate.setTransform(2,0,0,2,10,32);
+    }
+    const g=plume.plate;
+    g.clearRect(-5,-16,60,32);
+    g.lineCap='round';
+    function stroke(ink,width) {
+      g.strokeStyle=ink;g.lineWidth=width;g.stroke();
+    }
+    for(const side of [-1,1]) {
+      // Swept, unequal vanes split in a few places. There is no hard rim.
+      const n=q<.45?18:26;
+      g.beginPath();
+      for(let i=0;i<n;i++) {
+        const v=i/n, u=.21+.78*v;
+        const notch=side>0 ? (i===Math.floor(n*.49) || i===n-4) : i===Math.floor(n*.69);
+        const root=50*u, tip=u+.31*(1-u)**.76*(.97+.045*cos(i*17+side));
+        const length=(side>0?7.85:-5.66)*sin(PI*(.15+.85*v))**.79;
+        const width=length*(.98+.032*sin(i*22+side))*(notch ? .3 : 1)*face(tip);
+        const y0=arch(u), y1=arch(tip)+width;
+        const mid=root+(50*tip-root)*.67;
+        g.moveTo(root,y0);
+        g.quadraticCurveTo(mid,y0+.24*width,50*tip,y1);
+        g.quadraticCurveTo(mid-1.3,y0+.46*width,root-64/n,y0);
+      }
+      g.fillStyle=side>0?'#756754':'#b6a791';g.fill();
+      g.beginPath();
+      for(let j=0;j<11;j++){
+        const u=.24+.06*j+.019*sin(11*j+side);
+        const a=50*u, b=arch(u), w=(side>0?5.8:-4.5)*sin(PI*(.17+.057*j))*face(u);
+        g.moveTo(a,b);g.quadraticCurveTo(a+7.3*(1-u),b+w*.24,a+11.7*(1-u),arch(u+.22*(1-u))+w);
+      }
+      stroke('#fff2dc',.33);
+      // Wisps below the two webs lift independently in the bird's wake.
+      g.beginPath();
+      for(let i=0;i<8;i++) {
+        const u=.14+.018*i+.007*sin(13*i+side), a=50*u, b=arch(u);
+        const h=side*(5.75+1.83*sin(i*11+side))*(.83*face(u)+.17)
+                +1.2*sin(5*s+i*2.4+side);
+        g.moveTo(a,b);g.bezierCurveTo(a+2,b+h*.39,a-2+i,b+h*.87,a-1+i*1.75+1.22*cos(5*i+side),b+h+.92*cos(i*11));
+      }
+      stroke(side>0?'#756754':'#958773',.45);
+    }
+    // Exposed hollow quill, thinning as it follows the camber to the tip.
+    g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(25,bend*.5,50,-3.2);
+    stroke('#655844',1.24);
+    g.beginPath();g.moveTo(0,-.62);g.quadraticCurveTo(25,bend*.5-.54,50,-3.2);
+    stroke('#fff2dc',.87);
+    const scale=1-.34*rise((s-.36)/5.56);
+    c.save();c.translate(x,y);c.rotate(angle);
+    c.scale(scale*(.91+.09*cos(1.93*s-.53)),scale);
+    c.globalAlpha=.82*rise(s/.17)*(1-rise((t-12.16)/2.54));
+    c.drawImage(g.canvas,-30,-16,60,32);
     c.restore();
   }
 
   return function eagle(c,media,q,branchReady=true){
-    if(media>8.68 && media<20.12)shed(c,media);
-    // The original flight is articulated in its own key times. Re-time
-    // only this pass. The perched bird follows the last sung line directly.
-    const t=media>=270 ? media : 3.06+(media-7.10)*.44;
-    if(t<=2.615 || (t>=4.4 && t<=270.25) || t>=276.1)return;
-    if(t>270.25){perch(c,t,branchReady);return;}
-    const k=track(pass.path,t),z=k(3);
+    if(media>270.25 && media<276.1){perch(c,media,branchReady);return;}
+    plume(c,media,q);
+    if(media<=6.08 || media>=10.2)return;
+    const k=track(route,media),z=k(3);
     c.save();
-    if(t<pass.through){
+    if(media<7.10){
       c.beginPath();c.arc(909,252.5,159,0,tau);c.clip();
     }
-    c.globalAlpha=step(2.615,2.75,t);
+    c.globalAlpha=step(6.08,6.33,media);
     c.translate(k(1),k(2));c.scale(z,z);
-    draw(c,pass,k,t,q);
+    draw(c,media,k,q);
     c.restore();
   };
 })();
