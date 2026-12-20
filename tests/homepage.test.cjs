@@ -473,7 +473,7 @@ test('a delayed server overlaps one request before the opening arrives and prese
   const requests=()=>c.requests.filter(url=>url.endsWith('.m4s')).map(url=>url.slice(-6));
   await new Promise(setImmediate);
   c.advance(.75);
-  c.advance(2.45);
+  c.advance(1.1);
   assert.deepEqual(requests(),['00.m4s','01.m4s']);
   assert.deepEqual(c.parts,[]);
   open();
@@ -481,12 +481,42 @@ test('a delayed server overlaps one request before the opening arrives and prese
   // The second response is still pending when the third is ready.
   assert.deepEqual(requests(),['00.m4s','01.m4s','02.m4s']);
   assert.deepEqual(c.parts,[[0,2]]);
-  c.advance(.65);
+  c.advance(2);
   second();
   await new Promise(setImmediate);
   assert.deepEqual(c.parts.slice(0,3),[[0,2],[2,8],[8,14]]);
   assert.equal(new Set(requests()).size,requests().length);
   assert.deepEqual(c.seeks,[c.audio.currentTime]);
+});
+
+test('a header still missing at two seconds frees its slot for the eight-second cut',async ()=>{
+  let open,second,signal;
+  const c=camera({mse:true,paused:false,hold(url,abort){
+    if (url.endsWith('00.m4s')) {
+      signal=abort;
+      return new Promise(resolve=>{open=resolve});
+    }
+    if (url.endsWith('01.m4s')) return new Promise(resolve=>{second=resolve});
+  }});
+  await new Promise(setImmediate);
+  c.advance(.8);
+  assert.ok(!signal.aborted);
+  c.advance(1.3);
+  await new Promise(setImmediate);
+  assert.ok(signal.aborted);
+  assert.deepEqual(c.requests.filter(url=>url.endsWith('.m4s')).map(url=>url.slice(-6)),
+    ['00.m4s','01.m4s','02.m4s']);
+  open();
+  c.advance(3.1);
+  second();
+  await new Promise(setImmediate);
+  assert.deepEqual(c.parts.slice(0,2),[[2,8],[8,14]]);
+  assert.deepEqual(c.headers,[headerFor('wide')]);
+  assert.deepEqual(c.seeks,[c.audio.currentTime]);
+  c.decoded();
+  c.advance(3);
+  assert.ok(!c.videos[0].paused && c.classes.has('filming'));
+  assert.equal(c.videos[0].currentTime,c.audio.currentTime);
 });
 
 test('MSE film drops stale downloads when a rapid scrub reverses direction',async ()=>{

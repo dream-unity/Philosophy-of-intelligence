@@ -936,12 +936,14 @@ body.pwa-offline #site-music-panel { display: none !important; }
         let timer;
         const refresh=()=>{
           clearTimeout(timer);
-          timer=setTimeout(()=>controller.abort(),s.size==='wide'?4200:9800);
+          // A late first byte is latency, not a measurement of bitrate.
+          // Once bytes flow, keep the tighter stall limit on the wide stream.
+          timer=setTimeout(()=>controller.abort(),s.size==='wide'?(s.headerWait!=null?7500:4200):9800);
         };
-        refresh();
         try {
           const queued=s.next?.i===i ? s.next : null;
           const began=s.headerWait=queued?.began ?? performance.now();
+          refresh();
           const request=queued ? queued.response : readPart(s,filename(i),controller);
           s.next=null;
           if (queued && performance.now()-began>900) queueNext(s);
@@ -1117,9 +1119,11 @@ body.pwa-offline #site-music-panel { display: none !important; }
         const t=position(), s=track;
         if (!s.native) {
           if (!s.buffer) return;
-          // Only a deliberate seek or a return from offscreen should
-          // abandon a transfer at a boundary. A slow first response can
-          // otherwise be cancelled on every two/six-second crossing.
+          // If the opening has expired without even a header, hand its
+          // slot to the eight-second cut. The next shot must already be
+          // in flight. Never discard a partial body on a normal crossing.
+          if (s.pending && s.loading===0 && s.headerWait!=null && s.next?.i===1 &&
+              t>=2 && t<8 && animate()) interrupt(s);
           if (s.pending && (s.retarget || part(t)>s.loading+1) &&
               s.loading!==part(t) && !contains(s.buffer.buffered,t)) interrupt(s);
           s.retarget=false;
