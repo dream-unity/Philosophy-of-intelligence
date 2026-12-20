@@ -136,24 +136,26 @@ function spark(c,x,y,r,color,alpha) {
   c.lineTo(x,y+r); c.lineTo(x-r*.18,y+r*.16); c.closePath(); fill(c,color,alpha);
 }
 
-// Bake the falloff once. Soft light never requires a blur or a pixel readback.
+// Share unit gradients across the score, scaling their axes at paint time.
+// This replaces one 192 px bitmap per ink colour.
+let palette;
 const washes=new Map();
 function wash(c,x,y,w,h,color,alpha) {
   if (alpha<.002) return;
-  let swatch=washes.get(color);
-  if (!swatch) {
-    swatch=document.createElement('canvas');
-    swatch.width=swatch.height=192;
-    const g=swatch.getContext('2d'), light=g.createRadialGradient(96,96,0,96,96,96);
+  let light=washes.get(color);
+  if (!light) {
+    if(!palette) palette=document.createElement('canvas').getContext('2d');
+    light=palette.createRadialGradient(0,0,0,0,0,1);
     for (const [distance,value] of [[0,'ff'],[.24,'c0'],[.55,'54'],[.83,'10'],[1,'00']]) {
       light.addColorStop(distance,color+value);
     }
-    g.fillStyle=light; g.fillRect(0,0,192,192);
-    washes.set(color,swatch);
+    washes.set(color,light);
   }
-  c.globalAlpha=unit(alpha);
-  c.drawImage(swatch,x-w,y-h,w*2,h*2);
+  c.globalAlpha=unit(alpha);c.save();c.translate(x,y);c.scale(w,h);
+  c.fillStyle=light;c.fillRect(-1,-1,2,2);
+  c.restore();
 }
+let haze;
 function atmosphere(c,s,q) {
   const {t,storm,night,sun,shine,bass,chorus,ember,shadow}=s;
   const dawnLight=1-.68*s.flight;
@@ -165,14 +167,27 @@ function atmosphere(c,s,q) {
     c.fillStyle=tint; c.globalAlpha=.32*night;
     c.fillRect(0,0,W,599);
   }
-  if(storm+shadow>.001) {
-    wash(c,140,126,933,546,'#b5a690',.17*storm+.11*shadow);
-    wash(c,1425,56,773,463,'#efe3ce',.22*storm);
+  // Only these broad, soft gradients share a small surface. Composite once
+  // over the moving coast and keep every etched line on the main canvas.
+  if(sun+shine+ember+storm+shadow>.005) {
+    if(!haze) {
+      const sheet=document.createElement('canvas');
+      sheet.width=192;sheet.height=72;
+      haze=sheet.getContext('2d');
+      haze.scale(sheet.width/W,sheet.height/H);
+    }
+    haze.clearRect(0,0,W,H);
+    if(storm+shadow>.001) {
+      wash(haze,140,126,933,546,'#b5a690',.17*storm+.11*shadow);
+      wash(haze,1425,56,773,463,'#efe3ce',.22*storm);
+    }
+    wash(haze,370+580*step(0,56,t),55,820,355,'#c5b6a0',.29*sun);
+    wash(haze,1530,25,770,420,'#948672',.21*sun+.24*ember);
+    wash(haze,X,Y,600,337,'#e5d7bf',dawnLight*.23*sun+.11*shine);
+    wash(haze,X,150,388,268,'#feefd8',dawnLight*.13*sun+.3*shine);
+    c.globalAlpha=1;
+    c.drawImage(haze.canvas,0,0,W,H);
   }
-  wash(c,370+580*step(0,56,t),55,820,355,'#c5b6a0',.29*sun);
-  wash(c,1530,25,770,420,'#948672',.21*sun+.24*ember);
-  wash(c,X,Y,600,337,'#e5d7bf',dawnLight*.23*sun+.11*shine);
-  wash(c,X,150,388,268,'#feefd8',dawnLight*.13*sun+.3*shine);
   // Rays fan out from the opening through the copperplate sky. Accent the gold
   // linework with the music, keeping the broad washes slow and continuous.
   const strength=(.17*sun+.3*shine+.23*s.dawn)*(1-.8*s.oceanSky)*(1-.77*s.flight);
@@ -219,7 +234,7 @@ function prepareNext(t){
 const drawRidge = (() => {
   const {sin, cos, floor, PI} = Math;
   const frac = n => n - floor(n);
-  let cuts;
+  let cuts, cloud, lastPhase, lastQuality, lastInk, lastDensity;
   function engrave() {
     const ridge = new Path2D('M0 77L35 95 49 86 68 70 83 78 97 64 108 72 117 59 122 63 144 50 153 37 163 43 184 28 209 11 224 22 239 41 252 39 269 65 282 62 294 72 311 69 329 93 337 104 345 121 350 117 373 158 390 159 400 148 416 164 439 147 460 136 480 154 491 149 511 182 528 195 554 184 566 204 590 213 616 232 638 238 657 252 524 252 484 253 505 277 531 296 553 306 576 308 610 314 633 308 655 314 693 351 740 380 581 381 601 400 612 396 637 408 658 411 499 423 328 428 0 408Z');
     // Each set of fine hatch marks is fixed to its rock face. Engrave
@@ -265,12 +280,6 @@ const drawRidge = (() => {
   return function drawRidge(ctx,t,quality,rise,sun,night,shadow) {
     ctx.save();
     const opacity=ctx.globalAlpha;
-    function stroke(color,w,a) {
-      ctx.strokeStyle=color;
-      ctx.lineWidth=w;
-      ctx.globalAlpha=opacity*a;
-      ctx.stroke();
-    }
     const tint = (r,g,b) => 'rgb('+r+','+Math.round(g+night*(242-g))+','+Math.round(b+night*(223-b))+')';
     const silk = tint(255,247,221);
     if (typeof Path2D !== 'undefined') {
@@ -300,24 +309,44 @@ const drawRidge = (() => {
       ctx.globalAlpha=opacity*(.085+.11*night+.19*shadow)*sin(p*PI);
       ctx.fill(cuts.ridge);
     }
-    // Long runs of wispy cloud slide along the three mountain saddles.
+    // Bank position, tilt and opacity are continuous. The shared filaments
+    // drift internally by <= 1.04 engraving units/s. Reuse a single cut
+    // of them until their maximum drift approaches 1/8 of a source pixel.
+    const phase=Math.round(t*8)/8, density=Math.round(255*(.13+.07*rise));
+    if(!cloud) {
+      const tile=document.createElement('canvas');
+      tile.width=364;tile.height=48;
+      cloud=tile.getContext('2d');
+      cloud.translate(130,24);
+      cloud.lineCap=cloud.lineJoin='round';
+    }
+    if(phase!==lastPhase || quality!==lastQuality || lastInk!==silk || lastDensity!==density) {
+      lastPhase=phase;
+      lastQuality=quality; lastInk=silk; lastDensity=density;
+      cloud.clearRect(-130,-24,364,48);
+      const mist=cloud.createLinearGradient(-126,0,230,0);
+      mist.addColorStop(0,'#fffbef00'); mist.addColorStop(.5,silk); mist.addColorStop(1,'#fffbef00');
+      cloud.beginPath();
+      for(let j=0;j<11+quality*9;j++) {
+        const z=j*3, a=sin(z)*57, b=sin(j*37.3)*11+2*cos(z+phase*.52);
+        cloud.moveTo(-114+a,b);
+        cloud.bezierCurveTo(-66+a,b+5,20+a,b-6,67+a,b);
+        cloud.quadraticCurveTo(141+a,b+6,185+a,b);
+      }
+      cloud.strokeStyle=mist;
+      cloud.globalAlpha=density/255;
+      cloud.lineWidth=5;cloud.stroke();
+      cloud.globalAlpha=.29;
+      cloud.lineWidth=.8;cloud.stroke();
+    }
     for(let k=0;k<3;k++) {
       const p=frac(t*(.055+k*.007)+.41*k);
       const x=[18,409,-50][k]+135*p, y=[154,196,273][k]+23*p+6*sin(t*.63+k);
       ctx.save();
       ctx.translate(x,y);
       ctx.rotate([.293,.223,.22][k]);
-      const mist=ctx.createLinearGradient(-126,0,230,0);
-      mist.addColorStop(0,'#fffbef00'); mist.addColorStop(.5,silk); mist.addColorStop(1,'#fffbef00');
-      ctx.beginPath();
-      for(let j=0;j<11+quality*9;j++) {
-        const z=j*3, a=sin(z)*57, b=sin(j*37.3)*11+2*cos(z+t*.52);
-        ctx.moveTo(-114+a,b);
-        ctx.bezierCurveTo(-66+a,b+5,20+a,b-6,67+a,b);
-        ctx.quadraticCurveTo(141+a,b+6,185+a,b);
-      }
-      stroke(mist,5, (.13+.07*rise)*sin(p*PI));
-      stroke(mist,.8,.29*sin(p*PI));
+      ctx.globalAlpha=opacity*sin(p*PI);
+      ctx.drawImage(cloud.canvas,-130,-24);
       ctx.restore();
     }
     ctx.restore();

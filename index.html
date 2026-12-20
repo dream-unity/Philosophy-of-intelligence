@@ -14,10 +14,10 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" data-online-only>
   <template id="entry-preload" data-online-only>
     <link rel="preload" as="script" href="src/entry-core.js?v=a5abd8accb05">
-    <link rel="preload" as="script" href="src/training.js?v=4155152a9202">
+    <link rel="preload" as="script" href="src/training.js?v=96fe8a1da29d">
     <link rel="preload" as="style" href="src/entry-base.css?v=a32c6f9672e2">
     <link rel="preload" as="style" href="src/entry-practice.css?v=c313c8b3dff3">
-    <link rel="preload" as="script" href="src/app.js?v=431192315229">
+    <link rel="preload" as="script" href="src/app.js?v=08c51d868851">
   </template>
   <template id="hero-preload" data-online-only>
     <link rel="preload" as="image" href="assets/coast-1819.webp?v=47d23ac20415" fetchpriority="high">
@@ -171,6 +171,11 @@ body.pwa-offline #site-music-panel { display: none !important; }
   --tide: linear-gradient(black 78%, transparent 100%);
   -webkit-mask-image: var(--tide); mask-image: var(--tide);
 }
+.coast-paper.ready, .coast-paper.ready .coast-print {
+  -webkit-mask-image:none; mask-image:none;
+}
+.coast-paper.ready .coast-print {position:absolute; opacity:0; pointer-events:none}
+.coast-paper canvas {display:block; width:100%; height:100%}
 .coast-print {
   background: center top / 100% 100% no-repeat url("data:image/webp;base64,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");
   display: block; width: 100%; height: auto;
@@ -378,14 +383,46 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 const small = window.innerWidth <= 700 || navigator.connection?.saveData;
                 const image = slot.content.children[small ? 1 : 0];
                 const fallback = slot.content.children[small ? 0 : 1].getAttribute('src');
-                if (!document.documentElement.classList.contains('opening-practice')) image.loading = 'eager';
+                if (!document.documentElement.classList.contains('opening-practice')) {
+                  image.fetchPriority = 'high';
+                  image.loading = 'eager';
+                }
+                image.decoding = 'async';
                 image.addEventListener('error', () => { image.src = fallback; }, {once:true});
                 const grain = document.createElement('span');
                 grain.className = 'coast-grain';
                 grain.setAttribute('aria-hidden','true');
                 // Reuse the decoded print, including the small-screen fallback.
                 const frame = slot.parentElement;
-                const texture = () => frame.style.setProperty('--print', 'url("' + image.currentSrc + '")');
+                // Flatten the same two CSS masks once at the source resolution.
+                // Keep the original accessible image for the moving cutouts.
+                // Until the print is decoded the CSS preview remains visible.
+                function texture() {
+                  if (frame.classList.contains('ready')) return;
+                  frame.style.setProperty('--print', 'url("' + image.currentSrc + '")');
+                  const w = image.naturalWidth, h = Math.round(w * 676 / 1819);
+                  if (!w || !h) return;
+                  const plate = document.createElement('canvas');
+                  plate.width = w; plate.height = h;
+                  const ctx = plate.getContext('2d');
+                  if (!ctx) return;
+                  const vertical = ctx.createLinearGradient(0,0,0,image.naturalHeight);
+                  vertical.addColorStop(.52,'#000'); vertical.addColorStop(.588,'#0000');
+                  const sides = ctx.createLinearGradient(0,0,w,0);
+                  sides.addColorStop(.31,'#000'); sides.addColorStop(.374,'#0000');
+                  sides.addColorStop(.626,'#0000'); sides.addColorStop(.69,'#000');
+                  const base = ctx.createLinearGradient(0,0,0,h);
+                  base.addColorStop(.78,'#000'); base.addColorStop(1,'#0000');
+                  ctx.fillStyle = vertical; ctx.fillRect(0,0,w,h);
+                  ctx.fillStyle = sides; ctx.fillRect(0,0,w,h);
+                  ctx.globalCompositeOperation = 'destination-in';
+                  ctx.fillStyle = base; ctx.fillRect(0,0,w,h);
+                  ctx.globalCompositeOperation = 'source-in';
+                  ctx.drawImage(image,0,0);
+                  plate.setAttribute('aria-hidden','true');
+                  image.after(plate);
+                  frame.classList.add('ready');
+                }
                 image.addEventListener('load', texture, {once:true});
                 slot.replaceWith(image, grain);
                 if (image.naturalWidth) texture();
@@ -440,6 +477,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         function mount() {
           if (!source.isConnected || isStandalone() || isOffline()) return;
           observer?.disconnect();
+          window.removeEventListener('hashchange', onReturn);
           panel.removeEventListener('pointermove', mount);
           panel.removeEventListener('pointerdown', mount);
           panel.removeEventListener('focusin', mount);
@@ -453,77 +491,147 @@ body.pwa-offline #site-music-panel { display: none !important; }
           const error = panel.querySelector('.nature-error');
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
           let wanted = false, waiting = false, attempt = 0, watchdog;
-          let fallback = false, resume = null, atTail = false, automaticRewind = 0;
+          let fallback = false, resume = null, restart = false;
+          let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond;
           function update() {
             const t = resume ?? (audio.ended ? 0 : audio.currentTime);
-            toggle.classList.toggle('playing', wanted);
-            toggle.setAttribute('aria-label', (wanted ? 'Pause' : 'Play') + ' True Nature');
-            toggle.setAttribute('aria-busy', String(waiting));
-            if (Number.isFinite(audio.duration) && audio.duration > 0) seek.max = audio.duration;
-            seek.value = t;
-            seek.setAttribute('aria-valuetext', time(t) + ' of 4:37');
+            if (lastLabel !== wanted) {
+              toggle.classList.toggle('playing', wanted);
+              toggle.setAttribute('aria-label', (wanted ? 'Pause' : 'Play') + ' True Nature');
+              lastLabel = wanted;
+            }
+            if (lastBusy !== waiting) {
+              toggle.setAttribute('aria-busy', String(waiting));
+              lastBusy = waiting;
+            }
+            if (Number.isFinite(audio.duration) && audio.duration > 0 && +seek.max !== audio.duration) seek.max = audio.duration;
+            if (Number(seek.value) !== t) seek.value = t;
+            if (lastSecond !== Math.floor(t)) {
+              lastSecond = Math.floor(t);
+              seek.setAttribute('aria-valuetext', time(t) + ' of 4:37');
+            }
             const label = waiting ? 'Loading…' : (t || wanted ? time(t) : '4:37');
             if (clock.textContent !== label) clock.textContent = label;
             seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
           }
+          function disarm() {
+            clearTimeout(watchdog);
+            watchdog = undefined;
+          }
           function stop(message = '') {
             ++attempt;
             wanted = waiting = atTail = false;
-            clearTimeout(watchdog);
+            disarm();
             audio.pause();
             error.textContent = message;
             update();
           }
-          function connect() {
+          function connect(reload = false) {
             const path = fallback ? audio.dataset.src : audio.dataset.stream;
             if (audio.getAttribute('src') !== path) audio.src = path;
-            else if (audio.error) audio.load();
+            else if (reload || audio.error) audio.load();
           }
           function recover() {
             if (!wanted) return;
+            resume ??= audio.currentTime;
             if (fallback || isOffline()) {
+              restart = true;
               stop('Connection interrupted. Press play to retry.');
               return;
             }
-            resume = resume ?? audio.currentTime;
+            // Don't spend a second timeout on the same stalled URL.
             fallback = true;
             play();
           }
+          function bufferedThrough() {
+            const ranges = audio.buffered;
+            const t = resume ?? audio.currentTime;
+            for (let i = 0; i < ranges.length; i++) {
+              if (ranges.start(i) <= t + .1 && ranges.end(i) >= t) return ranges.end(i);
+            }
+            return 0;
+          }
           function buffering() {
-            if (!wanted) return;
+            if (!wanted || watchdog !== undefined) return;
             waiting = true;
-            clearTimeout(watchdog);
-            const start = audio.currentTime;
+            const token = attempt;
+            const start = audio.currentTime, buffered = bufferedThrough();
+            const slow = /(^|-)2g$|3g$/.test(nav?.connection?.effectiveType);
+            const delay = fallback ? 6500 : slow ? 4200 : 2200;
             watchdog = setTimeout(() => {
-              if (wanted && audio.currentTime <= start) recover();
-            }, fallback ? 18000 : 9000);
+              watchdog = undefined;
+              if (token !== attempt || !wanted) return;
+              if (!audio.paused && !audio.seeking && audio.currentTime > start && audio.readyState >= 3) {
+                playing();
+              } else if (bufferedThrough() > buffered + .1 || audio.currentTime !== start) {
+                // Give a progressing connection time. Repeated "waiting"
+                // events alone must never keep pushing back the deadline.
+                buffering();
+              } else recover();
+            }, delay);
             update();
           }
-          function play() {
+          function play(reload = false) {
             const token = ++attempt;
+            disarm();
             automaticRewind = 0;
             wanted = true;
             error.textContent = '';
-            connect();
-            buffering();
-            // Start directly in the tap event for mobile playback permission.
-            audio.play().catch(e => {
+            audio.preload = 'auto';
+            connect(reload);
+            function failed(e) {
               if (token !== attempt || !wanted) return;
-              if (e.name === 'NotAllowedError') stop('Tap play to start the song.');
+              if (e?.name === 'NotAllowedError') stop('Tap play to start the song.');
               else recover();
-            });
+            }
+            // Submit play before any artwork, practice or layout work.
+            // A pause or another tap invalidates this particular promise.
+            try {
+              const result = audio.play();
+              if (token === attempt && wanted) buffering();
+              result?.catch(failed);
+            } catch (e) { failed(e); }
           }
-          toggle.addEventListener('click', () => wanted ? stop() : play());
+          function prime() {
+            if (!wanted && !isOffline() && !nav?.connection?.saveData && !audio.error) {
+              audio.preload = 'auto';
+            }
+          }
+          // A refresh link is allowed to reopen an old, idle page after
+          // installation. Never let that navigation interrupt this player.
+          function keepSession() {
+            if (/^\?refresh=[a-f0-9]{12}$/i.test(location.search)) {
+              history.replaceState(history.state, '', location.pathname + location.hash);
+            }
+          }
+          toggle.addEventListener('pointerdown', prime, {passive:true});
+          toggle.addEventListener('focus', prime);
+          toggle.addEventListener('pointerenter', e => {
+            if (e.pointerType === 'mouse') prime();
+          });
+          toggle.addEventListener('click', () => {
+            if (wanted) { stop(); return; }
+            const reload = restart || !!audio.error;
+            if (reload) {
+              resume ??= audio.currentTime;
+              fallback = restart = false;
+            }
+            play(reload);
+            keepSession();
+          });
           function applySeek() {
             if (resume !== null && audio.readyState >= 1) {
-              audio.currentTime = Math.min(resume, audio.duration || resume);
+              const position = Math.min(resume, audio.duration || resume);
               resume = null;
+              if (Math.abs(audio.currentTime - position) > .001) audio.currentTime = position;
             }
             update();
           }
           seek.addEventListener('input', () => {
+            keepSession();
             atTail = false;
             resume = Number(seek.value);
+            if (restart) fallback = restart = false;
             connect();
             applySeek();
           });
@@ -534,28 +642,37 @@ body.pwa-offline #site-music-panel { display: none !important; }
             if (audio.currentTime > 0) audio.currentTime = 0;
             return true;
           }
-          audio.addEventListener('play', suppressRestart);
-          audio.addEventListener('playing', () => {
-            if (suppressRestart()) return;
-            wanted = true;
+          audio.addEventListener('play', () => {
+            // Respect native media keys as well as the on-screen button.
+            if (!suppressRestart() && !wanted && !audio.paused && !audio.ended) {
+              wanted = true;
+              buffering();
+            }
+          });
+          function playing() {
+            if (suppressRestart() || !wanted || audio.paused || audio.seeking || audio.readyState < 2) return;
             waiting = false;
-            clearTimeout(watchdog);
+            disarm();
             error.textContent = '';
             update();
-          });
+          }
+          audio.addEventListener('playing', playing);
           audio.addEventListener('waiting', buffering);
+          audio.addEventListener('stalled', () => {
+            if (audio.readyState < 3) buffering();
+          });
+          audio.addEventListener('seeked', () => {
+            if (wanted && audio.readyState >= 3) playing();
+          });
           audio.addEventListener('seeking', () => {
             // Some mobile decoders rewind on their own before "ended".
-            // An intentional rewind through the waveform clears atTail first.
+            // An intentional waveform seek clears atTail first.
             if (atTail && wanted && audio.currentTime === 0) {
-              // WebKit can queue a second play after the automatic seek.
               automaticRewind = performance.now() + 650;
               stop();
             }
           });
           audio.addEventListener('timeupdate', () => {
-            // Some WebKit decoders reach the last sample one task before
-            // they dispatch pause/ended. Keep a late frame from looping.
             if (audio.ended && !audio.paused) audio.pause();
             atTail = wanted && !audio.seeking && audio.currentTime >= audio.duration - .35;
             update();
@@ -565,14 +682,26 @@ body.pwa-offline #site-music-panel { display: none !important; }
           });
           audio.addEventListener('ended', () => { resume = null; stop(); });
           audio.addEventListener('error', () => { if (audio.error && wanted) recover(); });
-          window.addEventListener('offline', () => stop());
+          window.addEventListener('offline', () => {
+            resume ??= audio.currentTime;
+            restart = true;
+            stop();
+          });
           if (nav?.connection?.saveData) audio.preload = 'none';
           if (audio.preload !== 'none') connect();
           update();
         }
-        // In the installed PWA, remove the online music player completely.
+        function onReturn() {
+          if (!isOffline() && !isStandalone() && !/^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash)) {
+            if (details) details.hidden = false;
+            mount();
+          }
+        }
+        // A temporary fullscreen session can return to the regular site.
+        // The installed and offline editions continue to omit streaming.
         if (isStandalone()) {
           if (details) details.hidden = true;
+          window.matchMedia?.('(display-mode: fullscreen)').addEventListener?.('change', onReturn);
           return;
         }
         // The offline edition includes a local availability note in this slot.
@@ -589,6 +718,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         panel.addEventListener('pointerdown', mount);
         panel.addEventListener('focusin', mount);
         if (typeof window.addEventListener === 'function') {
+          window.addEventListener('hashchange', onReturn);
           window.addEventListener('online', () => {
             if (isStandalone()) return;
             if (details) details.hidden = false;
@@ -604,8 +734,38 @@ body.pwa-offline #site-music-panel { display: none !important; }
         });
         observer.observe(panel);
       })();
-    </script><template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=91c195e02cfb"></script>
+    </script>
+    </div>
+  </aside>
+  </details>
+        </div>
+        </div>
+        <section id="stage-path" class="level-chooser" aria-labelledby="level-heading" tabindex="-1">
+          <h2 id="level-heading">Choose a level</h2>
+          <div class="level-choices">
+            <a class="level-choice" data-level="beginner" href="#practice/beginner" aria-describedby="beginner-cue" aria-label="Beginner">
+              <span class="level-mark" aria-hidden="true">I</span>
+              <strong>Beginner</strong><span id="beginner-cue">Notice a detail</span>
+              <span class="level-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="level-choice" data-level="intermediate" href="#practice/intermediate" aria-describedby="intermediate-cue" aria-label="Intermediate">
+              <span class="level-mark" aria-hidden="true">II</span>
+              <strong>Intermediate</strong><span id="intermediate-cue">Compare what changes</span>
+              <span class="level-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="level-choice" data-level="advanced" href="#practice/advanced" aria-describedby="advanced-cue" aria-label="Advanced">
+              <span class="level-mark" aria-hidden="true">III</span>
+              <strong>Advanced</strong><span id="advanced-cue">Test a rule with symbols</span>
+              <span class="level-arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+          <p>Choose how to practise each task. At every level, work through the same fourteen shapes from Circle to Sphere.</p>
+        </section>
+      </div>
+    </section>
+
+    <template id="nature-motion" data-online-only>
+      <script src="src/true-nature.js?v=cfd8fb382f4e"></script>
     </template><script data-online-only>
 (() => {
 'use strict';
@@ -695,11 +855,17 @@ function makeBanks(print) {
     'M279 -30H675L645 175L578 171L497 139L457 119L401 139L367 119L314 53L268 29Z');
   const east=sky(1229,590,254,
     'M1228 220L1350 183L1363 114L1380 60L1415 -36H1880V182L1697 173L1569 219L1517 242L1269 248Z');
-  const shade=tile(162,96);
-  const penumbra=shade.createRadialGradient(81,48,0,81,48,46);
+  const penumbra=tile(1,1).createRadialGradient(0,0,0,0,0,1);
   penumbra.addColorStop(0,'#765337');
   penumbra.addColorStop(1,'#76533700');
-  shade.fillStyle=penumbra;shade.fillRect(0,0,162,96);
+  function shadow(c,x,y,w,h) {
+    c.save();
+    c.translate(x+w*.5,y+h*.5);
+    c.scale(w*46/162,h*46/96);
+    c.fillStyle=penumbra;
+    c.fillRect(-1,-1,2,2);
+    c.restore();
+  }
   return function banks(c,t,gust,q) {
     if(t<=0)return;
     const a=1-exp(-9*t);
@@ -733,8 +899,8 @@ function makeBanks(print) {
     },a);
     // Soft moving cloud shadows travel over the pass and out to sea.
     c.globalAlpha=a*min(1,t*.61)*(.13+.08*gust+.06*rain);
-    c.drawImage(shade.canvas,-142+1.23*front+133*sin(t*.079),-24+26*sin(t*.28),769,306);
-    c.drawImage(shade.canvas,1130-high*1.45,143+scud*.39,764,249);
+    shadow(c,-142+1.23*front+133*sin(t*.079),-24+26*sin(t*.28),769,306);
+    shadow(c,1130-high*1.45,143+scud*.39,764,249);
     c.restore();
   };
 }
@@ -1709,6 +1875,7 @@ function currents(c,t,gust,q,surge) {
   const slope=t*1.74+.23*sin(.82*t);
   const tide=sin(.85*t)+.75*sin(.41*t)+.25*sin(1.8*t);
   const strength=.74+.19*gust;
+  const divisions=q<.5?3:q<.8?4:5;
   for(let n=0;n<5;n++) {
     c.beginPath();
     for(let i=0;i<39+38*q;i++) {
@@ -1720,8 +1887,8 @@ function currents(c,t,gust,q,surge) {
       const y=388+182*z*z+tide*2;
       if((x<623&&y<425) || (x<365&&y<469) ||
          (x>614&&x<1134&&y>502) || (x<345&&y>494))continue;
-      for(let j=0;j<6;j++) {
-        const u=x+j*len/5;
+      for(let j=0;j<=divisions;j++) {
+        const u=x+j*len/divisions;
         const h=(.63+z)*((2.7+surge*2)*sin(.021*u+15*z-slope)
           +1.74*sin(.052*u-13*z+1.29*slope)+.73*sin(.132*u-3.46*t+k));
         if(j)c.lineTo(u,y+h);else c.moveTo(u,y+h);
@@ -1892,6 +2059,7 @@ const drawBreaker = (() => {
     }
 
     // Long, tapering ribbons climbing up the face and folding over the barrel.
+    const divisions=quality<.5?6:9;
     for (let i=0; i<27+quality*29; i++) {
       const a=fract(i*.61803), lane=.04+.94*a;
       const progress=fract(flow + i*.389 - lane*.14);
@@ -1900,8 +2068,8 @@ const drawBreaker = (() => {
       const width = i%5 ? 1.54+.95*surge : 3.4+1.8*surge;
       const bright = i%3 !== 1;
       ctx.beginPath();
-      for (let j=0; j<=9; j++) {
-        const z=(progress*(1-size)+size*j/9)*1.55;
+      for (let j=0; j<=divisions; j++) {
+        const z=(progress*(1-size)+size*j/divisions)*1.55;
         const p=lane+.012*Math.sin(13*z-2*t+2*i)+.004*Math.sin(55*z+i-t*4);
         const x= z<=1 ? bez(54+128*p,234+186*p,351+227*p,351+218*p,z)
           : bez(351+218*p,351+209*p,287+171*p,268+136*p,(z-1)/.55);
@@ -2101,7 +2269,9 @@ function attach(audio,frame) {
   let buffering=audio.readyState<3, idle=false;
   let lead=0, waitingSince=buffering && !audio.currentTime ? performance.now() : null;
   let quality=frame.clientWidth<520 ? .75 : 1, cost=0, frameCost=0, samples=0;
-  let cadence=0, limit=1440, stable=0, heavy=0;
+  // Begin on a smaller surface while the decoder and the score start.
+  // Grow it on fast devices. The underlying print stays at native resolution.
+  let cadence=0, limit=audio.paused || audio.currentTime>1 ? 1440 : 896, stable=0, heavy=0;
   function cancel() {
     if(pending) cancelAnimationFrame(pending);
     pending=0;
@@ -2126,10 +2296,10 @@ function attach(audio,frame) {
   // Only scale the transparent moving layer. The original still image
   // always keeps its native resolution, including on high-density screens.
   function adapt(ms,interval) {
-    if(ms>23 || (interval>46 && ms>12)) {
-      if(++heavy===4) {
+    if(ms>21 || (interval>43 && ms>11)) {
+      if(++heavy===3) {
         if(canvas.width>560) {
-          limit=max(560,Math.round(canvas.width*.72));
+          limit=max(560,Math.round(canvas.width*.70));
           resizing=true;
         }
         quality=max(.25,quality-.25);
@@ -2140,12 +2310,16 @@ function attach(audio,frame) {
     } else heavy=0;
     cost+=ms;
     frameCost+=interval;
-    if(++samples<24)return;
+    if(++samples<16)return;
     ms=cost/samples;
     interval=frameCost/samples;
     cost=frameCost=samples=0;
     if(cadence) {
       if(ms>12 || interval>43)quality=max(.25,quality-.25);
+      if(interval>42 && canvas.width>560) {
+        limit=max(560,Math.round(canvas.width*.80));
+        resizing=true;
+      }
       if(ms<7 && interval<36) {
         if(++stable>=4)cadence=stable=0;
       } else stable=0;
@@ -2157,10 +2331,10 @@ function attach(audio,frame) {
       quality=max(.25,quality-.25);
       if(ms>13 || interval>31)cadence=30;
       stable=0;
-    } else if(ms<5 && interval<17.6) {
-      if(++stable>=4) {
+    } else if(ms<6 && interval<18.5) {
+      if(++stable>=2) {
         if(quality<1)quality+=.25;
-        else if(limit<1440){limit=min(1440,limit+96);resizing=true;}
+        else if(canvas.width>=limit && limit<1440){limit=min(1440,limit+192);resizing=true;}
         stable=0;
       }
     } else stable=0;
@@ -2274,6 +2448,7 @@ function start(event) {
   document.removeEventListener('play',start,{capture:true});
   document.removeEventListener('seeking',start,{capture:true});
   const script=document.importNode(slot.content.firstElementChild,true);
+  if (event.target.readyState<3 && !event.target.currentTime) script.fetchPriority='low';
   script.onerror=()=>{
     script.remove();
     listen();
@@ -2288,36 +2463,14 @@ function listen(){
   document.addEventListener('seeking',start,{capture:true});
 }
 listen();
+// The player is usable as soon as its markup arrives. A very early tap
+// may have dispatched play or seeking while this script was in transit.
+const early=document.querySelector?.('audio#site-song');
+if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTime>0)) {
+  start({target:early});
+}
 })();
     </script>
-    </div>
-  </aside>
-  </details>
-        </div>
-        </div>
-        <section id="stage-path" class="level-chooser" aria-labelledby="level-heading" tabindex="-1">
-          <h2 id="level-heading">Choose a level</h2>
-          <div class="level-choices">
-            <a class="level-choice" data-level="beginner" href="#practice/beginner" aria-describedby="beginner-cue" aria-label="Beginner">
-              <span class="level-mark" aria-hidden="true">I</span>
-              <strong>Beginner</strong><span id="beginner-cue">Notice a detail</span>
-              <span class="level-arrow" aria-hidden="true">→</span>
-            </a>
-            <a class="level-choice" data-level="intermediate" href="#practice/intermediate" aria-describedby="intermediate-cue" aria-label="Intermediate">
-              <span class="level-mark" aria-hidden="true">II</span>
-              <strong>Intermediate</strong><span id="intermediate-cue">Compare what changes</span>
-              <span class="level-arrow" aria-hidden="true">→</span>
-            </a>
-            <a class="level-choice" data-level="advanced" href="#practice/advanced" aria-describedby="advanced-cue" aria-label="Advanced">
-              <span class="level-mark" aria-hidden="true">III</span>
-              <strong>Advanced</strong><span id="advanced-cue">Test a rule with symbols</span>
-              <span class="level-arrow" aria-hidden="true">→</span>
-            </a>
-          </div>
-          <p>Choose how to practise each task. At every level, work through the same fourteen shapes from Circle to Sphere.</p>
-        </section>
-      </div>
-    </section>
 
     <section id="view-practice" class="view practice-view" aria-label="Unity Psiduction practice" tabindex="-1" hidden>
       <div id="open-streaming-root" hidden></div>
@@ -2629,10 +2782,10 @@ listen();
     <script src="src/wave-practice.js?v=84e348f73796"></script>
     <script src="src/shape-lessons.js?v=e20312e4d187"></script>
     <script src="src/practice-levels.js?v=59e559d48c6f"></script>
-    <script src="src/training.js?v=4155152a9202"></script>
+    <script src="src/training.js?v=96fe8a1da29d"></script>
   </template>
   <template id="practice-entry" data-local-assets>
-    <script src="src/app.js?v=431192315229"></script>
+    <script src="src/app.js?v=08c51d868851"></script>
   </template>
   <script data-online-only>
     (() => {
@@ -2804,13 +2957,17 @@ listen();
       // The choices already fit on most screens. Don't require a scroll or
       // a hover on touch devices. Keep the artwork and audio ahead of lessons.
       function warmWhenIdle() {
-        if (engine || !canPrepare() || performance.now() > 2500) return;
+        if (engine || !canPrepare()) return;
         const prepare = () => {
           const song = get('site-song');
-          if (!document.hidden && (!song || song.paused)) warm('idle');
+          if (!engine && canPrepare() && (!song || song.paused)) warm('idle');
         };
-        if (window.requestIdleCallback) window.requestIdleCallback(prepare, {timeout:800});
-        else setTimeout(prepare,150);
+        // Let the compact music stream fetch its header before competing
+        // for connections. Explicit selections always bypass this delay.
+        setTimeout(() => {
+          if (window.requestIdleCallback) window.requestIdleCallback(prepare, {timeout:1200});
+          else prepare();
+        }, 650);
       }
       for (const event of ['pointerenter','touchstart','focusin']) levels.addEventListener(event, warm, {passive:true});
       // Don't wait for audio metadata or the window load event on touch.
@@ -2844,15 +3001,18 @@ listen();
         return Boolean(mediaStandalone || window.navigator.standalone === true);
       }
 
+      const launchedStandalone = isStandaloneMode();
       function syncMusicVisibility() {
         const standalone = isStandaloneMode();
         const offline = navigator.onLine === false;
         const hideMusic = standalone || offline;
         if (musicPanel) {
           musicPanel.hidden = hideMusic;
-          if (standalone) {
+          if (standalone && launchedStandalone) {
             const song = document.getElementById('site-song');
             if (song && typeof song.remove === 'function') song.remove();
+          } else if (standalone) {
+            document.getElementById('site-song')?.pause?.();
           }
         }
       }
@@ -2898,7 +3058,7 @@ listen();
           if (typeof window.setTimeout !== 'function') return register();
           function installWhenQuiet() {
             const song = document.getElementById('site-song');
-            if (song && !song.paused && (song.seeking || song.readyState < 4 || song.currentTime < 2)) {
+            if (song && !song.paused && (song.seeking || song.readyState < 4 || song.currentTime < 12 || navigator.connection?.saveData)) {
               window.setTimeout(installWhenQuiet, 3000);
               return;
             }
