@@ -81,6 +81,7 @@ function player({online = true, saveData = false} = {}) {
   vm.runInNewContext(loader,{...env,window:Object.assign(window,env)});
   return {
     audio, requests, tick, error, details, seek,
+    visibility(hidden) { document.hidden = hidden; fire(document,'visibilitychange'); },
     tap:() => fire(toggle,'click'),
     label:() => toggle.getAttribute('aria-label'),
     busy:() => toggle.getAttribute('aria-busy') === 'true',
@@ -102,6 +103,110 @@ test('first tap calls play synchronously, including when data saving is on', () 
     assert.equal(p.busy(),false);
     assert.equal(p.label(),'Pause True Nature');
   }
+});
+
+test('a failed metadata preload goes straight to the other copy in the play gesture', () => {
+  const p = player();
+  assert.equal(p.audio.src,primary);
+  p.fail();
+  assert.equal(p.requests.length,0);
+  p.tap();
+  assert.deepEqual(p.requests.map(r=>r.src),[backup]);
+  p.metadata();
+  p.playing();
+  assert.equal(p.busy(),false);
+  assert.equal(p.error.textContent,'');
+});
+
+test('an accepted play request without any clock movement still has a recovery deadline', () => {
+  const p = player();
+  p.tap();
+  p.metadata();
+  p.playing();
+  for (let i=0; i<10; i++) {
+    fire(p.audio,'playing');
+    p.tick(250);
+  }
+  assert.deepEqual(p.requests.map(r=>r.src),[primary,backup]);
+  p.tick(30000);
+  assert.equal(p.requests.length,2);
+  assert.equal(p.label(),'Play True Nature');
+});
+
+test('time updates remove a stale loading indication if the playing event was lost', () => {
+  const p = player();
+  p.tap();
+  p.metadata();
+  p.audio.readyState = 3;
+  p.audio.currentTime = .1;
+  fire(p.audio,'timeupdate');
+  assert.equal(p.busy(),false);
+  assert.equal(p.label(),'Pause True Nature');
+});
+
+test('a frozen page does not lose the original stream to an expired wall clock timeout', () => {
+  const p = player();
+  p.tap();
+  p.metadata();
+  p.playing();
+  p.visibility(true);
+  p.tick(90000);
+  assert.equal(p.requests.length,1);
+  p.visibility(false);
+  p.audio.currentTime = 28.7;
+  p.tick(2500);
+  assert.equal(p.audio.src,primary);
+  p.tick(2500);
+  assert.equal(p.audio.src,backup,'detect a silent mid-song freeze after returning');
+  p.metadata();
+  assert.equal(p.audio.currentTime,28.7);
+});
+
+test('a long series of waveform inputs updates the display and coalesces decoder seeks', () => {
+  const p = player();
+  p.metadata();
+  for (let i=1; i<=80; i++) {
+    p.seek.value = String(i);
+    fire(p.seek,'input');
+    assert.equal(+p.seek.value,i);
+  }
+  assert.equal(p.audio.currentTime,1);
+  p.tick(80);
+  assert.equal(p.audio.currentTime,80);
+  p.seek.value = '113.4';
+  fire(p.seek,'input');
+  fire(p.seek,'change');
+  assert.equal(p.audio.currentTime,113.4,'commit the final value on release, including keyboard use');
+  p.tick(200);
+  assert.equal(p.audio.currentTime,113.4);
+  assert.equal(p.requests.length,0);
+});
+
+test('data saving defers the request until an explicit waveform gesture and preserves it on play', () => {
+  const p = player({saveData:true});
+  assert.equal(p.audio.src,'');
+  p.seek.value = '172.1';
+  fire(p.seek,'input');
+  assert.equal(p.audio.preload,'metadata');
+  assert.equal(p.requests.length,0);
+  p.metadata();
+  p.tap();
+  assert.equal(p.audio.currentTime,172.1);
+  assert.equal(p.audio.src,primary);
+});
+
+test('a stalled decoder with continually arriving bytes cannot keep the player busy forever', () => {
+  const p = player();
+  p.tap();
+  let through = 0;
+  p.audio.buffered = {length:1, start:()=>0, end:()=>through};
+  for (let i=0; i<120; i++) {
+    through += .5;
+    p.tick(500);
+  }
+  assert.deepEqual(p.requests.map(r=>r.src),[primary,backup]);
+  assert.equal(p.busy(),false);
+  assert.equal(p.label(),'Play True Nature');
 });
 
 for (const mode of ['silence','repeated waiting events']) {
@@ -284,22 +389,6 @@ test('reconnection enables one player and never starts music without a tap', () 
   p.tap();
   assert.equal(p.requests.length,2);
   assert.equal(p.audio.paused,false);
-});
-
-test('an early tap or seek starts the landscape even if the animation script arrives late', () => {
-  const coast = html.match(/<template id="nature-motion" data-online-only>[\s\S]*?<\/template><script data-online-only>([\s\S]*?)<\/script>/)[1];
-  for (const [paused, currentTime, starts] of [[true,0,0], [false,0,1], [false,.4,1], [true,30,1]]) {
-    const document = new EventTarget(), requested = [];
-    document.id = 'site-song';
-    document.querySelector = key => key === 'audio#site-song' ? {id:document.id,paused,currentTime} : null;
-    document.getElementById = () => ({content:{firstElementChild:{}},before(node){requested.push(node);}});
-    document.importNode = () => ({});
-    vm.runInNewContext(coast,{document});
-    assert.equal(requested.length,starts);
-    fire(document,'play');
-    fire(document,'seeking');
-    assert.equal(requested.length,1);
-  }
 });
 
 test('updating an existing release keeps the new player alive even when the tab URL lags', async () => {

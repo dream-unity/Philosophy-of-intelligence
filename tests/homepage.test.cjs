@@ -188,215 +188,151 @@ test('first paint has inline styles, a preview, and matching compact and large i
   }
 });
 
-test('True Nature loads its score on playback or a first seek and safely retries', () => {
-  const html = source();
-  const motion = html.match(/<template id="nature-motion" data-online-only>([\s\S]*?)<\/template><script data-online-only>([\s\S]*?)<\/script>/);
-  assert.match(motion[1], /src="src\/true-nature\.js\?v=[a-f0-9]{12}"/);
-  const document = new EventTarget();
-  const loaded = [];
-  const slot = {content:{firstElementChild:{}},before(node) { loaded.push(node); }};
-  document.getElementById = () => slot;
-  document.importNode = () => ({remove() {}});
-  require('node:vm').runInNewContext(motion[2], {document});
-  const play = () => document.dispatchEvent(new Event('play'));
-  play();
-  assert.equal(loaded.length, 0, 'unrelated audio must not start the coastal animation');
-  document.id = 'site-song';
-  play();
-  assert.equal(loaded.length, 1);
-  loaded[0].onerror();
-  play();
-  play();
-  assert.equal(loaded.length, 2);
-  loaded[1].onerror();
-  document.dispatchEvent(new Event('seeking'));
-  play();
-  assert.equal(loaded.length, 3, 'scrubbing before playback attaches just one renderer');
+// Run the actual online script with independent media clocks. Dispatching
+// load/seek events explicitly lets us reverse their order and simulate stalls.
+const movieCode = source().match(/<script id="coastal-film" data-online-only>([\s\S]*?)<\/script>/)[1];
+function camera({paused=true,t=0,reduced=false,width=1200,saveData=false,ready=4}={}) {
+  const event = (el,name) => el.dispatchEvent(new Event(name));
+  function element(props={}) {
+    return Object.assign(new EventTarget(),{style:{},setAttribute(){},append(){}}, props);
+  }
+  const choice=element({checked:false}), button=element(), home=element({hidden:false});
+  const classes=new Set(), frame=element({classList:{add:c=>classes.add(c),remove:(...cs)=>cs.forEach(c=>classes.delete(c))}});
+  const media=element({matches:reduced}), doc=element(), win=element({matchMedia:()=>media});
+  const audio=element({id:'site-song',paused,currentTime:t,readyState:ready,playbackRate:1,
+    parentElement:{querySelector:s=>s==='.nature-play'?button:choice}});
+  const videos=[], requests=[], timers=new Map();
+  let serial=0, visibility;
+  doc.documentElement={classList:{contains:()=>false}};
+  doc.querySelector=()=>frame;
+  doc.getElementById=name=>name==='site-song'?audio:home;
+  doc.createElement=tag=>{
+    if (tag!=='video') return element();
+    const v=element({paused:true,playbackRate:1,play(){this.paused=false;return Promise.resolve()},pause(){this.paused=true}});
+    Object.defineProperty(v,'src',{set(path){
+      requests.push(path);
+      Object.assign(v,{path,paused:true,readyState:0,currentTime:0,duration:24,seeking:false,error:null});
+    }});
+    videos.push(v);
+    return v;
+  };
+  win.IntersectionObserver=class {constructor(fn){visibility=fn}observe(){}};
+  const later=(cb,delay=16)=>{timers.set(++serial,{cb,delay});return serial};
+  const cancel=n=>timers.delete(n);
+  require('node:vm').runInNewContext(movieCode,{document:doc,window:win,innerWidth:width,navigator:{connection:{saveData}},
+    IntersectionObserver:win.IntersectionObserver,setTimeout:later,clearTimeout:cancel,requestAnimationFrame:later,cancelAnimationFrame:cancel});
+  function load(v){ v.readyState=4;event(v,'loadedmetadata');event(v,'canplay');event(v,'seeked'); }
+  function skip(t){audio.currentTime=t;audio.seeking=true;event(audio,'seeking');audio.seeking=false;event(audio,'seeked')}
+  function play(){audio.paused=false;event(audio,'play');event(audio,'playing')}
+  return {videos,requests,classes,choice,media,doc,audio,home,event,load,skip,play,
+    view:value=>visibility([{isIntersecting:value}]),run:delay=>{
+      for (const [id,item] of timers) if(item.delay===delay){timers.delete(id);item.cb();return true}
+    }};
+}
+
+test('a late script sees an early tap or seek without requesting motion on an idle homepage',()=>{
+  for (const [paused,t,starts] of [[true,0,0],[false,0,1],[false,.4,1],[true,30,1]]) {
+    const c=camera({paused,t});
+    assert.equal(c.requests.length,starts);
+    c.play(); c.play();
+    assert.equal(c.requests.length,1);
+    c.load(c.videos[0]);
+    assert.equal(c.videos[0].currentTime,t%24);
+  }
 });
 
-test('True Nature moves the coast before the download, seeks by media position and sleeps offscreen', () => {
-  const script = fs.readFileSync(path.join(root,'src','true-nature.js'),'utf8');
-  const audio = Object.assign(new EventTarget(),{id:'site-song',readyState:0,currentTime:0});
-  const choice = new EventTarget();
-  audio.parentElement = {querySelector: selector => selector === '.nature-motion-choice input' ? choice : null};
-  const loader = source().match(/<template id="nature-motion" data-online-only>[\s\S]*?<\/template><script data-online-only>([\s\S]*?)<\/script>/)[1];
-  const document = new EventTarget(), window = new EventTarget(), motion = new EventTarget();
-  const callbacks = new Map(), mounted=[], requested=[];
-  const slot = {content:{firstElementChild:{}},before(el){requested.push(el);}};
-  const print={naturalWidth:1819,naturalHeight:865};
-  let rotations=0, sprites=0, fills=0;
-  let id = 0, observer, depth = 0, draws = 0, trace = 0, skyWashes = 0;
-  const record = (...args) => {
-    for (const value of args) {
-      if (typeof value !== 'number') continue;
-      if (!Number.isFinite(value)) throw Error('invalid drawing coordinate');
-      trace = (Math.imul(trace,31) + Math.round(1000*value)) | 0;
-    }
-  };
-  const ctx = new Proxy({
-    rotate(x){rotations++;record(x);},
-    fill(){fills++;},
-    drawImage(image,...args){sprites++;record(...args);},
-    save() {depth++;}, restore() { depth--; },
-    clearRect() {draws++;trace=skyWashes=0;},
-    fillRect(x,y,w,h) { if(w>=1819 && h>350) skyWashes++; record(x,y,w,h); },
-    createLinearGradient:()=>({addColorStop:record}),
-    createRadialGradient:()=>({addColorStop:record})
-  },{get:(target,key)=>target[key] ?? record});
-  const canvas = {style:{},getContext:()=>ctx,setAttribute(){}};
-  const host = {appendChild(el){mounted.push(el);}, querySelector:()=>print, getBoundingClientRect:()=>({width:980})};
-  const frame = () => {
-    assert.equal(callbacks.size,1);
-    const [token,draw] = callbacks.entries().next().value;
-    callbacks.delete(token);
-    draw(performance.now()+90*id);
-    assert.equal(depth,0);
-  };
-  class Observer {
-    constructor(f){observer = visible => f([{isIntersecting:visible}]);}
-    observe(){}
+test('native film is silent, defers bytes on mobile and uses the soundtrack as the master',()=>{
+  const c=camera({width:385});
+  assert.equal(c.requests.length,0);
+  c.play(); const v=c.videos[0];
+  assert.match(v.path,/phone\/00\.mp4$/);
+  assert.ok(v.playsInline && v.muted && v.defaultMuted);
+  c.load(v);
+  assert.equal(v.style.opacity,'1');
+  c.audio.currentTime=4.4; c.event(c.audio,'timeupdate');
+  assert.equal(v.currentTime,4.4);
+  c.event(c.audio,'waiting');assert.ok(v.paused);
+  c.event(c.audio,'playing');assert.ok(!v.paused);
+  c.audio.paused=true;c.event(c.audio,'pause');assert.ok(v.paused);
+  c.skip(114.5);
+  const night=c.videos[1]; c.load(night);
+  assert.match(night.path,/phone\/04\.mp4$/);
+  assert.equal(night.currentTime,18.5);
+  assert.ok(night.paused);
+  c.play();assert.ok(!night.paused);
+  c.audio.ended=true;c.event(c.audio,'ended');
+  assert.ok(c.videos.every(el=>el.paused));
+  assert.ok(!c.classes.has('filming'));
+  c.audio.ended=false;c.audio.currentTime=0;c.play();
+  assert.match(c.requests.at(-1),/00\.mp4$/);
+});
+
+test('cold play prioritises audio and starts the engraving before the first clip is ready',()=>{
+  const c=camera({width:420,ready:0,saveData:true});
+  c.play();
+  assert.ok(c.classes.has('first-swell'));
+  assert.equal(c.requests.length,0);
+  c.audio.readyState=2;
+  c.event(c.audio,'loadeddata');
+  assert.match(c.requests[0],/phone\/00\.mp4$/);
+  c.load(c.videos[0]);
+  assert.ok(c.classes.has('filming'));
+  assert.ok(!c.classes.has('first-swell'));
+});
+
+test('all 11 cuts are preloaded, never expose an empty frame and use two decoders at most',()=>{
+  const c=camera();c.play();c.load(c.videos[0]);
+  for(let i=1;i<=11;i++){
+    const before=c.videos.find(v=>v.style.opacity==='1');
+    c.audio.currentTime=i*24-5; c.event(c.audio,'timeupdate');
+    const upcoming=c.videos.find(v=>v!==before);
+    assert.equal(upcoming.path,'assets/epochs/coast/'+String(i).padStart(2,'0')+'.mp4');
+    c.load(upcoming); assert.ok(upcoming.paused);
+    assert.equal(before.style.opacity,'1');
+    c.audio.currentTime=i*24+.013; c.event(c.audio,'timeupdate');
+    assert.equal(before.style.opacity,'0');
+    assert.ok(before.paused);
+    assert.equal(upcoming.style.opacity,'1');
+    assert.ok(!upcoming.paused);
+    assert.equal(c.videos.length,2);
   }
-  class Path2D { moveTo(){} lineTo(){} bezierCurveTo(){} quadraticCurveTo(){} closePath(){} }
-  window.matchMedia = () => motion;
-  window.IntersectionObserver = Observer;
-  document.getElementById = () => slot;
-  document.importNode = () => ({remove(){}});
-  let listener;
-  document.addEventListener = (name,fn) => {if(name==='play')listener=fn;};
-  document.querySelector = () => host;
-  let firstCanvas=true;
-  document.createElement = () => {
-    if (firstCanvas) { firstCanvas=false; return canvas; }
-    const tile={getContext:()=>scratch};
-    const gradient=()=>({addColorStop(){}});
-    const scratch = new Proxy({canvas:tile,createRadialGradient:gradient,createLinearGradient:gradient},
-      {get:(o,k)=>o[k] ?? (()=>{})});
-    return tile;
-  };
-  const context={
-    document,window,Path2D,IntersectionObserver:Observer,performance,atob,devicePixelRatio:1,
-    requestAnimationFrame(f) {callbacks.set(++id,f);return id;},
-    cancelAnimationFrame(k){callbacks.delete(k);},
-    console:{warn(msg){throw Error(msg);}}
-  };
-  const run = require('node:vm').runInNewContext;
-  // Expose the bird layer only in the test VM so the passing gulls and
-  // continuously moving sea cannot mask an unexpected eagle appearance.
-  run(loader.replace('const seaEagle=', 'const seaEagle=window.drawBird='),context);
-  assert.equal(mounted.length,0);
-  listener({target:audio});
-  assert.equal(mounted.length,1);
-  const fire = event => audio.dispatchEvent(new Event(event));
-  // Hold both the audio and script. Even the first two frames contain
-  // independent moving parts from the print, without starting any lyrics.
-  frame();
-  const waiting=trace;
-  assert.ok(sprites>15 && rotations>10);
-  assert.ok(Number(canvas.style.opacity)>0);
-  frame();
-  assert.notEqual(trace,waiting);
-  audio.readyState=4;
-  audio.currentTime=.12;
-  fire('playing');
-  frame();
-  const early=trace;
-  audio.currentTime=.35;
-  frame();
-  assert.notEqual(trace,early);
-  requested[0].onerror();
-  listener({target:audio});
-  assert.equal(mounted.length,1,'a retry keeps the original canvas');
-  assert.equal(requested.length,2);
-  document.currentScript=requested[1];
-  run(script,context);
-  audio.currentTime=30;
-  frame();
-  const gulls=trace;
-  const completedDraws=draws;
-  frame();
-  assert.equal(draws,completedDraws,'a stalled clock cannot advance the water');
-  fire('waiting');
-  frame();
-  assert.equal(callbacks.size,0);
-  audio.paused=true;
-  fire('pause');
-  const seek = t => {
-    audio.currentTime=t;
-    fire('seeking'); fire('seeked');
-    frame();
-    assert.equal(callbacks.size,0,'a paused seek draws once');
-    if(t!==30) assert.notEqual(trace,gulls);
-    return trace;
-  };
-  // Cover the pass, shoal, eclipse, coda and the release of the
-  // quills. Cache warm-up and traversal direction must not affect a pose.
-  const samples=[.12,2,2.85,3.06,3.48,3.78,4.77,6.05,6.52,7.1,8.1,9.24,10.95,12.9,16.86,21,25,28.37,34.5,41.3,47,52,54.1,60,65,71,74.1,84.53,81.22,94,103,
-    110,111.63,116,125.7,129,131.91,139,143.35,146,151.55,156.6,159.51,168.99,176.24,184,191,197,
-    203.93,211,216.64,226,229.52,232.88,234.58,235.6,240.05,257,258,261.54,264.2,269.04,271.8,273];
-  const poses=samples.map(seek);
-  // A direct seek must match the pose reached with the artwork warmed.
-  seek(275);
-  assert.equal(canvas.style.opacity,'1','the last tree holds through the vocal');
-  seek(276.2);
-  assert.ok(+canvas.style.opacity>0 && +canvas.style.opacity<1);
-  assert.equal(seek(8.1),poses[samples.indexOf(8.1)]);
-  assert.equal(new Set(poses).size,samples.length);
-  assert.deepEqual([...samples].reverse().map(seek).reverse(),poses);
-  seek(30);
-  assert.equal(trace,gulls,'backward seek recreates the same flight, tide and light');
-  audio.paused=false; fire('playing'); frame();
-  observer(false);
-  assert.equal(callbacks.size,0);
-  audio.currentTime=112;
-  observer(true); frame();
-  assert.notEqual(trace,gulls);
-  motion.matches=true; motion.dispatchEvent(new Event('change'));
-  assert.ok(canvas.hidden);
-  assert.equal(callbacks.size,0);
-  choice.checked=true; choice.dispatchEvent(new Event('change')); frame();
-  assert.equal(canvas.hidden,false);
-  choice.checked=false; choice.dispatchEvent(new Event('change'));
-  assert.ok(canvas.hidden);
-  assert.equal(callbacks.size,0);
-  motion.matches=false; motion.dispatchEvent(new Event('change')); frame();
-  audio.ended=true; fire('ended');
-  assert.equal(canvas.style.opacity,'0');
-  assert.equal(callbacks.size,0);
-  audio.ended=false; audio.currentTime=0; fire('playing'); frame();
-  assert.equal(canvas.style.opacity,'0');
-  let previous=0;
-  for(const t of [.1,.4,1,2,3,4,5,6,7,8,9,10,11,12,13,13.11]) {
-    audio.currentTime=t;
-    frame();
-    const opacity=Number(canvas.style.opacity);
-    if(t===.1)assert.ok(opacity>.45 && opacity<.75,'the local animation is visible immediately');
-    assert.equal(skyWashes,0,'the first bars stay in the daylight of the original print');
-    assert.ok(opacity>=previous && opacity<=1,'no flicker through the opening');
-    previous=opacity;
-  }
-  assert.equal(canvas.style.opacity,'1');
-  audio.currentTime=169; frame();
-  assert.ok(skyWashes>0,'the deeper sky belongs to the later refrain');
-  for (const t of [0,2.6,3.06,3.7,4.5,6.08,6.2,7.1,7.5,8,8.68,8.78,8.84,9.5,10.1,10.2,14,14.69,14.7,16,19.9,20.2,30,45.6,91.9,108,186,257,270,271,273,275,276.2,0]) {
-    const before=sprites, beforeFills=fills;
-    window.drawBird(ctx,t,1);
-    assert.equal(fills>beforeFills,t>6.08 && t<10.2,'opening flight at '+t+' s');
-    const featherOrPerch=(t>8.78 && t<14.7) || (t>270.25 && t<276.1);
-    assert.equal(sprites>before,featherOrPerch,'loose feather or closing perch at '+t+' s');
-    assert.equal(depth,0);
-  }
-  const pose=(t,q)=>{
-    trace=0;
-    window.drawBird(ctx,t,q);
-    assert.equal(depth,0);
-    return trace;
-  };
-  for(const quality of [.25,1]){
-    for(const time of [6.8,7.7,8.6,9.1,9.55,11.3,13.6]){
-      const here=pose(time,quality);
-      assert.notEqual(pose(time+.04,quality),here,'motion continues at '+time);
-      pose(273,quality);
-      assert.equal(pose(time,quality),here,'seeking restores the same pose at '+time);
+  assert.equal(c.requests.length,12);
+});
+
+test('reduced motion, leaving practice, hiding a tab and returning respect the audio clock',()=>{
+  const c=camera({reduced:true,paused:false});
+  assert.equal(c.requests.length,0);
+  c.choice.checked=true;c.event(c.choice,'change');c.load(c.videos[0]);
+  c.view(false);assert.ok(c.videos[0].paused);
+  c.skip(87);assert.equal(c.requests.length,1);
+  c.view(true);c.load(c.videos[1]);assert.equal(c.videos[1].currentTime,15);
+  c.doc.hidden=true;c.event(c.doc,'visibilitychange');assert.ok(c.videos[1].paused);
+  c.doc.hidden=false;c.event(c.doc,'visibilitychange');assert.ok(!c.videos[1].paused);
+  c.choice.checked=false;c.event(c.choice,'change');
+  assert.ok(c.videos.every(v=>v.paused));assert.ok(!c.audio.paused);
+});
+
+test('a stalled wide reel falls back once, failed video never changes the song',()=>{
+  const c=camera({paused:false,t:30});
+  assert.match(c.requests[0],/coast\/01.mp4$/);
+  assert.ok(c.run(2400));
+  assert.match(c.requests.at(-1),/phone\/01.mp4$/);
+  const small=c.videos.at(-1);
+  small.error={};c.event(small,'error');
+  for(let i=0;i<8;i++)c.event(c.audio,'timeupdate');
+  assert.equal(c.requests.length,2);assert.equal(c.audio.currentTime,30);assert.ok(!c.audio.paused);
+  c.skip(54);assert.match(c.requests.at(-1),/phone\/02.mp4$/);
+});
+
+test('all phone and wide media files contain an early MP4 index and a video track only',()=>{
+  for(const variant of ['coast','phone']) {
+    for(let i=0;i<12;i++) {
+      const file = path.join(root,'assets','epochs',variant,String(i).padStart(2,'0')+'.mp4');
+      const buf = fs.readFileSync(file);
+      const head = buf.subarray(0,buf.indexOf('mdat'));
+      assert.ok(head.indexOf('moov')>0 && head.includes('avc1') && head.includes('vide'));
+      assert.ok(!head.includes('soun'));
+      assert.ok(buf.length < (variant==='phone'?1700000:5000000));
     }
   }
 });
