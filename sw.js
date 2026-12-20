@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-36197e25b82a';
+const CACHE_NAME = 'poi-app-v12-361580dbc2d4';
 const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
