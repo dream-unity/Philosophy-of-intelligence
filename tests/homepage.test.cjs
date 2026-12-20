@@ -221,6 +221,7 @@ test('the print becomes visible only once, after its primary or backup image loa
 // visibility and asynchronous SourceBuffer updates can each race an audio seek.
 const movieCode = source().match(/<script id="coastal-film" data-online-only>([\s\S]*?)<\/script>/)[1];
 const duration=6640/24;
+const filmRoot='assets/film/7abed4cc6a4d/';
 function segmentTimes(bytes) {
   const index=bytes.indexOf('sidx');
   assert.ok(index>0);
@@ -316,7 +317,7 @@ test('pressing Play primes just the opening on a ready connection without starti
     assert.ok(c.audio.paused);
     assert.ok(!c.classes.has('filming'));
     assert.deepEqual(c.requests.filter(path=>path.startsWith('assets/film/')).sort(),
-      Object.keys(opts).length ? [] : ['assets/film/wide/00.m4s','assets/film/wide/init.mp4']);
+      Object.keys(opts).length ? [] : [filmRoot+'wide/00.m4s',filmRoot+'wide/init.mp4']);
   }
 });
 
@@ -328,7 +329,7 @@ test('film prioritises the soundtrack on cold play and defers the small stream u
   assert.equal(c.requests.length,0);
   c.audio.readyState=2;
   c.event(c.audio,'loadedmetadata');
-  assert.deepEqual(c.requests,['assets/film/small/index.m3u8?v=night1']);
+  assert.deepEqual(c.requests,[filmRoot+'small/index.m3u8']);
   c.loaded();
   const v=c.videos[0];
   assert.ok(v.playsInline && v.muted && v.defaultMuted);
@@ -351,7 +352,7 @@ test('film handles 250ms decoder latency without following each seek with anothe
   assert.equal(c.seeks.length,1);
   assert.ok(v.currentTime>25 && Math.abs(v.currentTime-c.audio.currentTime)<.1);
   assert.equal(c.videos.length,1);
-  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8?v=night1']);
+  assert.deepEqual(c.requests,[filmRoot+'wide/index.m3u8']);
 });
 
 test('native film handles stalled audio, paused seeks, ending and replay on a single decoder',async ()=>{
@@ -395,7 +396,7 @@ test('film failures lower the bitrate once and leave the audio running',()=>{
   const c=camera({paused:false,t:30});
   const v=c.videos[0];
   for(let i=0;i<3;i++){v.error={};c.event(v,'error');c.event(c.audio,'timeupdate')}
-  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8?v=night1','assets/film/small/index.m3u8?v=night1']);
+  assert.deepEqual(c.requests,[filmRoot+'wide/index.m3u8',filmRoot+'small/index.m3u8']);
   assert.equal(c.audio.currentTime,30);assert.ok(!c.audio.paused);
 });
 
@@ -413,11 +414,11 @@ test('MSE film fills in sequence across every old cut, prunes decoded media and 
   assert.equal(c.videos.length,1);
   assert.equal(c.requests.filter(r=>r.endsWith('init.mp4')).length,1);
   const segments=c.requests.filter(r=>r.includes('.m4s'));
-  assert.deepEqual(segments,Array.from({length:47},(_,i)=>'assets/film/wide/'+String(i).padStart(2,'0')+'.m4s'+(i===1||i===2?'?v=night1':'')));
+  assert.deepEqual(segments,Array.from({length:47},(_,i)=>filmRoot+'wide/'+String(i).padStart(2,'0')+'.m4s'));
   const after=c.requests.length;
   c.skip(56.3);
   await new Promise(setImmediate);
-  assert.equal(c.requests[after],'assets/film/wide/10.m4s');
+  assert.equal(c.requests[after],filmRoot+'wide/10.m4s');
   assert.deepEqual(c.seeks,[56.3]);
 });
 
@@ -457,7 +458,7 @@ test('MSE paints received frames and pipelines the first join before the respons
   }});
   await new Promise(setImmediate);
   assert.ok(c.classes.has('filming'));
-  assert.ok(c.requests.includes('assets/film/wide/01.m4s?v=night1'));
+  assert.ok(c.requests.includes(filmRoot+'wide/01.m4s'));
   assert.deepEqual(c.parts,[[0,2]]);
   close();
   await new Promise(setImmediate);
@@ -482,8 +483,8 @@ test('a slow opening transfer selects the compact film before the first wide fra
   release();
   await new Promise(setImmediate);
   assert.equal(signal.aborted,true);
-  assert.ok(c.requests.includes('assets/film/small/00.m4s'));
-  assert.ok(!c.requests.includes('assets/film/wide/01.m4s?v=night1'));
+  assert.ok(c.requests.includes(filmRoot+'small/00.m4s'));
+  assert.ok(!c.requests.includes(filmRoot+'wide/01.m4s'));
   assert.equal(c.videos.length,1);
   assert.equal(c.audio.currentTime,.25);
   assert.deepEqual(c.seeks,[.25]);
@@ -539,7 +540,7 @@ test('MSE film supersedes a pending seek when a second scrub evicts its undecode
 
 test('both film playlists and their silent MP4 fragments cover all 6640 frames without gaps',()=>{
   for(const size of ['small','wide']) {
-    const dir=path.join(root,'assets','film',size);
+    const dir=path.join(root,filmRoot,size);
     const init=fs.readFileSync(path.join(dir,'init.mp4'));
     assert.ok(init.includes('moov') && init.includes('avc1') && init.includes('vide') && !init.includes('soun'));
     const playlist=fs.readFileSync(path.join(dir,'index.m3u8'),'utf8');
@@ -550,7 +551,7 @@ test('both film playlists and their silent MP4 fragments cover all 6640 frames w
     let clock=0;
     for(const [index,[,length,name,revision]] of entries.entries()) {
       assert.equal(name,String(index).padStart(2,'0')+'.m4s');
-      assert.equal(revision,index===1 || index===2 ? '?v=night1' : '');
+      assert.equal(revision,'');
       const bytes=fs.readFileSync(path.join(dir,name));
       assert.ok(bytes.includes('moof')&&bytes.includes('mdat'));
       const [a,b]=segmentTimes(bytes);

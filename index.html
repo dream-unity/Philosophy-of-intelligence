@@ -206,9 +206,12 @@ body.pwa-offline #site-music-panel { display: none !important; }
 }
 .coast-stack #site-music-panel { position: relative; margin: 5px auto 6px; }
 @media (min-width:701px) {
+  /* Place the controls just below the walker's feet on the new headland. */
+  .coast-scene { aspect-ratio: 1819 / 546; }
+  .coast-stack .music-player-window { background-color: #f0e9d8f5; }
   .coast-stack {
-    width: min(100%, max(720px, calc((100vh - 235px) * 3.58)));
-    width: min(100%, max(720px, calc((100svh - 235px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)) * 3.58)));
+    width: min(100%, max(720px, calc((100vh - 235px) * 3.33)));
+    width: min(100%, max(720px, calc((100svh - 235px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)) * 3.33)));
   }
 }
 @media (min-aspect-ratio: 11/5) {
@@ -821,6 +824,8 @@ body.pwa-offline #site-music-panel { display: none !important; }
       const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
       const net = navigator.connection;
       const limited = net?.saveData || /(?:2g|3g)$/.test(net?.effectiveType) || net?.downlink < 3;
+      // Keep the playlist, decoder header and every frame on the same film revision.
+      const filmRoot = 'assets/film/7abed4cc6a4d/';
       const duration = 6640/24, end = 46;
       const part = t => t < 2 ? 0 : Math.min(end, 1 + Math.floor((t-2)/6));
       const start = i => i === 0 ? 0 : 2 + (i-1)*6;
@@ -865,12 +870,10 @@ body.pwa-offline #site-music-panel { display: none !important; }
           openStream(true);
         } else stopped=true;
       }
-      // Only the two newly rendered night segments need a fresh cache entry.
       // Each part starts on a keyframe with its original presentation time.
       async function readPart(s, file, controller) {
         if (!['small','wide'].includes(s.size) || !/^(?:init\.mp4|\d{2}\.m4s)$/.test(file)) throw Error('Invalid film asset');
-        const revision = file==='01.m4s' || file==='02.m4s' ? '?v=night1' : '';
-        const response = await fetch('assets/film/' + s.size + '/' + file + revision, {
+        const response = await fetch(filmRoot + s.size + '/' + file, {
           signal:controller.signal, credentials:'same-origin', mode:'same-origin',
           cache:'force-cache', priority:'low', redirect:'error'
         });
@@ -1018,7 +1021,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         if (native || !window.MediaSource?.isTypeSupported(mime)) {
           if (!film.canPlayType('application/vnd.apple.mpegurl')) {stopped=true;return;}
           s.native=true;
-          film.src='assets/film/'+s.size+'/index.m3u8?v=night1';
+          film.src=filmRoot+s.size+'/index.m3u8';
           return;
         }
         const source=new MediaSource();
