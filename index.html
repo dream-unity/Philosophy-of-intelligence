@@ -179,11 +179,19 @@ body.pwa-offline #site-music-panel { display: none !important; }
   --tide: linear-gradient(black 78%, transparent 100%);
   -webkit-mask-image: var(--tide); mask-image: var(--tide);
 }
-.coast-paper.ready, .coast-paper.ready .coast-print {
-  -webkit-mask-image:none; mask-image:none;
+.coast-film,.coast-film video { position:absolute; inset:0; width:100%; height:100%; opacity:0; pointer-events:none; }
+.coast-film video { display:block; object-fit:fill; }
+.coast-film {
+  --fade: linear-gradient(black 86%, transparent);
+  -webkit-mask-image:var(--fade);mask-image:var(--fade);
 }
-.coast-paper.ready .coast-print {position:absolute; opacity:0; pointer-events:none}
-.coast-paper canvas {display:block; width:100%; height:100%}
+.coast-film,.coast-paper {transition:opacity .15s linear}
+.coast-frame.filming .coast-film {opacity:1}
+.coast-frame.filming .coast-paper {opacity:0}
+@media (prefers-reduced-motion:no-preference) {
+  .coast-frame.first-swell .coast-paper { animation:first-tide 2.8s ease-out both }
+  @keyframes first-tide {to {transform:scale(1.012); filter:brightness(1.035)}}
+}
 .coast-print {
   background: center top / 100% 100% no-repeat url("data:image/webp;base64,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");
   display: block; width: 100%; height: auto;
@@ -374,39 +382,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
                   }, {once:true});
                   image.src = fallback;
                 }, {once:true});
-                // Reuse the decoded print, including the small-screen fallback.
-                const frame = slot.parentElement;
-                // Flatten the same two CSS masks once at the source resolution.
-                // Keep the original accessible image for the moving cutouts.
-                // Until the print is decoded the CSS preview remains visible.
-                function texture() {
-                  if (frame.classList.contains('ready')) return;
-                  const w = image.naturalWidth, h = Math.round(w * 676 / 1819);
-                  if (!w || !h) return;
-                  const plate = document.createElement('canvas');
-                  plate.width = w; plate.height = h;
-                  const ctx = plate.getContext('2d');
-                  if (!ctx) return;
-                  const vertical = ctx.createLinearGradient(0,0,0,image.naturalHeight);
-                  vertical.addColorStop(.52,'#000'); vertical.addColorStop(.588,'#0000');
-                  const sides = ctx.createLinearGradient(0,0,w,0);
-                  sides.addColorStop(.31,'#000'); sides.addColorStop(.374,'#0000');
-                  sides.addColorStop(.626,'#0000'); sides.addColorStop(.69,'#000');
-                  const base = ctx.createLinearGradient(0,0,0,h);
-                  base.addColorStop(.78,'#000'); base.addColorStop(1,'#0000');
-                  ctx.fillStyle = vertical; ctx.fillRect(0,0,w,h);
-                  ctx.fillStyle = sides; ctx.fillRect(0,0,w,h);
-                  ctx.globalCompositeOperation = 'destination-in';
-                  ctx.fillStyle = base; ctx.fillRect(0,0,w,h);
-                  ctx.globalCompositeOperation = 'source-in';
-                  ctx.drawImage(image,0,0);
-                  plate.setAttribute('aria-hidden','true');
-                  image.after(plate);
-                  frame.classList.add('ready');
-                }
-                image.addEventListener('load', texture, {once:true});
                 slot.replaceWith(image);
-                if (image.naturalWidth) texture();
               })();
             </script>
             </div>
@@ -471,8 +447,9 @@ body.pwa-offline #site-music-panel { display: none !important; }
           const clock = panel.querySelector('.nature-clock');
           const error = panel.querySelector('.nature-error');
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-          let wanted = false, waiting = false, attempt = 0, watchdog;
+          let wanted = false, waiting = false, attempt = 0, watchdog, slowChecks = 0;
           let fallback = false, resume = null, restart = false;
+          let seekTimer, lastSeek = -Infinity;
           let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond;
           function update() {
             const t = resume ?? (audio.ended ? 0 : audio.currentTime);
@@ -498,6 +475,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           function disarm() {
             clearTimeout(watchdog);
             watchdog = undefined;
+            slowChecks = 0;
           }
           function stop(message = '') {
             ++attempt;
@@ -511,6 +489,15 @@ body.pwa-offline #site-music-panel { display: none !important; }
             const path = fallback ? audio.dataset.src : audio.dataset.stream;
             if (audio.getAttribute('src') !== path) audio.src = path;
             else if (reload || audio.error) audio.load();
+          }
+          // Metadata requests can fail before the first tap. Use that tap
+          // for the other copy, without waiting for the same URL to fail twice.
+          function retrySource() {
+            if (!restart && !audio.error) return false;
+            resume ??= audio.currentTime;
+            fallback = !restart && audio.getAttribute('src') === audio.dataset.stream;
+            restart = false;
+            return true;
           }
           function recover() {
             if (!wanted) return;
@@ -532,24 +519,34 @@ body.pwa-offline #site-music-panel { display: none !important; }
             }
             return 0;
           }
-          function buffering() {
-            if (!wanted || watchdog !== undefined) return;
-            waiting = true;
+          // "playing" alone doesn't guarantee the decoder clock started.
+          // Keep one low-frequency check running even if no "waiting" event
+          // follows, without polling media state on each animation frame.
+          function watchClock() {
+            if (!wanted || watchdog !== undefined || document.hidden) return;
             const token = attempt;
-            const start = audio.currentTime, buffered = bufferedThrough();
+            const start = resume ?? audio.currentTime, buffered = bufferedThrough();
             const slow = /(^|-)2g$|3g$/.test(nav?.connection?.effectiveType);
             const delay = fallback ? 6500 : slow ? 4200 : 2200;
             watchdog = setTimeout(() => {
               watchdog = undefined;
-              if (token !== attempt || !wanted) return;
-              if (!audio.paused && !audio.seeking && audio.currentTime > start && audio.readyState >= 3) {
-                playing();
-              } else if (bufferedThrough() > buffered + .1 || audio.currentTime !== start) {
-                // Give a progressing connection time. Repeated "waiting"
-                // events alone must never keep pushing back the deadline.
-                buffering();
+              if (token !== attempt || !wanted || document.hidden || audio.ended) return;
+              if (!audio.paused && !audio.seeking && audio.currentTime > start) {
+                slowChecks = 0;
+                if (waiting && audio.readyState >= 2) playing();
+                else watchClock();
+              } else if (audio.readyState < 3 && bufferedThrough() > buffered + .1 && ++slowChecks < 5) {
+                // Retain downloaded data while it grows. Bound the grace
+                // period in case the decoder never accepts its first sample.
+                watchClock();
               } else recover();
             }, delay);
+          }
+          function buffering() {
+            if (!wanted) return;
+            watchClock();
+            if (waiting) return;
+            waiting = true;
             update();
           }
           function play(reload = false) {
@@ -557,6 +554,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             disarm();
             automaticRewind = 0;
             wanted = true;
+            waiting = false;
             error.textContent = '';
             audio.preload = 'auto';
             connect(reload);
@@ -570,7 +568,9 @@ body.pwa-offline #site-music-panel { display: none !important; }
             try {
               const result = audio.play();
               if (token === attempt && wanted) buffering();
-              result?.catch(failed);
+              result?.then(() => {
+                if (token === attempt && wanted && waiting) playing();
+              }, failed);
             } catch (e) { failed(e); }
           }
           function prime() {
@@ -592,19 +592,21 @@ body.pwa-offline #site-music-panel { display: none !important; }
           });
           toggle.addEventListener('click', () => {
             if (wanted) { stop(); return; }
-            const reload = restart || !!audio.error;
-            if (reload) {
-              resume ??= audio.currentTime;
-              fallback = restart = false;
-            }
-            play(reload);
+            play(retrySource());
             keepSession();
           });
           function applySeek() {
+            clearTimeout(seekTimer);
+            seekTimer = undefined;
             if (resume !== null && audio.readyState >= 1) {
               const position = Math.min(resume, audio.duration || resume);
               resume = null;
-              if (Math.abs(audio.currentTime - position) > .001) audio.currentTime = position;
+              if (Math.abs(audio.currentTime - position) > .001) {
+                audio.currentTime = position;
+                lastSeek = performance.now();
+                disarm();
+                if (wanted) buffering();
+              }
             }
             update();
           }
@@ -612,10 +614,19 @@ body.pwa-offline #site-music-panel { display: none !important; }
             keepSession();
             atTail = false;
             resume = Number(seek.value);
-            if (restart) fallback = restart = false;
-            connect();
+            if (audio.preload === 'none') audio.preload = 'metadata';
+            connect(retrySource());
+            // Show every drag position immediately, but avoid issuing a
+            // separate decoder seek and range request for every pointer pixel.
+            const delay = 75 - (performance.now() - lastSeek);
+            if (delay > 0 && audio.readyState >= 1) {
+              if (seekTimer === undefined) seekTimer = setTimeout(applySeek, delay);
+              update();
+              return;
+            }
             applySeek();
           });
+          seek.addEventListener('change', applySeek);
           audio.addEventListener('loadedmetadata', applySeek);
           function suppressRestart() {
             if (wanted || performance.now() >= automaticRewind) return false;
@@ -633,7 +644,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           function playing() {
             if (suppressRestart() || !wanted || audio.paused || audio.seeking || audio.readyState < 2) return;
             waiting = false;
-            disarm();
+            watchClock();
             error.textContent = '';
             update();
           }
@@ -651,18 +662,38 @@ body.pwa-offline #site-music-panel { display: none !important; }
             if (atTail && wanted && audio.currentTime === 0) {
               automaticRewind = performance.now() + 650;
               stop();
+            } else if (wanted) {
+              disarm();
+              watchClock();
             }
           });
           audio.addEventListener('timeupdate', () => {
             if (audio.ended && !audio.paused) audio.pause();
             atTail = wanted && !audio.seeking && audio.currentTime >= audio.duration - .35;
+            if (waiting && !audio.seeking && !audio.paused && audio.currentTime > 0 && audio.readyState >= 3) {
+              playing();
+              return;
+            }
             update();
           });
           audio.addEventListener('pause', () => {
             if (wanted && audio.paused && !audio.error && !audio.ended) stop();
           });
-          audio.addEventListener('ended', () => { resume = null; stop(); });
+          audio.addEventListener('ended', () => {
+            if (!audio.ended) return;
+            resume = null;
+            stop();
+          });
           audio.addEventListener('error', () => { if (audio.error && wanted) recover(); });
+          function restoreClock() {
+            // A frozen page's elapsed wall time says nothing about the stream.
+            disarm();
+            if (!wanted || document.hidden) return;
+            if (audio.paused) stop();
+            else watchClock();
+          }
+          document.addEventListener('visibilitychange', restoreClock);
+          window.addEventListener('pageshow', restoreClock);
           window.addEventListener('offline', () => {
             resume ??= audio.currentTime;
             restart = true;
@@ -745,1712 +776,230 @@ body.pwa-offline #site-music-panel { display: none !important; }
       </div>
     </section>
 
-    <template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=681d95d40497"></script>
-    </template><script data-online-only>
-(() => {
-'use strict';
-// Separate the high banks and low scud along the contours of the engraving.
-// Each has its own wind and altitude; the plate fixes the occluding ridges.
-function makeBanks(print) {
-  const {sin,cos,exp,min,tanh}=Math;
-  const scale=print.naturalWidth/1819;
-  function tile(w,h) {
-    const el=document.createElement('canvas');
-    el.width=w;el.height=h;
-    return el.getContext('2d');
-  }
-  // A downsampled stencil gives a soft, stippled margin without a blur pass.
-  function edge(x,y,w,h,d,f) {
-    const g=tile(Math.ceil(w/f),Math.ceil(h/f));
-    g.scale(g.canvas.width/w,g.canvas.height/h);
-    g.translate(-x,-y);
-    g.fill(new Path2D(d));
-    return g.canvas;
-  }
-  function layer(x,y,w,h,d,f) {
-    const g=tile(w,h);
-    g.drawImage(print,x*scale,y*scale,w*scale,h*scale,0,0,w,h);
-    g.globalCompositeOperation='destination-in';
-    g.drawImage(edge(x,y,w,h,d,f),0,0,w,h);
-    // Disperse trailing edges into the incoming air well before the crop.
-    if(x+w===1819){
-      const tail=g.createLinearGradient(w-116,0,w,0);
-      tail.addColorStop(0,'#000');tail.addColorStop(.78,'#0000');
-      g.fillStyle=tail;g.fillRect(0,0,w,h);
-    }
-    return g.canvas;
-  }
-  const alto=layer(253,0,434,148,
-    'M275 -25H666L650 128L546 114L402 92L313 48Z',15);
-  const tower=layer(1301,0,518,211,
-    'M1356 150Q1386 150 1401 100L1454 73L1450 -40H1791L1801 131L1676 100Q1564 171 1384 209L1328 198Z',10);
-  const shelf=layer(1240,105,579,146,
-    'M1272 238L1308 199Q1389 141 1428 142L1421 193L1559 164L1649 120L1781 118L1732 170L1596 202L1514 238L1290 245Z',12);
-  const wisp=layer(1253,132,238,101,
-    'M1270 211L1335 174L1384 141L1449 155L1467 184L1383 201L1299 220Z',9);
-  const cloudlet=layer(1380,69,180,108,
-    'M1391 137Q1417 68 1470 83L1539 119L1472 157L1398 159Z',9);
-  // The wind uncovers paper and sky hatching sampled from the same page.
-  function sky(x,w,h,d) {
-    const clean=tile(w,h);
-    const ink=x>700?1250:0;
-    clean.fillStyle='#e8d8bb';clean.fillRect(0,0,w,h);
-    const hatch=layer(ink,0,127,43,'M'+(ink+7)+' 6h113v31h-113Z',6);
-    for(let i=0;i<h;i+=39) {
-      for(let j=0;j<w;j+=144) clean.drawImage(hatch,j-22,i-10,184,57);
-    }
-    const veil=clean.createLinearGradient(0,0,0,h);
-    veil.addColorStop(0,'#e2ceb160');
-    veil.addColorStop(1,'#fff0d0e9');
-    clean.fillStyle=veil;clean.fillRect(0,0,w,h);
-    // Bake the occlusion matte once. Drawing the clouds into the same
-    // output canvas avoids synchronising two other contexts on every frame.
-    const mask=edge(x,0,w,h,d,13), trim=tile(w,h);
-    if(x+w===1819) {
-      const e=mask.getContext('2d');
-      e.setTransform(1,0,0,1,0,0);
-      e.globalCompositeOperation='destination-in';
-      const fade=e.createLinearGradient(mask.width-10,0,mask.width,0);
-      fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000');
-      e.fillStyle=fade;e.fillRect(0,0,mask.width,mask.height);
-    }
-    trim.drawImage(print,x*scale,0,w*scale,h*scale,0,0,w,h);
-    trim.globalCompositeOperation='destination-out';
-    trim.drawImage(mask,0,0,w,h);
-    clean.globalCompositeOperation='destination-in';
-    clean.drawImage(mask,0,0,w,h);
-    return (c,paint,a)=>{
-      c.save();
-      c.translate(x,0);
-      c.beginPath();c.rect(0,0,w,h);c.clip();
-      c.globalAlpha=a;
-      c.drawImage(clean.canvas,0,0);
-      paint(c);
-      c.globalAlpha=1;
-      c.drawImage(trim.canvas,0,0);
-      c.restore();
-    };
-  }
-  const west=sky(249,438,183,
-    'M279 -30H675L645 175L578 171L497 139L457 119L401 139L367 119L314 53L268 29Z');
-  const east=sky(1229,590,254,
-    'M1228 220L1350 183L1363 114L1380 60L1415 -36H1880V182L1697 173L1569 219L1517 242L1269 248Z');
-  const penumbra=tile(1,1).createRadialGradient(0,0,0,0,0,1);
-  penumbra.addColorStop(0,'#765337');
-  penumbra.addColorStop(1,'#76533700');
-  function shadow(c,x,y,w,h) {
-    c.save();
-    c.translate(x+w*.5,y+h*.5);
-    c.scale(w*46/162,h*46/96);
-    c.fillStyle=penumbra;
-    c.fillRect(-1,-1,2,2);
-    c.restore();
-  }
-  return function banks(c,t,gust,q) {
-    if(t<=0)return;
-    const a=1-exp(-9*t);
-    const rain=exp(-(((t-24)/8)**2)), flood=exp(-(((t-196)/11)**2));
-    const lift=exp(-(((t-140)/12)**2));
-    const front=42*sin(.183*t)+39*sin(.068*t)+16*sin(.241*t);
-    const high=66*sin(.112*t)+28*sin(.253*t)+39*sin(.051*t);
-    const billow=9*(1-cos(t*.32))+6*(1-cos(t*.197));
-    const scud=73*sin(t*.25)+47*sin(t*.122)+17*sin(t*.37);
-    c.save();
-    west(c,g=>{
-      const x=4+69*tanh(front/69)+16*rain-27*flood;
-      g.drawImage(alto,x,-billow*.53);
-      g.globalAlpha=a*min(.73,.36+.31*rain+.29*flood)*min(1,t*.23);
-      g.drawImage(wisp,103+scud,30+7*sin(t*.51),232,89);
-      g.globalAlpha=1;
-    },a);
-    east(c,g=>{
-      const x=72-61*tanh(high/61)+36*lift;
-      g.drawImage(tower,x,-billow*(1-.58*rain));
-      // Detached billows rise into the higher airflow, dissipating in sunlight.
-      for(let i=0;i<4;i++) {
-        const u=(t*(.034+.004*i)+.246*i)%1;
-        const w=173+82*u+34*sin(i*4.83);
-        g.globalAlpha=a*min(1,t*.29)*(.47+.23*rain+.1*gust)*sin(Math.PI*u)**2;
-        g.drawImage(cloudlet,568-416*u-40*i,98-109*u+15*sin(t*.41+2*i),w,w*(.53+.15*u));
+    <script id="coastal-film" data-online-only>
+    (() => {
+      // One soundtrack. Each picture reel starts on an IDR frame at a known
+      // sample of the original 24 fps animation. No song or clock in the video.
+      const frame = document.querySelector('.coast-frame');
+      const home = document.getElementById('view-journey');
+      const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+      const connection = navigator.connection;
+      const span = 24, last = 11;
+      let compact = innerWidth <= 800 || connection?.saveData ||
+        connection?.downlink < 3 || /(?:2g|3g)$/.test(connection?.effectiveType);
+      let audio, choice, layer, front, target, boundary, timer, slow;
+      let visible = true, blocked = false, leaving = false, engaged = false;
+      const reels = [];
+      const failed = new Set();
+      const allowed = () => !motion?.matches || choice?.checked;
+      const inView = () => visible && !document.hidden && !home.hidden && !leaving &&
+        !document.documentElement.classList.contains('opening-practice');
+      const section = () => Math.min(last, Math.floor((audio.currentTime || 0) / span));
+      const moving = () => !blocked && !audio.paused && !audio.seeking && audio.readyState >= 2;
+      const key = (variant, index) => variant + '/' + String(index).padStart(2,'0');
+      function cancelBoundary() {
+        clearTimeout(timer);
+        if (boundary) cancelAnimationFrame(boundary);
+        timer = boundary = 0;
       }
-      g.globalAlpha=a*(.83+.17*cos(t*.14));
-      g.drawImage(shelf,11-78*tanh(scud/78),105-8*(1-cos(t*.24)));
-      g.globalAlpha=1;
-    },a);
-    // Soft moving cloud shadows travel over the pass and out to sea.
-    c.globalAlpha=a*min(1,t*.61)*(.13+.08*gust+.06*rain);
-    shadow(c,-142+1.23*front+133*sin(t*.079),-24+26*sin(t*.28),769,306);
-    shadow(c,1130-high*1.45,143+scud*.39,764,249);
-    c.restore();
-  };
-}
-
-// Cut individual fans of needles from the print once. Each has a parent
-// hinge in the trunk and a more flexible joint farther along the branch.
-function makeBoughs(print) {
-  const parts=[
-    // trunk, joint x/y, flexibility, outline around the ink
-    [0,111,343,.9,[64,325,102,307,133,311,151,326,149,336,122,335,119,343,100,342,77,342,65,336]],
-    [0,109,362,.8,[100,341,119,341,127,359,120,372,114,373,105,378,98,376,94,357]],
-    [0,101,365,1.06,[43,360,51,350,71,349,74,343,100,341,101,369,100,373,86,378,62,375,58,368,46,368]],
-    [0,118,368,.98,[119,342,121,335,160,337,165,345,188,353,196,364,182,370,162,368,139,373,115,371,121,359]],
-    [0,118,373,1.28,[114,371,140,370,161,367,181,374,181,383,161,389,141,386,128,380,113,373]],
-    [1,53,405,.99,[0,385,12,383,22,374,43,369,74,375,94,386,96,399,87,398,78,399,65,405,58,408,52,414,43,412,31,410,14,411,0,411]],
-    [2,209,407,.74,[178,396,194,380,197,371,227,367,253,378,268,387,287,402,282,412,262,415,233,408,221,410,202,406,183,399]],
-    [2,183,429,.46,[110,425,127,417,143,406,147,399,159,399,177,394,186,399,203,404,227,409,222,424,202,432,174,440,168,435,150,433,138,440,115,441]],
-    [3,220,437,.46,[208,428,223,411,249,408,264,416,281,423,272,433,255,432,249,443,228,440,220,438,213,432]],
-    [3,251,444,.85,[243,440,255,431,276,435,300,432,321,445,339,454,335,464,318,464,311,474,269,472,245,458,245,451]],
-    [4,202,467,1.39,[204,466,226,464,247,477,241,486,215,480,204,470]]
-  ];
-  const {sin,cos,min,max}=Math;
-  // Tufts at the ends of the sunlit twigs turn after the woody stem.
-  const tips=[
-    [78,329,102,318,119,318,139,328],[],[51,360,63,355,85,347],
-    [150,343,166,355,183,360],[168,378],
-    [42,378,24,382,11,403,86,390],[206,379,238,387,265,398,275,405],
-    [124,428,151,403,175,403],[265,426],[297,440,318,454,329,457],[232,477]
-  ];
-  function surface(w,h) {
-    const a=document.createElement('canvas'); a.width=w; a.height=h;
-    return a.getContext('2d');
-  }
-  const paper=surface(345,185), scale=print.naturalWidth/1819;
-  // Borrow the grain from a strip of unbroken mist above the pines.
-  const fog=paper.createLinearGradient(0,305,0,470);
-  fog.addColorStop(0,'#deceb5');fog.addColorStop(.5,'#e2d2bd');fog.addColorStop(1,'#e8d9c0');
-  paper.translate(0,-305); paper.fillStyle=fog;
-  const fans=parts.map(([n,px,py,flex,border],j)=>{
-    let x=345,y=490,w=0,h=0;
-    const outline=new Path2D();
-    for(let i=0;i<border.length;i+=2) {
-      const u=border[i],v=border[i+1];
-      outline.lineTo(u,v);
-      x=min(x,u);y=min(y,v);w=max(w,u);h=max(h,v);
-    }
-    outline.closePath();
-    w-=x;h-=y;
-    paper.save();
-    paper.clip(outline);
-    paper.fillRect(x,y,w,h);
-    paper.globalAlpha=.62;
-    for(let k=0;k<h;k+=17) {
-      paper.drawImage(print,(22+(j*7+k)%20)*scale,279*scale,50*scale,17*scale,x,y+k,w,17);
-    }
-    paper.restore();
-    const sprite=surface(w,h);
-    sprite.translate(-x,-y);
-    sprite.clip(outline);
-    sprite.drawImage(print,x*scale,y*scale,w*scale,h*scale,x,y,w,h);
-    return {n,px,py,flex,x,y,sprite:sprite.canvas};
-  });
-
-  const spray=new Path2D();
-  for(let i=0;i<17;i++) {
-    const d=6+2.7*sin(i*5.27), a=i*.18;
-    spray.moveTo(i*.3-2.4,0);
-    spray.quadraticCurveTo(2*cos(a),-3*sin(a),d*cos(a),-d*sin(a));
-  }
-  const forks=[[105,377],[53,412],[172,437],[220,437],[202,467]];
-  return function boughs(c,t,gust,q) {
-    if(!t)return;
-    const fade=1-Math.exp(-7*t), rest=Math.exp(-2.3*t);
-    const breeze=.57+.57*gust+.13*sin(.64*t);
-    const wind=sin(1.77*t)+.42*sin(3.23*t)+.34*sin(.67*t);
-    c.save();
-    c.globalAlpha=1;
-    c.strokeStyle='#574125'; c.lineCap='round';
-    c.drawImage(paper.canvas,0,305);
-    // Narrow secondary twigs sit behind the flexible tips.
-    c.beginPath(); c.lineWidth=1.22;
-    c.moveTo(55,415); c.quadraticCurveTo(50,411,49,404);
-    c.moveTo(95,403); c.quadraticCurveTo(89,398,85,394);
-    c.moveTo(132,442); c.quadraticCurveTo(135,435,143,430);
-    c.moveTo(209,411); c.quadraticCurveTo(220,399,224,398);
-    c.moveTo(238,442); c.quadraticCurveTo(249,439,256,444);
-    c.globalAlpha=fade*.8;c.stroke();
-    c.globalAlpha=1; c.lineWidth=.71;
-    for(let j=0;j<fans.length;j++) {
-      const {n,px,py,flex,x,y,sprite}=fans[j];
-      const [rx,ry]=forks[n];
-      const delay=.006*(rx-105);
-      const bend=wind*.68+.41*(sin(2.21*t-delay)+rest*sin(delay));
-      const branch=.53*wind+.38*(sin(2.9*t-delay+.82*j)-rest*sin(.82*j-delay))+
-        .22*(sin(4.17*t+j)-rest*sin(j));
-      c.save(); c.translate(rx,ry);
-      c.rotate((n===0?.051:n===1?.029:n===2?.023:.021)*breeze*bend);
-      c.translate(px-rx,py-ry);
-      c.rotate(.066*breeze*flex*branch);
-      c.drawImage(sprite,x-px,y-py);
-      const tuft=tips[j];
-      c.globalAlpha=.46*fade;
-      for(let i=0;i<tuft.length;i+=q<.5?4:2) {
-        const u=tuft[i],v=tuft[i+1], size=.64+.33*sin(2*u);
-        c.save();
-        c.translate(u-px,v-py);
-        c.rotate(.32*breeze*branch+.21*sin(5.1*t+u)+.43*sin(u*.83));
-        c.scale(size,size);
-        c.stroke(spray);
-        c.restore();
-      }
-      c.restore();
-    }
-    c.restore();
-  };
-}
-
-// Lift the two small gulls off the page. Patch the vacated ink with
-// adjacent crosshatching, feathered only along the original silhouettes.
-function makeAirPair(print) {
-  const {sin,cos,min,max,PI}=Math;
-  const patch=document.createElement('canvas'), scale=print.naturalWidth/1819;
-  patch.width=176; patch.height=110;
-  const g=patch.getContext('2d');
-  g.translate(-1178,-78);
-  g.lineJoin=g.lineCap='round';
-  g.beginPath();
-  g.moveTo(1196,173);g.lineTo(1211,164);g.lineTo(1226,165);
-  g.quadraticCurveTo(1232,153,1246,144);
-  g.moveTo(1224,164);g.lineTo(1232,166);
-  g.moveTo(1262,123);g.quadraticCurveTo(1281,112,1301,114);
-  g.quadraticCurveTo(1310,101,1338,92);
-  g.moveTo(1298,114);g.lineTo(1309,119);
-  for(let i=5;i>=0;i--) {
-    g.lineWidth=14+i*2; g.globalAlpha=i ? .16 : 1;g.stroke();
-  }
-  g.globalCompositeOperation='source-in';
-  g.drawImage(print,1178*scale,43*scale,176*scale,110*scale,1178,78,176,110);
-  function smooth(x) {
-    x=min(1,max(0,x));return x*x*(3-2*x);
-  }
-  // Wrists follow the shoulders; the primaries trail the wrists.
-  function fly(c,phase,beat,bank) {
-    c.lineJoin='round';c.strokeStyle='#5d4936'; c.lineWidth=1.23;
-    function finish(color){c.closePath();c.fillStyle=color;c.fill();c.stroke();}
-    function wing(d) {
-      const a=.36+beat*sin(phase)+d*.18*bank;
-      const b=-.035+beat*sin(phase-.72)+d*.15*bank;
-      const x=d*cos(a)*18,y=-sin(a)*18;
-      const u=x+d*cos(b)*21+2,v=y-sin(b)*21;
-      c.beginPath(); c.moveTo(-2,0);
-      c.quadraticCurveTo(.54*x,y*.86,x,y);
-      c.quadraticCurveTo(x*.47+u*.53,y*.47+v*.53+.48,u,v+1);
-      c.bezierCurveTo(u-d*8,v+4,x+d*5,y+6,x+2,y+5);
-      c.quadraticCurveTo(x*.39+2,y*.52+3,4,3);
-      finish(d>0?'#aa977a':'#bca989');
-      c.beginPath();
-      c.moveTo(.51*x,.59*y);c.quadraticCurveTo(x,y+1.2,.75*x+.25*u,.75*y+.25*v+1);
-      c.strokeStyle='#fff3d9'; c.stroke(); c.strokeStyle='#5d4936';
-    }
-    wing(1);
-    c.beginPath();c.moveTo(-9,-2);c.lineTo(-6,-2);c.quadraticCurveTo(-4,-5,-2,-3);
-    c.quadraticCurveTo(1,-3,7,4);c.lineTo(11,4);
-    c.quadraticCurveTo(11,10,2,8);c.lineTo(3,6);
-    c.quadraticCurveTo(-2,5,-5,.5);c.lineTo(-9,-2);
-    finish('#e6dac2');
-    wing(-1);
-  }
-  return function airPair(c,t,gust,q) {
-    if(t<=0)return;
-    c.save();
-    const lift=min(1,t*18);
-    c.globalAlpha=lift;
-    c.drawImage(patch,1178,78);
-    const skim=t>186.13 && t<206.38;
-    if(t<23 || skim) for(let j=1;j>=0;j--) {
-      let x,y,size,angle,alpha;
-      if(!skim) {
-        const u=smooth(t/8.1), down=smooth((t-11.5)/10.5);
-        x=1301-77*j-(33+1.5*j)*t-11*sin(t*.66+j*PI);
-        y=114+50*j-(88+35*j)*u+(131+14*j)*down+8*sin(.94*t+j*PI);
-        size=(1-.28*j)*(1-.77*smooth(t/20)+.086*sin(t*.84));
-        angle=(-.375-.15*j)*(1-u)+.21*sin(t*.76)-.31*down;
-        alpha=lift*(1-smooth((t-16.5+1.8*j)/6.5));
-      } else {
-        // Rejoin the shore low over the flood, with broken reflections.
-        const v=(t-186.13-1.05*j)/18.9;
-        x=1483-1301*v;
-        y=246+99*sin(v*PI)+18*sin(10*v+j)-7*j;
-        size=.33+.38*sin(PI*v)-.1*j;
-        angle=-.29*cos(PI*v)+.18*sin(13*v);
-        alpha=smooth(v*6)*smooth((1-v)*6);
-        c.globalAlpha=.52*alpha*smooth((y-268)/61);
-        c.strokeStyle='#795740';c.lineWidth=1.45;c.beginPath();
-        for(let k=0;k<6;k++) {
-          const h=x+7*sin(k*2.3+t*3.4),z=446+(339-y)*.35+3*k;
-          c.moveTo(h-14*size,z); c.lineTo(h+20*size,z+.8);
+      function rest(reset = false) {
+        cancelBoundary();
+        clearTimeout(slow);
+        slow = 0;
+        for (const reel of reels) if (!reel.video.paused) reel.video.pause();
+        if (reset) {
+          frame.classList.remove('filming','first-swell');
+          if (front) front.video.style.opacity = '0';
+          front = target = null;
         }
-        c.stroke();
       }
-      if(alpha<=0)continue;
-      const beat=.045+(.36+.13*gust)*smooth(.49+.75*sin(1.68*t+2.9*j));
-      const phase=(9.2+j)*t+.45*sin(2*t)+.22+j*2.8;
-      c.save();c.globalAlpha=alpha*.8;
-      c.translate(x,y+2*size*beat*sin(phase-.4));
-      c.rotate(angle);c.scale(size,size);fly(c,phase,beat,angle);c.restore();
-    }
-    c.restore();
-  };
-}
-
-// Prelude. This small plate lives beside the coastal print so the first note
-// never waits for the rest of the score. The stars rotate in two depths.
-// Seeded stippling on transparent paper is cut once, never on every beat.
-const firstLight=(()=>{
-  const {PI,sin,cos,pow,min,max}=Math, tau=2*PI;
-  const ink='#4b3f2e', paper='#fff2dc';
-  const unit=x=>min(1,max(0,x));
-  function rise(t,a,b){const u=unit((t-a)/(b-a));return u*u*(3-2*u);}
-  let field,spiral;
-  function cut(){
-    if(field)return;
-    let n=7571;
-    function noise(){n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;}
-    function discPlate(deep){
-      const plate=document.createElement('canvas');
-      plate.width=plate.height=480;
-      const g=plate.getContext('2d');
-      g.translate(240,240);
-      if(deep){
-        const wash=g.createRadialGradient(0,0,0,0,0,240);
-        wash.addColorStop(0,paper); wash.addColorStop(.09,'#dbcbb3');
-        wash.addColorStop(.32,'#7c6c56'); wash.addColorStop(.89,'#443829');
-        wash.addColorStop(1,'#675944');
-        g.fillStyle=wash;g.fillRect(-240,-240,480,480);
-      }
-      // Broad pen sweeps fall away into isolated dots at the tips of the arms.
-      if(!deep) for(let j=0;j<104;j++){
-        const offset=(j%3)*tau/3+noise()*.65, drift=noise()*.83-.41;
-        const start=noise()*.44, end=start+.24+.31*noise();
-        g.beginPath();
-        for(let k=0;k<46;k++){
-          const u=start+(end-start)*k/45, r=236*u;
-          const a=offset+6.3*pow(u,.67)+drift*u;
-          g.lineTo(r*cos(a),r*sin(a));
+      function makeReel() {
+        if (!layer) {
+          layer = document.createElement('div');
+          layer.className = 'coast-film';
+          layer.setAttribute('aria-hidden','true');
+          frame.append(layer);
         }
-        g.lineWidth=1+noise()*4;g.strokeStyle=j%4?paper:ink;
-        g.globalAlpha=.081+.14*noise();g.stroke();
+        const video = document.createElement('video');
+        video.playsInline = video.muted = video.defaultMuted = true;
+        video.disablePictureInPicture = video.disableRemotePlayback = true;
+        video.setAttribute('playsinline','');
+        video.setAttribute('muted','');
+        video.tabIndex = -1;
+        const reel = {video, index:-1, path:'', ticket:0};
+        reels.push(reel);
+        for (const type of ['loadedmetadata','loadeddata','canplay','playing','seeked','waiting']) {
+          video.addEventListener(type, () => { if (target === reel) sync(); });
+        }
+        video.addEventListener('error', () => {
+          if (!video.error || !reel.path) return;
+          failed.add(reel.path);
+          if (target === reel) sync();
+        });
+        layer.append(video);
+        return reel;
       }
-      for(let j=0;j<(deep?3200:5400);j++){
-        const u=deep?Math.sqrt(noise()):noise(), r=238*u;
-        const a=deep?noise()*tau:tau*(j%3)/3+6.3*pow(u,.67)+.28+(noise()+noise()+noise()-1.5)*(.71+.34*u);
-        const x=cos(a)*r,y=sin(a)*r, w=.62+2.84*pow(noise(),4);
-        g.fillStyle=j%5?paper:ink;
-        g.globalAlpha=(.23+noise()*.76)*(deep?1:1-rise(u,.67,1));
-        g.fillRect(x,y,w,w);
+      function getReel(index, hint = false) {
+        const wide = key('coast', index), small = key('phone', index);
+        let path = compact ? small : wide;
+        if (failed.has(path)) path = compact ? wide : small;
+        if (failed.has(path) || (connection?.saveData && path === wide)) return null;
+        let reel = reels.find(r => r.path === path && !r.video.error);
+        if (reel) {
+          if (!hint && reel.video.preload !== 'auto') reel.video.preload = 'auto';
+          return reel;
+        }
+        reel = reels.find(r => r !== front && r !== target) ||
+          (reels.length < 2 ? makeReel() : reels.find(r => r !== front));
+        const v = reel.video;
+        reel.ticket++;
+        reel.index = index;
+        reel.path = path;
+        v.pause();
+        v.style.opacity = '0';
+        v.preload = hint ? 'metadata' : 'auto';
+        v.src = 'assets/epochs/' + path + '.mp4';
+        return reel;
       }
-      return plate;
-    }
-    field=discPlate(true);spiral=discPlate(false);
-    const g=spiral.getContext('2d');
-    for(let k=0;k<86;k++){
-      const u=noise()*.8+.1,r=220*u;
-      const a=(k%3)*tau/3+6.3*pow(u,.67)+.22+noise()*.45;
-      const x=r*cos(a),y=r*sin(a);
-      g.globalAlpha=.27+.52*noise(); g.fillStyle=k%5?paper:ink;
-      for(let j=0;j<19;j++){
-        const size=.6+noise()*2.9;
-        g.fillRect(x+19*(noise()+noise()-1),y+17*(noise()+noise()-1),size,size);
-      }
-    }
-  }
-  function star(c,x,y,d){
-    c.beginPath();c.moveTo(x,y-d);c.quadraticCurveTo(x+.06*d,y-.08*d,x+.73*d,y);
-    c.quadraticCurveTo(x+.06*d,y+.08*d,x,y+d);
-    c.quadraticCurveTo(x-.06*d,y+.08*d,x-.73*d,y);
-    c.quadraticCurveTo(x-.06*d,y-.08*d,x,y-d);
-    c.closePath();c.fillStyle=paper;c.strokeStyle=ink;c.lineWidth=1.12;c.fill();c.stroke();
-  }
-  function show(c,t,air,q){
-    if(t>=10.94)return;
-    c.save();c.translate(909,252.5);
-    // Open the inner ring on the first notes, then reach the outer rim
-    // at the original cue so the eagle still enters on its musical accent.
-    const gather=rise(t,0,3.2), close=rise(t,8.28,10.74);
-    const opening=.21*rise(t,.12,1.34)+.79*rise(t,.86,6.24);
-    const lift=opening*(1-close), r=4+158*lift;
-    if(lift>0 && !field)cut();
-    if(lift>0){
-      c.save();c.beginPath();c.arc(0,0,r,0,tau);c.clip();
-      c.rotate(-.073*t);
-      c.globalAlpha=rise(lift,0,.085);
-      const w=r*(1.17-.145*lift);
-      c.drawImage(field,-w,-w,2*w,2*w);
-      c.rotate(.36*t-.23*opening);
-      c.drawImage(spiral,-w,-w,2*w,2*w);
-      for(let j=0;j<(q<.55?8:17);j++){
-        const a=j*2.4-.415*t, d=w*(.19+.71*((j*13)%17)/17);
-        const k=.5+.5*cos(j*73+1.77*t);
-        c.globalAlpha=lift*(.48+.52*k);
-        star(c,d*cos(a),d*sin(a),4+5.4*k);
-      }
-      c.restore();
-      // The moving light is reflected in long, broken strokes on the sea.
-      c.beginPath();
-      for(let j=0;j<18;j++){
-        const y=180+2.94*j, x=(18+1.6*j)*sin(t*1.95+j*4.13);
-        const len=(7+1.08*j)*lift;
-        c.moveTo(x-len,y);c.lineTo(x+len,y+sin(j+t));
-      }
-      c.strokeStyle=paper;c.globalAlpha=.82*lift;c.lineWidth=1.6;c.stroke();
-      c.beginPath();c.arc(0,0,r,0,tau);c.globalAlpha=lift;
-      c.strokeStyle=ink;c.lineWidth=4.2;c.stroke();
-      c.strokeStyle=paper;c.lineWidth=1.87;c.stroke();
-    }
-    c.globalAlpha=1-rise(t,9.86,10.94);
-    star(c,0,0,(6+18*gather+air*4+2*sin(3*t))*(1-.59*lift)*(1-.67*close));
-    c.restore();
-  }
-  show.prepare=cut;
-  return show;
-})();
-
-// A single pass from the horizon through the centre of the engraving.
-const seaEagle=(()=>{
-  const {min,max,abs,hypot,sin,cos,PI}=Math;
-  const rad=PI/180, tau=PI*2;
-  // Tones sampled from the shaded cliffs, pine, open water and paper.
-  // The same engraved quills are reused at the last tree.
-  const coastalPlumage=plumage(
-    '#4b3f2e','#f3e4cd','#756754',[
-      ['#d7c7b0','#958773','#655844'],['#b6a791','#756754','#554835'],
-      ['#e7d7bf','#a69782','#857764'],['#fff2dc','#e7d7bf','#b6a791']
-    ],['#85776494','#453825ad','#fff2dcb0']);
-  const {ink,paper,shade,quill,paint,ellipse}=coastalPlumage;
-  const unit=x=>min(1,max(0,x));
-  const ease=x=>unit(x)**2*(3-2*unit(x));
-  const step=(a,b,t)=>ease((t-a)/(b-a));
-  const mix=(a,b,t)=>a+(b-a)*t;
-  // Media seconds and the motion of the shoulder girdle. The change of
-  // heading follows the bank. Keep approaching through the turn so the
-  // body has momentum when the wings stop beating.
-  const route=[
-    // time, x, y, apparent size, yaw, bank, viewing elevation
-    [6.08,902,253,.041,  7,-4,14],
-    [6.45,906,248,.126,  4,-6,15],
-    [6.84,906,250,.248,  3,-3,16],
-    [7.10,908,249,.383,  5, 1,17],
-    [7.47,916,237,.635,  9, 4,17],
-    [7.85,945,231,.89,  16,11,16],
-    [8.20,1008,222,1.025,25,16,15],
-    [8.50,1105,218,1.082,35,19,14],
-    [8.78,1231,219,1.091,45,18,13],
-    [9.13,1427,212,1.04,54,15,12],
-    [9.53,1692,166,.937,60,10,12],
-    [10.2,2182,51,.77,71,1,17]
-  ];
-  // Humerus pitch, forearm pitch, hand pitch, rearward sweep and tail
-  // spread. Positive pitch is downwards. The elbow leads each recovery,
-  // the hand curls in and the tips continue down under their own weight.
-  const strokes=[
-    [5.95, -6, -4, -2,.02,.56],
-    [6.22,-21,-28,-37,.07,.59],
-    [6.53, 18, 26, 30,.01,.71],
-    [6.71, -4,  3, 28,.46,.70],
-    [6.94,-27,-36,-30,.21,.62],
-    [7.08,-22,-34,-45,.04,.57],
-    [7.38, 23, 29, 28,.02,.73],
-    [7.51,  9, 23, 41,.21,.80],
-    [7.69,-16, -3, 22,.49,.76],
-    [7.93,-22,-29,-19,.12,.65],
-    [8.08,-14,-22,-29,.03,.64],
-    [8.32,  3,  5, -3,.00,.79],
-    [8.60, -2, -2, -8,.02,.94],
-    [8.91, -5, -3, -5,.05,.97],
-    [9.17, -7, -8, -8,.12,.77],
-    [9.38, -9,-11,-14,.04,.68],
-    [9.71, 10, 13, 18,.01,.78],
-    [9.94, -6,  2, 14,.31,.66],
-    [10.25,-12,-14,-16,.08,.56]
-  ];
-  function track(rows,t){
-    let j=0;
-    while(j<rows.length-2&&rows[j+1][0]<t)j++;
-    const a=rows[max(0,j-1)],b=rows[j],c=rows[j+1],d=rows[min(rows.length-1,j+2)];
-    const dt=c[0]-b[0],u=unit((t-b[0])/dt),v=1-u;
-    // Limit each tangent at changes of direction to prevent overshoot
-    // through the frame on short glides between two longer phrases.
-    return k=>{
-      const m=(c[k]-b[k])/dt;
-      const tangent=n=>m*n<=0?0:2*m*n/(m+n);
-      const left=j?tangent((b[k]-a[k])/(b[0]-a[0])):m;
-      const right=c===d?m:tangent((d[k]-c[k])/(d[0]-c[0]));
-      return mix(b[k],c[k],ease(u))+dt*u*v*(v*left-u*right);
-    };
-  }
-  function line(c,color,w){c.lineWidth=w;c.strokeStyle=color;c.stroke();}
-  function plumage(ink,paper,shade,rows,hatch){
-    let plate;
-    function engrave(){
-      const a=document.createElement('canvas');a.width=196;a.height=4*48;
-      const g=a.getContext('2d');
-      for(let row=0;row<4;row++){
-        g.save();g.translate(4,24+48*row);
-        const light=row===3;
-        g.beginPath();g.moveTo(0,0);
-        g.bezierCurveTo(32,-17,94,-24,147,-14);
-        g.quadraticCurveTo(183,-9,186,-3);
-        g.bezierCurveTo(183,8,142,22,68,16);g.quadraticCurveTo(25,14,0,0);
-        const grad=g.createLinearGradient(0,-17,0,17);
-        const colors=rows[row];
-        colors.forEach((col,j)=>grad.addColorStop(j/2,col));
-        g.fillStyle=grad;g.fill();g.lineWidth=2.15;g.strokeStyle=ink;g.stroke();g.clip();
-        for(const sign of [-1,1]){
-          g.beginPath();
-          for(let i=0;i<40;i++){
-            const x=4.6*i;
-            g.moveTo(x,-x*.014);
-            g.quadraticCurveTo(x+12,sign*4,x+31,sign*23);
+      function slowReel() {
+        if (slow || !target || audio.paused) return;
+        const reel = target, ticket = reel.ticket;
+        slow = setTimeout(() => {
+          slow = 0;
+          if (!inView() || !moving() || target !== reel || ticket !== reel.ticket) return;
+          if (reel.video.readyState >= 2 && !reel.video.seeking && !reel.video.paused) return;
+          // A slow video must never restart, postpone or pause the audio.
+          if (reel.path.startsWith('coast/')) {
+            compact = true;
+            failed.add(reel.path);
+            sync();
           }
-          g.lineWidth=1;g.strokeStyle=hatch[light?0:sign>0?1:2];g.stroke();
+        }, 2400);
+      }
+      function start(reel) {
+        const v = reel.video;
+        if (!v.paused || v.ended || reel.denied) return;
+        const ticket = reel.ticket;
+        const onDenied = e => {
+          if (reel.ticket !== ticket || e?.name === 'AbortError' || reel !== target) return;
+          // Low power mode can deny inline video. Retry in the next gesture.
+          if (e?.name === 'NotAllowedError') reel.denied = true;
+          else { failed.add(reel.path); sync(); }
+        };
+        try { v.play()?.catch(onDenied); } catch (e) { onDenied(e); }
+      }
+      function cueBoundary() {
+        if (!inView() || !moving() || !target) return;
+        const left = span * (target.index + 1) - audio.currentTime;
+        if (left <= 0) sync();
+        else if (left < .12) boundary = requestAnimationFrame(cueBoundary);
+        else timer = setTimeout(cueBoundary, 1000 * (left - .06) / (audio.playbackRate || 1));
+      }
+      function sync() {
+        if (!audio || !engaged) return;
+        if (audio.ended || !allowed() || (audio.paused && !audio.currentTime)) {
+          rest(true);
+          return;
         }
-        g.lineWidth=1.4;g.strokeStyle=light?shade:paper;
-        g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(102,3,181,-3);g.stroke();g.restore();
-      }
-      return a;
-    }
-    function quill(c,row,a,b,w){
-      const dx=b[0]-a[0],dy=b[1]-a[1],length=hypot(dx,dy);
-      if(length<1)return;
-      if(!plate)plate=engrave();
-      const k=w/36/length;
-      c.save();c.transform(dx/186,dy/186,-dy*k,dx*k,a[0],a[1]);
-      c.drawImage(plate,0,row*48,196,48,-4,-24,196,48);c.restore();
-    }
-    function paint(c,col,w=1.35){c.fillStyle=col;c.fill();if(w)line(c,ink,w);}
-    function ellipse(c,x,y,rx,ry,col,w=0){
-      c.beginPath();c.ellipse(x,y,rx,ry,0,0,tau);paint(c,col,w);
-    }
-    return {ink,paper,shade,quill,paint,ellipse};
-  }
-  // Smooth pen contours through a strip of projected points.
-  function trace(c,p,start=true){
-    if(start)c.moveTo(p[0][0],p[0][1]);else c.lineTo(p[0][0],p[0][1]);
-    for(let i=1;i<p.length-1;i++){
-      const a=p[i],b=p[i+1];
-      c.quadraticCurveTo(a[0],a[1],(a[0]+b[0])*.5,(a[1]+b[1])*.5);
-    }
-    const end=p[p.length-1];c.lineTo(end[0],end[1]);
-  }
-  function ramp(c,a,b,colors){
-    const g=c.createLinearGradient(a[0],a[1],b[0],b[1]);
-    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));
-    return g;
-  }
-  // The head pivots at the neck. The bill and eyes turn first while the
-  // horizon stays almost level behind the brow.
-  function gaze(c,point,yaw,bank,t,detail){
-    const look=step(7.36,8.84,t), side=unit(sin(yaw+.21*look+.095*step(7.35,8.15,t))*1.08);
-    const [x,y,f]=point(3*look,-9,56);
-    c.save();c.translate(x,y);c.scale(f,f);
-    c.rotate(-.045*bank+.036*cos(t*4.1)-.11*step(9,9.84,t));
-    const n=-18-17*side;
-    c.beginPath();c.moveTo(n,5);
-    c.bezierCurveTo(-17-8*side,-3,-18,-17,1,-17);
-    c.bezierCurveTo(13,-17,18,-12,18,-6);
-    c.quadraticCurveTo(17,2,17-5*side,10);
-    // Uneven nape hackles along the contour of the breast.
-    for(let j=0;j<10;j++){
-      const u=j/9, a=mix(17-5*side,n,u), b=9+10*sin(PI*u)+1.7*cos(16*u)-5*u*side;
-      c.lineTo(a+1.1*side,b-1.6);c.quadraticCurveTo(a-1,b-1,a-4.5*side+sin(j*1.5),b+2.1*sin(j*4.1));
-    }
-    c.closePath();
-    paint(c,ramp(c,[-3,17],[0,-15],['#958773','#e7d7bf','#fff2dc']),1.1);
-    if(detail){
-      c.save();c.clip();c.beginPath();
-      for(let j=0;j<39;j++){
-        const h=sin(j*53),a=-17+(j%13)*2.85,b=-8+9*Math.floor(j/13)+h*3;
-        c.moveTo(a,b);c.quadraticCurveTo(a-2*side,b+2,a-8*side+a*.17,b+5+h*3);
-      }
-      line(c,'#75675481',.76);c.restore();
-    }
-    for(const d of [-1,1]){
-      const visible=1-step(.23,.72,d*side);
-      if(!visible)continue;
-      c.save();c.translate(9.4*d+side*14,-5.2+.6*side);c.scale(visible,1);
-      c.beginPath();c.moveTo(7*d,-3);c.quadraticCurveTo(d,.8,-5*d,-.1);
-      c.quadraticCurveTo(1*d,6.5,7*d,-3);paint(c,ink,0);
-      ellipse(c,0,.95,2.22,2.08,ink);ellipse(c,.3,.9,1.4,1.3,'#c6b7a0');
-      ellipse(c,.73,.8,.97,1.16,'#372b18');ellipse(c,.15,.25,.48,.44,paper);
-      c.beginPath();c.moveTo(-4.5*d,-.8);c.quadraticCurveTo(0,-.8,8*d,-4.8);
-      line(c,'#958773',1.44);c.restore();
-    }
-    c.translate(12.5*side,-.9);
-    c.beginPath();c.moveTo(-6,4);c.quadraticCurveTo(-1,14,5+9*side,5);
-    c.lineTo(4,3);c.closePath();paint(c,'#958773',1.1);
-    c.beginPath();c.moveTo(-6,2);c.quadraticCurveTo(-2,-4,4,-2);
-    c.bezierCurveTo(10+11*side,-1,8+15*side,6.7,13*side,11.4);
-    c.bezierCurveTo(3+14*side,4.1,1,5.2,-6,4);c.closePath();
-    paint(c,ramp(c,[0,-3],[0,10],['#e7d7bf','#b6a791','#756754']),1.2);
-    ellipse(c,1.8+side,.7,1.45,.78,ink);
-    c.beginPath();c.moveTo(-8,3.6);c.quadraticCurveTo(-2,4.8,4+6*side,4.1);line(c,ink,1.04);
-    c.restore();
-  }
-  // Finger lengths, separation along the chord and tip curvature.
-  // Each long primary bends on its own shaft as the bird takes the air.
-  const fingers=[
-    [86,17,-8],[112,2,-9],[127,-15,-7],[131,-34,-4],[128,-52,-2],
-    [119,-69,1],[106,-83,1],[87,-96,3],[67,-105,3],[46,-111,4],[23,-115,3]
-  ];
-
-  // A fixed scattering of fine cuts makes the plumage follow the wing
-  // without sparkling from one frame to the next. Coarser displays only
-  // need the longer strokes. Both levels use the same set of shafts.
-  const scatter=n=>{const k=sin(49.227*n+31)*65536;return k-Math.floor(k);};
-  const mantle=Array.from({length:192},(_,n)=>[
-    .01+.99*scatter(n),.03+.72*scatter(n+350),
-    .07+.12*scatter(n-79),.042*scatter(n+262)-.021
-  ]);
-  function draw(c,t,k,q){
-    const size=k(3), yaw=k(4)*rad,bank=k(5)*rad, elev=k(6)*rad;
-    const detail=size>.36&&q>.3, fine=detail && q>.54 && size>.6;
-    const pose=track(strokes,t), load=pose(1)*rad;
-    const cy=cos(yaw),sy=sin(yaw),cb=cos(bank),sb=sin(bank),ce=cos(elev),se=sin(elev);
-    // The body lifts in reaction to a downstroke. The head counter-rotates
-    // in the turn, while the tail fans into the bank and trails the hips.
-    c.translate(0,-10*sin(load)+1.3*sin(4.23*t));
-    const project=(x,y,z)=>{
-      const X=x*cb-y*sb,Y=y*cb+x*sb;
-      const Z=z*cy-X*sy, f=1370/(1370-size*(Z*ce+Y*se));
-      return [(X*cy+z*sy)*f,(Y*ce-Z*se)*f,f];
-    };
-    const spread=pose(5)*37, rudder=-sb*19+4*cos(3*t);
-    const tail=(u,v)=>project(u*(10+(spread-10)*v)+rudder*v,
-      7+v*(3-5*u*u-7*sin(load)+1.8*sin(t*5+u)),-49-(88-13*u*u+1.6*cos(13*u))*v);
-    c.beginPath();c.moveTo(...xy(tail(-1,0)));c.lineTo(...xy(tail(-1,1)));
-    for(let j=0;j<11;j++){
-      const a=tail((j-5)/5.5,1.03),b=tail((j+1)/5.5-1,.99+.018*sin(j*13));
-      c.quadraticCurveTo(a[0],a[1],b[0],b[1]);
-    }
-    c.lineTo(...xy(tail(1,0)));c.closePath();
-    paint(c,ramp(c,tail(0,.3),tail(0,1),['#958773','#d7c7b0','#f3e4cd']),1.55);
-    c.beginPath();
-    for(let j=1;j<11;j++){
-      const a=tail(j/5.5-1,1),b=tail(j/5.5-1,.23);
-      c.moveTo(...xy(a));c.quadraticCurveTo(mix(a[0],b[0],.4)+1.8,mix(a[1],b[1],.4),b[0],b[1]);
-    }
-    line(c,'#65584485',.94);
-    function xy(p){return [p[0],p[1]];}
-    function wing(d){
-      const p=track(strokes,t+d*(.012+.025*sb)), fold=p(4);
-      const trim=d*(1.4*sin(3.15*t)+sb*3.7);
-      const arm=(p(1)+trim-1.1)*rad, fore=(p(2)+trim-1)*rad;
-      const hand=(p(3)+trim*1.2)*rad;
-      // Fixed upper and lower arm lengths. Recover by bringing the wrist
-      // back and the elbow in. Sweep also shortens the projected span.
-      const sweep=(14+45*fold)*rad, stretch=(14+12*fold)*rad;
-      const ex=15+65*cos(arm)*cos(sweep), ey=-6+65*sin(arm), ez=20-65*cos(arm)*sin(sweep);
-      const wx=ex+69*cos(fore)*cos(stretch), wy=ey+69*sin(fore), wz=ez+69*cos(fore)*sin(stretch);
-      // A gently bowed leading edge. The convex coverts move with the
-      // bones, while the trailing web lags and feathers out at the elbow.
-      function armPoint(u,v){
-        const a=unit(u*2),b=unit(u*2-1),round=sin(PI*u);
-        const X=15+(ex-15)*a+(wx-ex)*b;
-        const Y=-6+(ey+6)*a+(wy-ey)*b;
-        const Z=20+(ez-20)*a+(wz-ez)*b;
-        const depth=84+27*round+26*u*u-20*fold;
-        return project(d*(X+v*(6+u*7-11*fold)),Y+v*(11+12*sin(fore-arm)+4*u)
-          -5*round+5*sin(PI*v),Z+9*round+6*sin(PI*2*u)-depth*v);
-      }
-      const shoulder=armPoint(0,0),wrist=armPoint(1,0),rear=armPoint(.65,1);
-      const span=12, strip=(v,offset=0)=>Array.from({length:span+1},(_,j)=>
-        armPoint(j/span,v+offset*sin(3.14*j/span)));
-      const primaries=[];
-      const opening=.94+.09*cos(hand)+.07*sb*d-.21*fold;
-      for(let j=0;j<fingers.length;j++){
-        const [length,z,kink]=fingers[j],u=j/10;
-        const a=hand+(.057*u-.031)+.014*sin(9*t+j*1.28+d)+.021*cos(4*t+j*.68);
-        const curl=kink+3.6*sin(t*6.1+d+j*.67)+7.5*sin(fore-hand);
-        const swept=fold*(.65-.42*u), dx=length*cos(a)*cos(swept);
-        const root=armPoint(.89+.08*sin(PI*u),u*.83+.035);
-        const end=project(d*(wx+dx),wy+length*sin(a)+curl+u*10,
-          wz+z*opening-length*sin(swept));
-        const mid=project(d*(wx+.54*dx),wy+.54*length*sin(a)-curl*.43+u*7,
-          wz+.47*z*opening-.42*length*sin(swept)+6-6*u);
-        primaries.push([root,mid,end]);
-      }
-      // At the tips, the hand is a fan, not a bundle of parallel shafts.
-      // Project each vane using its neighbours. The first five slot open
-      // under load, then overlap as the wrist comes back on recovery.
-      const ray=(j,v)=>{
-        const [a,b,e]=primaries[j],h=1-v;
-        return [a[0]*h*h+2*b[0]*h*v+e[0]*v*v,a[1]*h*h+2*b[1]*h*v+e[1]*v*v];
-      };
-      const across=(i,v,w)=>{
-        const p=ray(i,v),other=ray(i===10?9:i+1,v);
-        const k=i===10?-w:w;
-        return [p[0]+(other[0]-p[0])*k,p[1]+(other[1]-p[1])*k];
-      };
-      const leading=strip(0);
-      c.beginPath();trace(c,leading);
-      const ends=primaries.map((_,i)=>ray(i,.56+.411*step(2,8,i)));
-      trace(c,ends,false);trace(c,strip(.98).reverse(),false);
-      c.closePath();paint(c,'#554835',.8);
-      for(let j=10;j>=0;j--){
-        const open=(1-step(3,7,j))*(1-fold);
-        const [a,b,e]=primaries[j], tipWidth=.53-.35*open;
-        const tip=across(j,1.02,.055);
-        c.beginPath();c.moveTo(...xy(a));
-        c.bezierCurveTo(...across(j,.34,-.78),...across(j,.77,-.59+.325*open),...across(j,.971,-.7*tipWidth));
-        c.quadraticCurveTo(...tip,...across(j,.99,.85*tipWidth));
-        c.bezierCurveTo(...across(j,.85,1-.76*open),...across(j,.57,1.5),...xy(a));
-        c.closePath();
-        const tipInk=j%3===1?'#463925':'#554835';
-        paint(c,fine?ramp(c,a,e,['#958773','#655844',tipInk]):tipInk,1.13);
-        c.beginPath();c.moveTo(...xy(a));c.quadraticCurveTo(...xy(b),...xy(e));
-        line(c,'#c6b7a086',.88);
-        if(detail){
-          c.beginPath();
-          for(let n=0;n<(fine?10:5);n++){
-            const v=.42+n*(fine?.047:.094);
-            c.moveTo(...ray(j,v));c.lineTo(...across(j,v+.05,(1.1-v)*.91));
-          }
-          line(c,'#e7d7bf56',.65);
+        if (!inView() || audio.seeking) { rest(); return; }
+        // On a cold mobile start, let the sound request get its first bytes
+        // before competing for bandwidth. The print is already in motion.
+        if (!audio.readyState && !target) return;
+        const i = section(), t = audio.currentTime - i * span;
+        const next = getReel(i);
+        if (!next) { rest(true); return; }
+        if (target !== next) {
+          rest();
+          target = next;
+          // A preloaded neighbour has a decoded first frame waiting at zero.
+          // Keep the previous frame until this reel really has pixels.
         }
-      }
-      // A band of overlapping coverts, shortened towards the elbow.
-      // The wrist carries its smaller coverts out over the hand.
-      const edge=[wrist,...primaries.map((_,i)=>ray(i,.24+.145*sin(i*.45)+.032*sin(i*8)))];
-      c.beginPath();trace(c,leading);
-      trace(c,edge,false);
-      for(let j=16;j>0;j--){
-        const v=j/16, b=armPoint(v-.03,1.05+.022*sin(19*j)),e=armPoint(v-.0625,.992-.023*cos(17*j));
-        c.quadraticCurveTo(...xy(b),...xy(e));
-      }
-      c.closePath();
-      paint(c,ramp(c,wrist,rear,['#958773','#756754','#655844','#4b3f2e']),1.05);
-      c.save();c.clip();
-      c.beginPath();
-      for(let j=0;j<17;j++){
-        const u=j/16,a=armPoint(u,.12),b=armPoint(u-.017,.68),e=armPoint(u,1.05);
-        c.moveTo(a[0],a[1]);c.quadraticCurveTo(b[0],b[1],e[0],e[1]);
-        if(detail) {
-          for(let n=0;n<5;n++){
-            const v=.64+n*.068;
-            c.moveTo(...xy(armPoint(u,v)));c.lineTo(...xy(armPoint(u+.034,v+.103)));
+        const v = target.video, run = moving();
+        if (!run) rest();
+        if (v.readyState >= 1 && !v.seeking) {
+          const drift = t - v.currentTime;
+          const rate = audio.playbackRate || 1;
+          if (Math.abs(drift) > (run ? .18 : .035)) {
+            v.currentTime = Math.min(t, v.duration - .01);
+          } else if (v.readyState >= 2) {
+            if (front !== target) {
+              if (front) front.video.style.opacity = '0';
+              front = target;
+              v.style.opacity = '1';
+              frame.classList.add('filming');
+              frame.classList.remove('first-swell');
+            }
+            if (slow) { clearTimeout(slow); slow = 0; }
+            const correction = Math.abs(drift) < .035 ? 0 : Math.sign(drift) * .055;
+            if (Math.abs(v.playbackRate - rate - correction) > .001) v.playbackRate = rate + correction;
           }
         }
-      }
-      line(c,'#d7c7b090',.94);
-      for(let j=0;j<2;j++){
-        c.beginPath();trace(c,leading);
-        for(let n=0;n<11;n++){
-          const u=.25+.145*sin(n*.45)-.07*j+.044*cos(n*14+j);
-          const b=across(n,u+.054,.4),e=ray(n,u);
-          c.quadraticCurveTo(...b,...e);
+        if (!run) return;
+        if (v.readyState < 2 || v.seeking) slowReel();
+        start(target);
+        if (front === target && i < last && t >= span - (connection?.saveData ? 2 : 6)) {
+          getReel(i + 1);
+          if (!timer && !boundary) cueBoundary();
         }
-        for(let n=18;n>=0;n--){
-          const u=n/18,v=.53-.26*j+.085*sin(4.6*u+1.3*j)+.055*sin(17.26*n);
-          const a=armPoint(u+.026,v+.065),b=armPoint(u,v);
-          c.quadraticCurveTo(a[0],a[1],b[0],b[1]);
-        }
-        c.closePath();
-        paint(c,ramp(c,shoulder,wrist,j?['#554835','#958773','#756754']:['#756754','#857764','#655844']),0);
-        line(c,'#d7c7b046',.96);
       }
-      if(detail){
-        for(let j=0;j<2;j++){
-          c.beginPath();
-          for(let n=j;n<(fine?192:86);n+=2){
-            const [u,v,length,tilt]=mantle[n];
-            const a=armPoint(u,v),b=armPoint(u-.016+tilt,v+.046),e=armPoint(u+.012+tilt,v+length);
-            c.moveTo(a[0],a[1]);c.quadraticCurveTo(b[0],b[1],e[0],e[1]);
+      function bind(media) {
+        if (media === audio || !media || media.id !== 'site-song') return;
+        audio = media;
+        choice = media.parentElement.querySelector('.nature-motion-choice input');
+        choice?.addEventListener('change', sync);
+        for (const type of ['loadedmetadata','loadeddata','playing','seeked','timeupdate','pause','ended','ratechange','waiting','seeking','play']) {
+          audio.addEventListener(type, () => {
+            if (type === 'play' || type === 'seeking' || type === 'playing') engaged = true;
+            if (type === 'waiting') blocked = true;
+            if (type === 'playing' || type === 'seeked' || type === 'play' ||
+               (type === 'timeupdate' && audio.readyState >= 3)) blocked = false;
+            if (type === 'ended') {
+              if (audio.ended) { rest(true); engaged = false; }
+              return;
+            }
+            if (type === 'play' && inView() && allowed() && !front) frame.classList.add('first-swell');
+            sync();
+          });
+        }
+        const button = media.parentElement.querySelector('.nature-play');
+        function hint() {
+          if (engaged || !inView() || !allowed() || connection?.saveData || audio.readyState < 1 ||
+              /(?:2g|3g)$/.test(connection?.effectiveType)) return;
+          getReel(0, true);
+        }
+        button.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hint(); });
+        button.addEventListener('focus', hint);
+        button.addEventListener('click', () => {
+          for (const r of reels) r.denied = false;
+          if (failed.size && !audio.paused) failed.clear();
+          if (!audio.paused && !audio.ended) {
+            engaged = true;
+            if (allowed() && inView() && !front) frame.classList.add('first-swell');
+            sync();
           }
-          for(let n=0;n<(fine?38:17);n++){
-            const u=n%10,v=.014+.25*scatter(n*2+j);
-            c.moveTo(...across(u,v,.5*cos(n*13+j)));
-            c.lineTo(...across(u,v+.125,.4*sin(n*5+j)));
-          }
-          line(c,j?'#e7d7bf80':'#372b1887',.94);
-        }
+        });
+        if (!media.paused || media.currentTime) { engaged = true; sync(); }
       }
-      c.restore();
-      c.beginPath();trace(c,leading);line(c,ink,1.93);
-      // Sunlight from the aperture catches the leading edge as it passes.
-      line(c,ramp(c,shoulder,wrist,['#fff2dc38','#fff2dcde','#fff2dc78']),1.25);
-    }
-    // Keep the same depth order as the eagle banks to its left.
-    wing(1);
-    const hip=project(0,6,-76),nape=project(0,-3,34);
-    const length=hypot(nape[0]-hip[0],nape[1]-hip[1]);
-    c.save();c.translate(nape[0],nape[1]);
-    c.rotate(Math.atan2(hip[1]-nape[1],hip[0]-nape[0])-PI/2);
-    c.beginPath();c.moveTo(-13,-13);
-    c.bezierCurveTo(-36,1,-23,length*.67,-11,length+5);
-    c.quadraticCurveTo(0,length+10,13,length+4);
-    c.bezierCurveTo(23,length*.75,37,2,15,-13);c.closePath();
-    paint(c,ramp(c,[-26,0],[22,4],['#463925','#655844','#857764','#554835']),1.4);
-    c.clip();
-    if(detail){
-      for(let j=0;j<2;j++){
-        c.beginPath();
-        for(let n=j;n<(fine?155:60);n+=2){
-          const [u,v,h]=mantle[n],x=43*(u-.5),y=length*(v*1.5-.14);
-          c.moveTo(x,y);c.quadraticCurveTo(x*.96+.6,y+3,x*.81+1.7,y+48*h);
-        }
-        line(c,j?'#e7d7bf73':'#372b18b0',.84);
+      motion?.addEventListener?.('change', sync);
+      document.addEventListener('visibilitychange', sync);
+      window.addEventListener('pagehide', () => { leaving = true; rest(); });
+      window.addEventListener('pageshow', () => { leaving = false; sync(); });
+      window.addEventListener('online', () => { failed.clear(); sync(); });
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(entries => {
+          visible = entries[entries.length-1].isIntersecting;
+          sync();
+        }).observe(frame);
       }
-    }
-    c.restore();
-    wing(-1);
-    gaze(c,project,yaw,bank,t,detail);
-  }
-  // A lateral view on the low limb of the last tree. The feet stay on the
-  // wood as the folded primaries settle and the head looks out to sea.
-  // Composite all the engraved strokes once so they dissolve as one shape.
-  let miniature;
-  function perch(c,t,branchReady){
-    if(!miniature){
-      const tile=document.createElement('canvas');
-      tile.width=tile.height=132;
-      miniature=tile.getContext('2d');
-      miniature.setTransform(1.5,0,0,1.5,66,66);
-      miniature.lineCap=miniature.lineJoin='round';
-    }
-    const g=miniature;
-    const settle=1-step(270.25,270.845,t);
-    const look=step(271.95,272.475,t)-.25*step(273.15,273.81,t);
-    const breathe=sin(3.3*(t-270.845));
-    g.clearRect(-44,-44,88,88);
-    g.save();
-    g.beginPath();g.arc(0,0,41.5,0,tau);g.clip();
-    if(!branchReady){
-      g.beginPath();g.moveTo(-38,12);g.bezierCurveTo(-11,21,13,19,36,12);
-      line(g,ink,4);line(g,'#af8551',1.3);
-    }
-    // Talons curl around the upper edge of the branch.
-    for(const dx of [3.8,12.8]){
-      g.beginPath();g.moveTo(dx-1,9);g.lineTo(dx,14.2);
-      g.quadraticCurveTo(dx+3.1,13.1,dx+3.6,17);
-      g.moveTo(dx,14);g.quadraticCurveTo(dx-2,13.5,dx-2.4,16.7);
-      line(g,ink,3);line(g,'#b6a791',1.65);
-      g.beginPath();g.moveTo(dx-1,14.1);g.quadraticCurveTo(dx+.9,15,dx+.4,17.1);
-      line(g,ink,1.08);
-    }
-    g.translate(4.8,13);g.rotate(-.07*settle+.011*breathe);
-    g.scale(1,1-.085*settle+.014*breathe);g.translate(-2,-13);
-    // The white tail fan hangs below the perch on the near side.
-    for(let i=0;i<5;i++)
-      quill(g,3,[-7+i,1],[-19+1.65*i,22+i+1.6*settle],4.1);
-    const chest=g.createLinearGradient(-12,-1,15,5);
-    chest.addColorStop(0,'#291e17');chest.addColorStop(.78,'#704c2c');chest.addColorStop(1,'#a67842');
-    g.beginPath();g.moveTo(0,-19);
-    g.bezierCurveTo(15,-20,20,0,12,8);
-    g.lineTo(12,11);g.lineTo(8,10);g.lineTo(6,12);g.lineTo(3,10);
-    g.lineTo(0,12);g.lineTo(-6,9);g.lineTo(-12,12);
-    g.bezierCurveTo(-13,2,-13,-15,0,-19);paint(g,chest,1.15);
-    g.beginPath();
-    for(let i=0;i<5;i++){
-      for(let j=0;j<3;j++){
-        const x=4+j*3.4-(i%2),y=-6+i*3.25;
-        g.moveTo(x,y);g.quadraticCurveTo(x+1,y+3.1,x+2.5,y+.5);
+      if ('MutationObserver' in window) {
+        new MutationObserver(sync).observe(home, {attributes:true,attributeFilter:['hidden']});
       }
-    }
-    line(g,'#b6a791',.61);
-    g.save();g.translate(-3,-12);g.rotate(.21*settle);
-    g.beginPath();g.moveTo(6,4);g.bezierCurveTo(8,-5,-4,-8,-8,1);
-    g.bezierCurveTo(-13,10,-11,18,-15,30);g.bezierCurveTo(-3,21,6,14,6,4);
-    paint(g,'#4c3322',1.28);
-    for(let i=0;i<5;i++)quill(g,1,[-8+i*2.7,3],[-15+i*2,30-i*1.86],3.7);
-    for(let j=0;j<2;j++)for(let i=0;i<4;i++)
-      quill(g,j?2:0,[-8+i*3.4,1-j*2],[-11+i*3.44,17.7-i*1.25-j*6],4.7);
-    g.restore();
-    // Crest, neck ruff, shaded brow and a hooked golden bill.
-    g.translate(7+look*.74,-18+1.1*settle);
-    g.rotate(.13-.23*look+.023*breathe);
-    const white=g.createLinearGradient(-5,9,3,-6);
-    white.addColorStop(0,'#b99a6a');white.addColorStop(.48,paper);white.addColorStop(1,'#fffdf4');
-    g.beginPath();g.moveTo(-12,9);g.bezierCurveTo(-8,2,-12,-8,0,-9);
-    g.quadraticCurveTo(8,-9,9,-1);g.lineTo(7,2);g.lineTo(8.5,9);
-    g.lineTo(5,7);g.lineTo(4,11);g.lineTo(0,8);g.lineTo(-3,10);
-    g.lineTo(-3,7);g.lineTo(-8,10);g.lineTo(-7,7);g.closePath();paint(g,white,1.11);
-    g.beginPath();g.moveTo(5,.8);g.quadraticCurveTo(15,-4,14,6);
-    g.quadraticCurveTo(12,3.3,7,4);g.closePath();paint(g,'#ae9575',1);
-    ellipse(g,9,.97,.93,.48,ink);
-    g.beginPath();g.moveTo(.2,-3.8);g.lineTo(4.9,-2);g.lineTo(7,-2.3);line(g,ink,1.24);
-    const blink=step(271.36,271.42,t)-step(271.42,271.52,t);
-    ellipse(g,4,-1.46,1.5,1.44*(1-.88*blink),ink);
-    if(blink<.5)ellipse(g,4.4,-1.74,.54,.48,'#fff2dc');
-    g.restore();
-    c.save();
-    c.globalAlpha=step(270.25,270.845,t)*(1-step(275.42,276.1,t));
-    // Enlarge towards the sky while keeping the talons fixed on the branch.
-    c.drawImage(g.canvas,847,187,119,119);
-    c.restore();
-  }
-
-  // A loose contour feather loses the bird's forward speed almost at once.
-  // The breeze rolls the vane and its tip twists a little behind the shaft.
-  function plume(c,t,q) {
-    if(t<=8.78 || t>=14.7)return;
-    const {sin,cos,exp,PI}=Math, s=t-8.78;
-    const rise=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
-    const slip=1-exp(-s/.195), free=1-exp(-s/.55);
-    const eddy=2.12*s+.39*sin(1.82*s-.45);
-    const x=1144+49*slip+12*s+free*(30*sin(eddy+.45)+16*sin(1.5*s+.8));
-    const y=195+31.5*(s-.32*(1-exp(-s/.32)))+free*(6.8*sin(2*eddy-.76)+6.2*sin(2.44*s+.4));
-    const angle=-.34-.34*(1-slip)+.62*cos(eddy+.75)+.23*sin(3.44*s);
-    const roll=-.53+1.27*sin(2.87*s-.61)+.66*sin(4.84*s+.83);
-    const bend=8+5*sin(2.73*s-.31), twist=.48*sin(3.08*s-.57);
-    const arch=u=>bend*u*(1-u)-3.2*u*u;
-    const face=u=>cos(roll+twist*(u-.39));
-
-    // The translucent wash is applied once, after crossing the barbs. A
-    // single small plate is reused, including on a seek into the passage.
-    if(!plume.plate) {
-      const tile=document.createElement('canvas');
-      tile.width=120;tile.height=64;
-      plume.plate=tile.getContext('2d');
-      plume.plate.setTransform(2,0,0,2,10,32);
-    }
-    const g=plume.plate;
-    g.clearRect(-5,-16,60,32);
-    g.lineCap='round';
-    function stroke(ink,width) {
-      g.strokeStyle=ink;g.lineWidth=width;g.stroke();
-    }
-    for(const side of [-1,1]) {
-      // Swept, unequal vanes split in a few places. There is no hard rim.
-      const n=q<.45?18:26;
-      g.beginPath();
-      for(let i=0;i<n;i++) {
-        const v=i/n, u=.21+.78*v;
-        const notch=side>0 ? (i===Math.floor(n*.49) || i===n-4) : i===Math.floor(n*.69);
-        const root=50*u, tip=u+.31*(1-u)**.76*(.97+.045*cos(i*17+side));
-        const length=(side>0?7.85:-5.66)*sin(PI*(.15+.85*v))**.79;
-        const width=length*(.98+.032*sin(i*22+side))*(notch ? .3 : 1)*face(tip);
-        const y0=arch(u), y1=arch(tip)+width;
-        const mid=root+(50*tip-root)*.67;
-        g.moveTo(root,y0);
-        g.quadraticCurveTo(mid,y0+.24*width,50*tip,y1);
-        g.quadraticCurveTo(mid-1.3,y0+.46*width,root-64/n,y0);
+      // A direct practice link can mount the audio element after this script.
+      for (const type of ['play','seeking','loadedmetadata']) {
+        document.addEventListener(type, e => bind(e.target), true);
       }
-      g.fillStyle=side>0?'#756754':'#b6a791';g.fill();
-      g.beginPath();
-      for(let j=0;j<11;j++){
-        const u=.24+.06*j+.019*sin(11*j+side);
-        const a=50*u, b=arch(u), w=(side>0?5.8:-4.5)*sin(PI*(.17+.057*j))*face(u);
-        g.moveTo(a,b);g.quadraticCurveTo(a+7.3*(1-u),b+w*.24,a+11.7*(1-u),arch(u+.22*(1-u))+w);
-      }
-      stroke('#fff2dc',.33);
-      // Wisps below the two webs lift independently in the bird's wake.
-      g.beginPath();
-      for(let i=0;i<8;i++) {
-        const u=.14+.018*i+.007*sin(13*i+side), a=50*u, b=arch(u);
-        const h=side*(5.75+1.83*sin(i*11+side))*(.83*face(u)+.17)
-                +1.2*sin(5*s+i*2.4+side);
-        g.moveTo(a,b);g.bezierCurveTo(a+2,b+h*.39,a-2+i,b+h*.87,a-1+i*1.75+1.22*cos(5*i+side),b+h+.92*cos(i*11));
-      }
-      stroke(side>0?'#756754':'#958773',.45);
-    }
-    // Exposed hollow quill, thinning as it follows the camber to the tip.
-    g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(25,bend*.5,50,-3.2);
-    stroke('#655844',1.24);
-    g.beginPath();g.moveTo(0,-.62);g.quadraticCurveTo(25,bend*.5-.54,50,-3.2);
-    stroke('#fff2dc',.87);
-    const scale=1-.34*rise((s-.36)/5.56);
-    c.save();c.translate(x,y);c.rotate(angle);
-    c.scale(scale*(.91+.09*cos(1.93*s-.53)),scale);
-    c.globalAlpha=.82*rise(s/.17)*(1-rise((t-12.16)/2.54));
-    c.drawImage(g.canvas,-30,-16,60,32);
-    c.restore();
-  }
-
-  return function eagle(c,media,q,branchReady=true){
-    if(media>270.25 && media<276.1){perch(c,media,branchReady);return;}
-    plume(c,media,q);
-    if(media<=6.08 || media>=10.2)return;
-    const k=track(route,media),z=k(3);
-    c.save();
-    if(media<7.10){
-      c.beginPath();c.arc(909,252.5,159,0,tau);c.clip();
-    }
-    c.globalAlpha=step(6.08,6.33,media);
-    c.translate(k(1),k(2));c.scale(z,z);
-    draw(c,media,k,q);
-    c.restore();
-  };
-})();
-
-function makeMirrors(print) {
-  const {cos,sin,min,max,PI}=Math;
-  const scale=print.naturalWidth/1819;
-  function smooth(x){x=min(1,max(0,x));return x*x*(3-2*x);}
-  // Short, broken reflections in the lower halves of the three openings.
-  // Compute each chord inside the bevel so no stroke can mask the pen line.
-  const openings=[[800,23],[909,40],[1018,23]];
-  function water(c,t,s){
-    const flow=s ? s.flow+.37*(t-s.t) : .37*t, swell=s?.swell ?? 0;
-    c.save();
-    for(let tone=0;tone<2;tone++){
-      c.beginPath();
-      for(const [x,r] of openings){
-        const n=r>24?9:5;
-        for(let j=0;j<n;j++){
-          const a=x*.027+j*2.39+flow*(2+.17*j);
-          const y=(j+1+.27*sin(a))*(r-3)/(n+1);
-          const span=Math.sqrt(r*r-y*y);
-          const w=span*(.17+.08*cos(a*1.47));
-          const mid=x+(span-w)*.86*sin(a*.63+j);
-          const h=252.5+y+tone*.85;
-          c.moveTo(mid-w,h);
-          c.quadraticCurveTo(mid,h+(.66+.36*swell)*sin(a),mid+w,h+.36*cos(a));
-        }
-      }
-      c.globalAlpha=(tone ? .52 : .21)*(1-.63*(s?.storm ?? 0));
-      c.strokeStyle=tone?'#fff2dc':'#756754';c.lineWidth=tone?1.16:.83;c.stroke();
-    }
-    c.restore();
-  }
-  return function mirrors(c,t,gust,q,s) {
-    water(c,t,s);
-    // During the opening, two small curved mirrors scan the headwater
-    // and its destination. They empty as rain gathers in the brass cups.
-    if(t>=22)return;
-    for(let j=0;j<2;j++) {
-      const age=j?smooth((t-.32)/5.6):smooth(t/4.3);
-      const alpha=age*(1-smooth((t-15.15-j)/5.72));
-      if(!alpha)continue;
-      const pan=smooth(t/18), cx=j?1018:800;
-      const sx=j?1688-176*pan:206+191*pan;
-      const sy=j?245+153*pan:66+288*pan;
-      const r=(j?95:66)+19*cos(.32*t+j);
-      c.save();
-      c.beginPath();c.arc(cx,252,24,0,2*PI);c.clip();
-      c.globalAlpha=.19*alpha;
-      c.drawImage(print,(sx-r)*scale,(sy-r)*scale,2*r*scale,2*r*scale,cx-25,227,50,50);
-      c.beginPath();c.arc(cx,252,21,3.36+.09*sin(t),4.6+.24*sin(.8*t));
-      c.lineWidth=1.15;c.globalAlpha=.34*alpha;c.strokeStyle='#fff2dc';c.stroke();
-      c.restore();
-    }
-  };
-}
-
-// Wind and swell are sampled in media seconds. Water packets accelerate
-// towards the viewer in perspective. Cross-seas arrive from the opposite side.
-function currents(c,t,gust,q,surge) {
-  const {sin,cos,PI,min,max,floor}=Math;
-  const frac=x=>x-floor(x);
-  const white='#fffbed', shade='#634934', pale='#f8eacc';
-  const depth=c.globalAlpha;
-  function stroke(color,w,a) {
-    c.strokeStyle=color; c.lineWidth=w; c.globalAlpha=a*depth; c.stroke();
-  }
-  c.save();
-  // Beyond the headland only the fine tips of the chop are visible.
-  for(let n=0;n<4;n++) {
-    c.beginPath();
-    for(let j=0;j<25+25*q;j++) {
-      const k=j+n*57, z=frac(.4389*k+.072*t);
-      const x=(n%2?1160:611)+frac(k*.75487+.026*t)*(n%2?129:90);
-      const y=257+115*z*z, w=(2+22*frac(k*.684))*(1-z);
-      if(y>277 && (x<650 || x>1210))continue;
-      if(x<695 && x>660 && y<320)continue;
-      const v=sin(k+2.5*t);
-      c.moveTo(x,y);c.quadraticCurveTo(x+w*.55,y+1.7*v,x+w,y-.4*v);
-    }
-    stroke(n<2?white:shade,1.05,n<2?.59:.18);
-  }
-  // Caustic filaments move across the entire bay. The envelope and
-  // individual ripples have different speeds, as in a dispersive sea.
-  const slope=t*1.74+.23*sin(.82*t);
-  const tide=sin(.85*t)+.75*sin(.41*t)+.25*sin(1.8*t);
-  const strength=.74+.19*gust;
-  const divisions=q<.5?3:q<.8?4:5;
-  for(let n=0;n<5;n++) {
-    c.beginPath();
-    for(let i=0;i<39+38*q;i++) {
-      const k=i+79*n;
-      const z=frac(k*.754877666+t*(.077+.017*frac(k*.238)));
-      const x=317+1110*frac(k*.61803)+18*sin(t*1.07+k);
-      const edge=min(1,z*17,(1-z)*9);
-      const len=(17+51*frac(k*.493))*edge*(.42+.9*z);
-      const y=388+182*z*z+tide*2;
-      if((x<623&&y<425) || (x<365&&y<469) ||
-         (x>614&&x<1134&&y>502) || (x<345&&y>494))continue;
-      for(let j=0;j<=divisions;j++) {
-        const u=x+j*len/divisions;
-        const h=(.63+z)*((2.7+surge*2)*sin(.021*u+15*z-slope)
-          +1.74*sin(.052*u-13*z+1.29*slope)+.73*sin(.132*u-3.46*t+k));
-        if(j)c.lineTo(u,y+h);else c.moveTo(u,y+h);
-      }
-    }
-    stroke([shade,shade,pale,white,white][n],[1.18,1,3.4,1.52,2.3][n],
-      [.29,.24,.57,.86,.73][n]*strength);
-  }
-  // Local optical path from the opening to its broken reflection.
-  c.beginPath();
-  for(let j=0;j<52;j++) {
-    const u=frac(j*.673+t*.24), d=frac(j*.391)*2-1;
-    const x=909+(9+61*u)*d+6*sin(2.23*t+j);
-    const y=433+66*u+2.5*cos(j+3*t);
-    const w=(1+15*frac(j*.39))*sin(PI*u);
-    c.moveTo(x-w,y);c.lineTo(x+w,y+.6*sin(x));
-  }
-  stroke(white,2.6,.65);
-  // Run-up and undertow follow the contour at the feet of the pines.
-  const foam=(v,phase)=>{
-    const u=1-v;
-    const a=phase+2.4*v;
-    const r=sin(v*53+phase)+.72*cos(83*v-2*phase)+.44*sin(187*v+phase*3);
-    const drift=(11+8*gust+8*surge)*(sin(a)+.46*sin(a*1.7)+.25*cos(a*2.9));
-    const off=drift+3.2*r;
-    return [110+256*v+79*v*v+v*off,617+7*sin(v*5.15)-80*v*v*v+.77*u*off+r];
-  };
-  const phase=1.55*t+.47*sin(.77*t);
-  for(let j=0;j<4;j++) {
-    c.beginPath();
-    const a=phase-.26*j;
-    for(let i=0;i<=87;i++) {
-      const v=i/87, p=foam(v,a);
-      c.lineTo(p[0]+4*j,p[1]+j*3);
-    }
-    stroke(j===3?shade:pale,j===0?7:2,.28);
-    if(j<2)stroke(white,1.66,.82-j*.35);
-  }
-  // Impact splits the running foam into little branching eddies.
-  c.beginPath();
-  for(let j=0;j<41;j++) {
-    const v=frac(j*.619), k=frac(j*.351+t*.55);
-    const [x,y]=foam(v,phase-.77*k);
-    const h=sin(k*PI)*(3+9*frac(j*.73));
-    c.moveTo(x,y); c.quadraticCurveTo(x+8,y-h,x+h+6,y+h*.55);
-  }
-  stroke(white,1.94,.65);
-  c.restore();
-}
-
-// Gravity along a fan of separate streams. Their curved starting
-// velocities meet the same pool at different angles and times.
-function falls(c,t,gust,q,rise) {
-  const {sin,cos,PI,floor}=Math;
-  const frac=x=>x-floor(x);
-  const silk='#fffced';
-  c.save();
-  const depth=c.globalAlpha;
-  function stroke(color,w,a) {
-    c.strokeStyle=color; c.lineWidth=w; c.globalAlpha=a*depth; c.stroke();
-  }
-  const head=t*1.04+.069*sin(1.84*t);
-  for(let k=0;k<5;k++) {
-    c.beginPath();
-    for(let i=0;i<12+11*q;i++) {
-      const j=i+k*23, u=frac(j*.618), v=frac(j*.337+head*(.91+.25*frac(j*.317)));
-      const len=.077+.104*frac(j*.153);
-      for(let z=0;z<=4;z++) {
-        const d=v*(1-len)+z*len*.25;
-        const x=362+25*u+(1-(1-d)**7)*(15+1.9*u)+d*d*(1+15*u)
-          +1.67*d*sin(17*d-j-7*t)+3*d**3*gust*sin(2.6*t-j);
-        const y=285+6*u+117*d*d+10*d;
-        if(!z)c.moveTo(x,y);else c.lineTo(x,y);
-      }
-    }
-    stroke(k>1?silk:'#725437',k===3?3:1.39,k>1?.62+.22*rise:.32);
-  }
-  const pool=423-5*rise;
-  for(let k=0;k<3;k++) {
-    c.beginPath();
-    for(let i=0;i<20+23*q;i++) {
-      const j=i+k*49, a=frac(t*(.74+frac(j*.41))+j*.61);
-      const x=398+(frac(j*.617)-.45)*(33+91*a)-10*gust*a;
-      const y=pool-4*a*(1-a)*(8+23*frac(j*.79))*(1+.5*rise);
-      c.moveTo(x,y);c.lineTo(x+.047*(x-398),y+(a-.5)*4);
-    }
-    stroke(silk,1.7+1.5*k,.68-.16*k);
-  }
-  for(let j=0;j<4;j++) {
-    const p=frac(j*.25+t*.49), w=16+p*(85+rise*22);
-    c.beginPath();
-    c.ellipse(402+20*p,pool+6*p,w,1+p*11,0,.12,2.91);
-    stroke(silk,2.9,.94*(1-p));
-    stroke('#84664c',.83,.51*(1-p));
-  }
-  c.restore();
-}
-
-// The barrel gathers under the spray and tips forward as the wash lands.
-// Move only the engraved wave. A soft stencil anchors the cliff and the
-// two edges touching still water. Cost per frame is one small image draw.
-function breakerTime(t) {
-  return .68*t+.13*Math.sin(.81*t)+.09*Math.sin(.27*t);
-}
-function breakerPhase(t) {
-  return .278*t+.038*Math.sin(.97*t);
-}
-function makeCurl(print) {
-  const x=1360,y=176,w=459,h=392;
-  const scale=print.naturalWidth/1819;
-  const crest=document.createElement('canvas');
-  crest.width=Math.ceil(w*scale); crest.height=Math.ceil(h*scale);
-  const g=crest.getContext('2d');
-  const stencil=document.createElement('canvas');
-  stencil.width=24; stencil.height=20;
-  const mask=stencil.getContext('2d');
-  mask.scale(stencil.width/w,stencil.height/h);
-  mask.fill(new Path2D('M14 329 Q120 294 155 251 L80 261 Q64 216 107 165 Q210 28 409 20 L494 25 V296 Q299 369 14 353 Z'));
-  g.drawImage(stencil,0,0,crest.width,crest.height);
-  g.globalCompositeOperation='source-in';
-  g.drawImage(print,x*scale,y*scale,w*scale,h*scale,0,0,crest.width,crest.height);
-  return function curl(c,t,gust,q,s) {
-    const a=2*Math.PI*breakerPhase(breakerTime(t));
-    const lift=Math.sin(a), pitch=Math.sin(a-.9)+.7833*Math.cos(.45*t);
-    const force=1+.37*(s?.swell??0);
-    c.save();
-    // Anchor the foot. Preserve coverage on the right when pitching left.
-    c.translate(x,518);
-    const shear=force*(.017*lift+.009*pitch);
-    c.transform(1+.84*Math.max(0,shear),-.007*pitch,shear,1+.026*force*lift,0,0);
-    c.drawImage(crest,0,y-518,w,h);
-    c.restore();
-  };
-}
-
-// Coordinates in the last 619 px of the engraved coast. The advected strokes,
-// falling whitewater and spray share a clock, so rewinding rebuilds the crest.
-const drawBreaker = (() => {
-  const tau = Math.PI * 2, cream = '#fff4d7', ink = '#523c26', glint = '#fffbed';
-  function fract(v) { return v - Math.floor(v); }
-  function bez(a, b, c, d, u) {
-    const v = 1 - u;
-    return v*v*(v*a + 3*u*b) + u*u*(3*v*c + u*d);
-  }
-  // Trace the thin edge of the hanging lip, then accelerate down its tip.
-  function lipX(u) { return bez(648, 493, 273, 258, u); }
-  function lipY(u) { return bez(265, 187, 296, 416, u); }
-
-  return function drawBreaker(ctx, t, quality, surge, wind) {
-    const opacity = ctx.globalAlpha;
-    if (!opacity) return;
-    ctx.save();
-    ctx.translate(1200, 0);
-    ctx.beginPath(); ctx.rect(0, 0, 619, 650); ctx.clip();
-    ctx.lineJoin = ctx.lineCap = 'round';
-    const clock = breakerPhase(t);
-    const strength = .72 + .28 * surge;
-    const flow = t * .247 + .028*Math.sin(t*1.59);
-    const lift = (u) => {
-      const p = .5 + .5*Math.cos(tau*(u-clock));
-      return p*p*(22 + 21*surge);
-    };
-    function stroke(color, width, alpha) {
-      ctx.globalAlpha = opacity*alpha;
-      ctx.lineWidth = width;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-    }
-
-    // Long, tapering ribbons climbing up the face and folding over the barrel.
-    const divisions=quality<.5?6:9;
-    for (let i=0; i<27+quality*29; i++) {
-      const a=fract(i*.61803), lane=.04+.94*a;
-      const progress=fract(flow + i*.389 - lane*.14);
-      const size=.105 + .15*fract(i*.7531);
-      const pressure=Math.min(1, progress*6, (1-progress)*8);
-      const width = i%5 ? 1.54+.95*surge : 3.4+1.8*surge;
-      const bright = i%3 !== 1;
-      ctx.beginPath();
-      for (let j=0; j<=divisions; j++) {
-        const z=(progress*(1-size)+size*j/divisions)*1.55;
-        const p=lane+.012*Math.sin(13*z-2*t+2*i)+.004*Math.sin(55*z+i-t*4);
-        const x= z<=1 ? bez(54+128*p,234+186*p,351+227*p,351+218*p,z)
-          : bez(351+218*p,351+209*p,287+171*p,268+136*p,(z-1)/.55);
-        const y= z<=1 ? bez(474+85*p,462+79*p,444-51*p,383-58*p,z)
-          : bez(383-58*p,331-64*p,361-96*p,406-74*p,(z-1)/.55);
-        if (j) ctx.lineTo(x,y); else ctx.moveTo(x,y);
-      }
-      stroke(bright?cream:ink,width,pressure*(bright ? .52 : .37)*strength);
-      if (!(i%5)) stroke(bright?glint:ink,1,pressure*.42);
-    }
-
-    // Short foam streaks at the foot draw back into the next swell.
-    for (let i=0;i<13+quality*12;i++) {
-      const lane=i%2, u=fract(i*.7549-t*.21+.053*Math.sin(t*1.5-i*.04));
-      const amp=Math.min(1,u*8,(1-u)*6);
-      const wiggle=7*Math.sin(i*2.123+t*2);
-      ctx.beginPath();
-      for (let j=0;j<=12;j++) {
-        const v=u+j*.009, r=wiggle+Math.sin(i+j*1.63-t*2)*2;
-        const x=lane ? 113+501*v : 219+404*v;
-        const y=(lane ? 531-48*v-107*v*v : 591-35*v-84*v*v)+r;
-        if (j) ctx.lineTo(x,y); else ctx.moveTo(x,y);
-      }
-      stroke(cream, 4.5, .52*strength*amp);
-      stroke(glint, 1.3, .8*strength*amp);
-    }
-
-    // A moving lace edge, with the wash curling away from the engraved crest.
-    const steps=72+Math.round(quality*60);
-    for (let row=0;row<3;row++) {
-      ctx.beginPath();
-      for (let i=0;i<=steps;i++) {
-        const u=i/steps, w=u*57 - 33*clock + row*2;
-        const r = 2.7*Math.sin(w) + 2.3*Math.cos(2.7*w) + 1.1*Math.sin(w*7);
-        const push=lift(u)*(1-.74*u**6)*(row===2 ? -.18 : .5+.47*row);
-        const h=(row-1)*12+r-push;
-        const x=lipX(u)+u*u*h + Math.sin(w*1.74)*2;
-        const y=lipY(u)+(1-u*u)*h - 4*Math.cos(11*u-5*clock) + 14*u**7*lift(u)/41;
-        if (!i) ctx.moveTo(x,y);
-        else ctx.lineTo(x,y);
-      }
-      stroke(cream, row===2?6:18, row===2 ? .33 : .49);
-      stroke(row===1?glint:cream, row===1?3:2, .68);
-    }
-
-    // Small travelling foam fingers turn with the tangent of the curl.
-    for (let i=0; i<14+12*quality; i++) {
-      const u=fract(clock+i*.618034), p=fract(i*.41421+.42);
-      const fade=Math.min(1,u*12,(1-u)*9);
-      const x=lipX(u)+7*Math.sin(3*i), y=lipY(u)+10*Math.cos(i*5)+6;
-      const h=(7+10*p+lift(u)*.41)*fade;
-      const dx=(1-u*u)*h, dy=u*u*h;
-      ctx.beginPath();
-      ctx.moveTo(x+dx,y-dy);
-      ctx.bezierCurveTo(x-dy,y-1.2*dx,x-h*.9,y+dx*.38,x-h*.64,y+dx*.86+dy*.45);
-      ctx.quadraticCurveTo(x-h*.41,y+dx*.5+dy*.47,x-h*.29,y+dx*.68+dy*.42);
-      stroke(cream, 4, .48*fade);
-      stroke(glint, 1.25, .69*fade);
-    }
-
-    // Spindrift leaves the lip on ballistic arcs. Position depends only on
-    // media time, including the height of the wave when the droplet launched.
-    for (let group=0; group<4; group++) {
-      ctx.beginPath();
-      for (let i=0; i<23+28*quality; i++) {
-        const s=i+group*53, u=fract(s*.618033+.77);
-        const speed=.77+.33*fract(s*.75488);
-        const age=fract(t*speed+s*.419);
-        const q=age*(1-age), tail=.105*q;
-        const peak=lift(u+.278*age/speed);
-        const range=(18+48*fract(s*.8392))*(.58+wind*.52)+peak;
-        const arc=(9+peak*1.55+23*wind)*(.22+.78*fract(s*.137));
-        const x=lipX(u)-age*range-u*u*peak*.42;
-        const y=lipY(u)-4*q*arc+35*age*age-peak*.3;
-        ctx.moveTo(x,y);
-        ctx.lineTo(x+range*tail, y+(4*arc*(1-2*age)-70*age)*tail);
-      }
-      stroke(group===0?ink:glint,1.1+.48*group,(group===0 ? .32 : .79-.07*group)*strength);
-    }
-
-    // On impact the foam pushes left along the water and disperses.
-    const fall=fract(clock+.068);
-    const impact=Math.min(1,fall*14)*(1-fall)*(1-fall);
-    if (impact>.008) {
-      for (let i=0;i<4;i++) {
-        ctx.beginPath();
-        for (let j=0;j<20;j++) {
-          const a=fract(j*.618+i*.373);
-          const x=269-(22+129*a)*fall+(fract(j*.351+i*.719)-.5)*38;
-          const y=420+(11*i-8)*fall-4*fall*(1-fall)*(24+65*fract(j*.831+i*.397))*strength+7*Math.sin(j*3+i*5);
-          ctx.moveTo(x,y);
-          ctx.lineTo(x+1+a*2,y+(1-2*fall)*2);
-        }
-        stroke(i===0?ink:glint,1.4+.76*i,impact*strength*(i===0 ? .42 : .93));
-      }
-    }
-    ctx.restore();
-  };
-})();
-
-// One canvas for the moving print and the lyric score. The wind, surf and
-// animals are local to the page, so even a first visit on a slow link can
-// start the whole shore before the more elaborate score has downloaded.
-function attach(audio,frame) {
-  const W=1819,H=676,X=909;
-  const {sin,cos,min,max,exp}=Math;
-  const still=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const optIn=audio.parentElement?.querySelector('.nature-motion-choice input');
-  const reduceMotion=()=>still.matches && !optIn?.checked;
-  const canvas=document.createElement('canvas');
-  const c=canvas.getContext('2d');
-  if(!c || typeof Path2D==='undefined') return;
-  canvas.setAttribute('aria-hidden','true');
-  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;will-change:transform';
-  frame.appendChild(canvas);
-  const print=frame.querySelector('.coast-print');
-  let layers=[], music, source, thumbnail;
-  // The inline paper preview can itself come alive before the large print
-  // arrives. Read the original pixels only when preparing a new resolution.
-  function prepare(image) {
-    if(!image?.naturalWidth || image===source)return;
-    source=image;
-    layers=[];
-    for(const build of [makeBanks,makeCurl,makeBoughs,makeAirPair,makeMirrors]) {
-      try { layers.push(build(image)); }
-      catch (err) {
-        // A browser with canvas privacy protection can limit image drawing.
-        // Keep every other layer and the audio independent of that failure.
-        console.warn('True Nature could not separate part of the print',err);
-      }
-    }
-  }
-  function imageReady() {
-    source=null;
-    thumbnail=null;
-    resync();
-  }
-  if(print && !print.naturalWidth) {
-    print.addEventListener('load',imageReady,{once:true});
-    const preview=getComputedStyle(print).backgroundImage.match(/data:image\/webp;base64,[\w+/=]+/);
-    if(preview) {
-      thumbnail=new Image();
-      thumbnail.onload=resync;
-      thumbnail.src=preview[0];
-    }
-  }
-  function smooth(x) {
-    const u=min(1,max(0,x));
-    return u*u*(3-2*u);
-  }
-  function exposure(t) {
-    // The source print remains in daylight. Only the new strokes gain
-    // contrast. Their speed is independent of this blend.
-    return (1-exp(-9*t))*(1-smooth((t-275.56)/1.08));
-  }
-  function paint(c,media,quality) {
-    c.clearRect(0,0,W,H);
-    c.lineCap=c.lineJoin='round';
-    c.globalAlpha=1;
-    prepare(print?.naturalWidth?print:thumbnail);
-    // Only the breeze can anticipate a delayed first sample. No lyric
-    // event is ever advanced by loading time or by a dropped frame.
-    const t=media+lead*(1-smooth(media/8));
-    const s=music?.score(media);
-    const gust=.65+.14*sin(t*1.31)+.11*cos(t*.45)+.08*sin(t*2.7)+.41*(s?.wind??.14);
-    const surge=s?.swell??0;
-    for(const draw of layers) draw(c,t,gust,quality,s);
-    const depth=.74+.26*(1-exp(-.76*t));
-    c.globalAlpha=depth;
-    currents(c,t,gust,quality,surge);
-    falls(c,t,gust,quality,s?.rise??0);
-    // The shallow flow and the heavier Pacific rollers travel at
-    // different speeds; neither has to wait for the first sung line.
-    drawBreaker(c,breakerTime(t),quality,surge,gust);
-    c.globalAlpha=1;
-    if(s)music.paint(c,s,quality);
-    firstLight(c,media,s?.air??.32,quality);
-    seaEagle(c,media,quality,!!s);
-    c.globalAlpha=1;
-    // Fade into the untouched paper behind the player.
-    c.save();
-    c.globalCompositeOperation='destination-out';
-    // Keep the static print in its own layer. Moving the translucent
-    // canvas must not invalidate all three masks over the still image.
-    const edge=c.createLinearGradient(0,H*.78,0,H);
-    edge.addColorStop(0,'#0000');edge.addColorStop(1,'#000');
-    c.fillStyle=edge;c.fillRect(0,H*.78,W,H*.22);
-    c.translate(X,551);
-    c.scale(1,.38);
-    const fade=c.createRadialGradient(0,0,213,0,0,347);
-    fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000');
-    c.fillStyle=fade;c.fillRect(-347,-347,694,694);
-    c.restore();
-  }
-
-  let visible=true, resizing=true, pending=0, lastTime=-1, lastDraw=-1;
-  let buffering=audio.readyState<3, idle=false;
-  let lead=0, waitingSince=buffering && !audio.currentTime ? performance.now() : null;
-  let quality=frame.clientWidth<520 ? .75 : 1, cost=0, frameCost=0, samples=0;
-  // Begin on a smaller surface while the decoder and the score start.
-  // Grow it on fast devices. The underlying print stays at native resolution.
-  let cadence=0, limit=audio.paused || audio.currentTime>1 ? 1440 : 896, stable=0, heavy=0;
-  function cancel() {
-    if(pending) cancelAnimationFrame(pending);
-    pending=0;
-  }
-  function invalidate() {
-    if(document.hidden || !visible || reduceMotion() || idle) {cancel(); return;}
-    if(!pending) pending=requestAnimationFrame(render);
-  }
-  function resize() {
-    const width=frame.getBoundingClientRect().width;
-    if(width<=0) return false;
-    const w=max(1,Math.round(min(limit,width*min(devicePixelRatio||1,2))));
-    const h=Math.round(w*H/W);
-    if(w!==canvas.width || h!==canvas.height) {
-      canvas.width=w; canvas.height=h;
-      lastTime=lastDraw=-1;
-      c.setTransform(w/W,0,0,h/H,0,0);
-    }
-    resizing=false;
-    return true;
-  }
-  // Only scale the transparent moving layer. The original still image
-  // always keeps its native resolution, including on high-density screens.
-  function adapt(ms,interval) {
-    if(ms>21 || (interval>43 && ms>11)) {
-      if(++heavy===3) {
-        if(canvas.width>560) {
-          limit=max(560,Math.round(canvas.width*.70));
-          resizing=true;
-        }
-        quality=max(.25,quality-.25);
-        cadence=30;
-        stable=heavy=cost=frameCost=samples=0;
-        return;
-      }
-    } else heavy=0;
-    cost+=ms;
-    frameCost+=interval;
-    if(++samples<16)return;
-    ms=cost/samples;
-    interval=frameCost/samples;
-    cost=frameCost=samples=0;
-    if(cadence) {
-      if(ms>12 || interval>43)quality=max(.25,quality-.25);
-      if(interval>42 && canvas.width>560) {
-        limit=max(560,Math.round(canvas.width*.80));
-        resizing=true;
-      }
-      if(ms<7 && interval<36) {
-        if(++stable>=4)cadence=stable=0;
-      } else stable=0;
-    } else if(interval>20 && canvas.width>900) {
-      limit=canvas.width>1200?1160:canvas.width>1020?996:896;
-      resizing=true;
-      stable=0;
-    } else if(ms>8 || interval>21) {
-      quality=max(.25,quality-.25);
-      if(ms>13 || interval>31)cadence=30;
-      stable=0;
-    } else if(ms<6 && interval<18.5) {
-      if(++stable>=2) {
-        if(quality<1)quality+=.25;
-        else if(canvas.width>=limit && limit<1440){limit=min(1440,limit+192);resizing=true;}
-        stable=0;
-      }
-    } else stable=0;
-  }
-  function render(now) {
-    pending=0;
-    if(idle || document.hidden || !visible || reduceMotion()) return;
-    const t=audio.currentTime;
-    if(t>0) waitingSince=null;
-    const waiting=waitingSince!==null && !audio.paused && !audio.seeking;
-    if(waiting) {
-      const elapsed=max(0,(now-waitingSince)/1000);
-      lead=elapsed/(1+elapsed/3);
-    }
-    const playing=!audio.paused && !audio.seeking && (!buffering || waiting);
-    if(audio.ended || !Number.isFinite(t)) {reset();return;}
-    if(resizing && !resize()) return;
-    // Schedule only after a successful paint so optional effects can never
-    // trap the rest of the player in a repeating failure.
-    if((t===lastTime && !waiting) || (playing && lastDraw>=0 && now-lastDraw<cadence)) {
-      if(playing) invalidate();
-      return;
-    }
-    const start=performance.now();
-    paint(c,t,quality);
-    const alpha=exposure(t+lead*(1-smooth(t/8)));
-    if(alpha<1 || canvas.style.opacity!=='1') canvas.style.opacity=String(alpha);
-    // Steer by both draw cost and delivered frame times. Don't count an
-    // interrupted network connection or a seek as a slow graphics device.
-    if(playing && lastTime>=0 && t>lastTime && t-lastTime<.25 && now-lastDraw<250) {
-      adapt(performance.now()-start,now-lastDraw);
-    }
-    lastTime=t; lastDraw=now;
-    if(playing) invalidate();
-  }
-  function reset() {
-    cancel();
-    idle=true; lead=0; waitingSince=null;
-    lastTime=lastDraw=-1;
-    c.clearRect(0,0,W,H);
-    canvas.style.opacity='0';
-  }
-  function resync() {
-    lastTime=lastDraw=-1;
-    heavy=0;
-    invalidate();
-  }
-  function resizeSoon() { resizing=true; resync(); }
-  function motionPreference(event) {
-    if(event?.target===still && optIn)optIn.checked=false;
-    canvas.hidden=reduceMotion();
-    if(canvas.hidden) {cancel();canvas.style.opacity='0';} else resizeSoon();
-  }
-  optIn?.addEventListener('change',motionPreference);
-  audio.addEventListener('play',()=>{
-    idle=false;
-    buffering=audio.readyState<3;
-    if(!audio.currentTime && buffering && !lead)waitingSince=performance.now();
-    resync();
-  });
-  audio.addEventListener('playing',()=>{ idle=false; buffering=false; resync(); });
-  audio.addEventListener('pause',()=>{waitingSince=null; resync();});
-  audio.addEventListener('seeking',()=>{ idle=false; lead=0; waitingSince=null; resync(); });
-  audio.addEventListener('seeked',()=>{ buffering=audio.readyState<3; resync(); });
-  audio.addEventListener('waiting',()=>{buffering=true; invalidate();});
-  audio.addEventListener('emptied',()=>{buffering=true; cancel();});
-  audio.addEventListener('ended',reset);
-  // No extra animation loop. At most one preparation between timeupdates.
-  let queued=false;
-  audio.addEventListener('timeupdate',()=>{
-    if(queued || !music?.prepareNext ||
-       audio.paused || audio.seeking || !visible || reduceMotion() || document.hidden)return;
-    const t=audio.currentTime;
-    if(t<33 || (t>76 && t<210) || t>268)return;
-    queued=true;
-    const preparePiece=deadline=>{
-      queued=false;
-      if(!audio.paused && !audio.seeking && !document.hidden && visible &&
-         !reduceMotion() && (!deadline || deadline.didTimeout || deadline.timeRemaining()>4))music.prepareNext(audio.currentTime);
-    };
-    if(window.requestIdleCallback)window.requestIdleCallback(preparePiece,{timeout:950});
-    else setTimeout(preparePiece,24);
-  });
-  document.addEventListener('visibilitychange',resync);
-  window.addEventListener('pageshow',resizeSoon);
-  if(still.addEventListener) still.addEventListener('change',motionPreference);
-  else still.addListener(motionPreference);
-  if('ResizeObserver' in window) new ResizeObserver(resizeSoon).observe(frame);
-  else window.addEventListener('resize',resizeSoon);
-  if('IntersectionObserver' in window) {
-    new IntersectionObserver(entries=>{
-      visible=entries[entries.length-1].isIntersecting;
-      if(visible) resizeSoon(); else cancel();
-    }).observe(frame);
-  }
-  motionPreference();
-  if (!reduceMotion() && audio.currentTime<.12 && !audio.paused) {
-    const warmStars=()=>{
-      if (!idle && !reduceMotion() && visible && audio.currentTime<.12) firstLight.prepare();
-    };
-    if(window.requestIdleCallback)window.requestIdleCallback(warmStars,{timeout:100});
-    else if(window.setTimeout)window.setTimeout(warmStars,50);
-  }
-  return loaded=>{ music=loaded; resync(); };
-}
-
-const slot=document.getElementById('nature-motion');
-let connect;
-function start(event) {
-  if(event.target.id!=='site-song')return;
-  document.removeEventListener('play',start,{capture:true});
-  document.removeEventListener('seeking',start,{capture:true});
-  const script=document.importNode(slot.content.firstElementChild,true);
-  if (event.target.readyState<3 && !event.target.currentTime) script.fetchPriority='low';
-  script.onerror=()=>{
-    script.remove();
-    listen();
-  };
-  script.mountNature=(paint,score,prepareNext)=>connect?.({paint,score,prepareNext});
-  slot.before(script);
-  const frame=document.querySelector?.('.coast-frame');
-  if(!connect && frame)connect=attach(event.target,frame);
-}
-function listen(){
-  document.addEventListener('play',start,{capture:true});
-  document.addEventListener('seeking',start,{capture:true});
-}
-listen();
-// The player is usable as soon as its markup arrives. A very early tap
-// may have dispatched play or seeking while this script was in transit.
-const early=document.querySelector?.('audio#site-song');
-if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTime>0)) {
-  start({target:early});
-}
-})();
+      bind(document.getElementById('site-song'));
+    })();
     </script>
 
     <section id="view-practice" class="view practice-view" aria-label="Unity Psiduction practice" tabindex="-1" hidden>
@@ -2782,6 +1331,7 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
             const node = document.importNode(source, true);
             if (node.tagName === 'SCRIPT') node.async = id.startsWith('lesson-');
             if (background) node.fetchPriority = 'low';
+            else if (id !== 'reference-scripts') node.fetchPriority = 'high';
             const ready = new Promise((resolve, reject) => {
               node.onload = resolve;
               node.onerror = () => {
@@ -2801,8 +1351,10 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
       let activate, lessonTimer;
       function canPrepare() {
         const network = navigator.connection;
-        return !document.hidden && !network?.saveData && !(network?.downlink < 2)
-          && !/(?:2g|3g)$/.test(network?.effectiveType);
+        if (document.hidden || navigator.onLine === false || network?.saveData ||
+            network?.downlink < 2 || /(?:2g|3g)$/.test(network?.effectiveType)) return false;
+        const song = get('site-song');
+        return !song || (song.paused && !song.seeking);
       }
       // Fetch one small workbook once the choice settles. Rapid navigation,
       // hidden lessons, a metered connection and active music take priority.
@@ -2810,7 +1362,7 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
         clearTimeout(lessonTimer);
         if (window.FormShapeLessons?.[track] || !canPrepare()) return;
         lessonTimer = setTimeout(() => {
-          if (!canPrepare() || view.hidden || get('site-song')?.paused === false) return;
+          if (!canPrepare() || view.hidden) return;
           if (host.querySelector('[data-shape-lessons]')?.dataset.shapeLessons !== track) return;
           loadGroup('lesson-' + track, true).catch(() => {});
         }, 230);
@@ -2828,7 +1380,21 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
       const message = pending.querySelector('[role="status"]');
       const retry = get('practice-retry');
       const needsApp = () => /^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash);
-      let opening, engine, surface, picker, ready = false;
+      let opening, engine, surface, picker, levelLabel, ready = false;
+      const exercises = new Map(), shapes = new Map();
+      // Keep the first picker interactive while the five assets are in flight.
+      // Only the previous and new selections change, including on a slow link.
+      function select(items, key) {
+        const next = items.get(key);
+        if (!next || next.getAttribute('aria-pressed') === 'true') return;
+        for (const item of items.values()) {
+          if (item.getAttribute('aria-pressed') === 'true') {
+            item.setAttribute('aria-pressed', 'false');
+            break;
+          }
+        }
+        next.setAttribute('aria-pressed', 'true');
+      }
       const tasks = {body:'signal', frequency:'frequency', stream:'wave', unitive:'oscillatory', open:'open'};
 
       // Use the real task buttons and SVGs from the page while lessons load.
@@ -2839,6 +1405,11 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
         host.append(get('practice-navigation').content);
         surface = host.querySelector('[data-practice-surface]');
         picker = surface.querySelector('[data-shape]');
+        levelLabel = surface.querySelector('.current-level');
+        for (const element of surface.querySelectorAll('[data-exercise],[data-pick-shape]')) {
+          if (element.dataset.exercise) exercises.set(element.dataset.exercise, element);
+          else shapes.set(element.dataset.pickShape, element);
+        }
         surface.addEventListener('click', choose);
         picker.addEventListener('change', choose);
       }
@@ -2851,14 +1422,15 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
           : ['heart','frequency','transmutation'].includes(mode) ? 'frequency'
           : ['oscillatory','oscillatory-connections','oscillatory-combined'].includes(mode) ? 'unitive'
           : mode === 'open' ? 'open' : 'body';
-        surface.dataset.practiceLevel = level;
-        surface.querySelector('.current-level').textContent = level[0].toUpperCase()+level.slice(1);
-        picker.value = (tiered ? shape : tier) || 'circle';
-        if (!picker.value) picker.value = 'circle';
-        for (const item of surface.querySelectorAll('[data-exercise],[data-pick-shape]')) {
-          const active = item.dataset.exercise === task || item.dataset.pickShape === picker.value;
-          if (item.getAttribute('aria-pressed') !== String(active)) item.setAttribute('aria-pressed', active);
+        if (surface.dataset.practiceLevel !== level) {
+          surface.dataset.practiceLevel = level;
+          levelLabel.textContent = level[0].toUpperCase()+level.slice(1);
         }
+        const choice = tiered ? shape : tier;
+        const stage = shapes.has(choice) ? choice : 'circle';
+        if (picker.value !== stage) picker.value = stage;
+        select(exercises, task);
+        select(shapes, stage);
       }
       function choose(event) {
         const button = event.target.closest('button');
@@ -2871,9 +1443,8 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
         history.replaceState(null, '', '#practice/'+surface.dataset.practiceLevel+'/'+mode+'/'+shape);
         showNavigation();
       }
-      function warm(event) {
+      function warm(background = false) {
         if (engine) return engine;
-        const background = event === 'idle';
         // All five requests can be in flight together. The controller
         // registers its entry point without reading any storage until needed.
         engine = Promise.all([
@@ -2901,9 +1472,13 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
           window.removeEventListener('hashchange', handleRoute);
           surface?.removeEventListener('click', choose);
           picker?.removeEventListener('change', choose);
-          for (const event of ['pointerenter','touchstart','focusin']) levels.removeEventListener(event, warm);
+          for (const type of levelEvents) levels.removeEventListener(type, warmForLevel);
+          stopIdleWarmup();
+          exercises.clear();
+          shapes.clear();
         }).catch(() => {
           opening = null;
+          if (!needsApp()) return;
           message.textContent = 'Practice could not load. Check your connection and try again.';
           pending.hidden = false;
           retry.hidden = false;
@@ -2913,7 +1488,9 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
         if (needsApp()) {
           // A warm route is painted by the controller in one pass. Avoid
           // laying out a temporary picker, then replacing it in the same turn.
-          if (ready) { start(); return; }
+          // Start the real transfer before focus and scrolling force a layout.
+          start();
+          if (ready) return;
           view.hidden = false;
           pending.hidden = ready;
           const practice = /^#(?:practice|studio)(?:\/|$)/.test(location.hash);
@@ -2924,7 +1501,6 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
             view.focus({preventScroll:true});
             view.scrollIntoView({block:'start',behavior:'instant'});
           }
-          start();
         } else {
           document.documentElement.classList.remove('opening-practice');
           view.hidden = true;
@@ -2935,30 +1511,43 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
           }
         }
       }
-      // The choices already fit on most screens. Don't require a scroll or
-      // a hover on touch devices. Keep the artwork and audio ahead of lessons.
+      // Restrict speculative work to actual links. Passing over the level
+      // heading or scrolling past the player must not start five requests.
+      const levelEvents = ['pointerover', 'pointerdown', 'focusin'];
+      function warmForLevel(event) {
+        if (engine || !canPrepare() || !event.target.closest('a[data-level]')) return;
+        if (event.type === 'pointerover' && event.pointerType !== 'mouse') return;
+        warm(false);
+      }
+      for (const type of levelEvents) levels.addEventListener(type, warmForLevel, {passive:true});
+
+      // Start spare-time work only after the coast and the audio header.
+      // A real navigation always bypasses this gate, including offline.
+      const coast = document.querySelector('.coast-print');
+      const song = get('site-song');
+      let timer, idle;
+      function stopIdleWarmup() {
+        clearTimeout(timer);
+        window.cancelIdleCallback?.(idle);
+        for (const event of ['load','error']) coast?.removeEventListener(event, warmWhenIdle);
+        for (const event of ['loadedmetadata','error','pause']) song?.removeEventListener(event, warmWhenIdle);
+      }
       function warmWhenIdle() {
-        if (engine || !canPrepare()) return;
-        const prepare = () => {
-          const song = get('site-song');
-          if (!engine && canPrepare() && (!song || song.paused)) warm('idle');
-        };
-        // Let the compact music stream fetch its header before competing
-        // for connections. Explicit selections always bypass this delay.
-        setTimeout(() => {
-          if (window.requestIdleCallback) window.requestIdleCallback(prepare, {timeout:1200});
+        if (engine || !canPrepare() || (coast && !coast.complete)) return;
+        if (song && song.preload !== 'none' && song.readyState < 1 && !song.error) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const prepare = () => {
+            if (!engine && canPrepare()) warm(true);
+          };
+          if (window.requestIdleCallback) idle = window.requestIdleCallback(prepare);
           else prepare();
         }, 650);
       }
-      for (const event of ['pointerenter','touchstart','focusin']) levels.addEventListener(event, warm, {passive:true});
-      // Don't wait for audio metadata or the window load event on touch.
-      // The coast image has high priority, and idle prep yields to the song.
       if (!needsApp()) {
-        const coast = document.querySelector('.coast-print');
-        if (coast && !coast.complete) {
-          coast.addEventListener('load', warmWhenIdle, {once:true});
-          coast.addEventListener('error', warmWhenIdle, {once:true});
-        } else warmWhenIdle();
+        for (const event of ['load','error']) coast?.addEventListener(event, warmWhenIdle, {once:true});
+        for (const event of ['loadedmetadata','error','pause']) song?.addEventListener(event, warmWhenIdle);
+        warmWhenIdle();
       }
       window.addEventListener('hashchange', handleRoute);
       retry.addEventListener('click', start);
@@ -3039,7 +1628,7 @@ if(early?.id==='site-song' && !early.ended && (!early.paused || early.currentTim
           if (typeof window.setTimeout !== 'function') return register();
           function installWhenQuiet() {
             const song = document.getElementById('site-song');
-            if (song && !song.paused && (song.seeking || song.readyState < 4 || song.currentTime < 12 || navigator.connection?.saveData)) {
+            if (song && !song.paused) {
               window.setTimeout(installWhenQuiet, 3000);
               return;
             }
