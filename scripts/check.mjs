@@ -130,11 +130,9 @@ export function assertOfflineCss(css, filename, { selfContained = true, fromDire
   }
 }
 
-export const SUNO_EMBED_URL = 'https://suno.com/embed/9d62272c-0a81-4f29-b6b0-52f03324b7b8';
-
 // A targeted source audit, not a general HTML security parser. External anchor
 // links are intentional navigation; source/font/media/script loads are not.
-export function assertDocumentResources(html, { selfContained = false, allowOnlinePlayer = false, filename = 'index.html', fromDirectory = projectRoot, rootDirectory = projectRoot } = {}) {
+export function assertDocumentResources(html, { selfContained = false, filename = 'index.html', fromDirectory = projectRoot, rootDirectory = projectRoot } = {}) {
   for (const match of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) assertOfflineCss(match[1], filename, { selfContained, fromDirectory, rootDirectory });
   const markup = html
     .replace(/(<script\b[^>]*>)[\s\S]*?<\/script\s*>/gi, '$1</script>')
@@ -156,13 +154,6 @@ export function assertDocumentResources(html, { selfContained = false, allowOnli
       if (!Object.hasOwn(attrs, key)) continue;
       const value = attrs[key].trim();
       invariant(key !== 'srcset', `${filename}: srcset requires an explicit offline embedding implementation.`);
-      if (allowOnlinePlayer && !selfContained && name === 'iframe' && key === 'src' &&
-          attrs['data-online-player'] === 'suno' && value === SUNO_EMBED_URL) {
-        const permissions = (attrs.sandbox || '').trim().split(/\s+/).sort().join(' ');
-        invariant(permissions === 'allow-same-origin allow-scripts',
-          'The music player sandbox must block popups and top-level navigation.');
-        continue;
-      }
       if (value.startsWith('#') || /^data:/i.test(value)) continue;
       invariant(!selfContained, `${filename} still depends on an external file: ${value}`);
       const asset = localAsset(value, fromDirectory, rootDirectory);
@@ -209,7 +200,7 @@ export function checkProject() {
     for (const id of match[2].split(/\s+/)) invariant(staticSet.has(id), `index.html refers to missing accessibility target #${id}.`);
   }
 
-  const resources = assertDocumentResources(html, { allowOnlinePlayer: true });
+  const resources = assertDocumentResources(html);
   const scripts = scriptBlocks(html);
   invariant(scripts.length > 0, 'index.html contains no application scripts.');
   const linkedScripts = scripts.filter(script => script.attributes.src).map(script => localAsset(script.attributes.src));
@@ -219,21 +210,11 @@ export function checkProject() {
     if (script.attributes.src) continue;
     assertScriptSyntax(script.body, 'index.html inline script');
     const isPwaBootstrap = script.attributes.id === 'pwa-bootstrap' && Object.hasOwn(script.attributes, 'data-online-only');
-    let code = script.body;
-    if (script.attributes.id === 'coastal-film' && Object.hasOwn(script.attributes, 'data-online-only')) {
-      // Only the local, allowlisted, video-only fragment reader is permitted online.
-      const localFilm = "fetch(filmRoot + s.size + '/' + file, {";
-      invariant(code.includes("mode:'same-origin'") && code.includes("redirect:'error'") &&
-        /const filmRoot = 'assets\/film\/[a-f0-9]{12}\/';/.test(code) &&
-        code.includes("!['small','wide'].includes(s.size)") &&
-        code.includes(String.raw`!/^\d{2}\.m4s$/.test(file)`), 'Restrict the film reader to local fragments.');
-      code = code.replace(localFilm, '{');
-    }
-    assertNoNetworkCode(code, 'index.html inline script', { allowServiceWorker: isPwaBootstrap });
+    assertNoNetworkCode(script.body, 'index.html inline script', { allowServiceWorker: isPwaBootstrap });
   }
   const icon = readFileSync(resolve(projectRoot, 'icon.svg'), 'utf8');
   assertInertSvg(icon, 'icon.svg');
-  console.log(`Checked ${files.length} source scripts, ${references.size} DOM references and ${resources} local assets. The homepage song is served locally on demand.`);
+  console.log(`Checked ${files.length} source scripts, ${references.size} DOM references and ${resources} local assets.`);
   return { files: files.length, references: references.size, resources };
 }
 

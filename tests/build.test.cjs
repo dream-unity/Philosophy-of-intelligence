@@ -119,31 +119,13 @@ test('embedded data and local fragments survive while comment-only URLs are not 
   assert.equal(embedCss(css, 'self-contained.css', f.root, f.root), css);
 });
 
-
-test('the optional Suno player is allowed online and removed from the offline edition', async t => {
-  const [{ buildOfflineHtml }, { assertDocumentResources, SUNO_EMBED_URL }] = await modules;
+test('online components are stripped and external frames are rejected', async t => {
+  const [{buildOfflineHtml}, {assertDocumentResources}] = await modules;
   const f = fixture(t);
-  const player = `<iframe data-online-player="suno" src="${SUNO_EMBED_URL}" sandbox="allow-scripts allow-same-origin" title="Play Philosophy of Intelligence"></iframe>`;
-  const source = f.html.replace('<body>', '<body>' + player)
-    .replace('</body>', `<script>const examplePlayer = '${player}';</script></body>`);
-  assert.doesNotThrow(() => assertDocumentResources(source, { ...f.options, allowOnlinePlayer: true }));
-  assert.throws(() => assertDocumentResources(source, f.options), /External asset/);
-  assert.throws(() => assertDocumentResources(player, { selfContained: true, allowOnlinePlayer: true }), /external file/);
-  const { html } = buildOfflineHtml(source, f.options);
-  assert.doesNotMatch(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''), /<iframe\b/);
-  assert.ok(html.includes(`const examplePlayer = '${player}';`), 'iframe-shaped JavaScript strings remain unchanged');
-  assert.ok(html.includes('Music is available on the website.'));
-  assert.doesNotMatch(html, /<a\b[^>]*href="https:\/\/suno\.com/);
-  assert.equal(assertDocumentResources(html, { selfContained: true }), 0);
-  for (const sandbox of ['', 'allow-scripts allow-same-origin allow-popups', 'allow-scripts allow-same-origin allow-top-navigation']) {
-    assert.throws(() => assertDocumentResources(player.replace('sandbox="allow-scripts allow-same-origin"', `sandbox="${sandbox}"`), { ...f.options, allowOnlinePlayer: true }), /sandbox/);
-  }
-  for (const invalid of [
-    player.replace(SUNO_EMBED_URL, 'https://example.com/player'),
-    player.replace(SUNO_EMBED_URL, SUNO_EMBED_URL + '?autoplay=1'),
-    player.replace('data-online-player="suno"', ''),
-    player.replaceAll('iframe', 'script')
-  ]) {
-    assert.throws(() => assertDocumentResources(invalid, { ...f.options, allowOnlinePlayer: true }), /External asset/);
-  }
+  f.write('feature.js', "console.log('only on the web');");
+  const source = f.html.replace('</head>', '<script data-online-only defer src="feature.js"></script></head>');
+  const {html} = buildOfflineHtml(source, f.options);
+  assert.doesNotMatch(html, /feature\.js|only on the web/);
+  assert.equal(assertDocumentResources(html, {selfContained: true}), 0);
+  assert.throws(() => assertDocumentResources('<iframe src="https://example.org/embed"></iframe>', f.options), /External asset/);
 });

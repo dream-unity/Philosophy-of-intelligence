@@ -13,13 +13,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Load the pinned homepage component
+        run: git submodule update --init --depth 1 -- music-video
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Test
         run: npm test
       - name: Check playback and level navigation in Chrome
-        run: node scripts/check-playback.mjs
+        run: node music-video/check-playback.mjs
       - name: Check source and offline dependencies
         run: npm run check
       - name: Build and verify the standalone offline edition

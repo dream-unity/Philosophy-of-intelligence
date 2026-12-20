@@ -40,7 +40,7 @@ test('PWA path exclusion strictly excludes Common Earth and server metadata whil
     '/manifest.webmanifest',
     '/styles.css?v=abc',
     '/src/app.js',
-    '/assets/coast-858.webp',
+    '/music-video/assets/coast-858.webp',
     '/assets/pwa-512x512.png',
     '/deneuraliser/',
     '/hidden/'
@@ -53,7 +53,7 @@ test('shouldCacheRequest and isNavigationFallbackAllowed enforce same-origin GET
   const origin = 'https://www.philosophyofintelligence.life';
   assert.equal(helpers.shouldCacheRequest({ method: 'GET', origin, currentOrigin: origin, pathname: '/styles.css' }), true);
   assert.equal(helpers.shouldCacheRequest({ method: 'POST', origin, currentOrigin: origin, pathname: '/styles.css' }), false);
-  assert.equal(helpers.shouldCacheRequest({ method: 'GET', origin: 'https://suno.com', currentOrigin: origin, pathname: '/embed/123' }), false);
+  assert.equal(helpers.shouldCacheRequest({ method: 'GET', origin: 'https://example.org', currentOrigin: origin, pathname: '/embed/123' }), false);
   assert.equal(helpers.shouldCacheRequest({ method: 'GET', origin, currentOrigin: origin, pathname: '/common-earth/index.html' }), false);
   assert.equal(helpers.shouldCacheRequest({ method: 'GET', origin, currentOrigin: origin, pathname: '/dist/Philosophy-of-Intelligence-Offline.html' }), false);
 
@@ -89,10 +89,6 @@ test('platform detection and install button state handle iOS, iPadOS, Android, d
   });
   assert.equal(helpers.shouldShowDownloadButton({ isStandalone: false }), true);
   assert.equal(helpers.shouldShowDownloadButton({ isStandalone: true }), false);
-  assert.equal(helpers.shouldShowMusicPlayer({ isStandalone: false, isOnline: true }), true);
-  assert.equal(helpers.shouldShowMusicPlayer({ isStandalone: true, isOnline: true }), false);
-  assert.equal(helpers.shouldShowMusicPlayer({ isStandalone: true, isOnline: false }), false);
-  assert.equal(helpers.shouldShowMusicPlayer({ isStandalone: false, isOnline: false }), false);
 });
 
 test('manifest.webmanifest is valid, excludes Common Earth, and all referenced PNG icons exist with exact dimensions', () => {
@@ -174,9 +170,7 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
       assert.ok(file && page.includes(file.slice(1)), 'installed online bundle ' + bundle);
     }
     for (const [, asset] of page.matchAll(/(?:src|href)="((?:src\/)?[^"?]+?\.(?:css|js)\?v=[a-f0-9]{12})"/g)) {
-      if (!asset.startsWith('src/true-nature.js')) {
-        assert.ok(precached.includes('/'+asset), 'The offline copy must share the page URL for '+asset);
-      }
+      assert.ok(precached.includes('/'+asset), 'The offline copy must share the page URL for '+asset);
     }
 
     // Verify fetch handler bypasses standalone games and cross-origin URLs
@@ -192,12 +186,12 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
       'https://www.philosophyofintelligence.life/numbervision',
       'https://www.philosophyofintelligence.life/numbervision/',
       'https://www.philosophyofintelligence.life/numbervision/game.mjs?v=nv1',
-      'https://www.philosophyofintelligence.life/assets/true-nature.mp3',
-      'https://www.philosophyofintelligence.life/assets/true-nature-stream.mp3',
+      'https://www.philosophyofintelligence.life/music-video/assets/song.mp3',
+      'https://www.philosophyofintelligence.life/music-video/assets/stream.mp3',
       'https://www.philosophyofintelligence.life/games/',
       'https://www.philosophyofintelligence.life/appointments/',
       'https://www.philosophyofintelligence.life/another-site/',
-      'https://www.philosophyofintelligence.life/src/true-nature.js',
+      'https://www.philosophyofintelligence.life/music-video/other.js',
       'https://example.org/player'
     ]) {
       let responded = false;
@@ -224,7 +218,7 @@ test('homepage has no download prompt and keeps offline and standalone behaviour
   assert.match(html, /<link\b[^>]*rel="apple-touch-icon"[^>]*href="assets\/apple-touch-icon\.png"/i);
   assert.doesNotMatch(html, /download-app-button|pwa-install-dialog|Download app/i);
   assert.doesNotMatch(html, /portal--world|portal-connections|portal-bridge|unity-ink-ring/);
-  assert.match(html, /coast-858/);
+  assert.match(html, /music-video\/player\.js/);
   assert.doesNotMatch(html, /portal--machine|portal--maker/);
   const bootstrap = html.match(/<script id="pwa-bootstrap"[^>]*>([\s\S]*?)<\/script>/)[1];
 
@@ -248,8 +242,6 @@ test('homepage has no download prompt and keeps offline and standalone behaviour
   function runBootstrap({ standalone = false, online = true, referrer = '', userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' } = {}) {
     const elements = new Map([
       ['offline-indicator', createElement('offline-indicator')],
-      ['site-music-panel', createElement('site-music-panel')],
-      ['site-song', createElement('site-song')]
     ]);
     elements.get('offline-indicator').hidden = true;
 
@@ -315,62 +307,28 @@ test('homepage has no download prompt and keeps offline and standalone behaviour
   assert.equal(ctx.swRegistered.script, './sw.js');
   assert.equal(ctx.swRegistered.opts.scope, './');
   assert.equal(ctx.swRegistered.opts.updateViaCache, 'none');
-  assert.equal(ctx.elements.get('site-music-panel').hidden, false);
   const android = runBootstrap({referrer:'android-app://com.example.reader/'});
-  assert.equal(android.elements.get('site-music-panel').hidden, false);
-  assert.equal(android.elements.get('site-song').removed, false);
+  assert.equal(android.bodyClasses.has('pwa-standalone'), false);
 
-  // Issue 2: Offline hides music panel & toggles offline indicator; returning online restores music panel
+  // An offline event updates the badge and the root class used by embedded components.
   ctx.setOnline(false);
   ctx.win.dispatchEvent(new Event('offline'));
   assert.equal(ctx.elements.get('offline-indicator').hidden, false);
-  assert.equal(ctx.elements.get('site-music-panel').hidden, true);
   assert.equal(ctx.bodyClasses.has('pwa-offline'), true);
 
   ctx.setOnline(true);
   ctx.win.dispatchEvent(new Event('online'));
   assert.equal(ctx.elements.get('offline-indicator').hidden, true);
-  assert.equal(ctx.elements.get('site-music-panel').hidden, false);
   assert.equal(ctx.bodyClasses.has('pwa-offline'), false);
 
   assert.equal(ctx.bodyClasses.has('pwa-standalone'), false, 'Browser tab must not be marked standalone after install');
 
   ctx.win.dispatchEvent(new Event('appinstalled'));
-  assert.equal(ctx.elements.get('site-music-panel').hidden, false, 'Browser music player stays visible in browser tab');
 
-  // Standalone mode keeps music hidden.
+  // Standalone mode signals embedded components.
   const standaloneCtx = runBootstrap({ standalone: true, online: true });
   assert.equal(standaloneCtx.bodyClasses.has('pwa-standalone'), true);
-  assert.equal(standaloneCtx.elements.get('site-music-panel').hidden, true);
-  assert.equal(standaloneCtx.elements.get('site-song').removed, true);
-
-  // Verify site-song-loader never mounts the song in standalone mode or offline mode
-  const songLoader = html.match(/<script id="site-song-loader">([\s\S]*?)<\/script>/)[1];
-  for (const scenario of [
-    { name: 'standalone online', standalone: true, onLine: true },
-    { name: 'browser offline', standalone: false, onLine: false }
-  ]) {
-    let mounted = false;
-    const detailsEl = { hidden: false };
-    const panel = new EventTarget();
-    panel.removeAttribute = () => {};
-    panel.closest = () => detailsEl;
-    const slot = {
-      isConnected: true,
-      parentElement: panel,
-      content: { querySelector: () => ({}) },
-      replaceWith() { mounted = true; }
-    };
-    const loaderWin = new EventTarget();
-    loaderWin.matchMedia = q => ({ matches: scenario.standalone && q === '(display-mode: standalone)' });
-    vm.runInNewContext(songLoader, {
-      document: { referrer: '', getElementById: () => slot },
-      window: loaderWin,
-      navigator: { onLine: scenario.onLine, standalone: false }
-    });
-    assert.equal(mounted, false, `site-song-loader must not mount song when ${scenario.name}`);
-    assert.equal(detailsEl.hidden, true, `site-music-panel must be hidden when ${scenario.name}`);
-  }
+  assert.equal(standaloneCtx.rootClasses.has('pwa-standalone'), true);
 });
 
 
@@ -456,7 +414,7 @@ test('a stored release handles homepage aliases and deep links without waiting f
   }
   assert.equal(updates, 1, 'update checks should be shared across rapid revisits');
   assert.equal(fetches, 0);
-  for (const path of ['/private', '/assets/true-nature-stream.mp3', '/src/true-nature.js?v=1',
+  for (const path of ['/private', '/music-video/assets/stream.mp3', '/music-video/other.js?v=1',
                       '/src/other.js', '/games/test.js', '/src/app.js?user=test']) {
     assert.equal(get(path, {mode:'cors'}), undefined, 'ignore unlisted request ' + path);
   }

@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepareHomepage } from './prepare-homepage.mjs';
 import {
-  projectRoot, invariant, attributes, localAsset, scriptBlocks, SUNO_EMBED_URL,
+  projectRoot, invariant, attributes, localAsset, scriptBlocks,
   assertScriptSyntax, assertNoNetworkCode, assertOfflineCss, assertDocumentResources, assetDataUrl, cssUrls
 } from './check.mjs';
 
@@ -34,7 +34,7 @@ function replaceAttribute(tag, name, value) {
 export function buildOfflineHtml(source, { fromDirectory = projectRoot, rootDirectory = projectRoot } = {}) {
   // File downloads are already local in this edition. Inline the same modules
   // in dependency order and omit the online request scheduler and preloads.
-  assertDocumentResources(source, { fromDirectory, rootDirectory, allowOnlinePlayer: true });
+  assertDocumentResources(source, { fromDirectory, rootDirectory });
   source = source.replace(/<!--[\s\S]*?-->|[ \t]*<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|[ \t]*<template\b[^>]*\b(?:data-online-only|data-local-assets)\b[^>]*>[\s\S]*?<\/template\s*>|[ \t]*<(nav|dialog|aside)\b[^>]*\bdata-online-only\b[^>]*>[\s\S]*?<\/\1\s*>|[ \t]*<link\b[^>]*\bdata-online-only\b[^>]*>/gi, block => {
     const tag = block.match(/^[ \t]*<(?:script|template|nav|dialog|aside|link)\b[^>]*>/i)?.[0];
     if (!tag) return block;
@@ -49,17 +49,6 @@ export function buildOfflineHtml(source, { fromDirectory = projectRoot, rootDire
   let cssCount = 0;
   let iconCount = 0;
   let imageCount = 0;
-  source = source.replace(/<template id="site-song-source">[\s\S]*?<\/template>/,
-    '<template id="site-song-source"><p class="music-offline">Music is available on the website.</p></template>');
-  // The online song is optional. Offline exercises must never fetch a remote
-  // iframe or introduce a provider link in place of the player.
-  source = source.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi, frame => {
-    if (!/^<iframe\b/i.test(frame)) return frame;
-    const attrs = attributes(frame.match(/^<iframe\b[^>]*>/i)[0]);
-    return attrs['data-online-player'] === 'suno' && attrs.src === SUNO_EMBED_URL
-      ? '<p class="music-offline">Music is available on the website.</p>' : frame;
-  });
-
   // Only actual markup is rewritten: a tag-shaped string in JavaScript or a
   // comment must not mutate application code or change module ordering.
   let html = source.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|<[a-z][^>]*>/gi, tag => {
@@ -131,9 +120,11 @@ export function buildOfflineHtml(source, { fromDirectory = projectRoot, rootDire
   return { html, stats: { scripts: embeddedScripts.length, stylesheets: cssCount, icons: iconCount, images: imageCount } };
 }
 
-export function buildProject() {
+export async function buildProject() {
   prepareHomepage();
-  const source = readFileSync(resolve(projectRoot, 'index.html'), 'utf8');
+  const {default: feature} = await import('../music-video/player.js');
+  const source = readFileSync(resolve(projectRoot, 'index.html'), 'utf8')
+    .replace('<div id="homepage-feature"></div>', () => feature.offline);
   const { html, stats } = buildOfflineHtml(source);
   const output = resolve(projectRoot, 'dist/Philosophy-of-Intelligence-Offline.html');
   mkdirSync(resolve(projectRoot, 'dist'), { recursive: true });
@@ -145,6 +136,6 @@ export function buildProject() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { buildProject(); }
+  try { await buildProject(); }
   catch (error) { console.error(`Build failed: ${error.message}`); process.exitCode = 1; }
 }

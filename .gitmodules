@@ -34,3 +34,7 @@
 	path = music-video
 	url = https://github.com/dream-unity/music-video
 	branch = main
+[submodule "dist"]
+	path = dist
+	url = https://github.com/dream-unity/music-video
+	branch = offline

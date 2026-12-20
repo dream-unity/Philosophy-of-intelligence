@@ -53,10 +53,6 @@
     return !isStandalone;
   }
 
-  function shouldShowMusicPlayer({ isStandalone = false, isOnline = true } = {}) {
-    return !isStandalone && isOnline !== false;
-  }
-
   function getInstallButtonState({ isStandalone = false, hasDeferredPrompt = false, platform = 'desktop' } = {}) {
     const resolvedPlatform = isStandalone ? 'standalone' : platform;
     return {
@@ -112,7 +108,6 @@
     isNavigationFallbackAllowed,
     detectInstallPlatform,
     shouldShowDownloadButton,
-    shouldShowMusicPlayer,
     getInstallButtonState,
     validateManifest
   };
