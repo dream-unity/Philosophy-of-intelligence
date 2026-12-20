@@ -383,7 +383,7 @@ body[data-view="practice"] .site-header{padding-top:12px;padding-bottom:12px}
 .training-page-symbol svg{display:block;width:100%;height:100%}
 /* src/landing.css */
 :root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
-body { background: #ebe4d5 url("../assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
+body { background: #ebe4d5 url("../music-video/assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
 body::before, body::after { display: none; }
 body[data-view="journey"] .site-header,
 body[data-view="journey"] .site-footer,
