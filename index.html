@@ -155,8 +155,11 @@ body.pwa-offline #site-music-panel { display: none !important; }
   pointer-events: none; isolation: isolate;
 }
 .coast-frame {
-  position: absolute; inset: 0 0 auto; aspect-ratio: 1819 / 676;
+  position: absolute; inset: 0 0 auto; min-height: 0; aspect-ratio: 1819 / 676;
   overflow: hidden;
+}
+.coast-paper {
+  position:absolute;inset:0;
   --tide: linear-gradient(black 78%, transparent 100%);
   -webkit-mask-image: var(--tide); mask-image: var(--tide);
 }
@@ -355,6 +358,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         <div class="coast-stack">
         <div class="coast-scene">
           <div class="coast-frame">
+            <div class="coast-paper">
             <template id="coast-images">
               <img class="coast-print" loading="lazy" src="assets/coast-1819.webp?v=47d23ac20415" width="1819" height="865" alt="Three engraved circles on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
               <img class="coast-print" loading="lazy" src="assets/coast-858.webp?v=7d07136b0cca" width="1819" height="865" alt="Three engraved circles on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
@@ -379,6 +383,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 if (image.naturalWidth) texture();
               })();
             </script>
+            </div>
           </div>
         </div>
   <details id="site-music-panel" class="site-music-panel" open>
@@ -521,7 +526,12 @@ body.pwa-offline #site-music-panel { display: none !important; }
             update();
           });
           audio.addEventListener('waiting', buffering);
-          audio.addEventListener('timeupdate', update);
+          audio.addEventListener('timeupdate', () => {
+            // Some WebKit decoders reach the last sample one task before
+            // they dispatch pause/ended. Keep a late frame from looping.
+            if (audio.ended && !audio.paused) audio.pause();
+            update();
+          });
           audio.addEventListener('pause', () => {
             if (wanted && audio.paused && !audio.error && !audio.ended) stop();
           });
@@ -567,7 +577,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         observer.observe(panel);
       })();
     </script><template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=a4067a39e51f"></script>
+      <script src="src/true-nature.js?v=91c195e02cfb"></script>
     </template><script data-online-only>
 (() => {
 'use strict';
@@ -664,7 +674,7 @@ function makeBanks(print) {
   shade.fillStyle=penumbra;shade.fillRect(0,0,162,96);
   return function banks(c,t,gust,q) {
     if(t<=0)return;
-    const a=1-exp(-6*t);
+    const a=1-exp(-9*t);
     const rain=exp(-(((t-24)/8)**2)), flood=exp(-(((t-196)/11)**2));
     const lift=exp(-(((t-140)/12)**2));
     const front=42*sin(.183*t)+39*sin(.068*t)+16*sin(.241*t);
@@ -769,7 +779,7 @@ function makeBoughs(print) {
   const forks=[[105,377],[53,412],[172,437],[220,437],[202,467]];
   return function boughs(c,t,gust,q) {
     if(!t)return;
-    const fade=1-Math.exp(-4*t), rest=Math.exp(-1.8*t);
+    const fade=1-Math.exp(-7*t), rest=Math.exp(-2.3*t);
     const breeze=.57+.57*gust+.13*sin(.64*t);
     const wind=sin(1.77*t)+.42*sin(3.23*t)+.34*sin(.67*t);
     c.save();
@@ -908,6 +918,115 @@ function makeAirPair(print) {
   };
 }
 
+// Prelude. This small plate lives beside the coastal print so the first note
+// never waits for the rest of the score. The stars rotate in two depths.
+// Seeded stippling on transparent paper is cut once, never on every beat.
+const firstLight=(()=>{
+  const {PI,sin,cos,pow,min,max}=Math, tau=2*PI;
+  const ink='#4b3f2e', paper='#fff2dc';
+  const unit=x=>min(1,max(0,x));
+  function rise(t,a,b){const u=unit((t-a)/(b-a));return u*u*(3-2*u);}
+  let field,spiral;
+  function cut(){
+    if(field)return;
+    let n=7571;
+    function noise(){n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;}
+    function discPlate(deep){
+      const plate=document.createElement('canvas');
+      plate.width=plate.height=480;
+      const g=plate.getContext('2d');
+      g.translate(240,240);
+      if(deep){
+        const wash=g.createRadialGradient(0,0,0,0,0,240);
+        wash.addColorStop(0,paper); wash.addColorStop(.09,'#dbcbb3');
+        wash.addColorStop(.32,'#7c6c56'); wash.addColorStop(.89,'#443829');
+        wash.addColorStop(1,'#675944');
+        g.fillStyle=wash;g.fillRect(-240,-240,480,480);
+      }
+      // Broad pen sweeps fall away into isolated dots at the tips of the arms.
+      if(!deep) for(let j=0;j<104;j++){
+        const offset=(j%3)*tau/3+noise()*.65, drift=noise()*.83-.41;
+        const start=noise()*.44, end=start+.24+.31*noise();
+        g.beginPath();
+        for(let k=0;k<46;k++){
+          const u=start+(end-start)*k/45, r=236*u;
+          const a=offset+6.3*pow(u,.67)+drift*u;
+          g.lineTo(r*cos(a),r*sin(a));
+        }
+        g.lineWidth=1+noise()*4;g.strokeStyle=j%4?paper:ink;
+        g.globalAlpha=.081+.14*noise();g.stroke();
+      }
+      for(let j=0;j<(deep?3200:5400);j++){
+        const u=deep?Math.sqrt(noise()):noise(), r=238*u;
+        const a=deep?noise()*tau:tau*(j%3)/3+6.3*pow(u,.67)+.28+(noise()+noise()+noise()-1.5)*(.71+.34*u);
+        const x=cos(a)*r,y=sin(a)*r, w=.62+2.84*pow(noise(),4);
+        g.fillStyle=j%5?paper:ink;
+        g.globalAlpha=(.23+noise()*.76)*(deep?1:1-rise(u,.67,1));
+        g.fillRect(x,y,w,w);
+      }
+      return plate;
+    }
+    field=discPlate(true);spiral=discPlate(false);
+    const g=spiral.getContext('2d');
+    for(let k=0;k<86;k++){
+      const u=noise()*.8+.1,r=220*u;
+      const a=(k%3)*tau/3+6.3*pow(u,.67)+.22+noise()*.45;
+      const x=r*cos(a),y=r*sin(a);
+      g.globalAlpha=.27+.52*noise(); g.fillStyle=k%5?paper:ink;
+      for(let j=0;j<19;j++){
+        const size=.6+noise()*2.9;
+        g.fillRect(x+19*(noise()+noise()-1),y+17*(noise()+noise()-1),size,size);
+      }
+    }
+  }
+  function star(c,x,y,d){
+    c.beginPath();c.moveTo(x,y-d);c.quadraticCurveTo(x+.06*d,y-.08*d,x+.73*d,y);
+    c.quadraticCurveTo(x+.06*d,y+.08*d,x,y+d);
+    c.quadraticCurveTo(x-.06*d,y+.08*d,x-.73*d,y);
+    c.quadraticCurveTo(x-.06*d,y-.08*d,x,y-d);
+    c.closePath();c.fillStyle=paper;c.strokeStyle=ink;c.lineWidth=1.12;c.fill();c.stroke();
+  }
+  function show(c,t,air,q){
+    if(t>=10.94)return;
+    c.save();c.translate(909,252.5);
+    const gather=rise(t,0,3.2), opening=rise(t,2.42,6.24), close=rise(t,8.28,10.74);
+    const lift=opening*(1-close), r=4+158*lift;
+    if(lift>0 && !field)cut();
+    if(lift>0){
+      c.save();c.beginPath();c.arc(0,0,r,0,tau);c.clip();
+      c.rotate(-.073*t);
+      c.globalAlpha=rise(lift,0,.085);
+      const w=r*(1.17-.145*lift);
+      c.drawImage(field,-w,-w,2*w,2*w);
+      c.rotate(.36*t-.23*opening);
+      c.drawImage(spiral,-w,-w,2*w,2*w);
+      for(let j=0;j<(q<.55?8:17);j++){
+        const a=j*2.4-.415*t, d=w*(.19+.71*((j*13)%17)/17);
+        const k=.5+.5*cos(j*73+1.77*t);
+        c.globalAlpha=lift*(.48+.52*k);
+        star(c,d*cos(a),d*sin(a),4+5.4*k);
+      }
+      c.restore();
+      // The moving light is reflected in long, broken strokes on the sea.
+      c.beginPath();
+      for(let j=0;j<18;j++){
+        const y=180+2.94*j, x=(18+1.6*j)*sin(t*1.95+j*4.13);
+        const len=(7+1.08*j)*lift;
+        c.moveTo(x-len,y);c.lineTo(x+len,y+sin(j+t));
+      }
+      c.strokeStyle=paper;c.globalAlpha=.82*lift;c.lineWidth=1.6;c.stroke();
+      c.beginPath();c.arc(0,0,r,0,tau);c.globalAlpha=lift;
+      c.strokeStyle=ink;c.lineWidth=4.2;c.stroke();
+      c.strokeStyle=paper;c.lineWidth=1.87;c.stroke();
+    }
+    c.globalAlpha=1-rise(t,9.86,10.94);
+    star(c,0,0,(6+18*gather+air*4+2*sin(3*t))*(1-.59*lift)*(1-.67*close));
+    c.restore();
+  }
+  show.prepare=cut;
+  return show;
+})();
+
 // A single pass from the horizon through the centre of the engraving.
 // Rows are seconds, shoulder position, scale, heading, bank, elevation and
 // wing sweep. The music clock also controls the bird resting in the coda.
@@ -915,18 +1034,13 @@ const seaEagle=(()=>{
   const {min,max,abs,hypot,sin,cos,PI}=Math;
   const rad=PI/180, tau=PI*2;
   // Tones sampled from the shaded cliffs, pine, open water and paper.
-  // A separate set of vanes retains the tree's colour in the coda. Each
-  // set is engraved only on first use, including when seeking backwards.
-  const {ink,paper,shade,quill,paint,ellipse}=plumage(
+  // The same engraved quills are reused at the last tree.
+  const coastalPlumage=plumage(
     '#4b3f2e','#f3e4cd','#756754',[
       ['#d7c7b0','#958773','#655844'],['#b6a791','#756754','#554835'],
       ['#e7d7bf','#a69782','#857764'],['#fff2dc','#e7d7bf','#b6a791']
     ],['#85776494','#453825ad','#fff2dcb0']);
-  const autumn=plumage('#33251a','#fff4d8','#69482c',[
-    ['#ae8958','#694730','#422e22'],['#987448','#4d3524','#30241c'],
-    ['#c69860','#7b5030','#493020'],['#fffbed','#e8d7b5','#ae8659']
-  ],['#99633388','#251707a6','#ffe2a572']);
-
+  const {ink,paper,shade,quill,paint,ellipse}=coastalPlumage;
   const unit=x=>min(1,max(0,x));
   const ease=x=>unit(x)**2*(3-2*unit(x));
   const step=(a,b,t)=>ease((t-a)/(b-a));
@@ -941,9 +1055,9 @@ const seaEagle=(()=>{
       [2.97,912,253,.223,-1,-4,18,.58],
       [3.06,909,255,.286,-3,-6,19,.88],
       [3.16,903,247,.384,-5,-11,20,.49],
-      [3.3,896,222,.58,-3,-13,23,.04],
-      [3.485,935,194,.87,15,3,27,0],
-      [3.63,1033,187,1.025,33,22,23,.03],
+      [3.3,900,236,.72,-3,-7,23,.04],
+      [3.485,914,215,1.12,6,3,27,0],
+      [3.63,1015,194,1.155,27,16,23,.03],
       [3.78,1210,208,1.105,48,28,19,.12],
       [4.02,1576,162,.973,65,-2,19,.06],
       [4.4,2240,-41,.69,74,-27,25,.01]
@@ -1079,7 +1193,7 @@ const seaEagle=(()=>{
     const gap=t-flight.through;
     if(gap>0 && gap<.61){
       c.save();c.translate((909-k(1))/size,(252-k(2))/size);
-      c.beginPath();c.arc(0,0,71/size,0,tau);c.arc(0,0,43/size,0,tau,true);c.clip();
+      c.beginPath();c.arc(0,0,188/size,0,tau);c.arc(0,0,157/size,0,tau,true);c.clip();
       c.translate((k(1)-909)/size,(k(2)-252)/size+21+gap*96);
       c.rotate(bank);c.scale(1,.26+gap*.58);
       const span=245-156*fold;
@@ -1167,12 +1281,11 @@ const seaEagle=(()=>{
   // Composite all the engraved strokes once so they dissolve as one shape.
   let miniature;
   function perch(c,t,branchReady){
-    const {ink,paper,quill,paint,ellipse}=autumn;
     if(!miniature){
       const tile=document.createElement('canvas');
-      tile.width=tile.height=352;
+      tile.width=tile.height=132;
       miniature=tile.getContext('2d');
-      miniature.setTransform(4,0,0,4,176,176);
+      miniature.setTransform(1.5,0,0,1.5,66,66);
       miniature.lineCap=miniature.lineJoin='round';
     }
     const g=miniature;
@@ -1191,7 +1304,7 @@ const seaEagle=(()=>{
       g.beginPath();g.moveTo(dx-1,9);g.lineTo(dx,14.2);
       g.quadraticCurveTo(dx+3.1,13.1,dx+3.6,17);
       g.moveTo(dx,14);g.quadraticCurveTo(dx-2,13.5,dx-2.4,16.7);
-      line(g,ink,3);line(g,'#ecad42',1.65);
+      line(g,ink,3);line(g,'#b6a791',1.65);
       g.beginPath();g.moveTo(dx-1,14.1);g.quadraticCurveTo(dx+.9,15,dx+.4,17.1);
       line(g,ink,1.08);
     }
@@ -1214,7 +1327,7 @@ const seaEagle=(()=>{
         g.moveTo(x,y);g.quadraticCurveTo(x+1,y+3.1,x+2.5,y+.5);
       }
     }
-    line(g,'#d9a75e',.61);
+    line(g,'#b6a791',.61);
     g.save();g.translate(-3,-12);g.rotate(.21*settle);
     g.beginPath();g.moveTo(6,4);g.bezierCurveTo(8,-5,-4,-8,-8,1);
     g.bezierCurveTo(-13,10,-11,18,-15,30);g.bezierCurveTo(-3,21,6,14,6,4);
@@ -1233,26 +1346,46 @@ const seaEagle=(()=>{
     g.lineTo(5,7);g.lineTo(4,11);g.lineTo(0,8);g.lineTo(-3,10);
     g.lineTo(-3,7);g.lineTo(-8,10);g.lineTo(-7,7);g.closePath();paint(g,white,1.11);
     g.beginPath();g.moveTo(5,.8);g.quadraticCurveTo(15,-4,14,6);
-    g.quadraticCurveTo(12,3.3,7,4);g.closePath();paint(g,'#edaf3e',1);
+    g.quadraticCurveTo(12,3.3,7,4);g.closePath();paint(g,'#ae9575',1);
     ellipse(g,9,.97,.93,.48,ink);
     g.beginPath();g.moveTo(.2,-3.8);g.lineTo(4.9,-2);g.lineTo(7,-2.3);line(g,ink,1.24);
     const blink=step(271.36,271.42,t)-step(271.42,271.52,t);
     ellipse(g,4,-1.46,1.5,1.44*(1-.88*blink),ink);
-    if(blink<.5)ellipse(g,4.4,-1.74,.54,.48,'#ffdb8b');
+    if(blink<.5)ellipse(g,4.4,-1.74,.54,.48,'#fff2dc');
     g.restore();
     c.save();
-    c.globalAlpha=step(270.25,270.845,t)*(1-step(274.45,276.1,t));
-    c.drawImage(g.canvas,865,208,88,88);
+    c.globalAlpha=step(270.25,270.845,t)*(1-step(275.42,276.1,t));
+    // Enlarge towards the sky while keeping the talons fixed on the branch.
+    c.drawImage(g.canvas,847,187,119,119);
     c.restore();
   }
 
-  return function eagle(c,t,q,branchReady=true){
+  // The quill falls off the trailing wing. It turns edge-on, then follows
+  // the lower bevel like a vane in water. Its last stroke points down to
+  // the root which will emerge through this same spot in the first verse.
+  function shed(c,t) {
+    const fall=step(8.68,14.45,t), drift=step(14.4,20.12,t);
+    const x=909+128*(1-drift)+35*sin(2.9*(t-8.68))*(1-fall)+13*sin(PI*drift);
+    const y=182+215*fall+35*drift+6*sin(3*t)*sin(PI*fall);
+    const angle=-.78+1.39*sin((t-8.68)*2.1)*(1-fall)+.75*drift+.09*sin(2*t);
+    const dx=61*cos(angle),dy=61*sin(angle);
+    c.save();
+    c.globalAlpha=step(8.68,9.2,t)*(1-step(16.86,20.12,t));
+    quill(c,0,[x-dx,y-dy],[x+dx,y+dy],(20+18*Math.abs(cos(1.6*t)))*(1-.88*drift));
+    c.restore();
+  }
+
+  return function eagle(c,media,q,branchReady=true){
+    if(media>8.68 && media<20.12)shed(c,media);
+    // The original flight is articulated in its own key times. Re-time
+    // only this pass. The perched bird follows the last sung line directly.
+    const t=media>=270 ? media : 3.06+(media-7.10)*.44;
     if(t<=2.615 || (t>=4.4 && t<=270.25) || t>=276.1)return;
     if(t>270.25){perch(c,t,branchReady);return;}
     const k=track(pass.path,t),z=k(3);
     c.save();
     if(t<pass.through){
-      c.beginPath();c.arc(909,252.5,42.2,0,tau);c.clip();
+      c.beginPath();c.arc(909,252.5,159,0,tau);c.clip();
     }
     c.globalAlpha=step(2.615,2.75,t);
     c.translate(k(1),k(2));c.scale(z,z);
@@ -1456,6 +1589,43 @@ function falls(c,t,gust,q,rise) {
   c.restore();
 }
 
+// The barrel gathers under the spray and tips forward as the wash lands.
+// Move only the engraved wave. A soft stencil anchors the cliff and the
+// two edges touching still water. Cost per frame is one small image draw.
+function breakerTime(t) {
+  return .68*t+.13*Math.sin(.81*t)+.09*Math.sin(.27*t);
+}
+function breakerPhase(t) {
+  return .278*t+.038*Math.sin(.97*t);
+}
+function makeCurl(print) {
+  const x=1360,y=176,w=459,h=392;
+  const scale=print.naturalWidth/1819;
+  const crest=document.createElement('canvas');
+  crest.width=Math.ceil(w*scale); crest.height=Math.ceil(h*scale);
+  const g=crest.getContext('2d');
+  const stencil=document.createElement('canvas');
+  stencil.width=24; stencil.height=20;
+  const mask=stencil.getContext('2d');
+  mask.scale(stencil.width/w,stencil.height/h);
+  mask.fill(new Path2D('M14 329 Q120 294 155 251 L80 261 Q64 216 107 165 Q210 28 409 20 L494 25 V296 Q299 369 14 353 Z'));
+  g.drawImage(stencil,0,0,crest.width,crest.height);
+  g.globalCompositeOperation='source-in';
+  g.drawImage(print,x*scale,y*scale,w*scale,h*scale,0,0,crest.width,crest.height);
+  return function curl(c,t,gust,q,s) {
+    const a=2*Math.PI*breakerPhase(breakerTime(t));
+    const lift=Math.sin(a), pitch=Math.sin(a-.9)+.7833*Math.cos(.45*t);
+    const force=1+.37*(s?.swell??0);
+    c.save();
+    // Anchor the foot. Preserve coverage on the right when pitching left.
+    c.translate(x,518);
+    const shear=force*(.017*lift+.009*pitch);
+    c.transform(1+.84*Math.max(0,shear),-.007*pitch,shear,1+.026*force*lift,0,0);
+    c.drawImage(crest,0,y-518,w,h);
+    c.restore();
+  };
+}
+
 // Coordinates in the last 619 px of the engraved coast. The advected strokes,
 // falling whitewater and spray share a clock, so rewinding rebuilds the crest.
 const drawBreaker = (() => {
@@ -1476,7 +1646,7 @@ const drawBreaker = (() => {
     ctx.translate(1200, 0);
     ctx.beginPath(); ctx.rect(0, 0, 619, 650); ctx.clip();
     ctx.lineJoin = ctx.lineCap = 'round';
-    const clock = t * .278 + .038 * Math.sin(t*.97);
+    const clock = breakerPhase(t);
     const strength = .72 + .28 * surge;
     const flow = t * .247 + .028*Math.sin(t*1.59);
     const lift = (u) => {
@@ -1612,7 +1782,7 @@ function attach(audio,frame) {
   const c=canvas.getContext('2d');
   if(!c || typeof Path2D==='undefined') return;
   canvas.setAttribute('aria-hidden','true');
-  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0';
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;will-change:transform';
   frame.appendChild(canvas);
   const print=frame.querySelector('.coast-print');
   let layers=[], music, source, thumbnail;
@@ -1622,7 +1792,7 @@ function attach(audio,frame) {
     if(!image?.naturalWidth || image===source)return;
     source=image;
     layers=[];
-    for(const build of [makeBanks,makeBoughs,makeAirPair,makeMirrors]) {
+    for(const build of [makeBanks,makeCurl,makeBoughs,makeAirPair,makeMirrors]) {
       try { layers.push(build(image)); }
       catch (err) {
         // A browser with canvas privacy protection can limit image drawing.
@@ -1652,7 +1822,7 @@ function attach(audio,frame) {
   function exposure(t) {
     // The source print remains in daylight. Only the new strokes gain
     // contrast. Their speed is independent of this blend.
-    return (1-exp(-9*t))*(1-smooth((t-272.7)/3.93));
+    return (1-exp(-9*t))*(1-smooth((t-275.56)/1.08));
   }
   function paint(c,media,quality) {
     c.clearRect(0,0,W,H);
@@ -1666,20 +1836,26 @@ function attach(audio,frame) {
     const gust=.65+.14*sin(t*1.31)+.11*cos(t*.45)+.08*sin(t*2.7)+.41*(s?.wind??.14);
     const surge=s?.swell??0;
     for(const draw of layers) draw(c,t,gust,quality,s);
-    const depth=.54+.46*(1-exp(-.64*t));
+    const depth=.74+.26*(1-exp(-.76*t));
     c.globalAlpha=depth;
     currents(c,t,gust,quality,surge);
     falls(c,t,gust,quality,s?.rise??0);
     // The shallow flow and the heavier Pacific rollers travel at
     // different speeds; neither has to wait for the first sung line.
-    drawBreaker(c,.68*t+.13*sin(.81*t)+.09*sin(.27*t),quality,surge,gust);
+    drawBreaker(c,breakerTime(t),quality,surge,gust);
     c.globalAlpha=1;
     if(s)music.paint(c,s,quality);
+    firstLight(c,media,s?.air??.32,quality);
     seaEagle(c,media,quality,!!s);
     c.globalAlpha=1;
     // Fade into the untouched paper behind the player.
     c.save();
     c.globalCompositeOperation='destination-out';
+    // Keep the static print in its own layer. Moving the translucent
+    // canvas must not invalidate all three masks over the still image.
+    const edge=c.createLinearGradient(0,H*.78,0,H);
+    edge.addColorStop(0,'#0000');edge.addColorStop(1,'#000');
+    c.fillStyle=edge;c.fillRect(0,H*.78,W,H*.22);
     c.translate(X,551);
     c.scale(1,.38);
     const fade=c.createRadialGradient(0,0,213,0,0,347);
@@ -1691,8 +1867,8 @@ function attach(audio,frame) {
   let visible=true, resizing=true, pending=0, lastTime=-1, lastDraw=-1;
   let buffering=audio.readyState<3, idle=false;
   let lead=0, waitingSince=buffering && !audio.currentTime ? performance.now() : null;
-  let quality=1, cost=0, frameCost=0, samples=0;
-  let cadence=0, limit=1440, stable=0;
+  let quality=frame.clientWidth<520 ? .75 : 1, cost=0, frameCost=0, samples=0;
+  let cadence=0, limit=1440, stable=0, heavy=0;
   function cancel() {
     if(pending) cancelAnimationFrame(pending);
     pending=0;
@@ -1704,7 +1880,7 @@ function attach(audio,frame) {
   function resize() {
     const width=frame.getBoundingClientRect().width;
     if(width<=0) return false;
-    const w=Math.round(min(limit,width*min(devicePixelRatio||1,2)));
+    const w=max(1,Math.round(min(limit,width*min(devicePixelRatio||1,2))));
     const h=Math.round(w*H/W);
     if(w!==canvas.width || h!==canvas.height) {
       canvas.width=w; canvas.height=h;
@@ -1713,6 +1889,48 @@ function attach(audio,frame) {
     }
     resizing=false;
     return true;
+  }
+  // Only scale the transparent moving layer. The original still image
+  // always keeps its native resolution, including on high-density screens.
+  function adapt(ms,interval) {
+    if(ms>23 || (interval>46 && ms>12)) {
+      if(++heavy===4) {
+        if(canvas.width>560) {
+          limit=max(560,Math.round(canvas.width*.72));
+          resizing=true;
+        }
+        quality=max(.25,quality-.25);
+        cadence=30;
+        stable=heavy=cost=frameCost=samples=0;
+        return;
+      }
+    } else heavy=0;
+    cost+=ms;
+    frameCost+=interval;
+    if(++samples<24)return;
+    ms=cost/samples;
+    interval=frameCost/samples;
+    cost=frameCost=samples=0;
+    if(cadence) {
+      if(ms>12 || interval>43)quality=max(.25,quality-.25);
+      if(ms<7 && interval<36) {
+        if(++stable>=4)cadence=stable=0;
+      } else stable=0;
+    } else if(interval>20 && canvas.width>900) {
+      limit=canvas.width>1200?1160:canvas.width>1020?996:896;
+      resizing=true;
+      stable=0;
+    } else if(ms>8 || interval>21) {
+      quality=max(.25,quality-.25);
+      if(ms>13 || interval>31)cadence=30;
+      stable=0;
+    } else if(ms<5 && interval<17.6) {
+      if(++stable>=4) {
+        if(quality<1)quality+=.25;
+        else if(limit<1440){limit=min(1440,limit+96);resizing=true;}
+        stable=0;
+      }
+    } else stable=0;
   }
   function render(now) {
     pending=0;
@@ -1729,7 +1947,7 @@ function attach(audio,frame) {
     if(resizing && !resize()) return;
     // Schedule only after a successful paint so optional effects can never
     // trap the rest of the player in a repeating failure.
-    if((t===lastTime && !waiting) || (playing && now-lastDraw<cadence)) {
+    if((t===lastTime && !waiting) || (playing && lastDraw>=0 && now-lastDraw<cadence)) {
       if(playing) invalidate();
       return;
     }
@@ -1739,33 +1957,8 @@ function attach(audio,frame) {
     if(alpha<1 || canvas.style.opacity!=='1') canvas.style.opacity=String(alpha);
     // Steer by both draw cost and delivered frame times. Don't count an
     // interrupted network connection or a seek as a slow graphics device.
-    if(playing && lastTime>=0 && t>lastTime && t-lastTime<.12 && now-lastDraw<120) {
-      cost+=performance.now()-start;
-      frameCost+=now-lastDraw;
-      if(++samples===24) {
-        const ms=cost/samples, interval=frameCost/samples;
-        // Recover after a difficult passage. Require sustained headroom
-        // before increasing detail so a single short frame cannot cause a jump.
-        if(cadence) {
-          if(ms<8 && interval<37 && ++stable>=3) {
-            cadence=stable=0;
-          } else if(ms>=8 || interval>=37) stable=0;
-        } else if(interval>20 && canvas.width>900) {
-          limit=canvas.width>1200?1160:canvas.width>1020?996:896;
-          resizing=true;
-          stable=0;
-        } else if(ms>8 || interval>21) {
-          quality=max(.25,quality-.25);
-          if(ms>13 || interval>31) cadence=30;
-          stable=0;
-        } else if(ms<5 && interval<17.6) {
-          if(++stable>=4) {
-            quality=min(1,quality+.25);
-            stable=0;
-          }
-        } else stable=0;
-        cost=frameCost=samples=0;
-      }
+    if(playing && lastTime>=0 && t>lastTime && t-lastTime<.25 && now-lastDraw<250) {
+      adapt(performance.now()-start,now-lastDraw);
     }
     lastTime=t; lastDraw=now;
     if(playing) invalidate();
@@ -1779,6 +1972,7 @@ function attach(audio,frame) {
   }
   function resync() {
     lastTime=lastDraw=-1;
+    heavy=0;
     invalidate();
   }
   function resizeSoon() { resizing=true; resync(); }
@@ -1794,11 +1988,27 @@ function attach(audio,frame) {
   });
   audio.addEventListener('playing',()=>{ idle=false; buffering=false; resync(); });
   audio.addEventListener('pause',()=>{waitingSince=null; resync();});
-  audio.addEventListener('seeking',()=>{ lead=0; waitingSince=null; resync(); });
+  audio.addEventListener('seeking',()=>{ idle=false; lead=0; waitingSince=null; resync(); });
   audio.addEventListener('seeked',()=>{ buffering=audio.readyState<3; resync(); });
   audio.addEventListener('waiting',()=>{buffering=true; invalidate();});
   audio.addEventListener('emptied',()=>{buffering=true; cancel();});
   audio.addEventListener('ended',reset);
+  // No extra animation loop. At most one preparation between timeupdates.
+  let queued=false;
+  audio.addEventListener('timeupdate',()=>{
+    if(queued || !music?.prepareNext ||
+       audio.paused || audio.seeking || !visible || still.matches || document.hidden)return;
+    const t=audio.currentTime;
+    if(t<33 || (t>76 && t<210) || t>268)return;
+    queued=true;
+    const preparePiece=deadline=>{
+      queued=false;
+      if(!audio.paused && !audio.seeking && !document.hidden && visible &&
+         !still.matches && (!deadline || deadline.didTimeout || deadline.timeRemaining()>4))music.prepareNext(audio.currentTime);
+    };
+    if(window.requestIdleCallback)window.requestIdleCallback(preparePiece,{timeout:950});
+    else setTimeout(preparePiece,24);
+  });
   document.addEventListener('visibilitychange',resync);
   window.addEventListener('pageshow',resizeSoon);
   if(still.addEventListener) still.addEventListener('change',motionPreference);
@@ -1812,6 +2022,13 @@ function attach(audio,frame) {
     }).observe(frame);
   }
   motionPreference();
+  if (!still.matches && audio.currentTime<2.42 && !audio.paused) {
+    const warmStars=()=>{
+      if (!idle && !still.matches && visible && audio.currentTime<2.42) firstLight.prepare();
+    };
+    if(window.requestIdleCallback)window.requestIdleCallback(warmStars,{timeout:1600});
+    else if(window.setTimeout)window.setTimeout(warmStars,420);
+  }
   return loaded=>{ music=loaded; resync(); };
 }
 
@@ -1820,17 +2037,22 @@ let connect;
 function start(event) {
   if(event.target.id!=='site-song')return;
   document.removeEventListener('play',start,{capture:true});
+  document.removeEventListener('seeking',start,{capture:true});
   const script=document.importNode(slot.content.firstElementChild,true);
   script.onerror=()=>{
     script.remove();
-    document.addEventListener('play',start,{capture:true});
+    listen();
   };
-  script.mountNature=(paint,score)=>connect?.({paint,score});
+  script.mountNature=(paint,score,prepareNext)=>connect?.({paint,score,prepareNext});
   slot.before(script);
   const frame=document.querySelector?.('.coast-frame');
   if(!connect && frame)connect=attach(event.target,frame);
 }
-document.addEventListener('play',start,{capture:true});
+function listen(){
+  document.addEventListener('play',start,{capture:true});
+  document.addEventListener('seeking',start,{capture:true});
+}
+listen();
 })();
     </script>
     </div>
