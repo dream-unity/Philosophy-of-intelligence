@@ -135,8 +135,8 @@
   function safeColor(value){const colors={red:'#bc563c',blue:'#487e9c',green:'#38826e',gold:'#bc9347',amber:'#bc9347',violet:'#8171a6',coral:'#bc6b55',teal:'#237a72'};return colors[value]||'#667d70';}
   function renderPractice(){
     const root=$('training-root'), openRoot=$('open-streaming-root');
-    root.hidden=false;
-    openRoot.hidden=true;
+    if(root.hidden)root.hidden=false;
+    if(!openRoot.hidden)openRoot.hidden=true;
     if(!window.FormTraining){
       root.innerHTML='<div class="empty-state"><h1>Practice could not load.</h1><p>Reload this page to load the practice files.</p><a class="button secondary" href="#journey">Back to levels</a></div>';
       return;
@@ -150,9 +150,23 @@
         },
         onStageChange(id,mode,focus='[data-shape]'){
           const stage=stageById(id);
-          focusShapePicker=focus;
           // A browser Back from anywhere in a level returns to the level chooser.
           window.history.replaceState(null,'',practicePath(mode,stage.id));
+          // Selecting a shape keeps the current view. Focus the stable
+          // control before changing the layout, and let setStage finish
+          // the outgoing period without rendering a paused screen first.
+          if (training && currentView==='practice') {
+            const picker=focus && root.querySelector(focus);
+            if(picker && document.activeElement!==picker) picker.focus({preventScroll:true});
+            practiceStage=stage.id;
+            practiceMode=mode;
+            renderPractice();
+            const current=focus && root.querySelector(focus);
+            if(!current) scrollToSection($('view-practice'));
+            else if(current!==picker) current.focus({preventScroll:true});
+            return;
+          }
+          focusShapePicker=focus;
           route();
         }
       });

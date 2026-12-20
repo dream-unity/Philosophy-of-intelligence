@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-ef85eb7f4806';
+const CACHE_NAME = 'poi-app-v12-eb26409b5bc7';
 const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
@@ -10,8 +10,8 @@ const PRECACHE_URLS = [
   '/src/entry-base.css?v=a32c6f9672e2',
   '/src/entry-practice.css?v=c313c8b3dff3',
   '/src/entry-core.js?v=a5abd8accb05',
-  '/src/training.js?v=4155152a9202',
-  '/src/app.js?v=431192315229',
+  '/src/training.js?v=96fe8a1da29d',
+  '/src/app.js?v=08c51d868851',
   '/assets/coast-858.webp?v=7d07136b0cca',
   '/assets/parchment-texture.svg',
   '/icon.svg?v=69d49b562939',
@@ -89,7 +89,7 @@ async function installPractice() {
     }
   }
   // Leave room for user-initiated lessons, images and audio on slow links.
-  await Promise.all(Array.from({length: 4}, storeFiles));
+  await Promise.all(Array.from({length: 2}, storeFiles));
   await self.skipWaiting();
 }
 
