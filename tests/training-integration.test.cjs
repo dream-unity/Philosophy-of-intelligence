@@ -201,13 +201,14 @@ test('old theory and archive bookmarks land on the chooser without reading earli
 
 test('all fourteen legacy selections hide the level chooser and share one training controller', () => {
   const app = harness({ archive: earlierArchive });
-  const song = app.elements.get('site-song');
+  const feature = app.elements.get('homepage-feature');
+  assert.ok(feature);
   for (const stage of STAGES) {
     app.navigate('#practice/' + stage.id);
     assert.equal(app.document.body.dataset.view, 'journey');
     assert.equal(app.elements.get('view-practice').hidden, false);
     assert.equal(app.elements.get('view-journey').hidden, true, 'the chooser leaves the screen until the visitor returns');
-    assert.equal(app.elements.get('site-song'), song, 'selection does not replace the music player');
+    assert.equal(app.elements.get('homepage-feature'), feature, 'selection does not replace the homepage feature');
     assert.equal(app.controller.level,'beginner');
   }
   assert.equal(app.calls.mounts.length, 1);
@@ -293,14 +294,15 @@ test('old shape-first bookmarks select their original module at Beginner',()=>{
 test('retired links pause active practice and return to the chooser without discarding the session', () => {
   for (const hash of ['#philosophy', '#palace']) {
     const app = harness({ hash:'#practice/advanced/wave/sphere', archive:earlierArchive });
-    const song = app.elements.get('site-song');
+    const feature = app.elements.get('homepage-feature');
+    assert.ok(feature);
     const pauses = app.calls.pauses;
     app.navigate(hash);
     assert.equal(app.elements.get('view-journey').hidden, false);
     assert.equal(app.elements.get('view-practice').hidden, true);
     assert.equal(app.document.body.classList.contains('resource-link'),false);
     assert.ok(app.calls.pauses > pauses);
-    assert.equal(app.elements.get('site-song'), song);
+    assert.equal(app.elements.get('homepage-feature'), feature);
     app.navigate('#practice/advanced/wave/sphere');
     assert.equal(app.elements.get('view-practice').hidden, false);
     assert.equal(app.controller.level,'advanced');

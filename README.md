@@ -41,6 +41,7 @@ The paced guide shows the current breath and the earlier one to retrieve. With *
 No account, API key or npm installation is required. Use Node.js 20 or later for development.
 
 ```bash
+git submodule update --init -- music-video dist
 python3 -m http.server 8000
 ```
 
@@ -52,6 +53,8 @@ npm run build
 npm run check
 ```
 
+The homepage loads its feature from [music-video](https://github.com/dream-unity/music-video). The site pins one reviewed revision at `music-video/` and the two standalone files from its `offline` branch at `dist/`. To publish an update, advance the relevant Git link, run `node scripts/prepare-homepage.mjs`, then run the checks and `node music-video/check-playback.mjs`. Publish rebuilt downloads on the separate branch before updating the site’s `dist` link.
+
 The build embeds local scripts, styles and artwork in both offline filenames. The home symbol, parchment appearance and geometry remain the visual reference. See [verification](docs/VERIFICATION.md) for checks actually performed.
 
 - [Design](docs/DESIGN.md)
@@ -59,8 +62,3 @@ The build embeds local scripts, styles and artwork in both offline filenames. Th
 - [Sources and boundaries](docs/REFERENCE_NOTES.md)
 
 The teaching follows the revised project manual and working conventions. Shapes are not IQ values or a validated intelligence scale. The application has no physiological sensors, analytics, remote AI calls or automatic upload of personal records.
-
-### Homepage song
-
-The homepage streams **True Nature** from assets/true-nature.mp3 on demand. Press the compass to play or pause, and use the waveform to seek. Music stays independent of the breathing bell. The offline editions omit the recording.
-

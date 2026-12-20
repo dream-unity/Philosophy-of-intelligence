@@ -1,18 +1,19 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-361580dbc2d4';
+const CACHE_NAME = 'poi-app-v12-d00dcf29967c';
 const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/src/entry-base.css?v=7b840fe757e1',
+  '/music-video/player.js?v=1685eb13c6da',
+  '/src/entry-base.css?v=81dc610499e7',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
   '/src/training.js?v=4d996660f929',
   '/src/app.js?v=6242a8c23792',
-  '/assets/coast-858.webp?v=b9ec2e891008',
+  '/music-video/assets/coast-858.webp?v=b9ec2e891008',
   '/assets/parchment-texture.svg',
   '/icon.svg?v=69d49b562939',
   '/manifest.webmanifest',
@@ -177,7 +178,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || isExcludedPath(url.pathname)) return;
   const navigation = request.mode === 'navigate';
-  const coast = url.pathname === '/assets/coast-1819.webp' || url.pathname === '/assets/coast-858.webp';
+  const cover = url.pathname === '/music-video/assets/coast-1819.webp' || url.pathname === '/music-video/assets/coast-858.webp';
   if (navigation) {
     // All practice routes live in the fragment. Never serve this page as
     // another application's offline fallback or cache arbitrary documents.
@@ -201,11 +202,11 @@ self.addEventListener('fetch', event => {
     }
   } else {
     // No third-party files, unrelated games, music, motion or dynamic APIs.
-    if (url.pathname === '/' || (!coast && !installed.has(url.pathname))) return;
+    if (url.pathname === '/' || (!cover && !installed.has(url.pathname))) return;
     if (url.search && !/^\?v=[a-z0-9._-]+$/i.test(url.search)) return;
   }
 
-  const fallback = navigation ? null : coast ? '/assets/coast-858.webp' : url.pathname;
+  const fallback = navigation ? null : cover ? '/music-video/assets/coast-858.webp' : url.pathname;
   const result = serve(request, navigation ? '/' : request, fallback);
   event.respondWith(result.then(entry => entry.response));
   event.waitUntil(result.then(entry => entry.write).catch(() => {}));

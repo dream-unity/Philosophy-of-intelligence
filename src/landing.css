@@ -1,8 +1,3 @@
-.site-music-panel>summary{display:none}
-body[data-view="practice"] .site-music-panel{width:min(1080px,90%);margin:0 auto}
-body[data-view="practice"] .site-music-panel>summary{display:list-item;cursor:pointer;font-size:13px;color:var(--muted);padding:8px 0;min-height:36px}
-body[data-view="practice"] .site-music-panel .site-music{margin-top:0;margin-bottom:8px}
-
 :root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
 body { background: #ebe4d5 url("../assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
 body::before, body::after { display: none; }
@@ -25,49 +20,7 @@ body[data-view="journey"] .skip-link { display: none; }
 
 @media print { .portal-page { min-height: auto; break-inside: avoid; } }
 
-.site-music { width: min(292px, calc(100% - 24px)); min-height: 0; margin: 12px auto 0; }
-#site-music-panel { width: min(316px, 92vw); margin: 6px auto; }
-#site-music-panel .site-music { width: 100%; margin: 0; }
-.music-player-window {
-  position: relative; min-height: 80px; color: #392e20;
-  background: linear-gradient(105deg,#b998571a,#fff8e655 52%,#baa77d18);
-  border: 3px double #97815a; border-radius: 48px 5px 5px 48px;
-  box-shadow: 0 3px 9px #513d1512, inset 0 1px #fff9;
-}
-.nature-play {
-  background: transparent; padding: 2px; display: flex; gap: 11px; align-items: center;
-  color: inherit; font: italic 23px/1.2 var(--serif); border-radius: 48px 0 0 48px;
-}
-.nature-play svg { width: 70px; height: 70px; }
-.nature-play span { align-self: flex-start; margin-top: 9px; }
-.nature-play:hover, .nature-play.playing { color: #865119; }
-.nature-play.playing .play-symbol, .nature-play:not(.playing) .pause-symbol { display: none; }
-.nature-clock { position: absolute; top: 17px; right: 15px; font: 13px var(--serif); font-variant-numeric: tabular-nums; }
-.nature-track { position: absolute; left: 85px; right: 15px; top: 38px; height: 36px; }
-.nature-track svg { width: 100%; height: 22px; margin-top: 5px; color: #846e49; }
-.nature-track::after { content: ''; position: absolute; left: var(--position,0%); top: 2px; height: 28px; width: 2px; background: #44240e; }
-.nature-track input { position: absolute; inset: 0; margin: 0; padding: 0; height: 100%; opacity: 0; cursor: pointer; z-index: 1; }
-.nature-track:focus-within { outline: 2px solid #785120; }
-.nature-error:not(:empty), .music-offline { display: block; margin: 0 12px 10px 45px; font-size: 13px; }
-@media(max-width:310px) { .nature-play {font-size:18px} .nature-clock {right:7px} }
-
-/* Keep all three choices in view below the artwork and music player
-   on desktop. In short windows, allow scrolling rather than shrinking the art. */
 body[data-view="journey"] .portal-page { justify-content: flex-start; }
-@media print {
-  .site-music { display: none; }
-}
-/* Remove online music player completely in the installed PWA and when offline */
-html.pwa-standalone #site-music-panel,
-body.pwa-standalone #site-music-panel,
-html.pwa-offline #site-music-panel,
-body.pwa-offline #site-music-panel { display: none !important; }
-
-@media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen), (display-mode: window-controls-overlay) {
-  #site-music-panel {
-    display: none !important;
-  }
-}
 @media print { .offline-indicator { display: none; } }
 
 /* Subtle offline status notice */
