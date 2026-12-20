@@ -2,7 +2,7 @@
 
 A manual practice of organising relationships in the stream of consciousness.
 
-[Open the site](https://www.philosophyofintelligence.life/) · [Practice guide](docs/PRACTICE_GUIDE.md) · [Offline edition](dist/Philosophy-of-Intelligence-Offline.html)
+[Open the site](https://www.philosophyofintelligence.life/) · [Practice guide](docs/PRACTICE_GUIDE.md) · [Offline edition](https://www.philosophyofintelligence.life/dist/Philosophy-of-Intelligence-Offline.html)
 
 ## Start a practice
 

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-d00dcf29967c';
+const CACHE_NAME = 'poi-app-v12-147cf736f327';
 const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
@@ -8,13 +8,13 @@ const RELEASE = CACHE_NAME.slice(-12);
 const PRECACHE_URLS = [
   '/',
   '/music-video/player.js?v=1685eb13c6da',
-  '/src/entry-base.css?v=81dc610499e7',
+  '/src/entry-base.css?v=b2cbd400779b',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
   '/src/training.js?v=4d996660f929',
   '/src/app.js?v=6242a8c23792',
   '/music-video/assets/coast-858.webp?v=b9ec2e891008',
-  '/assets/parchment-texture.svg',
+  '/music-video/assets/parchment-texture.svg',
   '/icon.svg?v=69d49b562939',
   '/manifest.webmanifest',
   '/src/relational-models.js?v=373a4f71f8b6',

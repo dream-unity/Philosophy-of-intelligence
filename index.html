@@ -16,7 +16,7 @@
   <template id="entry-preload" data-online-only>
     <link rel="preload" as="script" href="src/entry-core.js?v=ef979cc075a8">
     <link rel="preload" as="script" href="src/training.js?v=4d996660f929">
-    <link rel="preload" as="style" href="src/entry-base.css?v=81dc610499e7">
+    <link rel="preload" as="style" href="src/entry-base.css?v=b2cbd400779b">
     <link rel="preload" as="style" href="src/entry-practice.css?v=6db8c775ee8a">
     <link rel="preload" as="script" href="src/app.js?v=6242a8c23792">
   </template>
@@ -75,7 +75,7 @@ body {margin:0;color:var(--ink);font:16px/1.7 var(--serif);-webkit-font-smoothin
 .portal-page button:focus-visible {outline:3px solid #244b40;outline-offset:3px}
 .level-chooser p {margin-bottom:0}
 :root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
-body { background: #ebe4d5 url("assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
+body { background: #ebe4d5 url("music-video/assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
 body::before, body::after { display: none; }
 body[data-view="journey"] .site-header,
 body[data-view="journey"] .site-footer,
@@ -106,7 +106,7 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
   <template id="practice-base-style" data-local-assets data-packed="src/entry-base.css">
     <link rel="stylesheet" href="styles.css?v=3137cea5ce05">
     <link rel="stylesheet" href="src/training.css?v=b5b7bb533fce">
-    <link rel="stylesheet" href="src/landing.css?v=c7d3392f95bf">
+    <link rel="stylesheet" href="src/landing.css?v=66b64436c640">
   </template>
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
@@ -524,7 +524,7 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
     <script src="src/model-view.js?v=ccdb16ecc73f"></script>
   </template>
   <template id="packed-practice" data-online-only>
-    <link rel="stylesheet" href="src/entry-base.css?v=81dc610499e7" data-slot="practice-base-style">
+    <link rel="stylesheet" href="src/entry-base.css?v=b2cbd400779b" data-slot="practice-base-style">
     <link rel="stylesheet" href="src/entry-practice.css?v=6db8c775ee8a" data-slot="practice-styles">
     <script src="src/entry-core.js?v=ef979cc075a8"></script>
   </template>
