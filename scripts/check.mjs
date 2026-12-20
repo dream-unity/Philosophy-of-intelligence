@@ -222,9 +222,9 @@ export function checkProject() {
     let code = script.body;
     if (script.attributes.id === 'coastal-film' && Object.hasOwn(script.attributes, 'data-online-only')) {
       // Only the local, allowlisted, video-only fragment reader is permitted online.
-      const localFilm = "fetch('assets/film/' + s.size + '/' + file + revision, {";
+      const localFilm = "fetch(filmRoot + s.size + '/' + file, {";
       invariant(code.includes("mode:'same-origin'") && code.includes("redirect:'error'") &&
-        code.includes("const revision = file==='01.m4s' || file==='02.m4s' ? '?v=night1' : '';") &&
+        /const filmRoot = 'assets\/film\/[a-f0-9]{12}\/';/.test(code) &&
         code.includes("!['small','wide'].includes(s.size)") &&
         code.includes(String.raw`!/^(?:init\.mp4|\d{2}\.m4s)$/.test(file)`), 'Restrict the film reader to local fragments.');
       code = code.replace(localFilm, '{');

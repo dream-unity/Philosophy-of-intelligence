@@ -639,9 +639,12 @@ body.pwa-offline #site-music-panel { display: none !important; }
 }
 .coast-stack #site-music-panel { position: relative; margin: 5px auto 6px; }
 @media (min-width:701px) {
+  /* Place the controls just below the walker's feet on the new headland. */
+  .coast-scene { aspect-ratio: 1819 / 546; }
+  .coast-stack .music-player-window { background-color: #f0e9d8f5; }
   .coast-stack {
-    width: min(100%, max(720px, calc((100vh - 235px) * 3.58)));
-    width: min(100%, max(720px, calc((100svh - 235px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)) * 3.58)));
+    width: min(100%, max(720px, calc((100vh - 235px) * 3.33)));
+    width: min(100%, max(720px, calc((100svh - 235px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)) * 3.33)));
   }
 }
 @media (min-aspect-ratio: 11/5) {
