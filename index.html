@@ -220,6 +220,15 @@ body.pwa-offline #site-music-panel { display: none !important; }
 }
 .coast-grain::before { left:43.98%; background-position:31.3% 25.376%; }
 .coast-grain::after { left:55.965%; background-position:76.3% 25.376%; }
+/* Align the approved 480px graphite study to the print's 909,252
+   horizon. Blend outside the old rim, below the moving canvas. */
+.coast-emblem {
+  position:absolute; left:49.973%; top:37.28%;
+  width:27.71%; height:73.96%; transform:translate(-50%,-50%);
+  pointer-events:none; color:transparent;
+  --rim:radial-gradient(ellipse closest-side,black 81%,transparent 99%);
+  -webkit-mask-image:var(--rim); mask-image:var(--rim);
+}
 .coast-stack #site-music-panel { position: relative; margin: 5px auto 6px; }
 @media (min-width:701px) {
   .coast-stack {
@@ -436,6 +445,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 if (image.naturalWidth) texture();
               })();
             </script>
+            <img class="coast-emblem" src="assets/graphite-horizon.webp?v=d550487649bf" width="480" height="480" alt="" decoding="async" fetchpriority="high">
             </div>
           </div>
         </div>
