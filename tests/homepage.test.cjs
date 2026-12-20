@@ -173,11 +173,14 @@ test('the homepage mounts the player before any tap or visibility event', () => 
             fs.statSync(path.join(root, 'assets/true-nature.mp3')).size);
 });
 
-test('first paint has inline styles, a preview, and matching compact and large image hints', () => {
+test('first paint reserves the coast without showing a low-resolution preview', () => {
   const html = source();
   const initial = html.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, '');
   assert.doesNotMatch(initial, /<link rel="stylesheet"/);
-  assert.match(initial, /\.coast-print\s*\{[^}]+data:image\/webp;base64/);
+  const print = initial.match(/\.coast-print\s*\{([^}]+)\}/)[1];
+  assert.doesNotMatch(print, /background|url\(/);
+  assert.match(print, /opacity:\s*0\s*;/);
+  assert.match(initial, /\.coast-scene\s*\{[^}]*aspect-ratio:/);
   for (const [width, limit] of [[858, 65000], [1819, 300000]]) {
     const asset = 'assets/coast-' + width + '.webp';
     const data = fs.readFileSync(path.join(root, asset));
@@ -185,6 +188,34 @@ test('first paint has inline styles, a preview, and matching compact and large i
     assert.ok(data.length < limit);
     assert.ok(html.includes('href="' + url + '"'));
     assert.ok(html.includes('src="' + url + '"'));
+  }
+});
+
+test('the print becomes visible only once, after its primary or backup image loads', () => {
+  const loader = source().match(/<template id="coast-images">[\s\S]*?<\/template>\s*<script>([\s\S]*?)<\/script>/)[1];
+  for (const compact of [false, true]) {
+    const children = ['large','small'].map(src => Object.assign(new EventTarget(), {
+      src, style: {}, getAttribute(name) { return this[name]; }
+    }));
+    let image;
+    const slot = {content: {children}, replaceWith(node) { image = node; }};
+    const hint = {getAttribute: () => compact ? 'small' : 'large'};
+    const classList = {contains: () => false};
+    require('node:vm').runInNewContext(loader, {
+      document: {getElementById: id => id === 'coast-images' ? slot : hint, documentElement: {classList}},
+      window: {innerWidth: compact ? 1400 : 390}
+    });
+    assert.equal(image.src, compact ? 'small' : 'large');
+    assert.equal(image.loading, 'eager');
+    assert.equal(image.fetchPriority, 'high');
+    assert.equal(image.style.opacity, undefined);
+    if (compact) {
+      image.dispatchEvent(new Event('error'));
+      assert.equal(image.src, 'large');
+      assert.equal(image.style.opacity, undefined);
+    }
+    image.dispatchEvent(new Event('load'));
+    assert.equal(image.style.opacity, '1');
   }
 });
 
