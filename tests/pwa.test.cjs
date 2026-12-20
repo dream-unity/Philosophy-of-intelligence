@@ -245,7 +245,7 @@ test('homepage has no download prompt and keeps offline and standalone behaviour
     return el;
   }
 
-  function runBootstrap({ standalone = false, online = true, userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' } = {}) {
+  function runBootstrap({ standalone = false, online = true, referrer = '', userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' } = {}) {
     const elements = new Map([
       ['offline-indicator', createElement('offline-indicator')],
       ['site-music-panel', createElement('site-music-panel')],
@@ -281,7 +281,7 @@ test('homepage has no download prompt and keeps offline and standalone behaviour
       navigator: nav,
       location: { protocol: 'https:', hostname: 'www.philosophyofintelligence.life' },
       document: {
-        referrer: '',
+        referrer,
         getElementById: id => elements.get(id) || null,
         createElement: tag => ({ tag, textContent: '' }),
         documentElement: {
@@ -314,7 +314,11 @@ test('homepage has no download prompt and keeps offline and standalone behaviour
   ctx.win.dispatchEvent(new Event('load'));
   assert.equal(ctx.swRegistered.script, './sw.js');
   assert.equal(ctx.swRegistered.opts.scope, './');
+  assert.equal(ctx.swRegistered.opts.updateViaCache, 'none');
   assert.equal(ctx.elements.get('site-music-panel').hidden, false);
+  const android = runBootstrap({referrer:'android-app://com.example.reader/'});
+  assert.equal(android.elements.get('site-music-panel').hidden, false);
+  assert.equal(android.elements.get('site-song').removed, false);
 
   // Issue 2: Offline hides music panel & toggles offline indicator; returning online restores music panel
   ctx.setOnline(false);
@@ -460,6 +464,72 @@ test('a stored release handles homepage aliases and deep links without waiting f
   assert.equal(get('/', {method:'POST'}), undefined);
   release();
   await Promise.all(pending);
+});
+
+test('a stale edge cannot pin the old player and only the explicit update tab returns to the homepage', async () => {
+  const origin = 'https://www.philosophyofintelligence.life';
+  const {webcrypto, createHash} = require('node:crypto');
+  const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const version = createHash('sha256').update(html).digest('hex').slice(0,12);
+  const handlers = new Map(), cache = new Map(), navigated = [], deleted = [];
+  const refresh = '/?refresh=' + version;
+  let ready = false, offline = false, activation = 0;
+  const self = {
+    crypto:webcrypto, location:{origin},
+    addEventListener(type,handler) {handlers.set(type,handler)},
+    async skipWaiting() {activation++},
+    clients:{
+      async claim() {},
+      async matchAll() {
+        return ['/', '/#practice/beginner', refresh, refresh+'#practice/advanced', '/games/'].map(route => ({
+          url:origin+route, frameType:'top-level',
+          async navigate(to){navigated.push([route,to])}
+        }));
+      }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{
+    self, URL, caches:{
+      keys: async()=>['poi-app-old','other-game'],
+      open: async name => name === 'poi-app-old' ? {match:async()=>undefined} : {
+        match:async key=>cache.get(key)?.clone(), put:async(key,response)=>cache.set(key,response)
+      },
+      delete:async key=>deleted.push(key)
+    },
+    fetch:async input=>{
+      if(offline)throw Error('offline');
+      if(typeof input!=='string') return new Response('new network page');
+      return new Response(ready && input==='/?v='+version ? html : 'old page');
+    }
+  });
+  function run(name) {
+    let done;
+    handlers.get(name)({waitUntil(promise){done=promise}});
+    return done;
+  }
+  await assert.rejects(run('install'), /Incomplete practice download/);
+  assert.equal(cache.has('/'), false);
+  assert.equal(activation,0);
+  ready = true;
+  await run('install');
+  await run('activate');
+  assert.equal(activation,1);
+  assert.deepEqual(deleted,['poi-app-old']);
+  assert.deepEqual(navigated,[[refresh,origin+'/']]);
+  async function read(route, mode='default') {
+    let pending;
+    handlers.get('fetch')({
+      request:{method:'GET',mode:'navigate',url:origin+route,cache:mode},
+      respondWith(p){pending=p},waitUntil(){}
+    });
+    return (await pending).text();
+  }
+  assert.equal(await read('/'),html);
+  assert.equal(await read('/?v=1a1bd7ad'),'new network page');
+  assert.equal(await read('/','reload'),'new network page');
+  offline=true;
+  assert.equal(await read('/index.html','reload'),html);
+  assert.equal(await read(refresh),html);
 });
 
 test('install reuses unchanged versioned files, limits concurrent transfers and does not activate a partial release', async () => {

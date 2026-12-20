@@ -38,7 +38,7 @@
       window.matchMedia('(display-mode: minimal-ui)').matches ||
       window.matchMedia('(display-mode: fullscreen)').matches ||
       window.matchMedia('(display-mode: window-controls-overlay)').matches
-    )) || window.navigator.standalone === true || /^android-app:\/\//i.test(document.referrer || '')) {
+    )) || window.navigator.standalone === true) {
       document.documentElement.classList.add('pwa-standalone');
     }
     if (navigator.onLine === false) {
@@ -136,6 +136,14 @@ body.pwa-offline #site-music-panel { display: none !important; }
 .music-player-window .nature-track::after {top:0;height:25px}
 .music-player-window .nature-clock {top:14px}
 .music-player-window .nature-play[aria-busy="true"] ~ .nature-clock {font-size:12px}
+.nature-motion-choice {display:none}
+@media (prefers-reduced-motion: reduce) {
+  .nature-motion-choice {
+    display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;
+    cursor:pointer;font:15px var(--serif);color:inherit
+  }
+  .nature-motion-choice input {accent-color:#665742;width:17px;height:17px;margin:0}
+}
 @media(max-width:310px){.music-player-window .nature-play[aria-busy="true"] ~ .nature-clock {font-size:0}}
   </style>
   <template id="practice-base-style" data-local-assets data-packed="src/entry-base.css">
@@ -410,6 +418,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         <input type="range" aria-label="Seek in True Nature" min="0" max="276.67" value="0" step="0.1">
       </div>
       <span class="nature-error" role="status"></span>
+      <label class="nature-motion-choice"><input type="checkbox" autocomplete="off">Animate the landscape</label>
     </template>
     <script id="site-song-loader">
       (() => {
@@ -423,8 +432,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             window.matchMedia('(display-mode: fullscreen)').matches ||
             window.matchMedia('(display-mode: window-controls-overlay)').matches
           )) ||
-          (nav && nav.standalone === true) ||
-          (typeof document !== 'undefined' && /^android-app:\/\//i.test(document.referrer || ''))
+          (nav && nav.standalone === true)
         );
         const isOffline = () => Boolean(nav && nav.onLine === false);
         const details = typeof panel.closest === 'function' ? panel.closest('#site-music-panel') : null;
@@ -440,12 +448,12 @@ body.pwa-offline #site-music-panel { display: none !important; }
           const audio = panel.querySelector('#site-song');
           if (!audio) return;
           const toggle = panel.querySelector('button');
-          const seek = panel.querySelector('input');
+          const seek = panel.querySelector('.nature-track input');
           const clock = panel.querySelector('.nature-clock');
           const error = panel.querySelector('.nature-error');
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
           let wanted = false, waiting = false, attempt = 0, watchdog;
-          let fallback = false, resume = null;
+          let fallback = false, resume = null, atTail = false, automaticRewind = 0;
           function update() {
             const t = resume ?? (audio.ended ? 0 : audio.currentTime);
             toggle.classList.toggle('playing', wanted);
@@ -460,7 +468,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           }
           function stop(message = '') {
             ++attempt;
-            wanted = waiting = false;
+            wanted = waiting = atTail = false;
             clearTimeout(watchdog);
             audio.pause();
             error.textContent = message;
@@ -493,6 +501,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           }
           function play() {
             const token = ++attempt;
+            automaticRewind = 0;
             wanted = true;
             error.textContent = '';
             connect();
@@ -513,12 +522,21 @@ body.pwa-offline #site-music-panel { display: none !important; }
             update();
           }
           seek.addEventListener('input', () => {
+            atTail = false;
             resume = Number(seek.value);
             connect();
             applySeek();
           });
           audio.addEventListener('loadedmetadata', applySeek);
+          function suppressRestart() {
+            if (wanted || performance.now() >= automaticRewind) return false;
+            audio.pause();
+            if (audio.currentTime > 0) audio.currentTime = 0;
+            return true;
+          }
+          audio.addEventListener('play', suppressRestart);
           audio.addEventListener('playing', () => {
+            if (suppressRestart()) return;
             wanted = true;
             waiting = false;
             clearTimeout(watchdog);
@@ -526,10 +544,20 @@ body.pwa-offline #site-music-panel { display: none !important; }
             update();
           });
           audio.addEventListener('waiting', buffering);
+          audio.addEventListener('seeking', () => {
+            // Some mobile decoders rewind on their own before "ended".
+            // An intentional rewind through the waveform clears atTail first.
+            if (atTail && wanted && audio.currentTime === 0) {
+              // WebKit can queue a second play after the automatic seek.
+              automaticRewind = performance.now() + 650;
+              stop();
+            }
+          });
           audio.addEventListener('timeupdate', () => {
             // Some WebKit decoders reach the last sample one task before
             // they dispatch pause/ended. Keep a late frame from looping.
             if (audio.ended && !audio.paused) audio.pause();
+            atTail = wanted && !audio.seeking && audio.currentTime >= audio.duration - .35;
             update();
           });
           audio.addEventListener('pause', () => {
@@ -989,7 +1017,10 @@ const firstLight=(()=>{
   function show(c,t,air,q){
     if(t>=10.94)return;
     c.save();c.translate(909,252.5);
-    const gather=rise(t,0,3.2), opening=rise(t,2.42,6.24), close=rise(t,8.28,10.74);
+    // Open the inner ring on the first notes, then reach the outer rim
+    // at the original cue so the eagle still enters on its musical accent.
+    const gather=rise(t,0,3.2), close=rise(t,8.28,10.74);
+    const opening=.21*rise(t,.12,1.34)+.79*rise(t,.86,6.24);
     const lift=opening*(1-close), r=4+158*lift;
     if(lift>0 && !field)cut();
     if(lift>0){
@@ -1778,6 +1809,8 @@ function attach(audio,frame) {
   const W=1819,H=676,X=909;
   const {sin,cos,min,max,exp}=Math;
   const still=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const optIn=audio.parentElement?.querySelector('.nature-motion-choice input');
+  const reduceMotion=()=>still.matches && !optIn?.checked;
   const canvas=document.createElement('canvas');
   const c=canvas.getContext('2d');
   if(!c || typeof Path2D==='undefined') return;
@@ -1874,7 +1907,7 @@ function attach(audio,frame) {
     pending=0;
   }
   function invalidate() {
-    if(document.hidden || !visible || still.matches || idle) {cancel(); return;}
+    if(document.hidden || !visible || reduceMotion() || idle) {cancel(); return;}
     if(!pending) pending=requestAnimationFrame(render);
   }
   function resize() {
@@ -1934,7 +1967,7 @@ function attach(audio,frame) {
   }
   function render(now) {
     pending=0;
-    if(idle || document.hidden || !visible || still.matches) return;
+    if(idle || document.hidden || !visible || reduceMotion()) return;
     const t=audio.currentTime;
     if(t>0) waitingSince=null;
     const waiting=waitingSince!==null && !audio.paused && !audio.seeking;
@@ -1976,10 +2009,12 @@ function attach(audio,frame) {
     invalidate();
   }
   function resizeSoon() { resizing=true; resync(); }
-  function motionPreference() {
-    canvas.hidden=still.matches;
-    if(still.matches) {cancel();canvas.style.opacity='0';} else resizeSoon();
+  function motionPreference(event) {
+    if(event?.target===still && optIn)optIn.checked=false;
+    canvas.hidden=reduceMotion();
+    if(canvas.hidden) {cancel();canvas.style.opacity='0';} else resizeSoon();
   }
+  optIn?.addEventListener('change',motionPreference);
   audio.addEventListener('play',()=>{
     idle=false;
     buffering=audio.readyState<3;
@@ -1997,14 +2032,14 @@ function attach(audio,frame) {
   let queued=false;
   audio.addEventListener('timeupdate',()=>{
     if(queued || !music?.prepareNext ||
-       audio.paused || audio.seeking || !visible || still.matches || document.hidden)return;
+       audio.paused || audio.seeking || !visible || reduceMotion() || document.hidden)return;
     const t=audio.currentTime;
     if(t<33 || (t>76 && t<210) || t>268)return;
     queued=true;
     const preparePiece=deadline=>{
       queued=false;
       if(!audio.paused && !audio.seeking && !document.hidden && visible &&
-         !still.matches && (!deadline || deadline.didTimeout || deadline.timeRemaining()>4))music.prepareNext(audio.currentTime);
+         !reduceMotion() && (!deadline || deadline.didTimeout || deadline.timeRemaining()>4))music.prepareNext(audio.currentTime);
     };
     if(window.requestIdleCallback)window.requestIdleCallback(preparePiece,{timeout:950});
     else setTimeout(preparePiece,24);
@@ -2022,12 +2057,12 @@ function attach(audio,frame) {
     }).observe(frame);
   }
   motionPreference();
-  if (!still.matches && audio.currentTime<2.42 && !audio.paused) {
+  if (!reduceMotion() && audio.currentTime<.12 && !audio.paused) {
     const warmStars=()=>{
-      if (!idle && !still.matches && visible && audio.currentTime<2.42) firstLight.prepare();
+      if (!idle && !reduceMotion() && visible && audio.currentTime<.12) firstLight.prepare();
     };
-    if(window.requestIdleCallback)window.requestIdleCallback(warmStars,{timeout:1600});
-    else if(window.setTimeout)window.setTimeout(warmStars,420);
+    if(window.requestIdleCallback)window.requestIdleCallback(warmStars,{timeout:100});
+    else if(window.setTimeout)window.setTimeout(warmStars,50);
   }
   return loaded=>{ music=loaded; resync(); };
 }
@@ -2605,8 +2640,8 @@ listen();
           window.matchMedia('(display-mode: fullscreen)').matches ||
           window.matchMedia('(display-mode: window-controls-overlay)').matches
         );
-        const referrerStandalone = /^android-app:\/\//i.test(document.referrer || '');
-        return Boolean(mediaStandalone || window.navigator.standalone === true || referrerStandalone);
+        // Android also sends android-app referrers to normal browser tabs.
+        return Boolean(mediaStandalone || window.navigator.standalone === true);
       }
 
       function syncMusicVisibility() {
@@ -2658,7 +2693,7 @@ listen();
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', () => {
-          const register = () => navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+          const register = () => navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {});
           // Give visible content and the first audio request priority over offline installation.
           if (typeof window.setTimeout !== 'function') return register();
           function installWhenQuiet() {
