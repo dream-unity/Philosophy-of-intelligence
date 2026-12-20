@@ -13,7 +13,7 @@ const fire = (el, type) => el.dispatchEvent(new Event(type));
 
 // Run the actual browser player. A decoder can settle a play() promise and
 // dispatch media events in separate tasks, even after a pause or a new tap.
-function player({online = true, saveData = false, probeSupport = false} = {}) {
+function player({online = true, saveData = false, loading = false, latency = 0, effectiveType = '4g'} = {}) {
   let now = 100, serial = 0;
   const timers = new Map();
   function tick(ms) {
@@ -43,7 +43,7 @@ function player({online = true, saveData = false, probeSupport = false} = {}) {
   }
   const window = element(), document = element(), panel = element(), details = element();
   const toggle = element(), error = element(), clock = element(), seek = element();
-  const navigator = {onLine:online, connection:{saveData}};
+  const navigator = {onLine:online, connection:{saveData,effectiveType}};
   const requests = [];
   const audio = Object.assign(element(), {
     id:'site-song', dataset:{stream:primary, src:backup}, preload:'metadata',
@@ -64,16 +64,10 @@ function player({online = true, saveData = false, probeSupport = false} = {}) {
     get() { return this.getAttribute('src') || ''; },
     set(path) { this.setAttribute('src',path); this.load(); }
   });
-  const probes = [];
-  if (probeSupport) {
-    audio.networkState = 2;
-    window.Audio = class {
-      constructor() { probes.push(this); }
-      removeAttribute(name) { delete this[name]; }
-      load() { this.released = true; }
-      play() { assert.fail('a metadata probe must never play'); }
-    };
-  }
+  if (loading) audio.networkState = 2;
+  window.Audio = class {
+    constructor() { assert.fail('a second player must never compete for audio'); }
+  };
   seek.max = 276.67;
   seek.parentElement = element();
   panel.querySelector = key => ({
@@ -86,11 +80,11 @@ function player({online = true, saveData = false, probeSupport = false} = {}) {
     replaceWith() { this.isConnected = false; }
   };
   document.getElementById = id => id === 'site-song-source' ? source : null;
-  const env = {document, navigator, location:{hash:''}, performance:{now:() => now},
+  const env = {document, navigator, location:{hash:''}, performance:{now:() => now,getEntriesByType:()=>[{responseStart:latency+10,requestStart:10}]},
     setTimeout:timeout,clearTimeout:id => timers.delete(id)};
   vm.runInNewContext(loader,{...env,window:Object.assign(window,env)});
   return {
-    audio, requests, tick, error, details, seek, probes,
+    audio, requests, tick, error, details, seek, panel,
     show(persisted) { window.dispatchEvent(Object.assign(new Event('pageshow'),{persisted})); },
     visibility(hidden) { document.hidden = hidden; fire(document,'visibilitychange'); },
     tap:() => fire(toggle,'click'),
@@ -129,63 +123,107 @@ test('a failed metadata preload goes straight to the other copy in the play gest
   assert.equal(p.error.textContent,'');
 });
 
-test('a slow first response can still start without aborting the stream or its user gesture', () => {
-  const p = player({probeSupport:true});
+test('a slow primary header retains the original play gesture without a competing download', () => {
+  const p = player({loading:true,latency:1300});
   p.tap();
   p.tick(2400);
-  const [probe] = p.probes;
-  assert.equal(probe.src,backup);
-  assert.equal(probe.preload,'metadata');
-  const late = probe.onloadedmetadata;
   p.show(false);
   p.tick(2700);
-  assert.equal(probe.released,undefined,'the initial pageshow does not cancel an active recovery');
+  assert.equal(p.audio.src,primary);
   p.metadata();
   p.playing();
-  assert.ok(probe.released);
-  late();
   p.audio.currentTime=1;
   p.tick(1500);
   assert.equal(p.busy(),false);
   assert.deepEqual(p.requests.map(r=>r.src),[primary]);
 });
 
-test('a backup header that wins the race starts the existing player exactly once', () => {
-  const p = player({probeSupport:true});
+test('a completely stalled preload switches during the tap, but a suspended preload resumes', () => {
+  for (const state of [1,2]) {
+    const p = player({loading:true});
+    p.audio.networkState=state;
+    p.tick(6000);
+    p.tap();
+    assert.deepEqual(p.requests.map(r=>r.src),[state===2 ? backup : primary]);
+    p.metadata();
+    p.playing();
+    assert.equal(p.busy(),false);
+  }
+});
+
+test('startup deadline counts time already spent waiting for the audio header', () => {
+  const p=player({loading:true});
+  p.tick(2000);
   p.tap();
-  p.tick(2300);
-  const [probe] = p.probes;
-  probe.onloadedmetadata();
-  assert.ok(probe.released);
+  p.tick(1200);
+  assert.deepEqual(p.requests.map(r=>r.src),[primary]);
+  p.tick(300);
   assert.deepEqual(p.requests.map(r=>r.src),[primary,backup]);
   p.metadata();
   p.playing();
   assert.equal(p.busy(),false);
 });
 
-test('pausing cancels a pending metadata probe and ignores its late callback after another tap', () => {
-  const p = player({probeSupport:true});
+test('an arriving header protects the decoder while it reads its first packets', () => {
+  const p=player({loading:true});
   p.tap();
-  p.tick(2400);
-  const [probe] = p.probes;
-  const late = probe.onloadedmetadata;
-  p.tap();
-  assert.ok(probe.released);
-  p.tap();
-  late();
-  assert.deepEqual(p.requests.map(r=>r.src),[primary,primary]);
+  p.tick(3350);
+  p.metadata();
+  p.tick(350);
+  p.playing();
+  assert.deepEqual(p.requests.map(r=>r.src),[primary]);
+  assert.equal(p.busy(),false);
 });
 
-test('silent metadata races are bounded, and data saver never overlaps MP3 requests', () => {
+test('pausing cancels the original startup deadline without losing a pending request', () => {
+  const p = player({loading:true});
+  p.tap();
+  p.tick(2200);
+  p.tap();
+  p.tick(650);
+  p.tap();
+  p.tick(650);
+  assert.deepEqual(p.requests.map(r=>r.src),[primary,primary]);
+  p.metadata();
+  p.playing();
+  assert.equal(p.busy(),false);
+});
+
+test('one decoder has a bounded startup deadline even when both files time out', () => {
   for (const saveData of [false,true]) {
-    const p = player({probeSupport:true,saveData});
+    const p = player({loading:true,saveData,effectiveType:'3g'});
     p.tap();
     p.tick(15000);
-    assert.equal(p.probes.length,saveData ? 0 : 1);
     assert.deepEqual(p.requests.map(r=>r.src),[primary,backup]);
     assert.equal(p.audio.paused,true);
     assert.equal(p.busy(),false);
   }
+});
+
+test('early interaction warms one stream without sound and respects data saver', () => {
+  for (const saveData of [false,true]) {
+    const p=player({saveData});
+    fire(p.panel,'touchstart');
+    fire(p.panel,'pointerdown');
+    assert.equal(p.audio.preload,saveData?'none':'auto');
+    assert.equal(p.audio.src,saveData?'':primary);
+    assert.equal(p.requests.length,0);
+    p.tap();
+    assert.deepEqual(p.requests.map(r=>r.src),[primary]);
+  }
+});
+
+test('native cancellation of a pending play never starts a second stream', async () => {
+  const p=player();
+  p.tap();
+  p.audio.pause();
+  p.requests[0].reject('AbortError');
+  await Promise.resolve();
+  p.tick(30000);
+  assert.equal(p.requests.length,1);
+  assert.equal(p.label(),'Play True Nature');
+  p.tap();
+  assert.deepEqual(p.requests.map(r=>r.src),[primary,primary]);
 });
 
 test('an accepted play request without any clock movement still has a recovery deadline', () => {

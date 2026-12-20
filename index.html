@@ -39,7 +39,7 @@
       document.documentElement.classList.add('opening-practice');
     } else {
       // Keep large screens sharp even when the network speed estimate fluctuates.
-      const compact = window.innerWidth <= 858 || navigator.connection?.saveData;
+      const compact = window.innerWidth * (window.devicePixelRatio || 1) <= 858 || navigator.connection?.saveData;
       const hint = document.getElementById('hero-preload').content.children[compact ? 1 : 0];
       hint.id = 'coast-preload';
       document.head.append(hint);
@@ -377,7 +377,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 const hint = document.getElementById('coast-preload');
                 const small = hint
                   ? hint.getAttribute('href') === slot.content.children[1].getAttribute('src')
-                  : window.innerWidth <= 858 || navigator.connection?.saveData;
+                  : window.innerWidth * (window.devicePixelRatio || 1) <= 858 || navigator.connection?.saveData;
                 const image = slot.content.children[small ? 1 : 0];
                 const fallback = slot.content.children[small ? 0 : 1].getAttribute('src');
                 if (!document.documentElement.classList.contains('opening-practice')) {
@@ -458,9 +458,15 @@ body.pwa-offline #site-music-panel { display: none !important; }
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
           let wanted = false, waiting = false, attempt = 0, watchdog, slowChecks = 0;
           let fallback = false, resume = null, restart = false;
-          let progress = 0, backupProbe = null;
+          let progress = 0, requestedAt = 0;
+          // The navigation is a useful estimate of a cold request on this
+          // same host. Give slow links more time without racing a second MP3.
+          const navigation = performance.getEntriesByType?.('navigation')?.[0];
+          const latency = navigation ? navigation.responseStart - navigation.requestStart : 0;
+          const slow = /(?:2g|3g)$/.test(nav?.connection?.effectiveType);
+          const headerBudget = Math.min(5800, Math.max(slow ? 4600 : 3400, latency * 4 + 600));
           let seekTimer, lastSeek = -Infinity;
-          let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond;
+          let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond, lastPosition;
           function update() {
             const t = resume ?? (audio.ended ? 0 : audio.currentTime);
             if (lastLabel !== wanted) {
@@ -480,21 +486,16 @@ body.pwa-offline #site-music-panel { display: none !important; }
             }
             const label = waiting ? 'Loading…' : (t || wanted ? time(t) : '4:37');
             if (clock.textContent !== label) clock.textContent = label;
-            seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
-          }
-          function cancelProbe() {
-            if (!backupProbe) return;
-            const probe = backupProbe;
-            backupProbe = null;
-            probe.onloadedmetadata = null;
-            probe.removeAttribute('src');
-            probe.load();
+            const position = 100 * t / seek.max;
+            if (position !== lastPosition) {
+              seek.parentElement.style.setProperty('--position', position + '%');
+              lastPosition = position;
+            }
           }
           function disarm() {
             clearTimeout(watchdog);
             watchdog = undefined;
             slowChecks = 0;
-            cancelProbe();
           }
           function stop(message = '') {
             ++attempt;
@@ -506,13 +507,21 @@ body.pwa-offline #site-music-panel { display: none !important; }
           }
           function connect(reload = false) {
             const path = fallback ? audio.dataset.src : audio.dataset.stream;
-            if (audio.getAttribute('src') !== path) audio.src = path;
-            else if (reload || audio.error) audio.load();
+            const change = audio.getAttribute('src') !== path;
+            if (!change && !reload && !audio.error) return;
+            requestedAt = performance.now();
+            progress = 0;
+            if (change) audio.src = path;
+            else audio.load();
           }
           // Metadata requests can fail before the first tap. Use that tap
           // for the other copy, without waiting for the same URL to fail twice.
           function retrySource() {
-            if (!restart && !audio.error) return false;
+            // A metadata request may already have spent the entire startup
+            // budget before the tap. A suspended preload is safe to resume.
+            const hung = !fallback && !audio.readyState && audio.networkState === 2 &&
+              !progress && performance.now() - requestedAt >= headerBudget;
+            if (!restart && !audio.error && !hung) return false;
             resume ??= audio.currentTime;
             fallback = !restart && audio.getAttribute('src') === audio.dataset.stream;
             restart = false;
@@ -545,8 +554,10 @@ body.pwa-offline #site-music-panel { display: none !important; }
             if (!wanted || watchdog !== undefined || document.hidden) return;
             const token = attempt;
             const start = resume ?? audio.currentTime, buffered = bufferedThrough(), received = progress;
-            const slow = /(^|-)2g$|3g$/.test(nav?.connection?.effectiveType);
-            const delay = fallback ? 6500 : backupProbe ? 3600 : slow ? 4200 : 2200;
+            const pendingHeader = !audio.readyState && audio.networkState === 2;
+            const delay = fallback ? 6500 : pendingHeader ?
+              Math.max(900, headerBudget - (performance.now() - requestedAt)) :
+              slow ? 4200 : 2200;
             watchdog = setTimeout(() => {
               watchdog = undefined;
               if (token !== attempt || !wanted || document.hidden || audio.ended) return;
@@ -554,21 +565,10 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 slowChecks = 0;
                 if (waiting && audio.readyState >= 2) playing();
                 else watchClock();
-              } else if (audio.readyState < 3 && (bufferedThrough() > buffered + .1 || (progress > received && slowChecks === 0)) && ++slowChecks < 5) {
+              } else if (audio.readyState < 3 && (bufferedThrough() > buffered + .1 ||
+                  ((progress > received || (pendingHeader && audio.readyState > 0)) && slowChecks === 0)) && ++slowChecks < 5) {
                 // Retain downloaded data while it grows. Bound the grace
                 // period in case the decoder never accepts its first sample.
-                watchClock();
-              } else if (!fallback && !backupProbe && audio.readyState === 0 &&
-                  audio.networkState === 2 && !nav?.connection?.saveData && typeof window.Audio === 'function') {
-                // A cold MP3 response can take longer than our stall check.
-                // Keep the original gesture and transfer alive until either
-                // header arrives. Only the real player ever calls play().
-                const probe = backupProbe = new window.Audio();
-                probe.preload = 'metadata';
-                probe.onloadedmetadata = () => {
-                  if (probe === backupProbe && wanted && !audio.readyState) recover();
-                };
-                probe.src = audio.dataset.src;
                 watchClock();
               } else recover();
             }, delay);
@@ -592,6 +592,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             function failed(e) {
               if (token !== attempt || !wanted) return;
               if (e?.name === 'NotAllowedError') stop('Tap play to start the song.');
+              else if (e?.name === 'AbortError' && audio.paused && !audio.error) stop();
               else recover();
             }
             // Submit play before any artwork, practice or layout work.
@@ -605,9 +606,8 @@ body.pwa-offline #site-music-panel { display: none !important; }
             } catch (e) { failed(e); }
           }
           function prime() {
-            if (!wanted && !isOffline() && !nav?.connection?.saveData && !audio.error) {
-              audio.preload = 'auto';
-            }
+            if (wanted || isOffline() || nav?.connection?.saveData || audio.error) return;
+            if (audio.preload !== 'auto') audio.preload = 'auto';
           }
           // A refresh link is allowed to reopen an old, idle page after
           // installation. Never let that navigation interrupt this player.
@@ -616,9 +616,12 @@ body.pwa-offline #site-music-panel { display: none !important; }
               history.replaceState(history.state, '', location.pathname + location.hash);
             }
           }
-          toggle.addEventListener('pointerdown', prime, {passive:true});
+          // Start buffering as soon as the user reaches the whole player.
+          // Only its click handler starts sound, in the original gesture.
+          panel.addEventListener('pointerdown', prime, {passive:true});
+          panel.addEventListener('touchstart', prime, {passive:true});
           toggle.addEventListener('focus', prime);
-          toggle.addEventListener('pointerenter', e => {
+          panel.addEventListener('pointerenter', e => {
             if (e.pointerType === 'mouse') prime();
           });
           toggle.addEventListener('click', () => {
@@ -658,10 +661,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             applySeek();
           });
           seek.addEventListener('change', applySeek);
-          audio.addEventListener('loadedmetadata', () => {
-            cancelProbe();
-            applySeek();
-          });
+          audio.addEventListener('loadedmetadata', applySeek);
           function suppressRestart() {
             if (wanted || performance.now() >= automaticRewind) return false;
             audio.pause();
@@ -831,7 +831,13 @@ body.pwa-offline #site-music-panel { display: none !important; }
       const start = i => i === 0 ? 0 : 2 + (i-1)*6;
       const filename = i => String(i).padStart(2,'0') + '.m4s';
       let audio, choice, film, track, visible=true, away=false, engaged=false;
-      let small=innerWidth <= 800 || limited, blocked=false, denied=false;
+      // Physical pixels matter for tablets and phones with dense screens.
+      const preferWide = innerWidth * (window.devicePixelRatio || 1) > 864 && !limited;
+      let small=!preferWide, blocked=false, denied=false;
+      // Keep both small, zero-origin decoder headers in the page. No extra
+      // round trip on Play, a seek, or a change of resolution.
+      const headers = {"small":"AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAAzdtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACOnRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAADYAAAAUIAAAAAADBlZHRzAAAAKGVsc3QAAAAAAAAAAgAAAAD/////AAEAAAAAAAAAAAQAAAEAAAAAAaZtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAADAAAAAAAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFRbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABEXN0YmwAAADFc3RzZAAAAAAAAAABAAAAtWF2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAADYAFCAEgAAABIAAAAAAAAAAEVTGF2YzYxLjE5LjEwMSBsaWJ4MjY0AAAAAAAAAAAAAAAY//8AAAA7YXZjQwFkAB7/4QAeZ2QAHqzZQNgr+IwFqBAQCgAAAwACAAADAGAeLFssAQAGaOvhssiw/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAABt3QABt3QAAAAAAAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAAAKG12ZXgAAAAgdHJleAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDM=","wide":"AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAAzZtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACOXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAFoAAAAhgAAAAAADBlZHRzAAAAKGVsc3QAAAAAAAAAAgAAAAD/////AAEAAAAAAAAAAAQAAAEAAAAAAaVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAADAAAAAAAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFQbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABEHN0YmwAAADEc3RzZAAAAAAAAAABAAAAtGF2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAFoAIYAEgAAABIAAAAAAAAAAEVTGF2YzYxLjE5LjEwMSBsaWJ4MjY0AAAAAAAAAAAAAAAY//8AAAA6YXZjQwFkAB//4QAdZ2QAH6zZQFoEX5cBagQEAoAAAAMAgAAAGAeMGMsBAAZo6+GyyLD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AATiAAATiAAAAAAAAAAAEHN0dHMAAAAAAAAAAAAAABBzdHNjAAAAAAAAAAAAAAAUc3RzegAAAAAAAAAAAAAAAAAAABBzdGNvAAAAAAAAAAAAAAAobXZleAAAACB0cmV4AAAAAAAAAAEAAAABAAAAAAAAAAAAAAAAAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMw=="};
+      const initBytes = size => Uint8Array.from(atob(headers[size]), ch=>ch.charCodeAt(0));
       let align=true, lastJump=-Infinity, lastTrim=0, running=false, stopped=false;
       const allowed = () => !motion?.matches || choice?.checked;
       const inView = () => visible && !away && !document.hidden && !home.hidden &&
@@ -870,9 +876,24 @@ body.pwa-offline #site-music-panel { display: none !important; }
           openStream(true);
         } else stopped=true;
       }
+      // On a slow link, change at a keyframe on the same timeline. Retain
+      // buffered frames, decoder and the still-visible image through the switch.
+      function selectSize(s,size) {
+        if (s!==track || s.native || !s.buffer || s.buffer.updating || s.size===size) return false;
+        s.next?.controller.abort();
+        s.next=null;
+        interrupt(s);
+        small=size==='small';
+        s.size=size;
+        s.initialised=false;
+        s.fast=0;
+        s.changedAt=performance.now();
+        fill(s);
+        return true;
+      }
       // Each part starts on a keyframe with its original presentation time.
       async function readPart(s, file, controller) {
-        if (!['small','wide'].includes(s.size) || !/^(?:init\.mp4|\d{2}\.m4s)$/.test(file)) throw Error('Invalid film asset');
+        if (!['small','wide'].includes(s.size) || !/^\d{2}\.m4s$/.test(file)) throw Error('Invalid film asset');
         const response = await fetch(filmRoot + s.size + '/' + file, {
           signal:controller.signal, credentials:'same-origin', mode:'same-origin',
           cache:'force-cache', priority:'low', redirect:'error'
@@ -909,14 +930,15 @@ body.pwa-offline #site-music-panel { display: none !important; }
         try {
           const request=s.next?.i===i ? s.next.response : readPart(s,filename(i),controller);
           s.next=null;
-          const init=s.initialised ? null : readPart(s,'init.mp4',controller).then(r=>r.arrayBuffer());
-          const [response,header]=await Promise.all([request,init]);
+          const header=s.initialised ? null : initBytes(s.size);
+          const began=performance.now();
+          const response=await request;
           if (!current()) return;
           if (!response) throw Error('Missing film segment');
           const reader=response.body?.getReader?.();
           let block=new Uint8Array((header?.byteLength || 0) + 65536);
           let n=0, total=0, firstBytes=0, sampleTime;
-          if (header) { block.set(new Uint8Array(header));n=header.byteLength; }
+          if (header) { block.set(header);n=header.byteLength; }
           for (;;) {
             const {value,done}=reader ? await reader.read() :
               {value:new Uint8Array(await response.arrayBuffer()),done:true};
@@ -931,13 +953,19 @@ body.pwa-offline #site-music-panel { display: none !important; }
               }
               block.set(value,n);n+=value.length;
             }
-            // The first response is a better speed probe than a stale 4G
-            // estimate. Select the lighter stream before showing any frames.
-            if (i===0 && !small && !s.initialised && total>=32768) {
+            // Measure delivery after the first packet, on every segment.
+            // A fast opening is no guarantee that bandwidth will hold.
+            if (s.size==='wide' && firstBytes && !done && total>firstBytes && total>=32768) {
               const elapsed=performance.now()-sampleTime;
-              // Wide averages 170 kB/s. Allow for the cost of audio and
-              // each round trip, excluding the first packet from the sample.
-              if (elapsed>100 && total-firstBytes < elapsed*235) { fallback(s);return; }
+              const initial=i===0 && !s.initialised;
+              if (elapsed>(initial?110:500) && total-firstBytes<elapsed*(initial?223:202)) {
+                // If even a compact opening would arrive after the two-second
+                // cut, use that round trip to fetch the first playable shot.
+                // Keep the moving print and the uninterrupted audio in front.
+                const firstPaintMS=sampleTime-began + 49152*elapsed/(total-firstBytes);
+                s.joinAtTwo=initial && animate() && position()+firstPaintMS/1000>1.58;
+                if (selectSize(s,'small')) return;
+              }
             }
             if (n && (done || n>=49152)) {
               s.partial.add(i);
@@ -958,9 +986,18 @@ body.pwa-offline #site-music-panel { display: none !important; }
           s.partial.delete(i);
           s.pending=null;
           s.errors=0;
+          // Promote only after repeated fast transfers with twelve seconds
+          // of headroom. Include request latency in the upgrade estimate.
+          if (s.size==='small' && preferWide && !s.next && animate()) {
+            const now=performance.now();
+            s.fast=total>350*(now-began) ? s.fast+1 : 0;
+            if (s.fast>=3 && now-s.changedAt>10000 && contains(b.buffered,position()+12) &&
+                selectSize(s,'wide')) return;
+          }
           fill(s);
         } catch {
           if (!current()) return;
+          if (show() && s.size==='wide' && selectSize(s,'small')) return;
           interrupt(s);
           if (!show()) return;
           if (++s.errors>1 || (!small && i===part(position()))) { fallback(s);return; }
@@ -972,7 +1009,8 @@ body.pwa-offline #site-music-panel { display: none !important; }
       function fill(s) {
         if (s !== track || !s.buffer || s.buffer.updating || s.pending || s.timer || !show()) return;
         const t=position(), b=s.buffer, current=part(t);
-        let i=current;
+        if (current || !animate()) s.joinAtTwo=false;
+        let i=s.joinAtTwo ? 1 : current;
         const ahead = !engaged || !animate() ? 0 : limited ? 9 : 15;
         while (i<=end && !s.partial.has(i) && contains(b.buffered,start(i)+.10)) i++;
         if (i>end || (i>current && start(i)>t+ahead)) return;
@@ -1016,12 +1054,13 @@ body.pwa-offline #site-music-panel { display: none !important; }
           frame.append(film);
         }
         const mime=small ? 'video/mp4; codecs="avc1.64001e"' : 'video/mp4; codecs="avc1.64001f"';
-        const s=track={size:small?'small':'wide',initialised:false,errors:0,partial:new Set()};
+        const s=track={size:small?'small':'wide',initialised:false,errors:0,partial:new Set(),
+          changedAt:performance.now(),fast:0,retarget:false};
         film.preload='auto';
         if (native || !window.MediaSource?.isTypeSupported(mime)) {
           if (!film.canPlayType('application/vnd.apple.mpegurl')) {stopped=true;return;}
           s.native=true;
-          film.src=filmRoot+s.size+'/index.m3u8';
+          film.src=filmRoot+(small?'small/index.m3u8?v=2':'adaptive.m3u8');
           return;
         }
         const source=new MediaSource();
@@ -1055,15 +1094,25 @@ body.pwa-offline #site-music-panel { display: none !important; }
       function update() {
         if (!audio || !engaged) return;
         if (audio.ended || (!audio.currentTime && audio.paused) || !allowed()) { sleep(true);return; }
-        if (!show() || audio.seeking) { sleep();return; }
+        if (!show() || audio.seeking) {
+          if (track) track.retarget=true;
+          sleep();return;
+        }
         if (!audio.readyState) return;
-        if (!track) { openStream();if(track?.native && animate()) run();return; }
+        if (!track) {
+          // A play gesture must never compete with the song's first bytes.
+          if (audio.readyState<2 && !audio.paused) return;
+          openStream();if(track?.native && animate()) run();return;
+        }
         const t=position(), s=track;
         if (!s.native) {
           if (!s.buffer) return;
-          if (s.pending && align && s.loading!==part(t) && !contains(s.buffer.buffered,t)) {
-            interrupt(s);
-          }
+          // Only a deliberate seek or a return from offscreen should
+          // abandon a transfer at a boundary. A slow first response can
+          // otherwise be cancelled on every two/six-second crossing.
+          if (s.pending && (s.retarget || part(t)>s.loading+1) &&
+              s.loading!==part(t) && !contains(s.buffer.buffered,t)) interrupt(s);
+          s.retarget=false;
           fill(s);
           if (!contains(s.buffer.buffered,t)) return;
           // Start with a short runway, even if the song has crossed a
@@ -1114,7 +1163,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         choice?.addEventListener('change',update);
         const button=media.parentElement.querySelector('.nature-play');
         const hint=()=>{
-          if (!track && !engaged && !limited && audio.readyState && show() && window.MediaSource) openStream();
+          if (!track && !engaged && !limited && audio.readyState>=2 && show() && window.MediaSource) openStream();
         };
         button.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hint(); });
         button.addEventListener('pointerdown',hint,{passive:true});
@@ -1133,12 +1182,17 @@ body.pwa-offline #site-music-panel { display: none !important; }
         audio.addEventListener('play',begin);
         audio.addEventListener('playing',()=>{blocked=false;begin();});
         audio.addEventListener('waiting',()=>{blocked=true;sleep();});
-        audio.addEventListener('seeking',()=>{engaged=true;sleep();});
+        audio.addEventListener('seeking',()=>{
+          engaged=true;
+          if (track) {track.retarget=true;track.joinAtTwo=false;}
+          sleep();
+        });
         audio.addEventListener('seeked',()=>{blocked=false;align=true;update();});
         audio.addEventListener('timeupdate',()=>{if (audio.readyState>=3) blocked=false;beat();});
         audio.addEventListener('pause',()=>{if (audio.paused) sleep(audio.ended || !audio.currentTime);});
         audio.addEventListener('ended',()=>{if (audio.ended) {sleep(true);engaged=false;}});
         audio.addEventListener('loadedmetadata',update);
+        audio.addEventListener('loadeddata',update);
         if (!audio.paused || audio.currentTime) begin();
       }
       motion?.addEventListener?.('change',update);
@@ -1639,11 +1693,11 @@ body.pwa-offline #site-music-panel { display: none !important; }
         clearTimeout(timer);
         window.cancelIdleCallback?.(idle);
         for (const event of ['load','error']) coast?.removeEventListener(event, warmWhenIdle);
-        for (const event of ['loadedmetadata','error','pause']) song?.removeEventListener(event, warmWhenIdle);
+        for (const event of ['loadeddata','error','pause']) song?.removeEventListener(event, warmWhenIdle);
       }
       function warmWhenIdle() {
         if (engine || !canPrepare() || (coast && !coast.complete)) return;
-        if (song && song.preload !== 'none' && song.readyState < 1 && !song.error) return;
+        if (song && song.preload !== 'none' && song.readyState < 2 && !song.error) return;
         clearTimeout(timer);
         timer = setTimeout(() => {
           const prepare = () => {
@@ -1655,7 +1709,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
       }
       if (!needsApp()) {
         for (const event of ['load','error']) coast?.addEventListener(event, warmWhenIdle, {once:true});
-        for (const event of ['loadedmetadata','error','pause']) song?.addEventListener(event, warmWhenIdle);
+        for (const event of ['loadeddata','error','pause']) song?.addEventListener(event, warmWhenIdle);
         warmWhenIdle();
       }
       window.addEventListener('hashchange', handleRoute);

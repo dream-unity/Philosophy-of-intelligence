@@ -1627,7 +1627,7 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
                 const hint = document.getElementById('coast-preload');
                 const small = hint
                   ? hint.getAttribute('href') === slot.content.children[1].getAttribute('src')
-                  : window.innerWidth <= 858 || navigator.connection?.saveData;
+                  : window.innerWidth * (window.devicePixelRatio || 1) <= 858 || navigator.connection?.saveData;
                 const image = slot.content.children[small ? 1 : 0];
                 const fallback = slot.content.children[small ? 0 : 1].getAttribute('src');
                 if (!document.documentElement.classList.contains('opening-practice')) {
@@ -1688,9 +1688,15 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
           let wanted = false, waiting = false, attempt = 0, watchdog, slowChecks = 0;
           let fallback = false, resume = null, restart = false;
-          let progress = 0, backupProbe = null;
+          let progress = 0, requestedAt = 0;
+          // The navigation is a useful estimate of a cold request on this
+          // same host. Give slow links more time without racing a second MP3.
+          const navigation = performance.getEntriesByType?.('navigation')?.[0];
+          const latency = navigation ? navigation.responseStart - navigation.requestStart : 0;
+          const slow = /(?:2g|3g)$/.test(nav?.connection?.effectiveType);
+          const headerBudget = Math.min(5800, Math.max(slow ? 4600 : 3400, latency * 4 + 600));
           let seekTimer, lastSeek = -Infinity;
-          let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond;
+          let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond, lastPosition;
           function update() {
             const t = resume ?? (audio.ended ? 0 : audio.currentTime);
             if (lastLabel !== wanted) {
@@ -1710,21 +1716,16 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             }
             const label = waiting ? 'Loading…' : (t || wanted ? time(t) : '4:37');
             if (clock.textContent !== label) clock.textContent = label;
-            seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
-          }
-          function cancelProbe() {
-            if (!backupProbe) return;
-            const probe = backupProbe;
-            backupProbe = null;
-            probe.onloadedmetadata = null;
-            probe.removeAttribute('src');
-            probe.load();
+            const position = 100 * t / seek.max;
+            if (position !== lastPosition) {
+              seek.parentElement.style.setProperty('--position', position + '%');
+              lastPosition = position;
+            }
           }
           function disarm() {
             clearTimeout(watchdog);
             watchdog = undefined;
             slowChecks = 0;
-            cancelProbe();
           }
           function stop(message = '') {
             ++attempt;
@@ -1736,13 +1737,21 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
           }
           function connect(reload = false) {
             const path = fallback ? audio.dataset.src : audio.dataset.stream;
-            if (audio.getAttribute('src') !== path) audio.src = path;
-            else if (reload || audio.error) audio.load();
+            const change = audio.getAttribute('src') !== path;
+            if (!change && !reload && !audio.error) return;
+            requestedAt = performance.now();
+            progress = 0;
+            if (change) audio.src = path;
+            else audio.load();
           }
           // Metadata requests can fail before the first tap. Use that tap
           // for the other copy, without waiting for the same URL to fail twice.
           function retrySource() {
-            if (!restart && !audio.error) return false;
+            // A metadata request may already have spent the entire startup
+            // budget before the tap. A suspended preload is safe to resume.
+            const hung = !fallback && !audio.readyState && audio.networkState === 2 &&
+              !progress && performance.now() - requestedAt >= headerBudget;
+            if (!restart && !audio.error && !hung) return false;
             resume ??= audio.currentTime;
             fallback = !restart && audio.getAttribute('src') === audio.dataset.stream;
             restart = false;
@@ -1775,8 +1784,10 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             if (!wanted || watchdog !== undefined || document.hidden) return;
             const token = attempt;
             const start = resume ?? audio.currentTime, buffered = bufferedThrough(), received = progress;
-            const slow = /(^|-)2g$|3g$/.test(nav?.connection?.effectiveType);
-            const delay = fallback ? 6500 : backupProbe ? 3600 : slow ? 4200 : 2200;
+            const pendingHeader = !audio.readyState && audio.networkState === 2;
+            const delay = fallback ? 6500 : pendingHeader ?
+              Math.max(900, headerBudget - (performance.now() - requestedAt)) :
+              slow ? 4200 : 2200;
             watchdog = setTimeout(() => {
               watchdog = undefined;
               if (token !== attempt || !wanted || document.hidden || audio.ended) return;
@@ -1784,21 +1795,10 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
                 slowChecks = 0;
                 if (waiting && audio.readyState >= 2) playing();
                 else watchClock();
-              } else if (audio.readyState < 3 && (bufferedThrough() > buffered + .1 || (progress > received && slowChecks === 0)) && ++slowChecks < 5) {
+              } else if (audio.readyState < 3 && (bufferedThrough() > buffered + .1 ||
+                  ((progress > received || (pendingHeader && audio.readyState > 0)) && slowChecks === 0)) && ++slowChecks < 5) {
                 // Retain downloaded data while it grows. Bound the grace
                 // period in case the decoder never accepts its first sample.
-                watchClock();
-              } else if (!fallback && !backupProbe && audio.readyState === 0 &&
-                  audio.networkState === 2 && !nav?.connection?.saveData && typeof window.Audio === 'function') {
-                // A cold MP3 response can take longer than our stall check.
-                // Keep the original gesture and transfer alive until either
-                // header arrives. Only the real player ever calls play().
-                const probe = backupProbe = new window.Audio();
-                probe.preload = 'metadata';
-                probe.onloadedmetadata = () => {
-                  if (probe === backupProbe && wanted && !audio.readyState) recover();
-                };
-                probe.src = audio.dataset.src;
                 watchClock();
               } else recover();
             }, delay);
@@ -1822,6 +1822,7 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             function failed(e) {
               if (token !== attempt || !wanted) return;
               if (e?.name === 'NotAllowedError') stop('Tap play to start the song.');
+              else if (e?.name === 'AbortError' && audio.paused && !audio.error) stop();
               else recover();
             }
             // Submit play before any artwork, practice or layout work.
@@ -1835,9 +1836,8 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             } catch (e) { failed(e); }
           }
           function prime() {
-            if (!wanted && !isOffline() && !nav?.connection?.saveData && !audio.error) {
-              audio.preload = 'auto';
-            }
+            if (wanted || isOffline() || nav?.connection?.saveData || audio.error) return;
+            if (audio.preload !== 'auto') audio.preload = 'auto';
           }
           // A refresh link is allowed to reopen an old, idle page after
           // installation. Never let that navigation interrupt this player.
@@ -1846,9 +1846,12 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
               history.replaceState(history.state, '', location.pathname + location.hash);
             }
           }
-          toggle.addEventListener('pointerdown', prime, {passive:true});
+          // Start buffering as soon as the user reaches the whole player.
+          // Only its click handler starts sound, in the original gesture.
+          panel.addEventListener('pointerdown', prime, {passive:true});
+          panel.addEventListener('touchstart', prime, {passive:true});
           toggle.addEventListener('focus', prime);
-          toggle.addEventListener('pointerenter', e => {
+          panel.addEventListener('pointerenter', e => {
             if (e.pointerType === 'mouse') prime();
           });
           toggle.addEventListener('click', () => {
@@ -1888,10 +1891,7 @@ html:has(.lesson-comparison[open]) {overflow:hidden}
             applySeek();
           });
           seek.addEventListener('change', applySeek);
-          audio.addEventListener('loadedmetadata', () => {
-            cancelProbe();
-            applySeek();
-          });
+          audio.addEventListener('loadedmetadata', applySeek);
           function suppressRestart() {
             if (wanted || performance.now() >= automaticRewind) return false;
             audio.pause();

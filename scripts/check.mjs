@@ -226,7 +226,7 @@ export function checkProject() {
       invariant(code.includes("mode:'same-origin'") && code.includes("redirect:'error'") &&
         /const filmRoot = 'assets\/film\/[a-f0-9]{12}\/';/.test(code) &&
         code.includes("!['small','wide'].includes(s.size)") &&
-        code.includes(String.raw`!/^(?:init\.mp4|\d{2}\.m4s)$/.test(file)`), 'Restrict the film reader to local fragments.');
+        code.includes(String.raw`!/^\d{2}\.m4s$/.test(file)`), 'Restrict the film reader to local fragments.');
       code = code.replace(localFilm, '{');
     }
     assertNoNetworkCode(code, 'index.html inline script', { allowServiceWorker: isPwaBootstrap });
