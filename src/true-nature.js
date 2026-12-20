@@ -1140,8 +1140,7 @@ function dial(c,s) {
     line(c,'#537e80',3.5,.47*echo);line(c,pearl,1.8,echo);
   }
   if(mirror) {
-    // The eagle crosses its own reflection. The water opens into a
-    // narrow golden path in the wake of the outward turn.
+    // Broken reflections gather into a path of light across the tide.
     const u=step(46.99,53.46,t);
     c.save();c.translate(0,132+17*u);
     for(let j=0;j<12;j++){
@@ -3268,7 +3267,7 @@ function armillary(c,s,q) {
 // Distances along the grain determine *when* the cambium arrives. Forks
 // remain attached through the wind load, including after a backwards seek.
 const codaTree=(()=>{
-  let limbs, crowns;
+  let limbs, crowns, structural;
   const bark='#4b3420';
   function cutWood(){
     limbs=[];
@@ -3286,7 +3285,7 @@ const codaTree=(()=>{
         }
       }
       p.push(knots[knots.length-1]);
-      const root=p[0][1]>0;
+      const root=p[0][1]>0 && p[0][1]<=p[p.length-1][1];
       limbs.push({start,duration,p,root});
     }
     // Submerged roots split and seek channels between the stones.
@@ -3300,9 +3299,9 @@ const codaTree=(()=>{
     b(265.7,4,[58,80,1.83],[57,115,1.37],[84,135,.96],[127,149,.1]);
     b(266.31,4.76,[15,98,1.8],[3,128,1.34],[15,159,.75],[1,190,.15]);
     // The trunk leans into the easterly before its long leeward limb.
-    b(265.15,4.58,[-1,-23,9],[-16,-50,9],[-13,-66,10],[9,-97,8],
+    b(265.15,4.58,[-14,-34,8.6],[-16,-50,9],[-13,-66,10],[9,-97,8],
       [7,-121,6.5],[33,-143,5],[36,-170,4],[56,-184,3],[69,-208,1.1],[103,-224,.18]);
-    b(265.98,2.8,[-4,-28,5],[7,-40,4.6],[6,-72,4],[-2,-96,2],[7,-119,.76]);
+    b(265.98,2.8,[-12,-37,5],[5,-45,4.6],[6,-72,4],[-2,-96,2],[7,-119,.76]);
     b(266.64,3.14,[-1,-83,6.2],[-34,-98,5],[-60,-127,4],[-97,-139,2],
       [-118,-163,1.2],[-146,-171,.1]);
     b(267.16,3.75,[9,-99,6],[40,-110,5],[83,-101,4.65],[103,-114,4],[147,-113,3.5],
@@ -3321,8 +3320,18 @@ const codaTree=(()=>{
     b(269.78,2.21,[186,-129,1.86],[205,-147,1.3],[236,-151,.1]);
     b(269.92,2.03,[-131,-106,1.22],[-142,-82,.77],[-161,-76,.1]);
     b(270.4,1.57,[213,-96,1.45],[225,-77,1.2],[251,-68,.14]);
+    // Connect the roots to the trunk along the left lip. Leave clear sky
+    // above the perched bird. The small fork is part of the supporting limb.
+    const innerStem=limbs.length;
+    b(262.94,2.46,[-3,38,6.1],[-1,29,7],[-12,25,6.4],[-24,18,5.1],[-32,7,4.3],
+      [-32,-6,5],[-25,-14,4],[-16,-26,6.4],[-14,-34,8.3],[-16,-43,4]);
+    b(269.095,1.11,[-25,17,4.3],[-11,17,3.6],[2,18,2.6],[14,17,2.25],
+      [23,14,1.75],[32,13,.95],[38,9,.18]);
+    b(269.79,.92,[21,15,1.5],[26,19,1.1],[30,19,.69],[34,17,.1]);
+    b(269.88,.69,[27,13,1.25],[29,7,.85],[33,4,.1]);
+    structural=limbs.length;
     // Tiny hooked branchlets are fixed in the wood of the parent limb.
-    const count=limbs.length;
+    const count=innerStem;
     for(let i=0;i<count;i++) {
       const {p,start,duration,root}=limbs[i];
       for(let k=0;k<(root?5:3);k++) {
@@ -3407,14 +3416,14 @@ const codaTree=(()=>{
     let index=0;
     for(const {start,duration,p,root} of limbs){
       index++;
-      if(t<=start || (q<.55&&index>28&&index%3===0))continue;
+      if(t<=start || (q<.55&&index>structural&&index%3===0))continue;
       const a=step(start,start+duration,t);
       const n=p.length-1;
       const top=a*n;
       const width=step(0,.58,a);
       const alpha=step(0,.21,a)*(root?.74:.98);
       if(!alpha) continue;
-      const fine=index>27;
+      const fine=index>structural;
       function vein(offset) {
         c.beginPath();
         for(let j=0;j<=Math.ceil(top);j++){

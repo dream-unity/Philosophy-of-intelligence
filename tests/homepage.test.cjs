@@ -98,12 +98,13 @@ test('the introductory symbol retains its original noninteractive artwork', asyn
   assert.doesNotMatch(home[2], /\bonclick\s*=/i);
 });
 
-test('practice stays hidden below the unlabelled eye and level choices', async () => {
+test('practice stays hidden below the open horizon and level choices', async () => {
   const { attributes } = await checks;
   const html = source();
   const home = html.split('<section id="view-practice"')[0];
   assert.doesNotMatch(home, /class="(?:creation-intro|portal-title|universe-tattoo)"|Surrender|Ascend|Awake|DNA of the Universe/i);
   assert.match(home, /class="coast-print"/);
+  assert.match(home, /<span class="coast-aperture"[^>]*>\s*<\/span>/, 'no bird in the still artwork');
   const levels = html.indexOf('id="stage-path"');
   const practice = [...html.matchAll(/<section\b[^>]*>/gi)].find(match => attributes(match[0]).id === 'view-practice');
   assert.ok(levels > 0 && practice && practice.index > levels);
@@ -260,7 +261,9 @@ test('True Nature moves the coast before the download, seeks by media position a
     console:{warn(msg){throw Error(msg);}}
   };
   const run = require('node:vm').runInNewContext;
-  run(loader,context);
+  // Expose the bird layer only in the test VM so the passing gulls and
+  // continuously moving sea cannot mask an unexpected eagle appearance.
+  run(loader.replace('const seaEagle=', 'const seaEagle=window.drawBird='),context);
   assert.equal(mounted.length,0);
   listener({target:audio});
   assert.equal(mounted.length,1);
@@ -308,7 +311,7 @@ test('True Nature moves the coast before the download, seeks by media position a
   };
   // Cover the pass, shoal, eclipse, coda and the release of the
   // quills. Cache warm-up and traversal direction must not affect a pose.
-  const samples=[.12,2,4.77,12.9,16.86,21,25,28.37,34.5,41.3,47,52,54.1,60,65,71,74.1,84.53,81.22,94,103,
+  const samples=[.12,2,2.85,3.06,3.48,3.78,4.77,12.9,16.86,21,25,28.37,34.5,41.3,47,52,54.1,60,65,71,74.1,84.53,81.22,94,103,
     110,111.63,116,125.7,129,131.91,139,143.35,146,151.55,156.6,159.51,168.99,176.24,184,191,197,
     203.93,211,216.64,226,229.52,232.88,234.58,235.6,240.05,257,258,261.54,264.2,269.04,271.8,273];
   const poses=samples.map(seek);
@@ -344,6 +347,13 @@ test('True Nature moves the coast before the download, seeks by media position a
   assert.equal(canvas.style.opacity,'1');
   audio.currentTime=169; frame();
   assert.ok(skyWashes>0,'a cooler sky belongs to the later refrain');
+  for (const t of [0,2.6,2.8,3.06,3.7,4.5,8,30,45.6,91.9,108,186,257,270,271,273,275,276.2,0]) {
+    const before=sprites;
+    window.drawBird(ctx,t,1);
+    const visible=(t>2.615 && t<4.4) || (t>270.25 && t<276.1);
+    assert.equal(sprites>before,visible,'opening rush and closing perch only, at '+t+' s');
+    assert.equal(depth,0);
+  }
 });
 
 test('the early picker matches the controller at every task and shape', async () => {
