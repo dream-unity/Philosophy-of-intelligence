@@ -9,7 +9,7 @@ const checks = import('../scripts/check.mjs');
 const root = path.join(__dirname, '..');
 const source = () => fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
-function songPage({ hash, supportsObserver }) {
+function songPage({ hash, supportsObserver, referrer = '' }) {
   const html = source();
   const template = html.match(/<template id="site-song-source">([\s\S]*?)<\/template>/);
   assert.match(template[1], /<audio\b[^>]+data-src="assets\/true-nature\.mp3"/);
@@ -36,7 +36,7 @@ function songPage({ hash, supportsObserver }) {
   if (supportsObserver) page.IntersectionObserver = Observer;
   const loader = html.match(/<script id="site-song-loader">([\s\S]*?)<\/script>/)[1];
   require('node:vm').runInNewContext(loader, {
-    document:{getElementById:() => slot}, window:page, location:{hash}, IntersectionObserver:page.IntersectionObserver
+    document:{referrer,getElementById:() => slot}, window:page, location:{hash}, IntersectionObserver:page.IntersectionObserver
   });
   return {
     panel, page,
@@ -47,6 +47,11 @@ function songPage({ hash, supportsObserver }) {
     }
   };
 }
+
+test('opening the homepage from an Android app still mounts the browser player', () => {
+  const song = songPage({hash:'', supportsObserver:true, referrer:'android-app://com.example.reader/'});
+  assert.equal(song.mounts,1);
+});
 
 test('a shape deep link loads the song on first visibility without a hash change', () => {
   const song = songPage({hash:'#practice/icosahedron/wave', supportsObserver:true});
@@ -118,6 +123,13 @@ test('practice stays hidden below the open horizon and level choices', async () 
 
 // A fresh HTML response must request fresh assets after a release; otherwise
 // old app.js can still look up controls that the new HTML has removed.
+test('the installed homepage is versioned with the complete HTML including the inline animation', () => {
+  const release = createHash('sha256').update(source()).digest('hex').slice(0,12);
+  const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.equal(worker.match(/const CACHE_NAME = 'poi-app-v\d+-([a-f0-9]{12})';/)?.[1], release,
+    'Run preparePracticeHome() in scripts/prepare-homepage.mjs when editing the homepage');
+});
+
 test('every linked script and stylesheet uses the hash of its current file', async () => {
   const { attributes, localAsset } = await checks;
   const resources = [];
@@ -205,6 +217,8 @@ test('True Nature loads its score on playback or a first seek and safely retries
 test('True Nature moves the coast before the download, seeks by media position and sleeps offscreen', () => {
   const script = fs.readFileSync(path.join(root,'src','true-nature.js'),'utf8');
   const audio = Object.assign(new EventTarget(),{id:'site-song',readyState:0,currentTime:0});
+  const choice = new EventTarget();
+  audio.parentElement = {querySelector: selector => selector === '.nature-motion-choice input' ? choice : null};
   const loader = source().match(/<template id="nature-motion" data-online-only>[\s\S]*?<\/template><script data-online-only>([\s\S]*?)<\/script>/)[1];
   const document = new EventTarget(), window = new EventTarget(), motion = new EventTarget();
   const callbacks = new Map(), mounted=[], requested=[];
@@ -336,6 +350,11 @@ test('True Nature moves the coast before the download, seeks by media position a
   observer(true); frame();
   assert.notEqual(trace,gulls);
   motion.matches=true; motion.dispatchEvent(new Event('change'));
+  assert.ok(canvas.hidden);
+  assert.equal(callbacks.size,0);
+  choice.checked=true; choice.dispatchEvent(new Event('change')); frame();
+  assert.equal(canvas.hidden,false);
+  choice.checked=false; choice.dispatchEvent(new Event('change'));
   assert.ok(canvas.hidden);
   assert.equal(callbacks.size,0);
   motion.matches=false; motion.dispatchEvent(new Event('change')); frame();

@@ -1,6 +1,7 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-b99ede79a136';
+const CACHE_NAME = 'poi-app-v12-6b1c435c6b25';
+const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
@@ -35,6 +36,26 @@ const PRECACHE_URLS = [
 
 const installed = new Map(PRECACHE_URLS.map(file => [file.split('?')[0], file]));
 
+// The worker and HTML can reach a CDN edge at different times. A stale
+// response here would otherwise pin the old player under the new cache key.
+async function matchesRelease(response) {
+  if (!response.ok || response.redirected || response.status === 206) return false;
+  if (!self.crypto?.subtle) return true;
+  const bytes = await response.clone().arrayBuffer();
+  const digest = new Uint8Array(await self.crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest.slice(0, 6), byte => byte.toString(16).padStart(2, '0')).join('') === RELEASE;
+}
+
+async function downloadHome() {
+  const page = await fetch('/', {cache: 'no-cache', priority: 'low'});
+  if (await matchesRelease(page)) return page;
+  if (page.ok && !page.redirected && page.status !== 206) {
+    const fresh = await fetch('/?v=' + RELEASE, {cache: 'reload', priority: 'low'});
+    if (await matchesRelease(fresh)) return fresh;
+  }
+  throw new Error('Incomplete practice download for /');
+}
+
 function isExcludedPath(pathname) {
   return (
     /^\/(?:common-earth|zelda-and-the-princess-zombie|friend-or-foe|cognivision|numbervision|xyintelligence|emergent-?mathematics|emergent-imagination|emergentiq|simulacron|games|n-?tropy)(?:\/|$)/i.test(pathname) ||
@@ -57,10 +78,10 @@ async function installPractice() {
       const immutable = file.includes('?v=');
       // Reuse exact versions, even if the HTTP cache evicted a large script.
       const saved = immutable && previous && await previous.match(file);
-      const response = saved || await fetch(file, {
-        cache: immutable ? 'force-cache' : file === '/' ? 'no-cache' : 'default',
+      const response = saved || (file === '/' ? await downloadHome() : await fetch(file, {
+        cache: immutable ? 'force-cache' : 'default',
         priority: 'low'
-      });
+      }));
       if (!response.ok || response.redirected || response.status === 206) {
         throw new Error('Incomplete practice download for ' + file);
       }
@@ -76,20 +97,23 @@ self.addEventListener('install', event => {
   event.waitUntil(installPractice());
 });
 
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then(keys =>
-        Promise.all(
-          keys
-            .filter(key => key !== CACHE_NAME && key.startsWith('poi-app-'))
-            .map(key => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
-});
+async function activatePractice() {
+  const previous = (await caches.keys()).filter(key => key !== CACHE_NAME && key.startsWith('poi-app-'));
+  await Promise.all(previous.map(key => caches.delete(key)));
+  await self.clients.claim();
+  if (!previous.length) return;
+
+  // Older workers ignored every query string. Only a visitor explicitly
+  // requesting this release can be on the old page and ask to refresh it.
+  // Leave ordinary tabs, songs in progress and practice sessions alone.
+  const requested = self.location.origin + '/?refresh=' + RELEASE;
+  for (const tab of await self.clients.matchAll({type: 'window'})) {
+    if (tab.url !== requested || tab.frameType !== 'top-level') continue;
+    // Navigation itself can wait for activation, so never block it here.
+    tab.navigate(self.location.origin + '/').catch(() => {});
+  }
+}
+self.addEventListener('activate', event => event.waitUntil(activatePractice()));
 
 // A page update changes CACHE_NAME in sw.js. Refresh the worker in the
 // background, never the HTML on its own. Activating the next complete
@@ -140,6 +164,22 @@ self.addEventListener('fetch', event => {
     // another application's offline fallback or cache arbitrary documents.
     if (url.pathname !== '/' && url.pathname !== '/index.html') return;
     checkRelease(event);
+    // Honour explicit reloads and release links, with an offline fallback.
+    // Never mix a one-off network response into a complete stored release.
+    if (request.cache === 'reload' || request.cache === 'no-cache' ||
+        /^\?(?:v|refresh)=[a-f0-9]{6,64}$/i.test(url.search)) {
+      event.respondWith((async () => {
+        let response;
+        try {
+          response = await fetch(request, {cache:'no-cache'});
+          if (response.ok) return response;
+        } catch (_) {}
+        const saved = await (await caches.open(CACHE_NAME)).match('/');
+        if (saved || response) return saved || response;
+        throw new Error('Homepage unavailable offline');
+      })());
+      return;
+    }
   } else {
     // No third-party files, unrelated games, music, motion or dynamic APIs.
     if (url.pathname === '/' || (!coast && !installed.has(url.pathname))) return;
