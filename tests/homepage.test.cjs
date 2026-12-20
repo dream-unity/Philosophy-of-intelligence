@@ -176,7 +176,7 @@ test('first paint has inline styles, a preview, and matching compact and large i
   }
 });
 
-test('True Nature only loads its local score on play and safely retries a failed request', () => {
+test('True Nature loads its score on playback or a first seek and safely retries', () => {
   const html = source();
   const motion = html.match(/<template id="nature-motion" data-online-only>([\s\S]*?)<\/template><script data-online-only>([\s\S]*?)<\/script>/);
   assert.match(motion[1], /src="src\/true-nature\.js\?v=[a-f0-9]{12}"/);
@@ -196,6 +196,10 @@ test('True Nature only loads its local score on play and safely retries a failed
   play();
   play();
   assert.equal(loaded.length, 2);
+  loaded[1].onerror();
+  document.dispatchEvent(new Event('seeking'));
+  play();
+  assert.equal(loaded.length, 3, 'scrubbing before playback attaches just one renderer');
 });
 
 test('True Nature moves the coast before the download, seeks by media position and sleeps offscreen', () => {
@@ -311,10 +315,16 @@ test('True Nature moves the coast before the download, seeks by media position a
   };
   // Cover the pass, shoal, eclipse, coda and the release of the
   // quills. Cache warm-up and traversal direction must not affect a pose.
-  const samples=[.12,2,2.85,3.06,3.48,3.78,4.77,12.9,16.86,21,25,28.37,34.5,41.3,47,52,54.1,60,65,71,74.1,84.53,81.22,94,103,
+  const samples=[.12,2,2.85,3.06,3.48,3.78,4.77,6.05,6.52,7.1,8.1,9.24,10.95,12.9,16.86,21,25,28.37,34.5,41.3,47,52,54.1,60,65,71,74.1,84.53,81.22,94,103,
     110,111.63,116,125.7,129,131.91,139,143.35,146,151.55,156.6,159.51,168.99,176.24,184,191,197,
     203.93,211,216.64,226,229.52,232.88,234.58,235.6,240.05,257,258,261.54,264.2,269.04,271.8,273];
   const poses=samples.map(seek);
+  // A direct seek must match the pose reached with the artwork warmed.
+  seek(275);
+  assert.equal(canvas.style.opacity,'1','the last tree holds through the vocal');
+  seek(276.2);
+  assert.ok(+canvas.style.opacity>0 && +canvas.style.opacity<1);
+  assert.equal(seek(8.1),poses[samples.indexOf(8.1)]);
   assert.equal(new Set(poses).size,samples.length);
   assert.deepEqual([...samples].reverse().map(seek).reverse(),poses);
   seek(30);
@@ -346,12 +356,12 @@ test('True Nature moves the coast before the download, seeks by media position a
   }
   assert.equal(canvas.style.opacity,'1');
   audio.currentTime=169; frame();
-  assert.ok(skyWashes>0,'a cooler sky belongs to the later refrain');
-  for (const t of [0,2.6,2.8,3.06,3.7,4.5,8,30,45.6,91.9,108,186,257,270,271,273,275,276.2,0]) {
+  assert.ok(skyWashes>0,'the deeper sky belongs to the later refrain');
+  for (const t of [0,2.6,3.06,3.7,4.5,6.08,6.2,7.1,8,8.68,9.5,10.1,10.2,14,19.9,20.2,30,45.6,91.9,108,186,257,270,271,273,275,276.2,0]) {
     const before=sprites;
     window.drawBird(ctx,t,1);
-    const visible=(t>2.615 && t<4.4) || (t>270.25 && t<276.1);
-    assert.equal(sprites>before,visible,'opening rush and closing perch only, at '+t+' s');
+    const visible=(t>6.089 && t<20.12) || (t>270.25 && t<276.1);
+    assert.equal(sprites>before,visible,'opening pass, falling quill and closing perch only, at '+t+' s');
     assert.equal(depth,0);
   }
 });
