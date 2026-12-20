@@ -911,6 +911,18 @@ body.pwa-offline #site-music-panel { display: none !important; }
           s.initialised=false;
         }
       }
+      // Overlap at most one request on high-latency links. Two sequential
+      // round trips can outlast the two-second opening and starve the next cut.
+      // Always append in order, even if the second response wins the race.
+      function queueNext(s) {
+        const i=s.loading+1;
+        if (s.next || !engaged || !animate() || !show() || i>end ||
+            start(i)>position()+8 || contains(s.buffer.buffered,start(i)+.10)) return;
+        const controller=new AbortController();
+        const began=performance.now();
+        const response=readPart(s,filename(i),controller).catch(()=>null);
+        s.next={i,controller,response,began};
+      }
       // Feed complete chunks to MSE as they arrive, in order. Waiting for
       // a full six-second transfer before decoding starves the opening shot.
       async function appendPart(s,i,controller) {
@@ -928,12 +940,15 @@ body.pwa-offline #site-music-panel { display: none !important; }
         };
         refresh();
         try {
-          const request=s.next?.i===i ? s.next.response : readPart(s,filename(i),controller);
+          const queued=s.next?.i===i ? s.next : null;
+          const began=s.headerWait=queued?.began ?? performance.now();
+          const request=queued ? queued.response : readPart(s,filename(i),controller);
           s.next=null;
+          if (queued && performance.now()-began>900) queueNext(s);
           const header=s.initialised ? null : initBytes(s.size);
-          const began=performance.now();
           const response=await request;
           if (!current()) return;
+          s.headerWait=null;
           if (!response) throw Error('Missing film segment');
           const reader=response.body?.getReader?.();
           let block=new Uint8Array((header?.byteLength || 0) + 65536);
@@ -973,12 +988,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
               if (!current()) return;
               n=0;
               s.initialised=true;
-              // Pipeline just the next request at the two-second join.
-              if (i===0 && engaged && animate() && !s.next && show() && !contains(b.buffered,2.10)) {
-                const controller=new AbortController();
-                const response=readPart(s,filename(1),controller).catch(()=>null);
-                s.next={i:1,controller,response};
-              }
+              if (i===0) queueNext(s);
             }
             if (done) break;
           }
@@ -1114,6 +1124,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
               s.loading!==part(t) && !contains(s.buffer.buffered,t)) interrupt(s);
           s.retarget=false;
           fill(s);
+          if (s.pending && s.headerWait!=null && performance.now()-s.headerWait>=650) queueNext(s);
           if (!contains(s.buffer.buffered,t)) return;
           // Start with a short runway, even if the song has crossed a
           // fragment boundary while waiting. Paused scrubs need one frame.

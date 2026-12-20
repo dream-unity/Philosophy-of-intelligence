@@ -464,6 +464,31 @@ test('a slow first response survives the two-second crossing and aligns to the p
   assert.equal(c.requests.filter(url=>url.endsWith('01.m4s')).length,1);
 });
 
+test('a delayed server overlaps one request before the opening arrives and preserves append order',async ()=>{
+  let open,second;
+  const c=camera({mse:true,paused:false,hold(url){
+    if (url.endsWith('00.m4s')) return new Promise(resolve=>{open=resolve});
+    if (url.endsWith('01.m4s')) return new Promise(resolve=>{second=resolve});
+  }});
+  const requests=()=>c.requests.filter(url=>url.endsWith('.m4s')).map(url=>url.slice(-6));
+  await new Promise(setImmediate);
+  c.advance(.75);
+  c.advance(2.45);
+  assert.deepEqual(requests(),['00.m4s','01.m4s']);
+  assert.deepEqual(c.parts,[]);
+  open();
+  await new Promise(setImmediate);
+  // The second response is still pending when the third is ready.
+  assert.deepEqual(requests(),['00.m4s','01.m4s','02.m4s']);
+  assert.deepEqual(c.parts,[[0,2]]);
+  c.advance(.65);
+  second();
+  await new Promise(setImmediate);
+  assert.deepEqual(c.parts.slice(0,3),[[0,2],[2,8],[8,14]]);
+  assert.equal(new Set(requests()).size,requests().length);
+  assert.deepEqual(c.seeks,[c.audio.currentTime]);
+});
+
 test('MSE film drops stale downloads when a rapid scrub reverses direction',async ()=>{
   const pending=[];
   function hold(url,signal) {
