@@ -234,7 +234,7 @@ function ranges(parts) {
   const a=parts.slice();
   return {length:a.length,start:i=>a[i][0],end:i=>a[i][1]};
 }
-function camera({paused=true,t=0,reduced=false,width=1200,saveData=false,ready=4,mse=false,hold}={}) {
+function camera({paused=true,t=0,reduced=false,width=1200,saveData=false,ready=4,mse=false,hold,stream}={}) {
   const event=(el,name)=>el.dispatchEvent(new Event(name));
   const element=(props={})=>Object.assign(new EventTarget(),{setAttribute(){},append(){}},props);
   const choice=element({checked:false}), button=element(), home=element({hidden:false});
@@ -290,8 +290,8 @@ function camera({paused=true,t=0,reduced=false,width=1200,saveData=false,ready=4
     assert.equal(options.mode,'same-origin');
     if (hold) await hold(url,options.signal);
     options.signal.throwIfAborted();
-    const data=fs.readFileSync(path.join(root,url));
-    return {ok:true,arrayBuffer:async()=>data};
+    const data=fs.readFileSync(path.join(root,url.split('?')[0]));
+    return {ok:true,body:stream?.(url,data,options.signal),arrayBuffer:async()=>data};
   };
   const URL={createObjectURL(src){queueMicrotask(()=>event(src,'sourceopen'));return 'blob:movie'},revokeObjectURL(){}};
   require('node:vm').runInNewContext(movieCode,{document:doc,window:win,innerWidth:width,navigator:{connection:{saveData}},
@@ -305,9 +305,22 @@ function camera({paused=true,t=0,reduced=false,width=1200,saveData=false,ready=4
     if (!v.paused&&!v.seeking) clock+=seconds*v.playbackRate;
     event(audio,'timeupdate');
   }
-  return {videos,requests,classes,choice,doc,audio,event,loaded,decoded,skip,play,seeks,advance,parts,trims,
+  return {videos,requests,classes,choice,button,doc,audio,event,loaded,decoded,skip,play,seeks,advance,parts,trims,
     view:value=>visibility([{isIntersecting:value}])};
 }
+
+test('pressing Play primes just the opening on a ready connection without starting the song',async ()=>{
+  for (const opts of [{ready:0},{saveData:true},{reduced:true},{}]) {
+    const c=camera({mse:true,...opts});
+    c.event(c.button,'pointerdown');
+    c.event(c.button,'focus');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(c.audio.paused);
+    assert.ok(!c.classes.has('filming'));
+    assert.deepEqual(c.requests.filter(path=>path.startsWith('assets/film/')).sort(),
+      Object.keys(opts).length ? [] : ['assets/film/wide/00.m4s','assets/film/wide/init.mp4']);
+  }
+});
 
 test('film prioritises the soundtrack on cold play and defers the small stream until audio is ready',()=>{
   const c=camera({saveData:true,ready:0});
@@ -317,7 +330,7 @@ test('film prioritises the soundtrack on cold play and defers the small stream u
   assert.equal(c.requests.length,0);
   c.audio.readyState=2;
   c.event(c.audio,'loadedmetadata');
-  assert.deepEqual(c.requests,['assets/film/small/index.m3u8']);
+  assert.deepEqual(c.requests,['assets/film/small/index.m3u8?v=night1']);
   c.loaded();
   const v=c.videos[0];
   assert.ok(v.playsInline && v.muted && v.defaultMuted);
@@ -340,7 +353,7 @@ test('film handles 250ms decoder latency without following each seek with anothe
   assert.equal(c.seeks.length,1);
   assert.ok(v.currentTime>25 && Math.abs(v.currentTime-c.audio.currentTime)<.1);
   assert.equal(c.videos.length,1);
-  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8']);
+  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8?v=night1']);
 });
 
 test('native film handles stalled audio, paused seeks, ending and replay on a single decoder',async ()=>{
@@ -384,7 +397,7 @@ test('film failures lower the bitrate once and leave the audio running',()=>{
   const c=camera({paused:false,t:30});
   const v=c.videos[0];
   for(let i=0;i<3;i++){v.error={};c.event(v,'error');c.event(c.audio,'timeupdate')}
-  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8','assets/film/small/index.m3u8']);
+  assert.deepEqual(c.requests,['assets/film/wide/index.m3u8?v=night1','assets/film/small/index.m3u8?v=night1']);
   assert.equal(c.audio.currentTime,30);assert.ok(!c.audio.paused);
 });
 
@@ -401,8 +414,8 @@ test('MSE film fills in sequence across every old cut, prunes decoded media and 
   assert.equal(c.seeks.length,0);
   assert.equal(c.videos.length,1);
   assert.equal(c.requests.filter(r=>r.endsWith('init.mp4')).length,1);
-  const segments=c.requests.filter(r=>r.endsWith('.m4s'));
-  assert.deepEqual(segments,Array.from({length:47},(_,i)=>'assets/film/wide/'+String(i).padStart(2,'0')+'.m4s'));
+  const segments=c.requests.filter(r=>r.includes('.m4s'));
+  assert.deepEqual(segments,Array.from({length:47},(_,i)=>'assets/film/wide/'+String(i).padStart(2,'0')+'.m4s'+(i===1||i===2?'?v=night1':'')));
   const after=c.requests.length;
   c.skip(56.3);
   await new Promise(setImmediate);
@@ -433,6 +446,71 @@ test('MSE film drops stale downloads when a rapid scrub reverses direction',asyn
   assert.ok(!c.audio.paused);
 });
 
+test('MSE paints received frames and pipelines the first join before the response closes',async ()=>{
+  let close;
+  const c=camera({mse:true,paused:false,stream(url,data) {
+    if (!url.endsWith('00.m4s')) return;
+    let sent=false;
+    return {getReader:()=>({read(){
+      if (sent) return new Promise(resolve=>{close=()=>resolve({done:true})});
+      sent=true;
+      return Promise.resolve({value:data,done:false});
+    }})};
+  }});
+  await new Promise(setImmediate);
+  assert.ok(c.classes.has('filming'));
+  assert.ok(c.requests.includes('assets/film/wide/01.m4s?v=night1'));
+  assert.deepEqual(c.parts,[[0,2]]);
+  close();
+  await new Promise(setImmediate);
+  assert.deepEqual(c.parts[1],[2,8]);
+  assert.equal(c.requests.filter(url=>url.includes('01.m4s')).length,1);
+});
+
+test('a slow opening transfer selects the compact film before the first wide frame',async ()=>{
+  let release, signal;
+  const c=camera({mse:true,paused:false,stream(url,data,abort) {
+    if (!url.endsWith('wide/00.m4s')) return;
+    signal=abort;
+    let offset=0;
+    return {getReader:()=>({read(){
+      const value=data.subarray(offset,offset+=16384);
+      if (offset===16384) return Promise.resolve({value,done:false});
+      return new Promise(resolve=>{release=()=>resolve({value,done:false})});
+    }})};
+  }});
+  await new Promise(setImmediate);
+  c.advance(.25);
+  release();
+  await new Promise(setImmediate);
+  assert.equal(signal.aborted,true);
+  assert.ok(c.requests.includes('assets/film/small/00.m4s'));
+  assert.ok(!c.requests.includes('assets/film/wide/01.m4s?v=night1'));
+  assert.equal(c.videos.length,1);
+  assert.equal(c.audio.currentTime,.25);
+  assert.deepEqual(c.seeks,[.25]);
+});
+
+test('MSE resumes at the song clock after a delayed fragment instead of playing stale frames',async ()=>{
+  let release;
+  const c=camera({mse:true,paused:false,hold(url) {
+    if (url.includes('01.m4s')) return new Promise(resolve=>{release=resolve});
+  }});
+  await new Promise(setImmediate);
+  const v=c.videos[0];
+  c.advance(1.98);
+  c.event(v,'waiting');
+  assert.ok(v.paused);
+  c.advance(1.2);
+  assert.equal(c.seeks.length,0);
+  release();
+  await new Promise(setImmediate);
+  assert.deepEqual(c.seeks,[c.audio.currentTime]);
+  c.decoded();
+  assert.ok(!v.paused);
+  assert.equal(c.videos.length,1);
+});
+
 test('MSE film supersedes a pending seek when a second scrub evicts its undecoded target',async ()=>{
   const c=camera({mse:true,paused:false});
   await new Promise(setImmediate);
@@ -457,11 +535,12 @@ test('both film playlists and their silent MP4 fragments cover all 6640 frames w
     const playlist=fs.readFileSync(path.join(dir,'index.m3u8'),'utf8');
     assert.match(playlist,/#EXT-X-MAP:URI="init\.mp4"/);
     assert.match(playlist,/#EXT-X-ENDLIST/);
-    const entries=[...playlist.matchAll(/#EXTINF:([\d.]+),\s+(\d+\.m4s)/g)];
+    const entries=[...playlist.matchAll(/#EXTINF:([\d.]+),\s+(\d+\.m4s)([^\r\n]*)/g)];
     assert.equal(entries.length,47);
     let clock=0;
-    for(const [index,[,length,name]] of entries.entries()) {
+    for(const [index,[,length,name,revision]] of entries.entries()) {
       assert.equal(name,String(index).padStart(2,'0')+'.m4s');
+      assert.equal(revision,index===1 || index===2 ? '?v=night1' : '');
       const bytes=fs.readFileSync(path.join(dir,name));
       assert.ok(bytes.includes('moof')&&bytes.includes('mdat'));
       const [a,b]=segmentTimes(bytes);

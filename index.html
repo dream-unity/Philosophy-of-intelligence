@@ -15,7 +15,7 @@
   <template id="entry-preload" data-online-only>
     <link rel="preload" as="script" href="src/entry-core.js?v=a5abd8accb05">
     <link rel="preload" as="script" href="src/training.js?v=96fe8a1da29d">
-    <link rel="preload" as="style" href="src/entry-base.css?v=a32c6f9672e2">
+    <link rel="preload" as="style" href="src/entry-base.css?v=5bf06a5a15c3">
     <link rel="preload" as="style" href="src/entry-practice.css?v=c313c8b3dff3">
     <link rel="preload" as="script" href="src/app.js?v=08c51d868851">
   </template>
@@ -89,7 +89,6 @@ body[data-view="journey"] .skip-link { display: none; }
 .portal-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100svh; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) max(12px, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px); }
 .site-music { width: min(292px, calc(100% - 24px)); min-height: 0; margin: 12px auto 0; }
 #site-music-panel { width: min(316px, 92vw); margin: 6px auto; }
-.portal-visual > #site-music-panel { align-self: center; flex-shrink: 0; margin-inline: 0; }
 #site-music-panel .site-music { width: 100%; margin: 0; }
 .music-player-window {
   position: relative; min-height: 80px; color: #392e20;
@@ -160,7 +159,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
   <template id="practice-base-style" data-local-assets data-packed="src/entry-base.css">
     <link rel="stylesheet" href="styles.css?v=ea95505f83bd">
     <link rel="stylesheet" href="src/training.css?v=ed1797f23180">
-    <link rel="stylesheet" href="src/landing.css?v=a060d4078c34">
+    <link rel="stylesheet" href="src/landing.css?v=33412dbdf484">
   </template>
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
@@ -188,11 +187,13 @@ body.pwa-offline #site-music-panel { display: none !important; }
   --fade: linear-gradient(black 86%, transparent);
   -webkit-mask-image:var(--fade);mask-image:var(--fade);
 }
-.coast-film,.coast-paper {transition:opacity .15s linear}
+.coast-film {transition:opacity .15s linear}
 .coast-frame.filming .coast-film {opacity:1}
-.coast-frame.filming .coast-paper {opacity:0}
+/* Keep the print solid until the moving frame covers it. Fading both
+   layers at once exposes the pale page in the middle of the transition. */
+.coast-frame.filming .coast-paper {opacity:0;transition:opacity .1s linear .15s}
 @media (prefers-reduced-motion:no-preference) {
-  .coast-frame.first-swell .coast-paper { animation:first-tide 2.8s ease-out both }
+  .coast-frame:is(.first-swell,.filming) .coast-paper { animation:first-tide 2.8s ease-out both }
   @keyframes first-tide {to {transform:scale(1.012); filter:brightness(1.035)}}
 }
 /* Reserve the engraving's space, but never paint a stretched thumbnail
@@ -456,7 +457,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
           let wanted = false, waiting = false, attempt = 0, watchdog, slowChecks = 0;
           let fallback = false, resume = null, restart = false;
-          let progress = 0;
+          let progress = 0, backupProbe = null;
           let seekTimer, lastSeek = -Infinity;
           let atTail = false, automaticRewind = 0, lastLabel, lastBusy, lastSecond;
           function update() {
@@ -480,10 +481,19 @@ body.pwa-offline #site-music-panel { display: none !important; }
             if (clock.textContent !== label) clock.textContent = label;
             seek.parentElement.style.setProperty('--position', (100 * t / seek.max) + '%');
           }
+          function cancelProbe() {
+            if (!backupProbe) return;
+            const probe = backupProbe;
+            backupProbe = null;
+            probe.onloadedmetadata = null;
+            probe.removeAttribute('src');
+            probe.load();
+          }
           function disarm() {
             clearTimeout(watchdog);
             watchdog = undefined;
             slowChecks = 0;
+            cancelProbe();
           }
           function stop(message = '') {
             ++attempt;
@@ -535,7 +545,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
             const token = attempt;
             const start = resume ?? audio.currentTime, buffered = bufferedThrough(), received = progress;
             const slow = /(^|-)2g$|3g$/.test(nav?.connection?.effectiveType);
-            const delay = fallback ? 6500 : slow ? 4200 : 2200;
+            const delay = fallback ? 6500 : backupProbe ? 3600 : slow ? 4200 : 2200;
             watchdog = setTimeout(() => {
               watchdog = undefined;
               if (token !== attempt || !wanted || document.hidden || audio.ended) return;
@@ -546,6 +556,18 @@ body.pwa-offline #site-music-panel { display: none !important; }
               } else if (audio.readyState < 3 && (bufferedThrough() > buffered + .1 || (progress > received && slowChecks === 0)) && ++slowChecks < 5) {
                 // Retain downloaded data while it grows. Bound the grace
                 // period in case the decoder never accepts its first sample.
+                watchClock();
+              } else if (!fallback && !backupProbe && audio.readyState === 0 &&
+                  audio.networkState === 2 && !nav?.connection?.saveData && typeof window.Audio === 'function') {
+                // A cold MP3 response can take longer than our stall check.
+                // Keep the original gesture and transfer alive until either
+                // header arrives. Only the real player ever calls play().
+                const probe = backupProbe = new window.Audio();
+                probe.preload = 'metadata';
+                probe.onloadedmetadata = () => {
+                  if (probe === backupProbe && wanted && !audio.readyState) recover();
+                };
+                probe.src = audio.dataset.src;
                 watchClock();
               } else recover();
             }, delay);
@@ -635,7 +657,10 @@ body.pwa-offline #site-music-panel { display: none !important; }
             applySeek();
           });
           seek.addEventListener('change', applySeek);
-          audio.addEventListener('loadedmetadata', applySeek);
+          audio.addEventListener('loadedmetadata', () => {
+            cancelProbe();
+            applySeek();
+          });
           function suppressRestart() {
             if (wanted || performance.now() >= automaticRewind) return false;
             audio.pause();
@@ -702,7 +727,11 @@ body.pwa-offline #site-music-panel { display: none !important; }
             else watchClock();
           }
           document.addEventListener('visibilitychange', restoreClock);
-          window.addEventListener('pageshow', restoreClock);
+          // The initial pageshow can arrive several seconds after a Play
+          // gesture. Only a restored page needs to reset its stall check.
+          window.addEventListener('pageshow', event => {
+            if (event.persisted) restoreClock();
+          });
           window.addEventListener('offline', () => {
             resume ??= audio.currentTime;
             restart = true;
@@ -822,6 +851,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
       function dispose() {
         if (!track) return;
         track.pending?.abort();
+        track.next?.controller.abort();
         clearTimeout(track.timer);
         if (track.url) URL.revokeObjectURL(track.url);
         track=null;
@@ -829,29 +859,121 @@ body.pwa-offline #site-music-panel { display: none !important; }
       function fallback(s) {
         if (s !== track) return;
         dispose();
-        sleep(true);
+        // Keep the opening movement uninterrupted during a bitrate probe.
+        if (frame.classList.contains('filming')) sleep(true);
+        else align=true;
         if (!small) { small=true; update(); }
         else if (!s.native && film.canPlayType('application/vnd.apple.mpegurl')) {
           openStream(true);
         } else stopped=true;
       }
-      // Load one segment at a time, only a short distance ahead of the song.
+      // Only the two newly rendered night segments need a fresh cache entry.
       // Each part starts on a keyframe with its original presentation time.
       async function readPart(s, file, controller) {
         if (!['small','wide'].includes(s.size) || !/^(?:init\.mp4|\d{2}\.m4s)$/.test(file)) throw Error('Invalid film asset');
-        const response = await fetch('assets/film/' + s.size + '/' + file, {
+        const revision = file==='01.m4s' || file==='02.m4s' ? '?v=night1' : '';
+        const response = await fetch('assets/film/' + s.size + '/' + file + revision, {
           signal:controller.signal, credentials:'same-origin', mode:'same-origin',
           cache:'force-cache', priority:'low', redirect:'error'
         });
         if (!response.ok) throw Error('Film unavailable');
-        return new Uint8Array(await response.arrayBuffer());
+        return response;
+      }
+      function interrupt(s) {
+        const controller=s.pending;
+        s.pending=null;
+        controller?.abort();
+        if (s.partial.has(s.loading)) {
+          // Drop any unfinished MP4 box before feeding another keyframe.
+          try { s.buffer.abort(); } catch {}
+          s.initialised=false;
+        }
+      }
+      // Feed complete chunks to MSE as they arrive, in order. Waiting for
+      // a full six-second transfer before decoding starves the opening shot.
+      async function appendPart(s,i,controller) {
+        const b=s.buffer;
+        const current=()=>s===track && s.pending===controller;
+        const write=chunk=>new Promise((resolve,reject)=>{
+          b.addEventListener('updateend',resolve,{once:true});
+          try { b.appendBuffer(chunk); }
+          catch(error) { b.removeEventListener('updateend',resolve);reject(error); }
+        });
+        let timer;
+        const refresh=()=>{
+          clearTimeout(timer);
+          timer=setTimeout(()=>controller.abort(),s.size==='wide'?4200:9800);
+        };
+        refresh();
+        try {
+          const request=s.next?.i===i ? s.next.response : readPart(s,filename(i),controller);
+          s.next=null;
+          const init=s.initialised ? null : readPart(s,'init.mp4',controller).then(r=>r.arrayBuffer());
+          const [response,header]=await Promise.all([request,init]);
+          if (!current()) return;
+          if (!response) throw Error('Missing film segment');
+          const reader=response.body?.getReader?.();
+          let block=new Uint8Array((header?.byteLength || 0) + 65536);
+          let n=0, total=0, firstBytes=0, sampleTime;
+          if (header) { block.set(new Uint8Array(header));n=header.byteLength; }
+          for (;;) {
+            const {value,done}=reader ? await reader.read() :
+              {value:new Uint8Array(await response.arrayBuffer()),done:true};
+            if (!current()) return;
+            refresh();
+            if (value?.length) {
+              total+=value.length;
+              if (!firstBytes) { firstBytes=total; sampleTime=performance.now(); }
+              if (n+value.length>block.length) {
+                const bigger=new Uint8Array(n+value.length);
+                bigger.set(block.subarray(0,n));block=bigger;
+              }
+              block.set(value,n);n+=value.length;
+            }
+            // The first response is a better speed probe than a stale 4G
+            // estimate. Select the lighter stream before showing any frames.
+            if (i===0 && !small && !s.initialised && total>=32768) {
+              const elapsed=performance.now()-sampleTime;
+              // Wide averages 170 kB/s. Allow for the cost of audio and
+              // each round trip, excluding the first packet from the sample.
+              if (elapsed>100 && total-firstBytes < elapsed*235) { fallback(s);return; }
+            }
+            if (n && (done || n>=49152)) {
+              s.partial.add(i);
+              await write(block.subarray(0,n));
+              if (!current()) return;
+              n=0;
+              s.initialised=true;
+              // Pipeline just the next request at the two-second join.
+              if (i===0 && engaged && animate() && !s.next && show() && !contains(b.buffered,2.10)) {
+                const controller=new AbortController();
+                const response=readPart(s,filename(1),controller).catch(()=>null);
+                s.next={i:1,controller,response};
+              }
+            }
+            if (done) break;
+          }
+          if (!total) throw Error('Empty film segment');
+          s.partial.delete(i);
+          s.pending=null;
+          s.errors=0;
+          fill(s);
+        } catch {
+          if (!current()) return;
+          interrupt(s);
+          if (!show()) return;
+          if (++s.errors>1 || (!small && i===part(position()))) { fallback(s);return; }
+          s.timer=setTimeout(()=>{s.timer=0;fill(s)},350);
+        } finally {
+          clearTimeout(timer);
+        }
       }
       function fill(s) {
         if (s !== track || !s.buffer || s.buffer.updating || s.pending || s.timer || !show()) return;
         const t=position(), b=s.buffer, current=part(t);
         let i=current;
         const ahead = !engaged || !animate() ? 0 : limited ? 9 : 15;
-        while (i<=end && contains(b.buffered,start(i)+.10)) i++;
+        while (i<=end && !s.partial.has(i) && contains(b.buffered,start(i)+.10)) i++;
         if (i>end || (i>current && start(i)>t+ahead)) return;
         // Keep the complete opening on disk in the browser cache, and a
         // bounded working set in the video decoder. Seek directly across gaps.
@@ -859,30 +981,11 @@ body.pwa-offline #site-music-panel { display: none !important; }
           b.remove(0,start(current-4));
           return;
         }
-        const controller = new AbortController();
+        if (s.next && s.next.i!==i) {s.next.controller.abort();s.next=null;}
+        const controller=s.next?.controller || new AbortController();
         s.pending=controller;
         s.loading=i;
-        const deadline=setTimeout(()=>controller.abort(),i===current && !small ? 3700 : 9800);
-        const bytes=readPart(s,filename(i),controller);
-        const init=s.initialised ? null : readPart(s,'init.mp4',controller);
-        Promise.all([init,bytes]).then(([header,body])=>{
-          if (s!==track || s.pending!==controller) return;
-          if (header) {
-            const together=new Uint8Array(header.length+body.length);
-            together.set(header); together.set(body,header.length);
-            b.appendBuffer(together);
-            s.initialised=true;
-          } else b.appendBuffer(body);
-          s.pending=null;
-          s.errors=0;
-        }).catch(()=>{
-          if (s!==track || s.pending!==controller) return;
-          controller.abort();
-          s.pending=null;
-          if (!show()) return;
-          if (++s.errors>1 || (!small && i===part(position()))) { fallback(s);return; }
-          s.timer=setTimeout(()=>{s.timer=0;fill(s)},350);
-        }).finally(()=>clearTimeout(deadline));
+        appendPart(s,i,controller);
       }
       function openStream(native=false) {
         if (!film) {
@@ -897,16 +1000,24 @@ body.pwa-offline #site-music-panel { display: none !important; }
           for (const name of ['loadedmetadata','loadeddata','canplay','seeked','playing']) {
             film.addEventListener(name,update);
           }
+          film.addEventListener('waiting',()=>{
+            if (!track?.buffer || !engaged || !animate() || film.seeking || align ||
+                !frame.classList.contains('filming') || contains(film.buffered,film.currentTime+.15)) return;
+            // A starved decoder must resume at the current lyric. It must
+            // not run stale frames for several seconds before jumping ahead.
+            sleep();
+            update();
+          });
           film.addEventListener('error',()=>{if (track && film.error) fallback(track);});
           frame.append(film);
         }
         const mime=small ? 'video/mp4; codecs="avc1.64001e"' : 'video/mp4; codecs="avc1.64001f"';
-        const s=track={size:small?'small':'wide',initialised:false,errors:0};
+        const s=track={size:small?'small':'wide',initialised:false,errors:0,partial:new Set()};
         film.preload='auto';
         if (native || !window.MediaSource?.isTypeSupported(mime)) {
           if (!film.canPlayType('application/vnd.apple.mpegurl')) {stopped=true;return;}
           s.native=true;
-          film.src='assets/film/'+s.size+'/index.m3u8';
+          film.src='assets/film/'+s.size+'/index.m3u8?v=night1';
           return;
         }
         const source=new MediaSource();
@@ -947,10 +1058,13 @@ body.pwa-offline #site-music-panel { display: none !important; }
         if (!s.native) {
           if (!s.buffer) return;
           if (s.pending && align && s.loading!==part(t) && !contains(s.buffer.buffered,t)) {
-            const pending=s.pending;s.pending=null;pending.abort();
+            interrupt(s);
           }
           fill(s);
           if (!contains(s.buffer.buffered,t)) return;
+          // Start with a short runway, even if the song has crossed a
+          // fragment boundary while waiting. Paused scrubs need one frame.
+          if (align && animate() && !contains(s.buffer.buffered,Math.min(t+.42,duration-.04))) return;
         }
         if (film.readyState<1) {
           if (s.native && animate()) run();
@@ -999,6 +1113,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           if (!track && !engaged && !limited && audio.readyState && show() && window.MediaSource) openStream();
         };
         button.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hint(); });
+        button.addEventListener('pointerdown',hint,{passive:true});
         button.addEventListener('focus',hint);
         function begin(){
           engaged=true;
@@ -1331,7 +1446,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
     <script src="src/model-view.js?v=ccdb16ecc73f"></script>
   </template>
   <template id="packed-practice" data-online-only>
-    <link rel="stylesheet" href="src/entry-base.css?v=a32c6f9672e2" data-slot="practice-base-style">
+    <link rel="stylesheet" href="src/entry-base.css?v=5bf06a5a15c3" data-slot="practice-base-style">
     <link rel="stylesheet" href="src/entry-practice.css?v=c313c8b3dff3" data-slot="practice-styles">
     <script src="src/entry-core.js?v=a5abd8accb05"></script>
   </template>
