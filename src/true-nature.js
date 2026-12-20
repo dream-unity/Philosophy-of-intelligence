@@ -156,7 +156,7 @@ function wash(c,x,y,w,h,color,alpha) {
 }
 function atmosphere(c,s,q) {
   const {t,storm,night,sun,shine,bass,chorus,ember,shadow}=s;
-  const irisLight=1-.68*s.flight;
+  const dawnLight=1-.68*s.flight;
   if(night>.001) {
     // Let the warm sea and engraved detail show through the cooler sky.
     const tint=c.createLinearGradient(0,0,0,598);
@@ -171,9 +171,9 @@ function atmosphere(c,s,q) {
   }
   wash(c,370+580*step(0,56,t),55,820,355,'#f4b35b',.29*sun);
   wash(c,1530,25,770,420,'#ca753c',.21*sun+.24*ember);
-  wash(c,X,Y,600,337,'#ffdd91',irisLight*.23*sun+.11*shine);
-  wash(c,X,150,388,268,'#fff5ce',irisLight*.13*sun+.3*shine);
-  // Rays fan out from the iris through the copperplate sky. Accent the gold
+  wash(c,X,Y,600,337,'#ffdd91',dawnLight*.23*sun+.11*shine);
+  wash(c,X,150,388,268,'#fff5ce',dawnLight*.13*sun+.3*shine);
+  // Rays fan out from the opening through the copperplate sky. Accent the gold
   // linework with the music, keeping the broad washes slow and continuous.
   const strength=(.17*sun+.3*shine+.23*s.dawn)*(1-.8*s.oceanSky)*(1-.77*s.flight);
   c.save(); c.translate(X,Y);
@@ -1096,7 +1096,7 @@ function dial(c,s) {
     const a=span(t,8.7,14.5,36,43);
     wash(c,0,0,37,28,'#dba149',.37*a+.29*star);
     if(star) {
-      // A glint travels in from the shore and pauses in the iris.
+      // A glint travels in from the shore and pauses in the opening.
       const u=step(15.4,18.78,t), px=mix(-209,-3,u);
       wash(c,px,0,57,7,'#ffe394',star*.94);
       spark(c,px,-1,13*star,pearl,star);
@@ -1140,29 +1140,17 @@ function dial(c,s) {
     line(c,'#537e80',3.5,.47*echo);line(c,pearl,1.8,echo);
   }
   if(mirror) {
-    // A reflection seen in strips of moving water. Each strip refracts
-    // the one above it, then flattens back into the path of light.
-    const u=step(49.08,53.46,t);
-    c.save(); c.translate(0,121+19*u+3*sin(t*1.85));
-    c.scale(1.17,.81-.6*u);
-    for(let j=-6;j<=6;j++) {
-      const y=j*3, x=sin(t*2.23+j*.86)*(2.2+u*14);
-      const w=48*(1-(y/20)**2);
-      c.beginPath();c.moveTo(x-w,y);c.lineTo(x+w,y);
-      line(c,cream,3.4,mirror*.89);
-      if(abs(j)<=5){
-        const r=sqrt(256-y*y);
-        c.beginPath(); c.moveTo(x-r,y);c.lineTo(x+r,y);
-        line(c,'#406766',2.9,mirror*.88);
-        if(abs(j)<=2) {
-          const p=sqrt(64-y*y);
-          c.beginPath(); c.moveTo(x-p,y);c.lineTo(x+p,y);
-          line(c,ink,3,mirror);
-        }
-      }
-      disc(c,x-w,y,1.8,wood,mirror);disc(c,x+w,y,1.8,wood,mirror);
+    // The eagle crosses its own reflection. The water opens into a
+    // narrow golden path in the wake of the outward turn.
+    const u=step(46.99,53.46,t);
+    c.save();c.translate(0,132+17*u);
+    for(let j=0;j<12;j++){
+      const y=j*3.7,x=sin(t*2.23+j*.86)*(2.2+u*14);
+      const w=(24+4*j)*(1-.61*u);
+      c.beginPath();c.moveTo(x-w,y);c.lineTo(x+w,y+sin(j+t*4));
+      line(c,j%3?cream:gilt,1.85,mirror*.76);
     }
-    disc(c,4,4,3.5,pearl,mirror); c.restore();
+    c.restore();
   }
   if(core) {
     const u=step(49.08,53.28,t), y=u*151, x=10*sin(tau*u);
@@ -1712,7 +1700,7 @@ function fronds(c,s) {
 }
 
 // Low moss follows the rock ledges. The ripple of opening capsules
-// passes into the fine singing lines, then reaches the fracture in the eye.
+// passes into the fine singing lines, then reaches the fracture in the aperture.
 const mossSong=(()=>{
   const ledges=[462,465,474,481,478,491,504,510,497,518,547,533,548];
   const cushions=[];
@@ -1914,7 +1902,7 @@ function skiff(c,s) {
 }
 
 // Two filaments from opposite shores find the same frequency. The final
-// note closes the paths into the bright pupil, then folds into the wings.
+// note closes the paths into the central opening, then folds into the wings.
 function tuning(c,s) {
   const {t,drift,ember,hum,air}=s;
   const converge=step(212.46,218.17,t);
@@ -1954,8 +1942,8 @@ function passage(c,s) {
   goldSeams(c,s);
   skiff(c,s);
   tuning(c,s);
-  // One spark sinks from the pupil at the first call. The wind-borne
-  // seed comes to rest on the opposite lid as the singer answers it.
+  // One spark sinks from the opening at the first call. The wind-borne
+  // seed comes to rest on the upper rim as the singer answers it.
   const root=span(t,260.35,261.56,263.1,265.15);
   if(root) {
     const depth=step(260.35,261.56,t);
@@ -2733,7 +2721,7 @@ const innerValley=(()=>{
     [[-194,67],[-163,54],[-107,67],[-92,64],[-59,80],[-38,82],[-6,103],[13,112],[-17,118],[-27,129],[17,144],[1,158],[0,178],[-194,180]],
     [[-1,78],[36,79],[69,64],[94,66],[130,43],[194,49],[194,179],[23,179],[33,153],[32,138],[-5,128],[8,119],[40,112],[29,99],[0,90]]
   ];
-  // Each plate has a local origin at the centre of the eye.
+  // Each plate has a local origin at the centre of the aperture.
   function engrave(index) {
     const slope=ridges[index], upper=index<3;
     const paper=document.createElement('canvas');
@@ -2834,7 +2822,7 @@ const innerValley=(()=>{
     c.save();c.translate(X,Y);
     c.save();
     c.beginPath();c.arc(0,0,167.5,0,tau);c.clip();
-    // Contour around the original brass wells and the iris. All parts
+    // Contour around the original brass wells and the opening. All parts
     // of the landscape are behind the mechanism, including drifting mist.
     c.beginPath();
     for(const sign of [-1,1]){
@@ -2927,9 +2915,9 @@ const innerValley=(()=>{
   };
 })();
 
-// A shoal breaks the surface, divides at the eye and banks in the wake
+// A shoal breaks the surface, divides at the aperture and banks in the wake
 // of the whale. Distance from the picture plane controls foreshortening,
-// shadow, visibility through the eye and the size of each moving fin.
+// shadow, visibility through the aperture and the size of each moving fin.
 const shoal=(()=>{
   const spring=[
     // time, projected position, depth (positive toward us)
@@ -3090,7 +3078,7 @@ const shoal=(()=>{
   };
 })();
 
-// On "the same", two currents assemble an orrery around the eye. A large
+// On "the same", two currents assemble an orrery around the aperture. A large
 // orbit on the far side and a smaller, near orbit share an apparent altitude
 // just once. All geometry, including the shadow, follows the recorded time.
 function armillary(c,s,q) {
@@ -3276,7 +3264,7 @@ function armillary(c,s,q) {
   c.restore();
 }
 
-// On the last, bare vocal a single tree grows out of the two eyelids.
+// On the last, bare vocal a single tree grows out of the central opening.
 // Distances along the grain determine *when* the cambium arrives. Forks
 // remain attached through the wind load, including after a backwards seek.
 const codaTree=(()=>{

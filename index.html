@@ -167,14 +167,19 @@ body.pwa-offline #site-music-panel { display: none !important; }
     linear-gradient(to right,black 31%,transparent 37.4%,transparent 62.6%,black 69%);
   -webkit-mask-image: var(--paper); mask-image: var(--paper);
 }
-/* Preserve the original pen lines. A soft paper wash covers only the eye,
-   including its animated iris. Coordinates are relative to the 1819 x 676 frame. */
-.coast-frame::after {
-  content: ""; position: absolute; pointer-events: none;
-  left: 49.945%; top: 37.426%; width: 5.39%; aspect-ratio: 98 / 60;
-  transform: translate(-50%,-50%);
-  background: radial-gradient(ellipse closest-side, #efdfc565, #efdfc543 52%, transparent);
+/* The central opening has the same engraved horizon as the side wells.
+   The opaque paper under it remains in place even during image fallback. */
+.coast-aperture {
+  position:absolute; left:49.955%; top:37.35%; width:4.77%; aspect-ratio:1;
+  transform:translate(-50%,-50%); border-radius:50%; overflow:hidden;
+  background:#f5e8cf; box-shadow:inset 0 0 0 .65px #765b37;
 }
+.coast-aperture::before {
+  content:""; position:absolute; inset:0;
+  background:var(--print) no-repeat 71.35% 25.08% / 1173.55% 558.06%;
+  opacity:.65;
+}
+.coast-aperture svg { position:absolute; inset:0; width:100%; height:100%; }
 .coast-grain {
   position: absolute; inset: 0; pointer-events: none;
 }
@@ -350,9 +355,17 @@ body.pwa-offline #site-music-panel { display: none !important; }
         <div class="coast-scene">
           <div class="coast-frame">
             <template id="coast-images">
-              <img class="coast-print" loading="lazy" src="assets/coast-1819.webp?v=47d23ac20415" width="1819" height="865" alt="An engraved eye on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
-              <img class="coast-print" loading="lazy" src="assets/coast-858.webp?v=7d07136b0cca" width="1819" height="865" alt="An engraved eye on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
+              <img class="coast-print" loading="lazy" src="assets/coast-1819.webp?v=47d23ac20415" width="1819" height="865" alt="An eagle framed by engraved circles on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
+              <img class="coast-print" loading="lazy" src="assets/coast-858.webp?v=7d07136b0cca" width="1819" height="865" alt="An eagle framed by engraved circles on the ocean horizon between a mountain waterfall and a breaking wave" fetchpriority="high" draggable="false">
             </template>
+            <span class="coast-aperture" aria-hidden="true">
+              <svg viewBox="-44 -44 88 88" fill="#503823" stroke="#352719" stroke-width=".55">
+                <path d="M0 5 L-5 9 -4 11 0 12 5 10 4 8Z" fill="#f9e7c4"/>
+                <path d="M0 0 Q-10 -4 -16 -3 L-30 -8 -26 -5 -33 -6 -27 -3 -33 -3 -26 -1 -32 0 -23 1 -28 3 -19 3 Q-10 6 -4 4 L-2 8 2 8 4 4 Q11 5 19 2 L29 1 23 0 33 -3 26 -3 34 -6 27 -5 33 -9 25 -7 30 -11 16 -4 Q10 -6 0 0Z"/>
+                <path d="M-3 0 Q-3 -5 1 -5 Q4 -5 4 -2 L2 1 0 3Z" fill="#fff4d8"/>
+                <path d="M-1 -2 L3 -2 1 1Z" fill="#c29149"/>
+              </svg>
+            </span>
             <script>
               (() => {
                 const slot = document.getElementById('coast-images');
@@ -365,7 +378,8 @@ body.pwa-offline #site-music-panel { display: none !important; }
                 grain.className = 'coast-grain';
                 grain.setAttribute('aria-hidden','true');
                 // Reuse the decoded print, including the small-screen fallback.
-                const texture = () => grain.style.setProperty('--print', 'url("' + image.currentSrc + '")');
+                const frame = slot.parentElement;
+                const texture = () => frame.style.setProperty('--print', 'url("' + image.currentSrc + '")');
                 image.addEventListener('load', texture, {once:true});
                 slot.replaceWith(image, grain);
                 if (image.naturalWidth) texture();
@@ -559,7 +573,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         observer.observe(panel);
       })();
     </script><template id="nature-motion" data-online-only>
-      <script src="src/true-nature.js?v=43d22b8291f0"></script>
+      <script src="src/true-nature.js?v=70d905e2bfd0"></script>
     </template><script data-online-only>
 (() => {
 'use strict';
@@ -900,47 +914,344 @@ function makeAirPair(print) {
   };
 }
 
-// The iris follows specific objects as they cross the plate. Keep both
-// eyelids fixed to the original engraving and let them occlude the iris.
-function makeGaze(print) {
-  const {cos,sin,min,max,PI,exp}=Math;
-  const scale=print.naturalWidth/1819;
-  const eye=new Path2D('M869 252 Q909 222 948 252 Q908 295 869 252 Z');
-  const points=[
-    [0,0,0],[1.32,4,-1],[4.13,4,-1],[6.72,1,-2],[10.4,-4,-2],
-    [13.11,-6,1],[15.75,-5,2],[17.24,0,0],[20.8,0,0],[22.22,-4,1],
-    [25.64,-4,1],[27.22,6,-1],[30.31,5,-1],[32.5,0,-2],[34.15,-6,1],
-    [40,-5,2],[45.64,0,2],[49.08,0,0],[52.6,0,2],[56.24,0,0],
-    [63.56,-2,-2],[70.11,-5,0],[77.21,5,-1],[84.53,0,2],[92.35,3,0],
-    [99,0,0],[106,6,-2],[110,6,-2],[113.5,-6,1],[120,-5,1],[130,0,0],
-    [141,0,-2],[146,1,-2],[149,-4,1],[153,0,-2],[157,5,0],
-    [164,5,-1],[169,1,-2],[177,-6,0],[183,-6,2],[190,4,1],
-    [199,-1,0],[205.55,-5,2],[208,-4,2],[210,4,1],[217,0,0],
-    [225,4,-1],[234.58,0,-2],[241,-4,0],[254,0,0],[259,5,-1],
-    [265.15,0,-1],[269.03,0,0],[276.64,0,0]
+// Sea eagle. All flight paths use media seconds. Each row gives the centre of
+// the shoulders, image scale, heading, roll, elevation and swept-wing fraction.
+// Crossing the rim is a separate event from lifting or turning a wing.
+const seaEagle=(()=>{
+  const {min,max,abs,hypot,sin,cos,PI}=Math;
+  const rad=PI/180, tau=PI*2, ink='#33251a', paper='#fff4d8', shade='#69482c';
+  const unit=x=>min(1,max(0,x));
+  const ease=x=>unit(x)**2*(3-2*unit(x));
+  const step=(a,b,t)=>ease((t-a)/(b-a));
+  const mix=(a,b,t)=>a+(b-a)*t;
+  // First guitar phrase, swell and reflection, valley, moonlit pine,
+  // diving with the second tide, then release through the winged ring.
+  const flights=[
+    {through:3.765, beats:[[.12,1.37,.56],[1.71,2.97,.76],[3.85,5.54,1],[6.6,7.94,.56],[9.61,10.88,.69]],
+     path:[
+       [0,909,252,.121,0,-3,19,0],
+       [1.32,904,251,.145,-7,-12,16,.05],
+       [2.53,911,247,.185,7,9,19,.1],
+       [3.31,912,252,.235,1,5,21,.64],
+       [3.765,909,256,.276,0,0,20,.91],
+       [4.21,905,250,.336,-6,-7,22,.52],
+       [5.55,894,223,.586,-9,-10,26,.04],
+       [7.38,940,205,.87,19,16,28,0],
+       [8.74,1106,245,1.04,41,29,19,.14],
+       [10.12,1447,237,.84,58,-8,24,.06],
+       [11.97,2076,20,.54,68,-34,34,0]]},
+    {reflect:true,beats:[[40.3,41.84,.76],[42.38,43.61,.91],[46.76,48.2,1],[48.62,49.99,.74]],
+     path:[
+       [39.85,-240,205,.26,67,-24,29,.14],
+       [42.99,414,287,.4,61,19,22,.02],
+       [44.55,693,337,.52,38,16,10,.19],
+       [45.62,844,346,.61,21,-4,8,.08],
+       [46.99,1038,316,.7,34,-13,18,0],
+       [49.08,1392,140,.54,56,-25,36,.09],
+       [50.89,1795,-166,.34,40,-37,42,.05]]},
+    {through:89.517,fade:1.3,beats:[[87,88.56,.61],[89.6,91.31,.91],[93.51,94.98,1],[95.55,96.82,.72]],
+     path:[
+       [86.55,921,237,.04,-12,-32,30,0],
+       [88.07,909,251,.14,-9,-24,16,.04],
+       [89.25,907,253,.216,-7,-10,11,.65],
+       [89.517,906,256,.25,-9,-8,13,.85],
+       [90.38,868,288,.39,-27,-33,14,.16],
+       [91.88,720,342,.71,-41,-42,15,.04],
+       [93.047,549,288,.8,-46,3,21,.13],
+       [94.39,359,162,.67,-40,27,34,0],
+       [96.58,62,-208,.38,-37,41,46,.03]]},
+    {moon:true,beats:[[105.2,106.61,.43],[111.42,112.93,.65],[116.82,118.11,.55]],
+     path:[
+       [104.2,1937,132,.12,-72,-13,26,.06],
+       [107.17,1461,74,.2,-62,17,20,0],
+       [109.31,1255,99,.24,-53,-12,19,0],
+       [112.74,707,76,.285,-69,-16,30,.08],
+       [115.96,297,235,.39,-54,-23,12,.03],
+       [118.66,-214,169,.46,-62,39,25,.17]]},
+    {reflect:true,beats:[[179.7,181.1,.6],[185.39,187.08,1],[187.27,188.77,.96]],
+     path:[
+       [178.7,1984,-89,.39,-56,-26,11,.32],
+       [181.22,1402,157,.49,-42,-21,14,.18],
+       [183.54,1112,345,.64,-25,-26,9,.29],
+       [184.73,920,367,.74,-33,1,7,.08],
+       [186.13,649,281,.91,-54,22,23,.02],
+       [188.25,296,107,.65,-50,35,34,.04],
+       [190.5,-201,-91,.29,-34,19,24,.15]]},
+    {through:252.327,fade:1.55,beats:[[248.01,249.5,.6],[250.1,251.57,.67],[252.37,254.1,.94],[255.79,257.44,1],[258.71,260.23,.47]],
+     path:[
+       [247.38,905,260,.036,7,16,21,0],
+       [249.38,916,246,.116,9,13,19,0],
+       [250.94,909,249,.164,-5,-10,22,0],
+       [251.98,909,254,.214,-2,0,21,.58],
+       [252.327,909,256,.26,0,0,19,.9],
+       [253.4,900,260,.46,-5,-6,20,.07],
+       [254.73,880,299,.85,-13,-19,18,.1],
+       [255.87,901,269,1.09,6,2,24,.13],
+       [257.05,962,179,1.26,16,14,29,0],
+       [258.75,1116,61,.93,33,18,37,0],
+       [260.86,1448,-237,.46,52,32,42,.04]]},
+    {fade:2.4,beats:[[270.21,271.72,.48],[272.36,273.67,.53]],
+     path:[[269.03,900,250,.024,14,19,19,0],[271.59,915,255,.079,7,8,20,0],
+       [273.69,909,252,.12,-3,-4,19,0],[276.67,909,252,.121,0,-3,19,0]]}
   ];
-  function smooth(x){x=min(1,max(0,x));return x*x*(3-2*x);}
-  return function gaze(c,t,gust,q) {
-    if(!t)return;
-    let i=1;
-    while(i<points.length-1 && t>points[i][0])i++;
-    const a=points[i-1], b=points[i], u=smooth((t-a[0])/(b[0]-a[0]));
-    const shift=a[1]+(b[1]-a[1])*u, y=a[2]+(b[2]-a[2])*u;
-    const x=908.6+shift+.48*sin(2.35*t);
-    const pupil=8.7+.4*sin(t*2.1)+.85*sin(t*.62)+.45*cos(.27*t);
-    const focus=1-exp(-3.2*t);
-    c.save();
-    c.clip(eye);
-    c.globalAlpha=focus;
-    c.fillStyle='#e7d9c1';
-    c.fillRect(885,230,47,47);
-    c.beginPath();c.arc(x,254+y,20.96,0,2*PI);c.clip();
-    c.drawImage(print,887.5*scale,233*scale,42*scale,42*scale,x-21,233+y,42,42);
-    c.fillStyle='#48392c';
-    c.beginPath();c.arc(x,254+y,pupil,0,PI*2);c.fill();
-    c.fillStyle='#fff9e5';
-    c.beginPath();c.arc(x-5+.92*sin(1.4*t),249+y*.5,1.64,0,2*PI);c.fill();
+  function track(rows,t){
+    let j=0;
+    while(j<rows.length-2&&rows[j+1][0]<t)j++;
+    const a=rows[max(0,j-1)],b=rows[j],c=rows[j+1],d=rows[min(rows.length-1,j+2)];
+    const dt=c[0]-b[0],u=unit((t-b[0])/dt),v=1-u;
+    // Limit each tangent at changes of direction to prevent overshoot
+    // through the frame on short glides between two longer phrases.
+    return k=>{
+      const m=(c[k]-b[k])/dt;
+      const tangent=n=>m*n<=0?0:2*m*n/(m+n);
+      const left=j?tangent((b[k]-a[k])/(b[0]-a[0])):m;
+      const right=c===d?m:tangent((d[k]-c[k])/(d[0]-c[0]));
+      return mix(b[k],c[k],ease(u))+dt*u*v*(v*left-u*right);
+    };
+  }
+  // Upstroke, late wrist extension, fast power stroke and a long recovery.
+  function stroke(beats,t){
+    let lift=0;
+    for(const [from,to,amount] of beats){
+      if(t<from || t>to)continue;
+      const u=(t-from)/(to-from);
+      lift+=amount*(.88*step(0,.31,u)-1.58*step(.31,.65,u)+.7*step(.65,1,u));
+    }
+    return lift;
+  }
+  // Only individual vanes are cached. Every quill is carried in 3D by
+  // the wrist or ulna, with delayed flex and changing projected length.
+  let plate;
+  function engrave(){
+    const a=document.createElement('canvas');a.width=196;a.height=4*48;
+    const g=a.getContext('2d');
+    for(let row=0;row<4;row++){
+      g.save();g.translate(4,24+48*row);
+      const light=row===3;
+      g.beginPath();g.moveTo(0,0);
+      g.bezierCurveTo(32,-17,94,-24,147,-14);
+      g.quadraticCurveTo(183,-9,186,-3);
+      g.bezierCurveTo(183,8,142,22,68,16);g.quadraticCurveTo(25,14,0,0);
+      const grad=g.createLinearGradient(0,-17,0,17);
+      const colors=[['#ae8958','#694730','#422e22'],['#987448','#4d3524','#30241c'],
+        ['#c69860','#7b5030','#493020'],['#fffbed','#e8d7b5','#ae8659']][row];
+      colors.forEach((col,j)=>grad.addColorStop(j/2,col));
+      g.fillStyle=grad;g.fill();g.lineWidth=2.15;g.strokeStyle=ink;g.stroke();g.clip();
+      for(const sign of [-1,1]){
+        g.beginPath();
+        for(let i=0;i<40;i++){
+          const x=4.6*i;
+          g.moveTo(x,-x*.014);
+          g.quadraticCurveTo(x+12,sign*4,x+31,sign*23);
+        }
+        g.lineWidth=1;g.strokeStyle=light?'#99633388':sign>0?'#251707a6':'#ffe2a572';g.stroke();
+      }
+      g.lineWidth=1.4;g.strokeStyle=light?shade:paper;
+      g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(102,3,181,-3);g.stroke();g.restore();
+    }
+    return a;
+  }
+  function quill(c,row,a,b,w){
+    const dx=b[0]-a[0],dy=b[1]-a[1],length=hypot(dx,dy);
+    if(length<1)return;
+    const k=w/36/length;
+    c.save();c.transform(dx/186,dy/186,-dy*k,dx*k,a[0],a[1]);
+    c.drawImage(plate,0,row*48,196,48,-4,-24,196,48);c.restore();
+  }
+  function line(c,color,w){c.lineWidth=w;c.strokeStyle=color;c.stroke();}
+  function paint(c,col,w=1.35){c.fillStyle=col;c.fill();if(w)line(c,ink,w);}
+  function ellipse(c,x,y,rx,ry,col,w=0){
+    c.beginPath();c.ellipse(x,y,rx,ry,0,0,tau);paint(c,col,w);
+  }
+  function outline(c,points){
+    c.beginPath(); for(const p of points)c.lineTo(p[0],p[1]);c.closePath();
+  }
+  // White nape, swept brow and recurved upper mandible. The head steadies
+  // against the bank while the breast and primaries roll into the turn.
+  function head(c,point,yaw,bank){
+    const [x,y,f]=point(0,-8,54);
+    c.save(); c.translate(x,y); c.scale(f,f);c.rotate(-bank*.21);
+    const profile=unit(abs(yaw)*1.44), turn=yaw<0?-profile:profile;
+    c.beginPath();c.moveTo(-19,0);
+    c.bezierCurveTo(-19,-13,-11,-20.5,0,-20.5);
+    c.bezierCurveTo(11,-20.5,19,-13,19,0);
+    c.lineTo(20-4*turn,10);c.lineTo(15,7);c.lineTo(14-3*turn,17);c.lineTo(9,12);
+    c.lineTo(6-3*turn,21);c.lineTo(0,17);c.lineTo(-6-3*turn,21);c.lineTo(-9,12);
+    c.lineTo(-14-3*turn,17);c.lineTo(-15,7);c.lineTo(-20-4*turn,10);c.closePath();
+    const neck=c.createLinearGradient(-16,11,10,-18);
+    neck.addColorStop(0,'#c09f73');neck.addColorStop(.54,paper);neck.addColorStop(1,'#fffdf0');
+    paint(c,neck,1.65);
+    c.beginPath();
+    for(let j=0;j<9;j++){
+      const a=-14+j*3.25;
+      c.moveTo(a,4+sin(j*31));c.quadraticCurveTo(a-2*turn,10,a-6*turn,12+3*cos(j*66));
+    }
+    line(c,'#9a7857',.9);
+    for(const d of [-1,1]){
+      const visible=1-step(.3,.71,d*turn);
+      if(!visible)continue;
+      c.save();c.translate(d*(9.3-3.6*profile)+turn*11,-5);
+      c.scale(visible,1);
+      const x=0,y=0;
+      c.beginPath();c.moveTo(x-6*d,y+1);c.lineTo(x+7*d,y-3);c.lineTo(x+2*d,y+3);c.closePath();paint(c,ink,.4);
+      ellipse(c,x,y+.9,2.35,2.2,'#d59938');ellipse(c,x+.58,y+.7,1.37,1.45,ink);
+      c.beginPath();c.moveTo(x-6*d,y-.3);c.lineTo(x+8*d,y-4.5);line(c,shade,1.4);
+      c.restore();
+    }
+    c.translate(14*turn,0);if(turn<0)c.scale(-1,1);
+    c.beginPath();c.moveTo(-6,4);c.quadraticCurveTo(0,17,6+6*profile,5+5*profile);
+    c.lineTo(5,3);c.closePath();paint(c,'#b67928');
+    c.beginPath();c.moveTo(-7,4);c.quadraticCurveTo(-3,-6,5,-2);
+    c.quadraticCurveTo(10+12*profile,3,13*profile,13);
+    c.quadraticCurveTo(11*profile,6,-7,4);paint(c,'#e9ac43');
+    ellipse(c,2,1.5,1.3,.75,ink);
+    c.beginPath();c.moveTo(1,0);c.quadraticCurveTo(5+9*profile,2,2+12*profile,6);line(c,paper,1);
     c.restore();
+  }
+  function draw(c,flight,k,t,q){
+    const yaw=rad*k(4),bank=rad*k(5),elev=rad*k(6),fold=k(7),size=k(3);
+    const cy=cos(yaw),sy=sin(yaw),cb=cos(bank),sb=sin(bank),ce=cos(elev),se=sin(elev);
+    const project=(x,y,z)=>{
+      const X=x*cb-y*sb,Y=y*cb+x*sb;
+      const Z=z*cy-X*sy;
+      const f=920/(920-size*(Z*ce+Y*se));
+      return [(X*cy+z*sy)*f,(Y*ce-Z*se)*f,f];
+    };
+    const small=size<.27;
+    const large=size>.41&&q>.35;
+    const near=yaw>=0?-1:1;
+    // The rim catches the passing shadow, which diffuses with distance.
+    const gap=t-flight.through;
+    if(gap>0 && gap<1.85){
+      c.save();c.translate((909-k(1))/size,(252-k(2))/size);
+      c.beginPath();c.arc(0,0,71/size,0,tau);c.arc(0,0,43/size,0,tau,true);c.clip();
+      c.translate((k(1)-909)/size,(k(2)-252)/size+21+gap*34);
+      c.rotate(bank);c.scale(1,.26+gap*.19);
+      const span=245-156*fold;
+      const shadow=c.createRadialGradient(0,0,0,0,0,span);
+      shadow.addColorStop(0,'#422710');shadow.addColorStop(1,'#42271000');
+      c.globalAlpha=.43*step(0,.31,gap)*(1-step(.47,1.85,gap));
+      c.fillStyle=shadow;c.fillRect(-span,-span,2*span,2*span);c.restore();
+    }
+    // A fan-shaped tail corrects the bank before the head turns.
+    const rudder=sin(bank)*17, spread=1-.6*fold+.12*cos(t*1.7);
+    for(let i=-4;i<=4;i++){
+      const u=i/4;
+      quill(c,3,project(9*u,0,-42),project(rudder+42*u*spread,-7-8*u*u,-132+17*u*u),22);
+    }
+    const wake=flight.reflect && k(2)>262 ? [] : null;
+    function wing(d){
+      const time=t-d*.05*sb;
+      const lift=stroke(flight.beats,time),hand=stroke(flight.beats,time-.115),tip=stroke(flight.beats,time-.21);
+      const trim=.044*sin(t*2.3+d*.61)+.09*sb*d;
+      const shoulder=-.09-.71*lift+trim, wrist=-.04-.77*hand+trim;
+      const finger=-.055-.84*tip-.1*hand+trim;
+      const elbowX=21+59*cos(shoulder)*(1-fold*.55),elbowY=59*sin(shoulder);
+      const wristX=elbowX+61*cos(wrist)*(1-.83*fold),wristY=elbowY+61*sin(wrist);
+      const wristZ=21-86*fold;
+      const root=project(d*13,-8,13),elbow=project(d*elbowX,elbowY,-6-43*fold);
+      const end=project(d*wristX,wristY,wristZ);
+      function arm(u,chord=0){
+        const v=unit(2*u),w=unit(2*u-1);
+        return project(d*(mix(13,elbowX,v)+(wristX-elbowX)*w+chord*7),
+          mix(-8,elbowY,v)+(wristY-elbowY)*w+chord*(14+lift*7),
+          mix(13,-6-43*fold,v)+(wristZ+6+43*fold)*w-chord*(82+20*w));
+      }
+      function fingerTip(j,amount=1){
+        const u=j/9,reach=[102,119,128,130,124,115,101,82,62,42][j];
+        const a=finger+.036*j-.22+.035*sin(t*3+j*.86);
+        return project(d*(wristX+amount*reach*cos(a)*(1-.91*fold)),
+          wristY+amount*(reach*sin(a)+8*u),
+          wristZ-amount*(u*127-12+fold*(130-82*u)));
+      }
+      if(wake)wake.push([root,elbow,end,fingerTip(2),fingerTip(7),arm(1,1),arm(.5,1),arm(0,1)]);
+      outline(c,[root,elbow,end,fingerTip(1,.58),fingerTip(5,.62),fingerTip(9,.88),arm(1,.9),arm(.5,.85),arm(0,.81)]);
+      paint(c,'#503823');
+      for(let j=9;j>=0;j--){
+        const a=arm(1-.13*j/9,.55*j/9);
+        quill(c,1,a,fingerTip(j),(j<3?16:21)*(1-.42*fold));
+      }
+      const count=small?8:13;
+      for(let j=count;j>=0;j--){
+        const u=j/count;
+        quill(c,0,arm(u,.02),arm(u,.93+.12*sin(PI*u)),small?28:19);
+      }
+      // Overlapping coverts hide the roots of the long flight feathers.
+      for(let j=8;j>=0;j--)quill(c,0,arm(.96,.36*j/8),fingerTip(j,.53),18);
+      for(let j=10;j>=0;j--)quill(c,2,arm(j/10),arm(j/10,.61),22);
+      if(large){
+        for(let j=12;j>=0;j--)quill(c,0,arm(j/12),arm(j/12,.33),16);
+      }
+      c.beginPath();c.moveTo(root[0],root[1]);
+      c.quadraticCurveTo((root[0]+elbow[0])/2,root[1]-6,elbow[0],elbow[1]);
+      c.quadraticCurveTo((elbow[0]+end[0])/2,end[1]-7,end[0],end[1]);
+      line(c,ink,6.8);line(c,'#bb935a',3.6);line(c,paper,1.08);
+    }
+    wing(-near);
+    const hip=project(0,3,-72),nape=project(0,-5,29);
+    const reach=hypot(nape[0]-hip[0],nape[1]-hip[1]);
+    c.save();c.translate(nape[0],nape[1]);
+    c.rotate(Math.atan2(hip[1]-nape[1],hip[0]-nape[0])-PI/2);
+    const belly=c.createLinearGradient(-28,0,27,0);
+    belly.addColorStop(0,'#39291e');belly.addColorStop(.49,'#86603d');belly.addColorStop(1,ink);
+    c.beginPath();c.moveTo(-18,-9);c.bezierCurveTo(-39,7,-24,reach,-8,reach+8);
+    c.lineTo(10,reach+8);c.bezierCurveTo(27,reach,35,3,18,-9);c.closePath();
+    paint(c,belly,1.8);c.clip();
+    if(!small){
+      c.beginPath();
+      for(let r=0;r<8;r++)for(let j=-4;j<=4;j++){
+        const x=j*6+(r%2)*3,y=r*(reach+1)/8;
+        c.moveTo(x-3,y);c.quadraticCurveTo(x-1,y+8,x+3,y+.5);
+      }
+      line(c,'#d8b37b',.85);
+    }
+    c.restore();
+    wing(near);
+    head(c,project,yaw,bank);
+    // Broken reflection of the actual wing pose in alternating wavelets.
+    if(wake){
+      const y=k(2);
+      c.save();c.translate(0,(414+.42*(380-y)-y)/size);c.scale(1,-.37);
+      c.beginPath();
+      for(let i=-13;i<14;i++)c.rect(-360,16*i+4*sin(t*4+i),720,7+2*cos(i*2.4+t));
+      c.clip();c.globalAlpha=.34*step(262,347,y);
+      for(const side of wake){
+        outline(c,side.map(([x,y])=>[x+7*sin(y*.1+t*5),y]));paint(c,shade,0);
+      }
+      ellipse(c,0,0,28,34,shade);c.restore();
+    }
+  }
+  return function eagle(c,t,q,windTime){
+    let flight;
+    for(const f of flights){
+      if(t>=f.path[0][0]&&t<=f.path[f.path.length-1][0]){flight=f;break;}
+    }
+    if(!flight)return;
+    if(!plate)plate=engrave();
+    const k=track(flight.path,t);
+    const a=flight.fade?step(flight.path[0][0],flight.path[0][0]+flight.fade,t):1;
+    const x=k(1),y=k(2),z=k(3);
+    c.save();
+    // The folded span fits within the bore at the instant the shoulders
+    // cross the brass. Only the distant silhouette is masked by the lip.
+    if(flight.through && t<flight.through){
+      c.beginPath();c.arc(909,252.5,42.2,0,tau);c.clip();
+    }
+    c.globalAlpha=a*(flight.moon?.78:1);
+    c.translate(x,y);c.scale(z,z);
+    // A very small banking correction can precede the first audio sample.
+    // Neither wingbeats nor crossings advance with wall time.
+    if(t<8)c.rotate(.1*(sin(windTime*1.4)-sin(t*1.4)));
+    draw(c,flight,k,t,q);
+    c.restore();
+  };
+})();
+
+function makeMirrors(print) {
+  const {cos,sin,min,max,PI}=Math;
+  const scale=print.naturalWidth/1819;
+  function smooth(x){x=min(1,max(0,x));return x*x*(3-2*x);}
+  return function mirrors(c,t) {
     // During the opening, two small curved mirrors scan the headwater
     // and its destination. They empty as rain gathers in the brass cups.
     if(t>=22)return;
@@ -1014,7 +1325,7 @@ function currents(c,t,gust,q,surge) {
     stroke([shade,shade,pale,white,white][n],[1.18,1,3.4,1.52,2.3][n],
       [.29,.24,.57,.86,.73][n]*strength);
   }
-  // Local optical path from the iris to its broken reflection.
+  // Local optical path from the opening to its broken reflection.
   c.beginPath();
   for(let j=0;j<52;j++) {
     const u=frac(j*.673+t*.24), d=frac(j*.391)*2-1;
@@ -1263,6 +1574,13 @@ function attach(audio,frame) {
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0';
   frame.appendChild(canvas);
   const print=frame.querySelector('.coast-print');
+  const restingBird=frame.querySelector('.coast-aperture svg');
+  function blend(alpha) {
+    if(alpha<1 || canvas.style.opacity!=='1') {
+      canvas.style.opacity=String(alpha);
+      if(restingBird?.style) restingBird.style.opacity=String(1-alpha);
+    }
+  }
   let layers=[], music, source, thumbnail;
   // The inline paper preview can itself come alive before the large print
   // arrives. Read the original pixels only when preparing a new resolution.
@@ -1270,7 +1588,7 @@ function attach(audio,frame) {
     if(!image?.naturalWidth || image===source)return;
     source=image;
     layers=[];
-    for(const build of [makeBanks,makeBoughs,makeAirPair,makeGaze]) {
+    for(const build of [makeBanks,makeBoughs,makeAirPair,makeMirrors]) {
       try { layers.push(build(image)); }
       catch (err) {
         // A browser with canvas privacy protection can limit image drawing.
@@ -1323,6 +1641,7 @@ function attach(audio,frame) {
     drawBreaker(c,.68*t+.13*sin(.81*t)+.09*sin(.27*t),quality,surge,gust);
     c.globalAlpha=1;
     if(s)music.paint(c,s,quality);
+    seaEagle(c,media,quality,t);
     c.globalAlpha=1;
     // Fade into the untouched paper behind the player.
     c.save();
@@ -1383,7 +1702,7 @@ function attach(audio,frame) {
     const start=performance.now();
     paint(c,t,quality);
     const alpha=exposure(t+lead*(1-smooth(t/8)));
-    if(alpha<1 || canvas.style.opacity!=='1') canvas.style.opacity=String(alpha);
+    blend(alpha);
     // Steer by both draw cost and delivered frame times. Don't count an
     // interrupted network connection or a seek as a slow graphics device.
     if(playing && lastTime>=0 && t>lastTime && t-lastTime<.12 && now-lastDraw<120) {
@@ -1422,7 +1741,7 @@ function attach(audio,frame) {
     idle=true; lead=0; waitingSince=null;
     lastTime=lastDraw=-1;
     c.clearRect(0,0,W,H);
-    canvas.style.opacity='0';
+    blend(0);
   }
   function resync() {
     lastTime=lastDraw=-1;
@@ -1431,7 +1750,7 @@ function attach(audio,frame) {
   function resizeSoon() { resizing=true; resync(); }
   function motionPreference() {
     canvas.hidden=still.matches;
-    if(still.matches) cancel(); else resizeSoon();
+    if(still.matches) {cancel();blend(0);} else resizeSoon();
   }
   audio.addEventListener('play',()=>{
     idle=false;
