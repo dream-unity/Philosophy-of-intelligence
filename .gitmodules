@@ -30,3 +30,7 @@
 	path = appointments
 	url = https://github.com/dream-unity/Appointments
 	branch = web-release
+[submodule "music-video"]
+	path = music-video
+	url = https://github.com/dream-unity/music-video
+	branch = main
