@@ -301,3 +301,37 @@ test('an early tap or seek starts the landscape even if the animation script arr
     assert.equal(requested.length,1);
   }
 });
+
+test('updating an existing release keeps the new player alive even when the tab URL lags', async () => {
+  const sw = fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
+  const origin = 'https://www.philosophyofintelligence.life';
+  const search = '?refresh=' + require('node:crypto').createHash('sha256').update(html).digest('hex').slice(0,12);
+  const handlers = {}, serviceWorker = new EventTarget();
+  const boot = html.match(/<script data-online-only>([\s\S]*?poi:refresh-check[\s\S]*?)<\/script>/)[1];
+  vm.runInNewContext(boot, {
+    location:{search,hash:''}, window:{innerWidth:390,navigator:{}}, navigator:{serviceWorker},
+    document:{head:{append(){}}, getElementById:()=>({content:{children:[{},{}]}})}
+  });
+  let navigations=0, messages=0;
+  const tab = {
+    url:origin+'/'+search, frameType:'top-level',
+    async navigate(){ navigations++; },
+    postMessage(data,ports){
+      messages++;
+      serviceWorker.dispatchEvent(Object.assign(new Event('message'),{data,ports}));
+    }
+  };
+  const self = {
+    location:{origin},addEventListener:(type,handler)=>{handlers[type]=handler;},
+    clients:{claim:async()=>{},matchAll:async()=>[tab]}
+  };
+  vm.runInNewContext(sw,{
+    self,URL,MessageChannel,setTimeout,clearTimeout,
+    caches:{keys:async()=>['poi-app-older'], delete:async()=>true}
+  });
+  let pending;
+  handlers.activate({waitUntil(result){pending=result;}});
+  await pending;
+  assert.equal(messages,1);
+  assert.equal(navigations,0);
+});
