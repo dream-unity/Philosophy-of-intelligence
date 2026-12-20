@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-eb26409b5bc7';
+const CACHE_NAME = 'poi-app-v12-8c90bb94d7ca';
 const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
@@ -97,6 +97,24 @@ self.addEventListener('install', event => {
   event.waitUntil(installPractice());
 });
 
+// A legacy tab can have an old page even at the explicit refresh URL.
+// A live page that already recognises release links must keep its player.
+function keepPage(tab) {
+  if (typeof tab.postMessage !== 'function' || typeof MessageChannel === 'undefined') return false;
+  return new Promise(resolve => {
+    const {port1, port2} = new MessageChannel();
+    function finish(keep) {
+      clearTimeout(timer);
+      port1.close();
+      resolve(keep);
+    }
+    const timer = setTimeout(() => finish(false), 1500);
+    port1.onmessage = event => finish(event.data === 'poi:keep-page');
+    try { tab.postMessage('poi:refresh-check', [port2]); }
+    catch (_) { finish(false); }
+  });
+}
+
 async function activatePractice() {
   const previous = (await caches.keys()).filter(key => key !== CACHE_NAME && key.startsWith('poi-app-'));
   await Promise.all(previous.map(key => caches.delete(key)));
@@ -109,6 +127,7 @@ async function activatePractice() {
   const requested = self.location.origin + '/?refresh=' + RELEASE;
   for (const tab of await self.clients.matchAll({type: 'window'})) {
     if (tab.url !== requested || tab.frameType !== 'top-level') continue;
+    if (await keepPage(tab)) continue;
     // Navigation itself can wait for activation, so never block it here.
     tab.navigate(self.location.origin + '/').catch(() => {});
   }

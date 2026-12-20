@@ -24,6 +24,14 @@
     <link rel="preload" as="image" href="assets/coast-858.webp?v=7d07136b0cca" fetchpriority="high">
   </template>
   <script data-online-only>
+    // Some browsers keep the original navigation URL on WindowClient
+    // after a history change. Let a newly installed worker know this tab
+    // already handles refresh links, even during the first Play gesture.
+    if (/^\?refresh=[a-f0-9]{12}$/i.test(location.search)) {
+      navigator.serviceWorker?.addEventListener('message', event => {
+        if (event.data === 'poi:refresh-check') event.ports[0]?.postMessage('poi:keep-page');
+      });
+    }
     if (/^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash)) {
       document.head.append(document.getElementById('entry-preload').content);
     }
