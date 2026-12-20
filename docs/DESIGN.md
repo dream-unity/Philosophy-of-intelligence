@@ -34,7 +34,7 @@ Readiness is explicit, reversible and separate for all three contexts. It does n
 
 ## Continuity and preservation
 
-Current records remain under `poi.manual-practice.v1`; existing heart/body data stays readable. The separate `form.progress.v1` archive retains inert old session data without executing the removed lesson engines.
+The three practice levels retain their existing storage keys. Beginner uses `poi.manual-practice.v1`, while Intermediate and Advanced add the suffixes `.intermediate` and `.advanced`. Existing heart and body data stays readable. Removing Archive and Theory leaves any old `form.progress.v1` data untouched in the browser and inaccessible through the site.
 
 Private text is escaped for display. Validation rejects overflow rather than truncating personal writing. Corrupt originals, competing tab versions and failed persistence retain recovery/export paths. Drafts remain in memory only. No records are uploaded automatically.
 

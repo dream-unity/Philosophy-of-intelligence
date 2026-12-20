@@ -6,21 +6,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { STAGES } = require('../src/shape-practice.js');
-const Progress = require('../src/progress.js');
+const archiveKey = 'form.progress.v1';
 
 const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const appSource = read('src/app.js');
 
-// Run the whole app adapter with real archive/relationship-atlas/geometry modules.
+// Run the whole app adapter with the real shape and geometry modules.
 // The training controller is a contract double: its exercises are covered
 // separately, while these tests check mounting, routing and record isolation.
 function harness({ hash = '#journey', archive = null, missingModule = null } = {}) {
   const elements = new Map(), events = new Map(), documentEvents = new Map();
-  const calls = { mounts: [], stages: [], pauses: 0, drafts: false, writes: [], scrolls: [], focuses: [] };
+  const calls = { mounts: [], stages: [], pauses: 0, drafts: false, reads: [], writes: [], scrolls: [], focuses: [] };
   const records = new Map([['unrelated-record', 'keep me']]);
-  if (archive !== null) records.set(Progress.STORAGE_KEY, archive);
+  if (archive !== null) records.set(archiveKey, archive);
   const voidTags = new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
 
   function matches(node, selector) {
@@ -66,7 +66,6 @@ function harness({ hash = '#journey', archive = null, missingModule = null } = {
       removeAttribute(name) { delete attrs[name]; },
       focus() { document.activeElement = this; calls.focuses.push(this); },
       scrollIntoView(options) { calls.scrolls.push({ element:this, options }); },
-      showModal() { this.open = true; }, close() { this.open = false; },
       querySelectorAll(selector) { return descendants(this).filter(node => matches(node, selector)); },
       querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
       closest(selector) { let node = this; while (node && !matches(node, selector)) node = node.parentElement; return node; },
@@ -120,8 +119,10 @@ function harness({ hash = '#journey', archive = null, missingModule = null } = {
     setTimeout() { return 1; }, clearTimeout() {},
     requestAnimationFrame(callback) { callback(); return 1; },
     localStorage: {
-      getItem: key => records.get(key) ?? null,
-      setItem(key, value) { calls.writes.push({ key, value }); records.set(key, value); }
+      getItem(key) { calls.reads.push(key); return records.get(key) ?? null; },
+      setItem(key, value) { calls.writes.push({ key, value }); records.set(key, value); },
+      removeItem(key) { calls.writes.push({ key }); records.delete(key); },
+      clear() { calls.writes.push({ clear:true }); records.clear(); }
     },
     matchMedia: () => ({ matches: false }), scrollTo(options) { calls.scrolls.push({ options }); },
     addEventListener(type, handler) { events.set(type, handler); },
@@ -131,7 +132,7 @@ function harness({ hash = '#journey', archive = null, missingModule = null } = {
     FormBreath: { BreathGuide: class { constructor() { throw new Error('The app must not create a second breath clock'); } } }
   });
   context.window = context;
-  for (const name of ['relational-models', 'shape-practice', 'progress', 'geometry']) {
+  for (const name of ['relational-models', 'shape-practice', 'geometry']) {
     vm.runInContext(read('src/' + name + '.js'), context, { filename: name + '.js' });
   }
   if (missingModule) context[missingModule] = undefined;
@@ -149,18 +150,18 @@ function harness({ hash = '#journey', archive = null, missingModule = null } = {
         location.hash = href; events.get('hashchange')();
       }
     },
-    toggle(id, open) { const element=elements.get(id); element.open=open; element.dispatch('toggle'); },
     fire(type, event = {}) { events.get(type)?.(event); },
     visibility(hidden) { document.hidden = hidden; documentEvents.get('visibilitychange')(); }
   };
 }
 
-function earlierArchive() {
-  const state = Progress.defaultProgress();
-  state.activeSession = {id:'earlier-session',stageId:'circle',mode:'independent',lag:1,entries:[{source:'Keep the earlier generated session opaque.'}]};
-  state.journal.push({ id: 'earlier-observation', kind: 'personal', private: true, source: 'Keep this original source.', title: 'Earlier observation', locus: 'Atrium', stageId: 'circle', createdAt: '2026-10-01T00:00:00.000Z', revisions: [] });
-  // Whitespace makes an accidental parse-and-reserialize write detectable.
-  return JSON.stringify(state, null, 2);
+// The retired archive is opaque. Its schema and parser are not dependencies.
+const earlierArchive = '{  "journal": [ { "source": "private original" } ]  }';
+function untouchedArchive(app, original = earlierArchive) {
+  assert.equal(app.calls.reads.includes(archiveKey), false);
+  assert.equal(app.calls.writes.some(change => change.key === archiveKey || change.clear), false);
+  assert.equal(app.records.get(archiveKey), original);
+  assert.equal(app.records.get('unrelated-record'), 'keep me');
 }
 
 test('the initial page offers three level choices and keeps tasks and shapes hidden', () => {
@@ -176,31 +177,30 @@ test('the initial page offers three level choices and keeps tasks and shapes hid
 });
 
 test('a missing app module exposes its warning without mounting or revealing practice', () => {
-  for (const missingModule of ['FormShapePractice','FormProgress','FormGeometry']) {
+  for (const missingModule of ['FormShapePractice','FormGeometry']) {
     const app = harness({ missingModule });
-    assert.equal(app.elements.get('practice-resources').hidden, false);
-    assert.equal(app.elements.get('archive-panel').open, true);
-    assert.equal(app.elements.get('storage-warning').hidden, false);
-    assert.match(app.elements.get('storage-warning').textContent, /module could not load/);
+    assert.equal(app.elements.get('module-warning').hidden, false);
+    assert.match(app.elements.get('module-warning').textContent, /module could not load/);
     assert.equal(app.elements.get('view-journey').hidden, false);
     assert.equal(app.elements.get('view-practice').hidden, true);
     assert.equal(app.calls.mounts.length, 0);
   }
 });
 
-test('old theory and archive links do not reveal the metronome before shape selection', () => {
-  for (const [hash, panel] of [['#philosophy','philosophy-panel'], ['#palace','archive-panel']]) {
-    const app = harness({ hash });
-    assert.equal(app.elements.get(panel).open, true);
-    assert.equal(app.elements.get('practice-resources').hidden, false);
+test('old theory and archive bookmarks land on the chooser without reading earlier records', () => {
+  for (const hash of ['#philosophy', '#palace']) {
+    const app = harness({ hash, archive:earlierArchive });
     assert.equal(app.elements.get('view-journey').hidden, false);
     assert.equal(app.elements.get('view-practice').hidden, true);
+    assert.equal(app.elements.get('module-warning').hidden, true);
     assert.equal(app.calls.mounts.length, 0);
+    assert.deepEqual(app.document.querySelectorAll('#stage-path a').map(a=>a.dataset.level),['beginner','intermediate','advanced']);
+    untouchedArchive(app);
   }
 });
 
 test('all fourteen legacy selections hide the level chooser and share one training controller', () => {
-  const archive = earlierArchive(), app = harness({ archive });
+  const app = harness({ archive: earlierArchive });
   const song = app.elements.get('site-song');
   for (const stage of STAGES) {
     app.navigate('#practice/' + stage.id);
@@ -218,8 +218,7 @@ test('all fourteen legacy selections hide the level chooser and share one traini
   app.navigate('#journey');
   app.fire('pagehide');
   app.fire('beforeunload', { preventDefault() {} });
-  assert.equal(app.records.get(Progress.STORAGE_KEY), archive);
-  assert.equal(app.records.get('unrelated-record'), 'keep me');
+  untouchedArchive(app);
   assert.deepEqual(app.calls.writes, [], 'navigation must not migrate or rewrite the legacy archive');
 });
 
@@ -270,7 +269,7 @@ test('a beginner Wave session can return home and enter advanced Signal even at 
   assert.equal(app.location.hash,'#stage-path');
   assert.equal(app.elements.get('view-journey').hidden,false);
   assert.equal(app.elements.get('view-practice').hidden,true);
-  assert.equal(app.elements.get('practice-resources').hidden,true);
+  assert.equal(app.elements.has('practice-resources'),false);
   assert.ok(app.calls.pauses>0);
   assert.equal(app.document.activeElement,app.elements.get('stage-path'));
   app.click(app.document.querySelector('[data-level="advanced"]'));
@@ -291,35 +290,29 @@ test('old shape-first bookmarks select their original module at Beginner',()=>{
   }
 });
 
-test('theory and archive open below practice without replacing the main page', () => {
-  const app = harness({ hash:'#practice/sphere', archive:earlierArchive() });
-  for (const [hash, panel] of [['#philosophy','philosophy-panel'], ['#palace','archive-panel']]) {
+test('retired links pause active practice and return to the chooser without discarding the session', () => {
+  for (const hash of ['#philosophy', '#palace']) {
+    const app = harness({ hash:'#practice/advanced/wave/sphere', archive:earlierArchive });
+    const song = app.elements.get('site-song');
+    const pauses = app.calls.pauses;
     app.navigate(hash);
-    assert.equal(app.elements.get(panel).open, true);
-    assert.equal(app.elements.get('view-journey').hidden, true);
+    assert.equal(app.elements.get('view-journey').hidden, false);
+    assert.equal(app.elements.get('view-practice').hidden, true);
+    assert.equal(app.document.body.classList.contains('resource-link'),false);
+    assert.ok(app.calls.pauses > pauses);
+    assert.equal(app.elements.get('site-song'), song);
+    app.navigate('#practice/advanced/wave/sphere');
     assert.equal(app.elements.get('view-practice').hidden, false);
-    assert.equal(app.document.body.dataset.view, 'journey');
+    assert.equal(app.controller.level,'advanced');
+    assert.equal(app.controller.routeMode(),'wave');
+    assert.equal(app.calls.mounts.length, 1);
+    assert.deepEqual(app.calls.stages, []);
+    untouchedArchive(app);
   }
-  assert.match(app.elements.get('palace-entries').innerHTML, /Keep this original source/);
-  assert.match(app.elements.get('philosophy-sphere').innerHTML, /<svg/);
-  app.navigate('#journey');
-  assert.equal(app.elements.get('view-practice').hidden, true, 'returning to levels hides the practice and shape list');
-  assert.equal(app.calls.mounts.length, 1);
-});
-
-test('opening inline details renders their content without changing the selected shape', () => {
-  const app = harness({ hash:'#practice/half-circle', archive:earlierArchive() });
-  app.toggle('archive-panel', true);
-  assert.match(app.elements.get('palace-entries').innerHTML, /Keep this original source/);
-  app.toggle('philosophy-panel', true);
-  assert.match(app.elements.get('philosophy-sphere').innerHTML, /<svg/);
-  assert.equal(app.location.hash, '#practice/half-circle');
-  assert.equal(app.calls.mounts.length, 1);
-  assert.deepEqual(app.calls.stages, []);
 });
 
 test('returning to the level chooser and hiding the page pause practice while preserving its draft guard', () => {
-  const app = harness({ hash: '#practice/circle', archive: earlierArchive() });
+  const app = harness({ hash: '#practice/circle', archive: earlierArchive });
   app.navigate('#practice/triangle');
   const afterSelection = app.calls.pauses;
   app.navigate('#journey');
@@ -341,24 +334,26 @@ test('returning to the level chooser and hiding the page pause practice while pr
   assert.deepEqual(app.calls.writes, []);
 });
 
-test('unreadable earlier archives do not block the new practice or overwrite the original', () => {
+test('corrupt earlier records and legacy storage events have no effect on training', () => {
   const archive = '{"journal":[{"source":"preserve exactly"}], unfinished';
   const app = harness({ archive });
-  assert.equal(app.elements.get('storage-warning').hidden, true);
   app.navigate('#practice/hexagon');
   assert.equal(app.calls.mounts[0].stageId, 'hexagon');
-  assert.equal(app.elements.get('storage-warning').hidden, true);
+  app.fire('storage',{key:archiveKey});
+  app.fire('storage',{key:null});
+  assert.equal(app.elements.get('module-warning').hidden, true);
   app.navigate('#palace');
-  assert.equal(app.elements.get('storage-warning').hidden, false);
-  assert.ok(app.elements.has('download-recovery'));
-  assert.equal(app.records.get(Progress.STORAGE_KEY), archive);
-  assert.deepEqual(app.calls.writes, []);
+  assert.equal(app.elements.get('view-journey').hidden, false);
+  untouchedArchive(app,archive);
 });
 
-test('the page exposes shared training and theory without the retired studio, quiz or lab controls', () => {
+test('shared training loads without the retired resource pages, archive controls or storage module', () => {
+  assert.doesNotMatch(appSource, /FormProgress|form\.progress\.v1/);
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
   assert.ok(ids.has('training-root'));
-  for (const id of ['view-studio', 'studio-form', 'lesson-panel', 'mission-panel', 'session-result', 'practice-help', 'model-lab', 'open-pace', 'pace-dialog']) {
+  for (const id of ['practice-resources', 'archive-panel', 'philosophy-panel', 'philosophy-sphere',
+    'palace-entries', 'palace-rooms', 'storage-warning', 'download-recovery', 'detail-dialog', 'confirm-dialog',
+    'view-studio', 'studio-form', 'lesson-panel', 'mission-panel', 'session-result', 'practice-help', 'model-lab', 'open-pace', 'pace-dialog']) {
     assert.equal(ids.has(id), false, id + ' is retired');
   }
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(match => match[1].split('?')[0]);
@@ -368,19 +363,5 @@ test('the page exposes shared training and theory without the retired studio, qu
     assert.ok(scripts.indexOf(dependency) >= 0 && scripts.indexOf(dependency) < trainingIndex, dependency + ' loads before shared training');
   }
   assert.ok(trainingIndex < scripts.indexOf('src/app.js'));
-  for (const retired of ['src/lab.js','src/curriculum.js','src/session.js']) assert.equal(scripts.includes(retired), false);
-});
-
-test('legacy resources remain visible only while following a resource link', () => {
-  const app = harness({ hash: '#practice/beginner/wave/circle' });
-  const linked = () => app.document.body.classList.contains('resource-link');
-  assert.equal(linked(), false);
-  for (const route of ['#philosophy', '#palace']) {
-    app.navigate(route);
-    assert.equal(linked(), true);
-    app.navigate('#practice/beginner/wave/triangle');
-    assert.equal(linked(), false);
-  }
-  app.navigate('#journey');
-  assert.equal(linked(), false);
+  for (const retired of ['src/lab.js','src/curriculum.js','src/session.js','src/progress.js']) assert.equal(scripts.includes(retired), false);
 });

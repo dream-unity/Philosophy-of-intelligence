@@ -13,11 +13,11 @@
   <link rel="manifest" href="manifest.webmanifest" data-online-only>
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" data-online-only>
   <template id="entry-preload" data-online-only>
-    <link rel="preload" as="script" href="src/entry-core.js?v=a5abd8accb05">
-    <link rel="preload" as="script" href="src/training.js?v=96fe8a1da29d">
-    <link rel="preload" as="style" href="src/entry-base.css?v=5bf06a5a15c3">
-    <link rel="preload" as="style" href="src/entry-practice.css?v=c313c8b3dff3">
-    <link rel="preload" as="script" href="src/app.js?v=08c51d868851">
+    <link rel="preload" as="script" href="src/entry-core.js?v=ef979cc075a8">
+    <link rel="preload" as="script" href="src/training.js?v=4d996660f929">
+    <link rel="preload" as="style" href="src/entry-base.css?v=7b840fe757e1">
+    <link rel="preload" as="style" href="src/entry-practice.css?v=6db8c775ee8a">
+    <link rel="preload" as="script" href="src/app.js?v=6242a8c23792">
   </template>
   <template id="hero-preload" data-online-only>
     <link rel="preload" as="image" href="assets/coast-1819.webp?v=36685d6554f0" fetchpriority="high">
@@ -32,7 +32,7 @@
         if (event.data === 'poi:refresh-check') event.ports[0]?.postMessage('poi:keep-page');
       });
     }
-    if (/^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash)) {
+    if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
       document.head.append(document.getElementById('entry-preload').content);
     }
     if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
@@ -157,9 +157,9 @@ body.pwa-offline #site-music-panel { display: none !important; }
 @media(max-width:310px){.music-player-window .nature-play[aria-busy="true"] ~ .nature-clock {font-size:0}}
   </style>
   <template id="practice-base-style" data-local-assets data-packed="src/entry-base.css">
-    <link rel="stylesheet" href="styles.css?v=ea95505f83bd">
-    <link rel="stylesheet" href="src/training.css?v=ed1797f23180">
-    <link rel="stylesheet" href="src/landing.css?v=33412dbdf484">
+    <link rel="stylesheet" href="styles.css?v=3137cea5ce05">
+    <link rel="stylesheet" href="src/training.css?v=b5b7bb533fce">
+    <link rel="stylesheet" href="src/landing.css?v=1626c98b5621">
   </template>
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
@@ -323,7 +323,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
 @media print { .level-chooser { margin-top: 0; } }
   </style>
   <template id="practice-styles" data-local-assets data-packed="src/entry-practice.css">
-    <link rel="stylesheet" href="src/psiduction.css?v=d734e18aacae">
+    <link rel="stylesheet" href="src/psiduction.css?v=935a21fee805">
     <link rel="stylesheet" href="src/wave-levels.css?v=bae3655c29d5">
     <link rel="stylesheet" href="src/agency-map.css?v=bbd64e65fccc">
   </template>
@@ -350,8 +350,6 @@ body.pwa-offline #site-music-panel { display: none !important; }
     <a class="brand" href="#journey" aria-label="Philosophy of Intelligence home"><img loading="lazy" class="brand-mark" src="icon.svg?v=69d49b562939" width="42" height="42" alt="" aria-hidden="true" draggable="false"><span class="brand-name">Philosophy<span class="brand-subtitle">of Intelligence</span></span></a>
     <nav class="main-nav" aria-label="Main navigation">
       <a href="#stage-path" data-nav="journey">Practice levels</a>
-      <a href="#philosophy" data-nav="philosophy">Theory</a>
-      <a href="#palace" data-nav="palace">Archive</a>
       <a href="/games/" data-online-only>Games</a>
     </nav>
   </header>
@@ -742,7 +740,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
           update();
         }
         function onReturn() {
-          if (!isOffline() && !isStandalone() && !/^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash)) {
+          if (!isOffline() && !isStandalone() && !/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
             if (details) details.hidden = false;
             mount();
           }
@@ -759,7 +757,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
         if (isOffline() && details) {
           details.hidden = true;
         }
-        if (!isOffline() && !/^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash)) {
+        if (!isOffline() && !/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
           mount();
           return;
         }
@@ -1003,6 +1001,9 @@ body.pwa-offline #site-music-panel { display: none !important; }
           film.addEventListener('waiting',()=>{
             if (!track?.buffer || !engaged || !animate() || film.seeking || align ||
                 !frame.classList.contains('filming') || contains(film.buffered,film.currentTime+.15)) return;
+            // With the last frames buffered there is no further segment.
+            // A seek here can flash an earlier frame under the final note.
+            if (film.currentTime>duration-.2 && contains(film.buffered,duration-.04)) return;
             // A starved decoder must resume at the current lyric. It must
             // not run stale frames for several seconds before jumping ahead.
             sleep();
@@ -1159,55 +1160,10 @@ body.pwa-offline #site-music-panel { display: none !important; }
       <div id="practice-loading" hidden><span role="status">Opening practice…</span> <button type="button" id="practice-retry" hidden>Try again</button> <a href="#stage-path">Back to levels</a></div>
     </section>
 
-    <div id="practice-resources" class="practice-resources" hidden>
-    <details id="archive-panel" class="practice-resource" tabindex="-1">
-      <summary>Earlier saved observations</summary>
-      <div id="storage-warning" class="storage-warning" role="status" hidden></div>
-    <section id="view-palace" class="palace-view">
-      <div class="page-heading"><p class="eyebrow">PRESERVED OBSERVATIONS AND PRINCIPLES</p><h1>Your <em>archive.</em></h1><p>Keep the source. Connect the structure. Revisit the rule.</p></div>
-      <div class="palace-toolbar"><div class="segmented" aria-label="Archive filter"><button class="active" data-filter="all">All entries</button><button data-filter="principle">Principles</button><button data-filter="personal">Observations</button></div><div class="palace-actions"><button class="text-button" id="export-data">Export</button><button class="text-button" id="import-data">Import</button><button class="text-button" id="reset-data">Reset archive</button></div></div>
-      <div id="palace-rooms" class="palace-rooms"></div>
-      <div id="palace-entries" class="palace-entries"></div>
-      <input id="import-file" type="file" accept="application/json,.json" hidden>
-    </section>
-    </details>
-
-    <details id="philosophy-panel" class="practice-resource" tabindex="-1">
-      <summary>The idea behind the practice</summary>
-    <section id="view-philosophy" class="philosophy-view">
-      <div class="page-heading"><p class="eyebrow">THE IDEA BEHIND THE PRACTICE</p><h1>Intelligence as<br><em>relationship.</em></h1><p>A manual for noticing, connecting and revising.</p></div>
-      <div class="philosophy-layout">
-        <article class="philosophy-prose">
-          <p class="lead">Each shape frames relationships you perceive within a scene. Wave Psiduction explores the stream and its relationships; Oscillatory Psiduction can bring memory and return into that practice.</p>
-          <h2>Begin with a meaningful relationship.</h2>
-          <p>“The ocean contains the boat” is one relationship between two contents. Circle holds that complete relationship. Half-circle holds two distinct meanings: the ocean contains the boat, and the boat enables passage across the ocean. An inverse wording of the same meaning does not add another relationship.</p>
-          <h2>Let the shape organise the scene.</h2>
-          <p>Triangle holds three connected relationships; the polygon sequence grows to eight. A triangular prism joins two triads with three explicit bridges, giving nine relationships. A cube joins two four-link cycles with four bridges, giving twelve. The bridges count only when they are selected meanings within the current scene.</p>
-          <h2>Count structure, not properties.</h2>
-          <p>The working atlas gives the dodecahedron and icosahedron thirty relationships each, arranged differently. The declared geodesic mesh has 120. Sphere integrates that same finite, recoverable network in these examples; it does not stand for remembering infinitely many relationships. These are declared teaching conventions, not measurements of mental capacity.</p>
-          <h2>Receive, encode, then return.</h2>
-          <p>In Oscillatory Psiduction, receive and select the current relationships, then encode them at the next distinct address in your familiar home before deliberately retrieving the earlier entry. Recover that entry, compare, and append any revision. Keep both originals. The memory address and historical comparison do not inflate the scene’s relationship count. In Open Streaming, this memory practice is optional.</p>
-          <h2>Keep the exercise and the shape distinct.</h2>
-          <p>Select a level, then a task and a shape. You can practise one task at Beginner and another at Advanced. At each level, work through the full sequence from Circle to Sphere.</p>
-          <p>Signal Psiduction maps bodily sensations. Frequency Psiduction explores the feeling that colours the stream, with Heart Activation and Transmutation as dedicated practices. Wave Psiduction explores relationships in the stream. Oscillatory Psiduction gives experiences a place in memory so you can return to them. Synchronised Psiduction lets these skills come together as the stream unfolds.</p>
-          <h2>Compare relationships across breaths.</h2>
-          <p>In Wave N-back, the level guides how you use each breath. At Beginner, notice what comes on the inhale. At Intermediate, identify how its parts relate. At Advanced, express that relationship in symbols. On the exhale, look for similarities and differences between the present relationship and the one N breaths ago. At Advanced, give that comparison its own symbol or equation. Each shape offers five worked situations. Intuitive, Symbolic and Integrated are ways to explore those examples.</p>
-          <h2>Keep the return exact and the breathing comfortable.</h2>
-          <p>A scene can unfold over many breaths. In Wave N-back, count breaths. At 2-back, compare the third breath with the first, the fourth with the second and so on. In a written return, count completed entries, even if one entry takes several breaths. Prepare larger models in small sections and keep breathing comfortably.</p>
-          <p class="source-note">The shape atlas is a philosophical practice convention. Personal interpretations remain open to revision. The page does not measure intelligence, breathing or physiological coherence.</p>
-          <a class="button primary" href="#journey">Choose a level ↗</a>
-        </article>
-        <aside><div class="philosophy-sphere" id="philosophy-sphere"></div><blockquote>Receive the scene.<br>Keep its relationships.<br>Return with precision.</blockquote></aside>
-      </div>
-    </section>
-    </details>
-    </div>
+    <p id="module-warning" role="alert" hidden></p>
   </main>
   <footer class="site-footer"><span class="footer-brand">Philosophy of Intelligence</span><span>Made for attention. Built for possibility.</span><a href="https://github.com/dream-unity/Philosophy-of-intelligence" target="_blank" rel="noopener noreferrer">View source ↗</a></footer>
 
-  <dialog id="detail-dialog" aria-labelledby="detail-title"><form method="dialog"><button class="dialog-close" aria-label="Close details">×</button></form><div id="detail-content"></div></dialog>
-  <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title"></h2><p id="confirm-message"></p><div class="dialog-actions"><button id="confirm-cancel" class="button secondary">Cancel</button><button id="confirm-ok" class="button primary">Continue</button></div></dialog>
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript><div class="noscript">Philosophy of Intelligence needs JavaScript for its interactive exercises. Your browser can run it entirely offline.</div></noscript>
   <template id="wave-chair-basic">
     <figure class="wave-chair-figure wave-chair-basic">
@@ -1446,12 +1402,11 @@ body.pwa-offline #site-music-panel { display: none !important; }
     <script src="src/model-view.js?v=ccdb16ecc73f"></script>
   </template>
   <template id="packed-practice" data-online-only>
-    <link rel="stylesheet" href="src/entry-base.css?v=5bf06a5a15c3" data-slot="practice-base-style">
-    <link rel="stylesheet" href="src/entry-practice.css?v=c313c8b3dff3" data-slot="practice-styles">
-    <script src="src/entry-core.js?v=a5abd8accb05"></script>
+    <link rel="stylesheet" href="src/entry-base.css?v=7b840fe757e1" data-slot="practice-base-style">
+    <link rel="stylesheet" href="src/entry-practice.css?v=6db8c775ee8a" data-slot="practice-styles">
+    <script src="src/entry-core.js?v=ef979cc075a8"></script>
   </template>
   <template id="practice-scripts" data-local-assets data-packed="src/entry-core.js">
-    <script src="src/progress.js?v=189af55f0b10"></script>
     <script src="src/geometry.js?v=fd51b263b87e"></script>
     <script src="src/shape-practice.js?v=3a58fced336e"></script>
     <script src="src/exercises.js?v=f37af7a92d60"></script>
@@ -1463,10 +1418,10 @@ body.pwa-offline #site-music-panel { display: none !important; }
     <script src="src/wave-practice.js?v=84e348f73796"></script>
     <script src="src/shape-lessons.js?v=e20312e4d187"></script>
     <script src="src/practice-levels.js?v=59e559d48c6f"></script>
-    <script src="src/training.js?v=96fe8a1da29d"></script>
+    <script src="src/training.js?v=4d996660f929"></script>
   </template>
   <template id="practice-entry" data-local-assets>
-    <script src="src/app.js?v=08c51d868851"></script>
+    <script src="src/app.js?v=6242a8c23792"></script>
   </template>
   <script data-online-only>
     (() => {
@@ -1530,7 +1485,7 @@ body.pwa-offline #site-music-panel { display: none !important; }
       const pending = get('practice-loading');
       const message = pending.querySelector('[role="status"]');
       const retry = get('practice-retry');
-      const needsApp = () => /^#(?:practice|studio|palace|philosophy)(?:\/|$)/.test(location.hash);
+      const needsApp = () => /^#(?:practice|studio)(?:\/|$)/.test(location.hash);
       let opening, engine, surface, picker, levelLabel, ready = false;
       const exercises = new Map(), shapes = new Map();
       // Keep the first picker interactive while the five assets are in flight.

@@ -6,26 +6,6 @@ import { Script } from 'node:vm';
 
 export const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-// These controls are created by app.js inside the indicated view. A reference
-// is exempt from the static DOM check only if its literal declaration also
-// exists in app.js; adding a misspelled ID to this list cannot hide an error.
-const DYNAMIC_IDS = new Map([
-  ['detail-title', 'detail dialog'],
-  ['save-revision', 'Palace entry dialog'],
-  ['revision-text', 'Palace entry dialog'],
-  ['delete-entry', 'Palace entry dialog'],
-  ['download-export', 'export dialog'],
-  ['export-private', 'export dialog'],
-  ['evidence-observation', 'prediction review'],
-  ['evidence-verdict', 'prediction review'],
-  ['evidence-revision', 'prediction review'],
-  ['save-evidence', 'prediction review'],
-  ['export-current-tab', 'concurrent tab notice'],
-  ['reload-saved-progress', 'concurrent tab notice'],
-  ['download-recovery', 'saved data recovery'],
-  ['reset-recovery', 'saved data recovery']
-]);
-
 export function invariant(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -221,16 +201,12 @@ export function checkProject() {
   const staticIds = [...html.matchAll(idPattern)].map(match => match[2]);
   invariant(new Set(staticIds).size === staticIds.length, 'index.html contains duplicate IDs.');
   const staticSet = new Set(staticIds);
-  const dynamicSet = new Set([...app.matchAll(idPattern)].map(match => match[2]));
   const references = new Set([...app.matchAll(/(?:\$|document\.getElementById)\(\s*(["'])([^"']+)\1\s*\)/g)].map(match => match[2]));
   for (const id of references) {
-    invariant(staticSet.has(id) || (DYNAMIC_IDS.has(id) && dynamicSet.has(id)), `app.js references missing #${id}; it is neither a static ID nor an explicitly declared dynamic control.`);
-  }
-  for (const [id, view] of DYNAMIC_IDS) {
-    invariant(dynamicSet.has(id), `The dynamic-ID exception #${id} (${view}) has no declaration in app.js.`);
+    invariant(staticSet.has(id), `app.js references missing #${id} in index.html.`);
   }
   for (const match of html.matchAll(/\b(?:for|aria-labelledby|aria-describedby)\s*=\s*(["'])([^"']+)\1/g)) {
-    for (const id of match[2].split(/\s+/)) invariant(staticSet.has(id) || (DYNAMIC_IDS.has(id) && dynamicSet.has(id)), `index.html refers to missing accessibility target #${id}.`);
+    for (const id of match[2].split(/\s+/)) invariant(staticSet.has(id), `index.html refers to missing accessibility target #${id}.`);
   }
 
   const resources = assertDocumentResources(html, { allowOnlinePlayer: true });

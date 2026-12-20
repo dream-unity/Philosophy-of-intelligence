@@ -630,7 +630,8 @@ test('all fourteen shapes expose all three applications and readiness remains re
       assert.equal(page.q('[data-readiness]').hidden, false);
       const check = page.q('[data-ready]'); check.checked = true; check.dispatch('change');
       assert.equal(page.data().readiness[id][exercise], true);
-      for (const selector of ['[data-return]', '.training-record', '.training-attribution']) {
+      assert.equal(page.host.querySelector('.training-attribution'), null, 'the retired archive link is absent');
+      for (const selector of ['[data-return]', '.training-record']) {
         assert.equal(page.q(selector).hidden, true, id + ' / ' + exercise + ': removed section stays out of the rendered UI');
       }
 
