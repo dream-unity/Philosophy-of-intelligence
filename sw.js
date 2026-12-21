@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-fa29f2fcf717';
+const CACHE_NAME = 'poi-app-v12-864516f31046';
 const RELEASE = CACHE_NAME.slice(-12);
 if (typeof importScripts === 'function') importScripts('/music-video/continuity.js?v=' + RELEASE);
 
@@ -8,14 +8,14 @@ if (typeof importScripts === 'function') importScripts('/music-video/continuity.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/music-video/player.js?v=183f88e0a974',
+  '/music-video/player.js?v=227c00c1b4a4',
   '/src/entry-base.css?v=b2cbd400779b',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
   '/src/training.js?v=4d996660f929',
   '/src/app.js?v=6242a8c23792',
-  '/music-video/assets/coast-preview.webp?v=79bfb150576f',
-  '/music-video/assets/coast-2904-light.webp?v=042ae5194195',
+  '/music-video/assets/coast-preview.webp?v=65223a96927b',
+  '/music-video/assets/coast-2904-light.webp?v=09e322f56b18',
   '/music-video/assets/parchment-texture.svg',
   '/icon.svg?v=69d49b562939',
   '/manifest.webmanifest',
