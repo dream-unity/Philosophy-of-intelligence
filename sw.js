@@ -1,20 +1,21 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-c81ae80e49c8';
+const CACHE_NAME = 'poi-app-v12-4dfcee7a0c6d';
 const RELEASE = CACHE_NAME.slice(-12);
+if (typeof importScripts === 'function') importScripts('/music-video/continuity.js?v=' + RELEASE);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/music-video/player.js?v=5508b1a1ccfd',
+  '/music-video/player.js?v=b828bf63ac2b',
   '/src/entry-base.css?v=b2cbd400779b',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
   '/src/training.js?v=4d996660f929',
   '/src/app.js?v=6242a8c23792',
-  '/music-video/assets/coast-preview.webp?v=b60f64b27754',
-  '/music-video/assets/coast-2904.webp?v=343416426367',
+  '/music-video/assets/coast-preview.webp?v=79bfb150576f',
+  '/music-video/assets/coast-2904.webp?v=4ee2c9563d6a',
   '/music-video/assets/parchment-texture.svg',
   '/icon.svg?v=69d49b562939',
   '/manifest.webmanifest',
