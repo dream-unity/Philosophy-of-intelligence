@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-7965fa8600fa';
+const CACHE_NAME = 'poi-app-v12-e233b3a651a2';
 const RELEASE = CACHE_NAME.slice(-12);
 if (typeof importScripts === 'function') importScripts('/music-video/continuity.js?v=' + RELEASE);
 
@@ -8,7 +8,7 @@ if (typeof importScripts === 'function') importScripts('/music-video/continuity.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/music-video/player.js?v=72f4fa88b45e',
+  '/music-video/player.js?v=751440ccaaf4',
   '/src/entry-base.css?v=b2cbd400779b',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
