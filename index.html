@@ -12,7 +12,7 @@
   <title>Philosophy of Intelligence</title>
   <link rel="manifest" href="manifest.webmanifest" data-online-only>
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" data-online-only>
-  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=b828bf63ac2b"></script>
+  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=e08f89d6e2ce"></script>
   <template id="entry-preload" data-online-only>
     <link rel="preload" as="script" href="src/entry-core.js?v=ef979cc075a8">
     <link rel="preload" as="script" href="src/training.js?v=4d996660f929">
@@ -22,10 +22,12 @@
   </template>
   <template id="coast-underlay" data-online-only>
     <link rel="preload" as="image" href="music-video/assets/coast-preview.webp?v=79bfb150576f" fetchpriority="high">
+    <!-- The offline installer uses this version. Only the preview is inserted here. -->
+    <link rel="prefetch" as="image" href="music-video/assets/coast-2904-light.webp?v=042ae5194195" fetchpriority="low">
   </template>
   <template id="hero-preload" data-online-only>
-    <link rel="preload" as="image" href="music-video/assets/coast-2904.webp?v=4ee2c9563d6a" fetchpriority="high">
-    <link rel="preload" as="image" href="music-video/assets/coast-2904-light.webp?v=042ae5194195" fetchpriority="high">
+    <link rel="preload" as="image" type="image/avif" href="music-video/assets/coast-hd.avif?v=5c71ef52aa6c" fetchpriority="low">
+    <link rel="preload" as="image" type="image/avif" href="music-video/assets/coast-economy.avif?v=47855ac3bead" fetchpriority="low">
   </template>
   <script data-online-only>
     // Some browsers keep the original navigation URL on WindowClient
@@ -42,15 +44,26 @@
     if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
       document.documentElement.classList.add('opening-practice');
     } else {
-      // Both final prints fill the entire 1080-line frame. While the player
-      // is in flight the browser can already paint the smaller first pass.
+      // Paint just the small preview while the feature is downloading.
+      // An extra CSS layer would request the full file even on browsers
+      // that cannot decode it. Leave slow or unknown links to the feature.
       const base = document.getElementById('coast-underlay').content.children[0];
+      const net = navigator.connection;
+      if (navigator.onLine !== false && net?.downlink > 2 && !net.saveData && !(net.rtt >= 300) &&
+          !/(?:2g|3g)$/.test(net.effectiveType)) {
+        // A stale Wi-Fi estimate can otherwise pin a large, uncancellable
+        // preload. Only warm the full picture after a fast preview load.
+        const started = window.performance?.now();
+        base.onload = () => {
+          if (started == null || window.performance.now() - started > 155 ||
+              document.querySelector?.('.coast-print')) return;
+          const hint = document.getElementById('hero-preload').content.children[net.downlink < 3 ? 1 : 0];
+          hint.id = 'hero-image';
+          document.head.append(hint);
+        };
+      }
       document.head.append(base);
-      const compact = navigator.connection?.saveData;
-      const hint = document.getElementById('hero-preload').content.children[compact ? 1 : 0];
-      hint.id = 'hero-image';
-      document.head.append(hint);
-      document.documentElement?.style?.setProperty('--first-coast', 'url("'+hint.href+'"),url("'+base.href+'")');
+      document.documentElement?.style?.setProperty('--first-coast', 'url("'+base.href+'")');
     }
     if ((typeof window.matchMedia === 'function' && (
       window.matchMedia('(display-mode: standalone)').matches ||
