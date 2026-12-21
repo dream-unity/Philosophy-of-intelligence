@@ -104,6 +104,43 @@ test('startup keeps the practice engine and worked-model atlas off the homepage 
   for (const [,url] of hints) {
     assert.ok(url.startsWith('music-video/'));
     assert.ok(feature.includes('src="' + url + '"'), 'preload the exact image the feature displays');
+    const [file,version] = url.split('?v=');
+    assert.equal(version,createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex').slice(0,12));
+  }
+});
+
+test('the first background only requests the preview and leaves slow links free for the feature',()=>{
+  const html=source();
+  const boot=html.match(/<script data-online-only>([\s\S]*?poi:refresh-check[\s\S]*?)<\/script>/)[1];
+  for (const [connection,count,delay=50] of [
+    [undefined,1],[{saveData:true,downlink:5},1],[{downlink:.5},1],
+    [{downlink:4,effectiveType:'3g'},1],[{downlink:9,rtt:500},1],
+    [{downlink:2.5},2],[{downlink:6},2],[{downlink:10},1,810]
+  ]) {
+    const links=[], style={};
+    const document={
+      head:{append:node=>links.push(node)},
+      documentElement:{style:{setProperty:(key,value)=>{style[key]=value;}}},
+      getElementById(id) {
+        const group=html.split('<template id="'+id+'"')[1].split('</template>')[0];
+        return {content:{children:[...group.matchAll(/<link[^>]+href="([^"]+)"[^>]*>/g)]
+          .map(([tag,href])=>({tag,href}))}};
+      }
+    };
+    const navigator={connection};
+    let clock=0;
+    require('node:vm').runInNewContext(boot,{document,navigator,window:{navigator,performance:{now:()=>clock}},location:{hash:'',search:''}});
+    assert.equal(links.length,1);
+    clock=delay;
+    links[0].onload?.();
+    assert.equal(links.length,count);
+    assert.match(links[0].tag,/fetchpriority="high"/);
+    assert.equal(style['--first-coast'],'url("'+links[0].href+'")');
+    if (count>1) {
+      assert.equal(links[1].id,'hero-image');
+      assert.match(links[1].tag,/type="image\/avif".*fetchpriority="low"/);
+      assert.match(links[1].href,connection.downlink<3?/economy\.avif/:/hd\.avif/);
+    }
   }
 });
 

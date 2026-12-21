@@ -8,7 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Keep a cached page paired with the versions of its scripts and styles it uses.
 function versionAssets(html, directory) {
-  return html.replace(/(<(?:link|script|img)\b[^>]*\b(?:href|src)=")([^"?#]+\.(?:css|js|svg|webp))(?:\?[^"#]*)?("[^>]*>)/g,
+  return html.replace(/(<(?:link|script|img)\b[^>]*\b(?:href|src)=")([^"?#]+\.(?:css|js|svg|webp|avif))(?:\?[^"#]*)?("[^>]*>)/g,
     (match, open, asset, close) => {
       const assetPath = asset.startsWith('/') ? resolve(root, asset.slice(1)) : resolve(directory, asset);
       if (!existsSync(assetPath)) return match;

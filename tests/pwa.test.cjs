@@ -162,6 +162,8 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
 
     assert.equal(precached.length, new Set(precached).size, 'install each file once');
     assert.ok(precached.includes('/') && !precached.includes('/index.html'));
+    assert.ok(precached.some(url => url.includes('/coast-2904-light.webp?v=')));
+    assert.ok(!precached.some(url => url.includes('.avif')), 'install only the compatible offline print');
     assert.ok(!precached.some(url => /\.png$/.test(url)), 'platform icons are downloaded on demand');
     const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
       .replace(/<template\b[^>]*\bdata-packed\b[^>]*>[\s\S]*?<\/template>/g, '');
@@ -176,6 +178,8 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
     // Verify fetch handler bypasses standalone games and cross-origin URLs
     const fetchHandler = listeners.get('fetch');
     for (const bypassUrl of [
+      'https://www.philosophyofintelligence.life/music-video/assets/coast-economy.avif?v=abc',
+      'https://www.philosophyofintelligence.life/music-video/assets/coast-hd.avif?v=abc',
       'https://www.philosophyofintelligence.life/common-earth',
       'https://www.philosophyofintelligence.life/common-earth/',
       'https://www.philosophyofintelligence.life/common-earth/index.html',
