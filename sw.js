@@ -1,19 +1,20 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-ab4d0a5fcfb9';
+const CACHE_NAME = 'poi-app-v12-2a66f048781e';
 const RELEASE = CACHE_NAME.slice(-12);
 
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/music-video/player.js?v=a34da0b4dc58',
+  '/music-video/player.js?v=46db4faa2395',
   '/src/entry-base.css?v=b2cbd400779b',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
   '/src/training.js?v=4d996660f929',
   '/src/app.js?v=6242a8c23792',
-  '/music-video/assets/coast-858.webp?v=b9ec2e891008',
+  '/music-video/assets/coast-preview.webp?v=b60f64b27754',
+  '/music-video/assets/coast-2904.webp?v=343416426367',
   '/music-video/assets/parchment-texture.svg',
   '/icon.svg?v=69d49b562939',
   '/manifest.webmanifest',
@@ -178,7 +179,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || isExcludedPath(url.pathname)) return;
   const navigation = request.mode === 'navigate';
-  const cover = url.pathname === '/music-video/assets/coast-1819.webp' || url.pathname === '/music-video/assets/coast-858.webp';
+  const cover = url.pathname === '/music-video/assets/coast-2904.webp' || url.pathname === '/music-video/assets/coast-2904-light.webp';
   if (navigation) {
     // All practice routes live in the fragment. Never serve this page as
     // another application's offline fallback or cache arbitrary documents.
@@ -206,7 +207,7 @@ self.addEventListener('fetch', event => {
     if (url.search && !/^\?v=[a-z0-9._-]+$/i.test(url.search)) return;
   }
 
-  const fallback = navigation ? null : cover ? '/music-video/assets/coast-858.webp' : url.pathname;
+  const fallback = navigation ? null : cover ? '/music-video/assets/coast-2904.webp' : url.pathname;
   const result = serve(request, navigation ? '/' : request, fallback);
   event.respondWith(result.then(entry => entry.response));
   event.waitUntil(result.then(entry => entry.write).catch(() => {}));
