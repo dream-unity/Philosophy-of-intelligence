@@ -1,14 +1,12 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-20bca5995de1';
+const CACHE_NAME = 'poi-app-v12-e36c71119a00';
 const RELEASE = CACHE_NAME.slice(-12);
-if (typeof importScripts === 'function') importScripts('/music-video/continuity.js?v=' + RELEASE);
-
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/music-video/player.js?v=d531bfb49b08',
+  '/music-video/player.js?v=5fb62a66a91f',
   '/src/entry-base.css?v=b2cbd400779b',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
@@ -54,24 +52,13 @@ function legacyMedia(request, url) {
     target = '/music-video/assets/parchment-texture.svg';
   } else if (path === '/src/true-nature.js' || path === '/music-video/src/true-nature.js') {
     target = '/music-video/legacy.js?v=' + RELEASE;
-  } else {
-    // These two early 24 fps players share the current 47 time boundaries.
-    // The newer retired cuts are handled by the imported continuity worker.
-    const film = /^\/(?:music-video\/)?assets\/film\/(?:7abed4cc6a4d\/)?(adaptive\.m3u8|(?:small|wide)\/(?:index\.m3u8|(?:start|init)\.mp4|(?:[0-3]\d|4[0-6])\.m4s))$/.exec(path);
-    if (!film || !self.trueNatureFilmRoot) return;
-    target = self.trueNatureFilmRoot + film[1];
-  }
+  } else return;
   // Explicit same-origin mode retains Range on native media requests that
   // originated as no-cors. The server owns 206/416 and Content-Range.
   const mapped = new Request(new URL(target, self.location.origin), {
     mode:'same-origin', credentials:request.credentials, cache:request.cache,
     headers:request.headers, redirect:'error', signal:request.signal
   });
-  if (target.endsWith('.m4s') && !request.destination) {
-    mapped.headers.delete('Range');
-    mapped.headers.delete('If-Range');
-    return self.trueNatureWithHeader(mapped, new URL(mapped.url));
-  }
   return fetch(mapped);
 }
 
