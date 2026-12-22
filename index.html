@@ -12,7 +12,7 @@
   <title>Philosophy of Intelligence</title>
   <link rel="manifest" href="manifest.webmanifest" data-online-only>
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" data-online-only>
-  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=227c00c1b4a4"></script>
+  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=ca39a2aca374"></script>
   <template id="entry-preload" data-online-only>
     <link rel="preload" as="script" href="src/entry-core.js?v=ef979cc075a8">
     <link rel="preload" as="script" href="src/training.js?v=4d996660f929">
@@ -860,17 +860,25 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
           const register = () => navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {});
           // Give visible content and active playback priority over offline installation.
           if (typeof window.setTimeout !== 'function') return register();
+          let retry;
           function installWhenQuiet() {
+            if (retry) window.clearTimeout(retry);
+            if (navigator.onLine === false) return;
             if (document.getElementById('homepage-feature')?.playing) {
-              window.setTimeout(installWhenQuiet, 3000);
+              retry = window.setTimeout(installWhenQuiet, 3000);
               return;
             }
             register();
           }
+          // Check an installed worker immediately on slow links as well.
+          // Updating the controller never restarts an active song or lesson.
+          window.addEventListener('online', installWhenQuiet);
+          window.addEventListener('pageshow', event => { if (event.persisted) installWhenQuiet(); });
+          if (navigator.serviceWorker.controller) return installWhenQuiet();
           const network = navigator.connection;
           const slow = network?.saveData || network?.downlink < 3 ||
             /(?:2g|3g)$/.test(network?.effectiveType) || document.getElementById('homepage-feature')?.constrained;
-          window.setTimeout(installWhenQuiet, slow ? 30000 : 6000);
+          retry = window.setTimeout(installWhenQuiet, slow ? 30000 : 6000);
         });
       }
     })();
