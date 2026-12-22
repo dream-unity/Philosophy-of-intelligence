@@ -435,7 +435,9 @@ test('a stale edge cannot pin the old player and only the explicit update tab re
   const version = createHash('sha256').update(html).digest('hex').slice(0,12);
   const handlers = new Map(), cache = new Map(), navigated = [], deleted = [];
   const refresh = '/?refresh=' + version;
-  let ready = false, offline = false, activation = 0;
+  let ready = false, playerReady = false, offline = false, activation = 0;
+  let network = 'new network page';
+  const player = fs.readFileSync(path.join(root, 'music-video/player.js'));
   const self = {
     crypto:webcrypto, location:{origin},
     addEventListener(type,handler) {handlers.set(type,handler)},
@@ -460,7 +462,10 @@ test('a stale edge cannot pin the old player and only the explicit update tab re
     },
     fetch:async input=>{
       if(offline)throw Error('offline');
-      if(typeof input!=='string') return new Response('new network page');
+      if(typeof input!=='string') return new Response(network);
+      if(input.startsWith('/music-video/player.js?')) {
+        return new Response(playerReady && input.includes('&release='+version) ? player : 'wrong player');
+      }
       return new Response(ready && input==='/?v='+version ? html : 'old page');
     }
   });
@@ -473,6 +478,9 @@ test('a stale edge cannot pin the old player and only the explicit update tab re
   assert.equal(cache.has('/'), false);
   assert.equal(activation,0);
   ready = true;
+  await assert.rejects(run('install'), /Incomplete practice download for \/music-video\/player/);
+  assert.equal(activation,0);
+  playerReady = true;
   await run('install');
   await run('activate');
   assert.equal(activation,1);
@@ -489,6 +497,9 @@ test('a stale edge cannot pin the old player and only the explicit update tab re
   assert.equal(await read('/'),html);
   assert.equal(await read('/?v=1a1bd7ad'),'new network page');
   assert.equal(await read('/','reload'),'new network page');
+  network='<audio id="site-song" data-src="assets/true-nature.mp3"></audio>';
+  assert.equal(await read('/','reload'),html);
+  assert.equal(await read(refresh),html);
   offline=true;
   assert.equal(await read('/index.html','reload'),html);
   assert.equal(await read(refresh),html);
@@ -534,4 +545,124 @@ test('install reuses unchanged versioned files, limits concurrent transfers and 
   fail = true;
   await assert.rejects(install(), /Incomplete practice download/);
   assert.equal(activated, 1);
+});
+
+test('retired players recover ranged audio, posters, scripts and film without intercepting unrelated traffic', async () => {
+  const origin = 'https://www.philosophyofintelligence.life';
+  const handlers = new Map(), mapped = [], rebuilt = [];
+  const active = '/music-video/assets/film/aaaaaaaaaaaa/';
+  const self = {
+    location:{origin}, trueNatureFilmRoot:active,
+    addEventListener(type, handler) {handlers.set(type,handler)},
+    trueNatureWithHeader(request, url) {
+      assert.equal(request.url,url.href);
+      assert.equal(request.headers.get('Range'),null);
+      assert.equal(request.headers.get('If-Range'),null);
+      rebuilt.push(url.pathname);
+      return Promise.resolve(new Response('init+group'));
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{
+    self, URL, Request, fetch:async request=>{
+      assert.equal(new URL(request.url).origin,origin);
+      assert.equal(request.redirect,'error');
+      mapped.push(request);
+      if(request.headers.get('Range') === 'bytes=1-2') {
+        return new Response('23',{status:206,headers:{'Content-Range':'bytes 1-2/5'}});
+      }
+      if(request.headers.has('Range')) return new Response(null,{status:416});
+      return new Response('12345');
+    }
+  });
+  function get(file,options={}) {
+    let reply;
+    handlers.get('fetch')({
+      request:new Request(new URL(file,origin),options),
+      respondWith(p){reply=p}
+    });
+    return reply;
+  }
+  for(const suffix of ['', '-stream', '-lite']) {
+    const path='/assets/true-nature'+suffix+'.mp3';
+    const response=await get(path+'?retry=1',{cache:'no-store',headers:{Range:'bytes=1-2'}});
+    assert.equal(response.status,206);
+    assert.equal(response.headers.get('Content-Range'),'bytes 1-2/5');
+    assert.equal(await response.text(),'23');
+    assert.equal(mapped.at(-1).url,origin+'/music-video'+path);
+    assert.equal(mapped.at(-1).cache,'no-store');
+    assert.equal((await get(path,{headers:{Range:'bytes=8-'}})).status,416);
+  }
+  for(const file of ['/assets/coast-1819.webp','/assets/coast-858.webp','/music-video/assets/coast-858.webp']) {
+    await get(file);
+    assert.match(mapped.at(-1).url,/\/music-video\/assets\/coast-2904-light\.webp\?v=[a-f0-9]{12}$/);
+  }
+  for(const file of ['/src/true-nature.js','/music-video/src/true-nature.js']) {
+    await get(file+'?v=old');
+    assert.match(mapped.at(-1).url,/\/music-video\/legacy\.js\?v=[a-f0-9]{12}$/);
+  }
+  for(const prefix of ['/assets/film/', '/assets/film/7abed4cc6a4d/', '/music-video/assets/film/7abed4cc6a4d/']) {
+    await get(prefix+'adaptive.m3u8');
+    assert.equal(mapped.at(-1).url,origin+active+'adaptive.m3u8');
+    const group=await get(prefix+'wide/46.m4s',{headers:{Range:'bytes=10-', 'If-Range':'old'}});
+    assert.equal(await group.text(),'init+group');
+    assert.equal(rebuilt.at(-1),active+'wide/46.m4s');
+  }
+  for(const file of ['https://example.org/assets/true-nature.mp3', '/music-video/assets/true-nature.mp3',
+    '/games/assets/true-nature.mp3','/assets/true-nature-missing.mp3','/assets/film/wide/47.m4s',
+    active+'wide/01.m4s','/music-video/assets/film/000000000000/small/index.m3u8']) {
+    assert.equal(get(file),undefined,file);
+  }
+  assert.equal(get('/assets/true-nature.mp3',{method:'POST'}),undefined);
+});
+
+test('one unavailable lesson cannot trap a phone on a retired player and is repaired on a later visit', async () => {
+  const origin='https://www.philosophyofintelligence.life';
+  const handlers=new Map(), saved=new Map(), removed=[];
+  let activate=0, claimed=0, missing=true;
+  const previous='poi-app-retired';
+  const current={
+    put:async (file,response)=>saved.set(file,response),
+    match:async file=>saved.get(typeof file==='string'?file:file.url)?.clone(),
+    delete:async file=>saved.delete(file)
+  };
+  const caches={
+    open:async name=>name===previous?{match:async()=>undefined}:current,
+    keys:async()=>[previous,'unrelated-app'],
+    delete:async name=>removed.push(name),
+    match:async (request,options)=>{
+      assert.equal(options.cacheName,previous);
+      return new Response('old lesson');
+    }
+  };
+  const self={
+    location:{origin}, addEventListener(type, handler){handlers.set(type,handler)},
+    async skipWaiting(){activate++},
+    clients:{async claim(){claimed++},async matchAll(){return []}}
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{
+    self,URL,Response,caches,AbortSignal,fetch:async file=>{
+      const path=typeof file==='string'?file:file.url;
+      if(missing && path.includes('/src/lessons/body.js'))return new Response('',{status:404});
+      return new Response(path==='/'?'new page':'new asset');
+    }
+  });
+  async function run(type, request) {
+    let reply;
+    const pending=[];
+    handlers.get(type)({request,waitUntil(p){pending.push(p)},respondWith(p){reply=p}});
+    await Promise.all(pending);
+    return reply;
+  }
+  await run('install');
+  await run('activate');
+  assert.equal(activate,1);
+  assert.equal(claimed,1);
+  assert.deepEqual(removed,[]);
+  const lesson=new Request(origin+'/src/lessons/body.js?v=old');
+  assert.equal(await (await run('fetch',lesson)).text(),'old lesson');
+  missing=false;
+  const response=await run('fetch',{url:origin+'/',mode:'navigate',method:'GET'});
+  assert.equal(await response.text(),'new page');
+  assert.ok([...saved.keys()].some(key=>key.startsWith('/src/lessons/body.js?')));
+  assert.deepEqual(removed,[previous]);
 });
