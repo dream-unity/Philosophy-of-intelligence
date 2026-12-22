@@ -547,20 +547,13 @@ test('install reuses unchanged versioned files, limits concurrent transfers and 
   assert.equal(activated, 1);
 });
 
-test('retired players recover ranged audio, posters, scripts and film without intercepting unrelated traffic', async () => {
+test('retired players recover ranged audio, posters and scripts without intercepting unrelated traffic', async () => {
   const origin = 'https://www.philosophyofintelligence.life';
-  const handlers = new Map(), mapped = [], rebuilt = [];
+  const handlers = new Map(), mapped = [];
   const active = '/music-video/assets/film/aaaaaaaaaaaa/';
   const self = {
-    location:{origin}, trueNatureFilmRoot:active,
+    location:{origin},
     addEventListener(type, handler) {handlers.set(type,handler)},
-    trueNatureWithHeader(request, url) {
-      assert.equal(request.url,url.href);
-      assert.equal(request.headers.get('Range'),null);
-      assert.equal(request.headers.get('If-Range'),null);
-      rebuilt.push(url.pathname);
-      return Promise.resolve(new Response('init+group'));
-    }
   };
   vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{
     self, URL, Request, fetch:async request=>{
@@ -601,11 +594,8 @@ test('retired players recover ranged audio, posters, scripts and film without in
     assert.match(mapped.at(-1).url,/\/music-video\/legacy\.js\?v=[a-f0-9]{12}$/);
   }
   for(const prefix of ['/assets/film/', '/assets/film/7abed4cc6a4d/', '/music-video/assets/film/7abed4cc6a4d/']) {
-    await get(prefix+'adaptive.m3u8');
-    assert.equal(mapped.at(-1).url,origin+active+'adaptive.m3u8');
-    const group=await get(prefix+'wide/46.m4s',{headers:{Range:'bytes=10-', 'If-Range':'old'}});
-    assert.equal(await group.text(),'init+group');
-    assert.equal(rebuilt.at(-1),active+'wide/46.m4s');
+    assert.equal(get(prefix+'adaptive.m3u8'),undefined);
+    assert.equal(get(prefix+'wide/46.m4s'),undefined);
   }
   for(const file of ['https://example.org/assets/true-nature.mp3', '/music-video/assets/true-nature.mp3',
     '/games/assets/true-nature.mp3','/assets/true-nature-missing.mp3','/assets/film/wide/47.m4s',
