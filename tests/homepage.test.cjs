@@ -138,7 +138,7 @@ test('the first background only requests the preview and leaves slow links free 
     assert.equal(style['--first-coast'],'url("'+links[0].href+'")');
     if (count>1) {
       assert.equal(links[1].id,'hero-image');
-      assert.match(links[1].tag,/type="image\/avif".*fetchpriority="low"/);
+      assert.match(links[1].tag,/type="image\/avif".*fetchpriority="high"/);
       assert.match(links[1].href,connection.downlink<3?/economy\.avif/:/hd\.avif/);
     }
   }
