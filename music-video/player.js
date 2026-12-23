@@ -120,6 +120,9 @@
         offset += value.length;
       }
       if (offset !== last + 1) throw Error('Interrupted audio');
+      // Paused WebKit may emit no progress event when this range finishes.
+      // The preload has stopped, so the print can use the connection now.
+      if (offset === limit && song.paused && stream === request) upgrade();
     }
     if (stream === request) source.endOfStream();
   }
