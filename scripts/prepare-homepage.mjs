@@ -8,7 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Keep a cached page paired with the versions of its scripts and styles it uses.
 function versionAssets(html, directory) {
-  return html.replace(/(<(?:link|script|img)\b[^>]*\b(?:href|src)=")([^"?#]+\.(?:css|js|svg|webp|avif))(?:\?[^"#]*)?("[^>]*>)/g,
+  return html.replace(/(<(?:link|script|img)\b[^>]*\b(?:href|src|data-print)=")([^"?#]+\.(?:css|js|svg|webp|avif))(?:\?[^"#]*)?("[^>]*>)/g,
     (match, open, asset, close) => {
       const assetPath = asset.startsWith('/') ? resolve(root, asset.slice(1)) : resolve(directory, asset);
       if (!existsSync(assetPath)) return match;
@@ -64,6 +64,7 @@ export function practiceBundles(html) {
 function writeListeningPage(page) {
   const styles = page.slice(page.indexOf('/* True Nature.'), page.indexOf('/* The level links'));
   const content = page.slice(page.indexOf('<div id="homepage-feature">'),page.indexOf('<section id="stage-path"'));
+  const print = content.match(/<img [^>]*src="([^"]+)"/)[1];
   const script = page.match(/<script [^>]*src="music-video\/player.js[^"]+"[^>]*><\/script>/)[0];
   const html = `<!doctype html>
 <html lang="en">
@@ -72,15 +73,10 @@ function writeListeningPage(page) {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ebe4d5">
   <base href="../">
+  <link rel="preload" as="image" type="image/webp" fetchpriority="high" href="${print}">
   <title>True Nature</title>
   <link rel="icon" href="icon.svg">
   ${script}
-  <script>
-    document.documentElement.classList.add('tn-defer');
-    window.addEventListener('load', () => {
-      if (!document.querySelector('.tn-controls:not([hidden])')) document.documentElement.classList.remove('tn-defer');
-    });
-  </script>
   <style>
 * { box-sizing:border-box }
 [hidden] {display:none!important}
@@ -92,7 +88,7 @@ ${styles}</style>
 </head>
 <body>
   <main aria-label="True Nature">
-    ${content}<nav aria-label="Song links">
+    ${content.replace('loading="lazy"', 'loading="eager"')}<nav aria-label="Song links">
       <a href="./">Home</a>
       <a href="music-video/assets/true-nature.mp3" download="True Nature.mp3">Download song</a>
     </nav>

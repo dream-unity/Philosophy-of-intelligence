@@ -124,6 +124,35 @@ test('homepage and direct player show the unchanged full print and one native re
   assert.equal(home.match(/music-video\/player\.js\?v=\w+/)[0], direct.match(/music-video\/player\.js\?v=\w+/)[0]);
 });
 
+test('the full print starts in the head without waiting for the audio or the player', () => {
+  const home = source();
+  const direct = fs.readFileSync(path.join(root,'music-video/index.html'),'utf8');
+  const src = home.match(/<img [^>]*src="([^"]+coast-2904\.webp[^"]+)"/)[1];
+  for (const html of [home, direct]) {
+    const head = html.slice(0,html.indexOf('src="music-video/player.js'));
+    assert.ok(head.includes(src));
+    assert.doesNotMatch(html, /data:image\/webp|tn-defer|coast-preview/);
+    assert.match(html, /<audio [^>]*preload="none"/);
+    assert.doesNotMatch(html, /\.preload\s*=/);
+  }
+  const preload = direct.match(/<link rel="preload" as="image"[^>]+>/)[0];
+  assert.ok(preload.includes('href="' + src + '"'));
+  assert.match(preload, /fetchpriority="high"/);
+  assert.match(direct, /<img [^>]*loading="eager"/);
+
+  // The homepage should request the exact same URL before the body exists.
+  const boot = home.match(/<script id="start-print"[^>]+data-print="([^"]+)">([\s\S]*?)<\/script>/);
+  assert.equal(boot[1], src);
+  for (const hash of ['', '#stage-path', '#practice/beginner', '#studio']) {
+    const requests = [];
+    require('node:vm').runInNewContext(boot[2], {
+      location: {hash}, document: {currentScript: {dataset: {print: boot[1]}}},
+      Image: class { set src(url) { requests.push([url, this.fetchPriority]); } }
+    });
+    assert.deepEqual(requests, !hash || hash === '#stage-path' ? [[src,'high']] : []);
+  }
+});
+
 test('updating an existing release retains the active homepage even when the tab URL lags', async () => {
   const html = source();
   const vm = require('node:vm');

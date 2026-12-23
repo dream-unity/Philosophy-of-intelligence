@@ -54,6 +54,7 @@ const types = {'.html':'text/html', '.css':'text/css','.js':'text/javascript','.
 async function run(width, route) {
   const profile = mkdtempSync(join(tmpdir(),'still-check-'));
   let chrome, timer, done, fail;
+  let printRequests = 0;
   const result = new Promise((resolve, reject) => {done=resolve; fail=reject;});
   const server = createServer((req,res) => {
     const url = new URL(req.url,'http://localhost');
@@ -64,6 +65,7 @@ async function run(width, route) {
       return;
     }
     const name = url.pathname.slice(1) + (url.pathname.endsWith('/')?'index.html':'');
+    if (name.endsWith('/coast-2904.webp')) printRequests++;
     if (!/^(?:index\.html|icon\.svg|manifest\.webmanifest|styles\.css|(?:src|music-video|assets)\/[a-z0-9.\/-]+)$/i.test(name)
         || name.includes('..') || !types[extname(name)]) return res.writeHead(404).end();
     let bytes;
@@ -97,6 +99,7 @@ async function run(width, route) {
     chrome.on('exit',code=>fail(Error('Unexpected Chrome exit '+code)));
     timer=setTimeout(()=>fail(Error('Playback timed out')),45000);
     await result;
+    if (printRequests !== 1) throw Error('Expected one print request, got ' + printRequests);
     console.log('Passed playback at',width,route);
   } finally {
     clearTimeout(timer);
