@@ -8,7 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Keep a cached page paired with the versions of its scripts and styles it uses.
 function versionAssets(html, directory) {
-  return html.replace(/(<(?:link|script|img)\b[^>]*\b(?:href|src|data-print)=")([^"?#]+\.(?:css|js|svg|webp|avif))(?:\?[^"#]*)?("[^>]*>)/g,
+  return html.replace(/(<(?:link|script|img)\b[^>]*\b(?:href|src|data-original)=")([^"?#]+\.(?:css|js|svg|webp|avif))(?:\?[^"#]*)?("[^>]*>)/g,
     (match, open, asset, close) => {
       const assetPath = asset.startsWith('/') ? resolve(root, asset.slice(1)) : resolve(directory, asset);
       if (!existsSync(assetPath)) return match;
@@ -64,7 +64,6 @@ export function practiceBundles(html) {
 function writeListeningPage(page) {
   const styles = page.slice(page.indexOf('/* True Nature.'), page.indexOf('/* The level links'));
   const content = page.slice(page.indexOf('<div id="homepage-feature">'),page.indexOf('<section id="stage-path"'));
-  const print = content.match(/<img [^>]*src="([^"]+)"/)[1];
   const script = page.match(/<script [^>]*src="music-video\/player.js[^"]+"[^>]*><\/script>/)[0];
   const html = `<!doctype html>
 <html lang="en">
@@ -73,7 +72,6 @@ function writeListeningPage(page) {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ebe4d5">
   <base href="../">
-  <link rel="preload" as="image" type="image/webp" fetchpriority="high" href="${print}">
   <title>True Nature</title>
   <link rel="icon" href="icon.svg">
   ${script}
@@ -106,13 +104,21 @@ export function preparePracticeHome() {
     (_, tag) => tag + '<div data-practice-surface>' + practiceNavigation() + '</div></template>'
   );
   for (const [file, contents] of practiceBundles(html)) writeFileSync(resolve(root,file), contents);
-  const page = versionAssets(html, root);
+  // The first 83 MP3 frames include 1.992 seconds of the original recording.
+  // Keep the boundary on a frame header and verify it whenever the song changes.
+  const song = readFileSync(resolve(root, 'music-video/assets/true-nature.mp3'));
+  const boundary = 43987;
+  if (song[boundary] !== 0xff || (song[boundary+1] & 0xe0) !== 0xe0)
+    throw Error('Review the opening frame boundary for True Nature');
+  const opening = song.subarray(0, boundary).toString('base64');
+  const page = versionAssets(html, root).replace(/data-size="\d+" data-opening="[^"]*"/,
+    `data-size="${song.length}" data-opening="${opening}"`);
   writeFileSync(path, page);
   writeListeningPage(page);
 
   // Reuse the exact requests the page makes. Installing unversioned copies
   // forces a second download and leaves first-time offline opens mismatched.
-  const files = new Map(Array.from(page.matchAll(/(?:src|href)="([^"?]+)(\?v=[a-f0-9]{12})"/g),
+  const files = new Map(Array.from(page.matchAll(/(?:src|href|data-original)="([^"?]+)(\?v=[a-f0-9]{12})"/g),
     ([, file, version]) => ['/' + file, version]));
   const worker = resolve(root, 'sw.js');
   const source = readFileSync(worker, 'utf8').replace(/const PRECACHE_URLS = \[[\s\S]*?\];/, list =>

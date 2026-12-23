@@ -80,6 +80,11 @@ export function buildOfflineHtml(source, { fromDirectory = projectRoot, rootDire
       iconCount++;
       return `<link rel="icon" type="${mime}" href="${icon}">`;
     }
+    // The offline document contains the full print, with no companion request.
+    if (/^<img\b/i.test(tag) && attrs['data-original'] && attrs.src?.startsWith('data:image/avif;')) {
+      attrs.src = attrs['data-original'];
+      tag = tag.replace(/\s+data-original="[^"]+"/, '');
+    }
     if (/^<img\b/i.test(tag) && attrs.src && !/^data:/i.test(attrs.src) && !attrs.src.startsWith('#')) {
       const image = assetDataUrl(attrs.src, fromDirectory, rootDirectory);
       invariant(image.startsWith('data:image/'), 'An img source must be an image.');

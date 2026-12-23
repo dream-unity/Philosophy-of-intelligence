@@ -37,7 +37,7 @@ test('the introductory symbol retains its original noninteractive artwork', asyn
   const home = [...source().matchAll(/(<section\b[^>]*>)([\s\S]*?)<\/section\s*>/gi)]
     .find(match => attributes(match[1]).id === 'view-journey');
   assert.ok(home, 'the homepage section is present');
-  assert.doesNotMatch(home[2].split('<aside class="tn-player"')[0], /<(?:a|button)\b|\brole\s*=\s*["'](?:button|link)["']/i);
+  assert.doesNotMatch(home[2].split('<div class="tn-print">')[1].split('</div>')[0], /<(?:a|button)\b|\brole\s*=\s*["'](?:button|link)["']/i);
   assert.doesNotMatch(home[2], /\bonclick\s*=/i);
 });
 
@@ -46,7 +46,7 @@ test('practice stays hidden below the open horizon and level choices', async () 
   const html = source();
   const home = html.split('<section id="view-practice"')[0];
   assert.doesNotMatch(home, /class="(?:creation-intro|portal-title|universe-tattoo)"|Surrender|Ascend|Awake|DNA of the Universe/i);
-  assert.match(home, /<div id="homepage-feature">\s*<div class="tn-print">\s*<img /);
+  assert.match(home, /<div id="homepage-feature">\s*<aside class="tn-native"[^>]*>[\s\S]*?<\/aside>\s*<div class="tn-print">\s*<img /);
   const levels = html.indexOf('id="stage-path"');
   const practice = [...html.matchAll(/<section\b[^>]*>/gi)].find(match => attributes(match[0]).id === 'view-practice');
   assert.ok(levels > 0 && practice && practice.index > levels);
@@ -99,7 +99,7 @@ test('startup keeps the practice engine and worked-model atlas off the homepage 
   assert.doesNotMatch(group('practice-scripts'), /relational-models|model-view/);
   assert.match(group('reference-scripts'), /relational-models[\s\S]*model-view/);
   const feature = fs.readFileSync(path.join(root,'music-video/player.js'),'utf8');
-  assert.doesNotMatch(feature, /requestAnimationFrame|MediaSource|createElement\(['"](?:video|canvas|audio)/);
+  assert.doesNotMatch(feature, /requestAnimationFrame|createElement\(['"](?:video|canvas|audio)/);
 });
 
 test('homepage and direct player show the unchanged full print and one native recording', () => {
@@ -112,11 +112,11 @@ test('homepage and direct player show the unchanged full print and one native re
   assert.equal(print,'19b5a5110634e1691dddab4935a7cb25a402e78591299e5c0cb1b19efcb1e65f');
   assert.equal(hash('true-nature.mp3'),'dcdc5b483214fed0af8f20035f6f27a4be03a20fed2b9b2dac60b950721bf840');
   for (const html of [home, direct]) {
-    const fragment = html.split('<div id="homepage-feature">')[1].split('</aside>')[0];
+    const fragment = html.split('<div id="homepage-feature">')[1].split('</aside>').slice(0,2).join('');
     assert.equal((fragment.match(/<audio\b/g)||[]).length, 1);
     assert.equal((fragment.match(/<img\b/g)||[]).length, 1);
     assert.match(fragment, /<audio controls [^>]*src="music-video\/assets\/true-nature\.mp3"/);
-    assert.ok(fragment.includes('width="2904" height="1080" src="music-video/assets/coast-2904.webp?v='+print.slice(0,12)+'"'));
+    assert.ok(fragment.includes('data-original="music-video/assets/coast-2904.webp?v='+print.slice(0,12)+'"'));
     assert.doesNotMatch(fragment, /<video|<canvas|<track|\.avif|\.m4a|\.m3u8|\.mp4|autoplay/);
     assert.match(fragment, /aria-label="Play True Nature"/);
     assert.match(fragment, /aria-label="Seek in True Nature"/);
@@ -124,32 +124,27 @@ test('homepage and direct player show the unchanged full print and one native re
   assert.equal(home.match(/music-video\/player\.js\?v=\w+/)[0], direct.match(/music-video\/player\.js\?v=\w+/)[0]);
 });
 
-test('the full print starts in the head without waiting for the audio or the player', () => {
-  const home = source();
+test('both pages contain the whole 1080-line opening image and a frame-aligned start of the original MP3', () => {
+  const mp3 = fs.readFileSync(path.join(root,'music-video/assets/true-nature.mp3'));
   const direct = fs.readFileSync(path.join(root,'music-video/index.html'),'utf8');
-  const src = home.match(/<img [^>]*src="([^"]+coast-2904\.webp[^"]+)"/)[1];
-  for (const html of [home, direct]) {
-    const head = html.slice(0,html.indexOf('src="music-video/player.js'));
-    assert.ok(head.includes(src));
+  for (const html of [source(), direct]) {
     assert.doesNotMatch(html, /data:image\/webp|tn-defer|coast-preview/);
-    assert.match(html, /<audio [^>]*preload="none"/);
-    assert.doesNotMatch(html, /\.preload\s*=/);
-  }
-  const preload = direct.match(/<link rel="preload" as="image"[^>]+>/)[0];
-  assert.ok(preload.includes('href="' + src + '"'));
-  assert.match(preload, /fetchpriority="high"/);
-  assert.match(direct, /<img [^>]*loading="eager"/);
-
-  // The homepage should request the exact same URL before the body exists.
-  const boot = home.match(/<script id="start-print"[^>]+data-print="([^"]+)">([\s\S]*?)<\/script>/);
-  assert.equal(boot[1], src);
-  for (const hash of ['', '#stage-path', '#practice/beginner', '#studio']) {
-    const requests = [];
-    require('node:vm').runInNewContext(boot[2], {
-      location: {hash}, document: {currentScript: {dataset: {print: boot[1]}}},
-      Image: class { set src(url) { requests.push([url, this.fetchPriority]); } }
-    });
-    assert.deepEqual(requests, !hash || hash === '#stage-path' ? [[src,'high']] : []);
+    const image = html.match(/<img width="2904" height="1080" decoding="sync" src="data:image\/avif;base64,([^"]+)"/);
+    const avif = Buffer.from(image[1], 'base64');
+    assert.equal(createHash('sha256').update(avif).digest('hex'),
+      '0ab9fd4ede649e2b6a13a66cff0c509b485b3e21c7829222f0af6e147956f8c5');
+    const size = avif.indexOf('ispe');
+    assert.ok(size > 0);
+    assert.equal(avif.readUInt32BE(size+8),2904);
+    assert.equal(avif.readUInt32BE(size+12),1080);
+    const clip = html.match(/data-size="(\d+)" data-opening="([^"]+)"/);
+    assert.ok(html.indexOf('id="site-song"') < image.index && image.index < clip.index);
+    assert.equal(Number(clip[1]), mp3.length);
+    const first = Buffer.from(clip[2],'base64');
+    assert.equal(first.length,43987);
+    assert.deepEqual(first,mp3.subarray(0,first.length));
+    assert.equal(mp3.readUInt16BE(first.length) & 0xffe0, 0xffe0);
+    assert.ok(avif.length + first.length < 125000);
   }
 });
 
