@@ -14,7 +14,7 @@
   <template id="touch-icon" data-online-only>
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   </template>
-  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=c407585b6eb1"></script>
+  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=3c6672bb985b"></script>
   <template id="entry-preload" data-online-only>
     <link rel="preload" as="script" href="src/entry-core.js?v=ef979cc075a8">
     <link rel="preload" as="script" href="src/training.js?v=4d996660f929">
@@ -23,12 +23,21 @@
     <link rel="preload" as="script" href="src/app.js?v=6242a8c23792">
   </template>
   <script data-online-only>
-    if (navigator.maxTouchPoints > 0) {
-      const installIcon = () => document.head.append(document.getElementById('touch-icon').content);
-      window.addEventListener('load', () => {
-        window.setTimeout(installIcon, 6000);
-      });
-    }
+    // A favicon and home-screen icon can compete with the opening
+    // audio on a slow link. Let the print finish first on those links.
+    window.addEventListener?.('load', () => {
+      const host = document.getElementById('homepage-feature');
+      const image = host?.querySelector('img');
+      const publishIcons = () => {
+        document.head.append(document.getElementById('page-icon').content);
+        if (navigator.maxTouchPoints > 0) document.head.append(document.getElementById('touch-icon').content);
+      };
+      if (!host?.constrained || !image || image.complete || document.documentElement.classList.contains('opening-practice')) publishIcons();
+      else {
+        image.addEventListener('load', publishIcons, {once:true});
+        image.addEventListener('error', publishIcons, {once:true});
+      }
+    });
     // Keep the original picture native, and give the recording a head start
     // on a slow first visit. Without scripts, the original loads directly.
     document.documentElement?.classList?.add('tn-defer');
@@ -66,7 +75,10 @@
     .opening-practice #view-journey {display:none}
     #practice-loading {margin:2rem auto;padding:0 1rem;text-align:center;font-family:var(--serif)}
   </style>
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=69d49b562939" fetchpriority="low">
+  <link rel="icon" href="data:," data-online-only>
+  <template id="page-icon" data-local-assets>
+    <link rel="icon" type="image/svg+xml" href="icon.svg?v=69d49b562939" fetchpriority="low">
+  </template>
   <style id="first-paint">
 :root { --serif: Georgia, 'Times New Roman', serif; --sans: var(--serif); --coral: #805c45; }
 * { box-sizing: border-box }

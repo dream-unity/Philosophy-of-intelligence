@@ -61,11 +61,10 @@
       if (song.buffered.start(i) <= song.currentTime + .1)
         ahead = song.buffered.end(i) - song.currentTime;
     }
-    // A fast-growing buffer is better evidence than the network hint.
-    // WebKit can buffer several seconds before it actually starts audio.
+    // Use an absolute reserve. A decoder reporting a jump in its first
+    // buffered range doesn't necessarily mean the network has sped up.
     const sinceOpen = (performance.now() - opened) / 1000;
-    const growing = sinceOpen >= 6 && ahead > sinceOpen * 1.18;
-    const reserve = kbps < 320 && !growing ? 19 : 4;
+    const reserve = kbps < 320 ? 19 : 4;
     // On a marginal connection a tap a few seconds after opening the
     // page needs the same reserve as a tap immediately after navigation.
     // A phone that disallows preload should never wait for a gesture.
