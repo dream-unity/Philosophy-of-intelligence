@@ -64,10 +64,12 @@ async function run(width, route) {
   const profile = mkdtempSync(join(tmpdir(),'still-check-'));
   let chrome, timer, done, fail;
   let printRequests = 0;
+  let firstRanges = 0;
+  const lateScript = route.includes('?late-script');
   const result = new Promise((resolve, reject) => {done=resolve; fail=reject;});
   let unblock;
   const held = new Promise(resolve => { unblock = resolve; });
-  if (!route.includes('?hold')) unblock();
+  if (!route.includes('?hold') && !lateScript) unblock();
   const server = createServer(async (req,res) => {
     const url = new URL(req.url,'http://localhost');
     if (url.pathname === '/release') {
@@ -84,7 +86,14 @@ async function run(width, route) {
     if (name.endsWith('/coast-2904.webp')) printRequests++;
     // Simulate a late media server. The first whole image and the opening
     // of the recording must work before either server response arrives.
-    if (name.endsWith('.mp3') || name.endsWith('.webp')) await held;
+    if (name.endsWith('.mp3') && req.headers.range === 'bytes=43987-262143') {
+      firstRanges++;
+      if (lateScript) unblock();
+    }
+    // Withhold the controls until the page has requested the continuation.
+    // The player must adopt that request, even if it has already completed.
+    if (lateScript && name.endsWith('/player.js')) await held;
+    if (!lateScript && (name.endsWith('.mp3') || name.endsWith('.webp'))) await held;
     if (!/^(?:index\.html|icon\.svg|manifest\.webmanifest|styles\.css|(?:src|music-video|assets)\/[a-z0-9.\/-]+)$/i.test(name)
         || name.includes('..') || !types[extname(name)]) return res.writeHead(404).end();
     let bytes;
@@ -119,6 +128,7 @@ async function run(width, route) {
     timer=setTimeout(()=>fail(Error('Playback timed out')),45000);
     await result;
     if (printRequests !== 1) throw Error('Expected one print request, got ' + printRequests);
+    if (lateScript && firstRanges !== 1) throw Error('Expected one continuation, got ' + firstRanges);
     console.log('Passed playback at',width,route);
   } finally {
     unblock();
@@ -129,5 +139,6 @@ async function run(width, route) {
   }
 }
 await run(390,'/?hold');
+await run(1024,'/?late-script');
 await run(1440,'/');
 await run(1280,'/music-video/');

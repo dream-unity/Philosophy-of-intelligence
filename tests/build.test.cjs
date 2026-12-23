@@ -9,6 +9,18 @@ const modules = Promise.all([import('../scripts/build.mjs'), import('../scripts/
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/c1UAAAAASUVORK5CYII=', 'base64');
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="ring" cx="5" cy="5" r="4"/></svg>';
 
+test('Only the online song bootstrap can preload one range of the same-origin recording', async () => {
+  const [, {assertNoNetworkCode}] = await modules;
+  const request = "fetch('music-video/assets/true-nature.mp3', {mode:'same-origin', headers:{Range:'bytes=43987-262143'}})";
+  const check = source => assertNoNetworkCode(source, 'song', {allowSongPreload:true});
+  assert.doesNotThrow(() => check(request));
+  assert.throws(() => assertNoNetworkCode(request, 'offline'));
+  assert.throws(() => check(request.replace('same-origin', 'cors')));
+  assert.throws(() => check(request.replace('music-video/', 'https://example.org/')));
+  assert.throws(() => check(request + ';' + request));
+  assert.throws(() => check(request + '; new WebSocket(url)'));
+});
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'philosophy-build-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

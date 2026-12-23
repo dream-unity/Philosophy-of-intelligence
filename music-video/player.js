@@ -90,7 +90,7 @@
       buffer.appendBuffer(bytes);
     });
   }
-  async function feed(source, request) {
+  async function feed(source, request, pending) {
     const buffer = source.addSourceBuffer('audio/mpeg');
     source.duration = 276.64;
     const first = Uint8Array.from(atob(panel.dataset.opening), c => c.charCodeAt(0));
@@ -104,11 +104,12 @@
     while (offset < size && stream === request) {
       if (offset >= limit || connection?.saveData) await listening;
       if (stream !== request) return;
-      const last = offset < limit && song.paused ? limit - 1 : size - 1;
-      const response = await fetch(recording, {
+      const early = pending?.offset === offset;
+      const last = early ? pending.last : (offset < limit && song.paused ? limit - 1 : size - 1);
+      const response = early ? await pending.response : await fetch(recording, {
         headers: {Range:'bytes=' + offset + '-' + last}, signal:request.signal, priority:'high'
       });
-      if (response.status !== 206 ||
+      if (!response || response.status !== 206 ||
           response.headers.get('Content-Range') !== 'bytes ' + offset + '-' + last + '/' + size)
         throw Error('Audio range unavailable');
       const reader = response.body.getReader();
@@ -129,13 +130,16 @@
   function startAudio() {
     if (startup || inPractice() || navigator.onLine === false) return;
     startup = true;
+    const pending = song.pendingRange;
+    delete song.pendingRange;
     if (song.preload !== 'none' || !song.paused || song.currentTime || !panel.dataset.opening ||
         !window.MediaSource?.isTypeSupported?.('audio/mpeg') || !window.AbortController ||
         !window.ReadableStream || !window.fetch) {
+      pending?.controller.abort();
       if (!connection?.saveData) song.preload = 'auto';
       return;
     }
-    const request = stream = new AbortController();
+    const request = stream = pending?.controller || new AbortController();
     try {
       const source = new MediaSource();
       const url = URL.createObjectURL(source);
@@ -146,7 +150,7 @@
         URL.revokeObjectURL(url);
       }, {once:true});
       source.addEventListener('sourceopen', () => {
-        if (stream === request) feed(source, request).catch(fallback);
+        if (stream === request) feed(source, request, pending).catch(fallback);
       }, {once:true});
       song.src = url;
       song.preload = 'auto';

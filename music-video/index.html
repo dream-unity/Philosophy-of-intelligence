@@ -7,7 +7,7 @@
   <base href="../">
   <title>True Nature</title>
   <link rel="icon" href="icon.svg">
-  <script data-online-only async defer fetchpriority="high" src="music-video/player.js?v=17a4521ed906"></script>
+  <script data-online-only async defer fetchpriority="high" src="music-video/player.js?v=3fdb7f396c73"></script>
   <style>
 * { box-sizing:border-box }
 [hidden] {display:none!important}
@@ -126,13 +126,29 @@ a { color:inherit; padding:12px 0; text-underline-offset:4px }
             </div>
             <span role="status" class="tn-message"></span>
           </aside>
-          <script data-online-only>
+          <script id="true-nature-bootstrap" data-online-only>
             // Keep the built-in controls usable even if the external player fails.
             (() => {
               const host = document.getElementById('homepage-feature');
               const image = host.querySelector('img');
               if (!/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) image.loading = 'eager';
               document.dispatchEvent(new Event('true-nature-ready'));
+              // The complete opening image and music are here. If the controls
+              // are still in transit, start the next MP3 range in parallel.
+              const panel = host.querySelector('.tn-player');
+              const audio = host.querySelector('audio');
+              if (panel.hidden && audio.preload === 'none' && !/^#(?:practice|studio)(?:\/|$)/.test(location.hash) &&
+                  !navigator.connection?.saveData && navigator.onLine !== false &&
+                  window.MediaSource?.isTypeSupported?.('audio/mpeg') &&
+                  window.AbortController && window.ReadableStream && window.fetch) {
+                const offset = atob(panel.dataset.opening).length;
+                const controller = new AbortController();
+                const last = 262143;
+                const response = fetch('music-video/assets/true-nature.mp3', {mode:'same-origin',
+                  headers: {Range:'bytes=' + offset + '-' + last}, signal:controller.signal, priority:'high'
+                }).catch(() => null);
+                audio.pendingRange = {offset, last, controller, response};
+              }
               setTimeout(() => {
                 if (host.querySelector('.tn-player').hidden) host.querySelector('.tn-native').hidden = false;
               }, 350);
