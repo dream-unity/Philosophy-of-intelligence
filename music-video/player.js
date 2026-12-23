@@ -51,7 +51,7 @@
   const recording = song.src;
   let pendingSeek = null;
   let startup = false;
-  let audioStartedAt;
+  let sample;
   let stream = null;
   let releaseStream;
   const listening = new Promise(resolve => { releaseStream = resolve; });
@@ -97,12 +97,14 @@
     const size = Number(panel.dataset.size);
     await append(buffer, first);
     let offset = first.length;
+    // A narrow link needs more audio in reserve before fetching the WebP.
+    const limit = kbps < 420 ? 524288 : 262144;
     // Bound the initial download on visits where the song is never played.
     // One decoder receives every byte exactly once, including the MP3 header.
     while (offset < size && stream === request) {
-      if (offset >= 262144 || connection?.saveData) await listening;
+      if (offset >= limit || connection?.saveData) await listening;
       if (stream !== request) return;
-      const last = offset < 262144 && song.paused ? 262143 : size - 1;
+      const last = offset < limit && song.paused ? limit - 1 : size - 1;
       const response = await fetch(recording, {
         headers: {Range:'bytes=' + offset + '-' + last}, signal:request.signal, priority:'high'
       });
@@ -124,7 +126,6 @@
   function startAudio() {
     if (startup || inPractice() || navigator.onLine === false) return;
     startup = true;
-    audioStartedAt = performance.now();
     if (song.preload !== 'none' || !song.paused || song.currentTime || !panel.dataset.opening ||
         !window.MediaSource?.isTypeSupported?.('audio/mpeg') || !window.AbortController ||
         !window.ReadableStream || !window.fetch) {
@@ -185,15 +186,17 @@
     if (image.complete && !image.naturalWidth) return upgrade();
     if (!slow || song.error || song.ended) return upgrade();
     // Keep enough audio in reserve for the additional 527 KB on slow links.
-    // A shared HTML and native audio transfer can understate the available
-    // link. Recheck with actual continuous audio, excluding the inline bytes.
+    // Native preloading can have a large lead before the script arrives.
+    // Measure only fresh audio since the first nonempty buffer sample.
     const buffered = song.buffered;
     if (!buffered.length) return;
     const end = buffered.end(buffered.length-1);
-    const elapsed = (performance.now() - audioStartedAt) / 1000;
+    const now = performance.now();
+    if (!sample || end < sample.end) sample = {end, now};
+    const elapsed = (now - sample.now) / 1000;
     const growing = buffered.length === 1 && buffered.start(0) < .1 &&
-      elapsed > 1 && (end - 2) > elapsed * 2.2;
-    const reserve = kbps < 420 && !growing ? 18 : 4;
+      elapsed > 2 && (end - sample.end) > elapsed * 2.2;
+    const reserve = kbps < 420 && !growing ? 20 : 4;
     if (end - song.currentTime >= reserve) upgrade();
   }
   function startHome() {
@@ -201,12 +204,14 @@
     image.loading = 'eager';
     startAudio();
     improveWhenReady();
-    if (slow) setTimeout(() => { if (song.paused) upgrade(); }, 4000);
+    if (slow) setTimeout(() => {
+      if (song.paused && (kbps >= 420 || connection?.saveData || song.networkState !== 2)) upgrade();
+    }, 4000);
     ready();
   }
   image.addEventListener('load', ready);
   image.addEventListener('error', upgrade);
-  for (const name of ['progress','canplay','ended','error','pause','timeupdate']) song.addEventListener(name, improveWhenReady);
+  for (const name of ['progress','canplay','ended','error','pause','timeupdate','suspend']) song.addEventListener(name, improveWhenReady);
   window.addEventListener('online', () => { attempts = 0; startAudio(); upgrade(); });
   window.addEventListener('hashchange', () => {
     if (inPractice()) {
