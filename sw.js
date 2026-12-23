@@ -1,20 +1,18 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-e36c71119a00';
+const CACHE_NAME = 'poi-app-v12-da94fedbe502';
 const RELEASE = CACHE_NAME.slice(-12);
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/music-video/player.js?v=5fb62a66a91f',
-  '/src/entry-base.css?v=b2cbd400779b',
+  '/music-video/player.js?v=c407585b6eb1',
+  '/src/entry-base.css?v=fabd8efb8f62',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
   '/src/training.js?v=4d996660f929',
   '/src/app.js?v=6242a8c23792',
-  '/music-video/assets/coast-preview.webp?v=65223a96927b',
-  '/music-video/assets/coast-2904-light.webp?v=09e322f56b18',
-  '/music-video/assets/parchment-texture.svg',
+  '/music-video/assets/coast-2904.webp?v=19b5a5110634',
   '/icon.svg?v=69d49b562939',
   '/manifest.webmanifest',
   '/src/relational-models.js?v=373a4f71f8b6',
@@ -44,14 +42,14 @@ const PLAYER = installed.get('/music-video/player.js');
 function legacyMedia(request, url) {
   const path = url.pathname;
   let target;
-  if (/^\/assets\/true-nature(?:-stream|-lite)?\.mp3$/.test(path)) {
-    target = '/music-video' + path;
-  } else if (/^\/(?:music-video\/)?assets\/coast-(?:1819|858)\.webp$/.test(path)) {
-    target = installed.get('/music-video/assets/coast-2904-light.webp');
-  } else if (path === '/assets/parchment-texture.svg') {
-    target = '/music-video/assets/parchment-texture.svg';
+  if (/^\/assets\/true-nature(?:-stream|-lite)?\.mp3$/.test(path) ||
+      /^\/music-video\/assets\/true-nature-(?:stream|lite)\.mp3$/.test(path)) {
+    target = '/music-video/assets/true-nature.mp3';
+  } else if (/^\/(?:music-video\/)?assets\/coast-(?:1819|858|preview|2904-light)\.webp$/.test(path) ||
+             /^\/music-video\/assets\/coast-(?:hd|economy)\.avif$/.test(path)) {
+    target = installed.get('/music-video/assets/coast-2904.webp');
   } else if (path === '/src/true-nature.js' || path === '/music-video/src/true-nature.js') {
-    target = '/music-video/legacy.js?v=' + RELEASE;
+    target = PLAYER;
   } else return;
   // Explicit same-origin mode retains Range on native media requests that
   // originated as no-cors. The server owns 206/416 and Content-Range.
@@ -296,10 +294,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(serveHome(request, reload));
     return;
   } else {
-    // No third-party files, unrelated games, music, motion or dynamic APIs.
-    // The installed WebP covers offline visits. Leave optional upgrades
-    // to the browser's HTTP cache. A second response reader would keep
-    // downloading an image after an early Play gesture cancelled it.
+    // Cache the original print and application, never the audio stream.
     if (url.pathname === '/' || !installed.has(url.pathname)) return;
     if (url.search && !/^\?v=[a-z0-9._-]+$/i.test(url.search)) return;
   }

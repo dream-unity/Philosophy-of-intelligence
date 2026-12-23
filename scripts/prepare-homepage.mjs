@@ -60,6 +60,49 @@ export function practiceBundles(html) {
 }
 
 // The three level links are native HTML. Shapes belong to the selected task.
+// Use the same print and audio controls at the existing direct song URL.
+function writeListeningPage(page) {
+  const styles = page.slice(page.indexOf('/* True Nature.'), page.indexOf('/* The level links'));
+  const content = page.slice(page.indexOf('<div id="homepage-feature">'),page.indexOf('<section id="stage-path"'));
+  const script = page.match(/<script [^>]*src="music-video\/player.js[^"]+"[^>]*><\/script>/)[0];
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ebe4d5">
+  <base href="../">
+  <title>True Nature</title>
+  <link rel="icon" href="icon.svg">
+  ${script}
+  <script>
+    document.documentElement.classList.add('tn-defer');
+    window.addEventListener('load', () => {
+      if (!document.querySelector('.tn-controls:not([hidden])')) document.documentElement.classList.remove('tn-defer');
+    });
+  </script>
+  <style>
+* { box-sizing:border-box }
+[hidden] {display:none!important}
+body { margin:0; color:#382c1a; font:1rem Georgia,serif; background:#ebe4d5; min-height:100vh; min-height:100svh; display:grid; align-content:center }
+main { min-width:0 }
+nav { display:flex; justify-content:space-between; margin:1.5rem auto; max-width:30rem; padding:0 1.5rem }
+a { color:inherit; padding:12px 0; text-underline-offset:4px }
+${styles}</style>
+</head>
+<body>
+  <main aria-label="True Nature">
+    ${content}<nav aria-label="Song links">
+      <a href="./">Home</a>
+      <a href="music-video/assets/true-nature.mp3" download="True Nature.mp3">Download song</a>
+    </nav>
+  </main>
+</body>
+</html>
+`;
+  writeFileSync(resolve(root, 'music-video/index.html'), html);
+}
+
 export function preparePracticeHome() {
   const path = resolve(root, 'index.html');
   const html = readFileSync(path, 'utf8').replace(
@@ -69,6 +112,7 @@ export function preparePracticeHome() {
   for (const [file, contents] of practiceBundles(html)) writeFileSync(resolve(root,file), contents);
   const page = versionAssets(html, root);
   writeFileSync(path, page);
+  writeListeningPage(page);
 
   // Reuse the exact requests the page makes. Installing unversioned copies
   // forces a second download and leaves first-time offline opens mismatched.

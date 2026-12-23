@@ -162,7 +162,7 @@ test('sw.js passes syntax check, precaches only existing PoI assets, and bypasse
 
     assert.equal(precached.length, new Set(precached).size, 'install each file once');
     assert.ok(precached.includes('/') && !precached.includes('/index.html'));
-    assert.ok(precached.some(url => url.includes('/coast-2904-light.webp?v=')));
+    assert.ok(precached.some(url => url.includes('/coast-2904.webp?v=')));
     assert.ok(!precached.some(url => url.includes('.avif')), 'install only the compatible offline print');
     assert.ok(!precached.some(url => /\.png$/.test(url)), 'platform icons are downloaded on demand');
     const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
@@ -581,17 +581,24 @@ test('retired players recover ranged audio, posters and scripts without intercep
     assert.equal(response.status,206);
     assert.equal(response.headers.get('Content-Range'),'bytes 1-2/5');
     assert.equal(await response.text(),'23');
-    assert.equal(mapped.at(-1).url,origin+'/music-video'+path);
+    assert.equal(mapped.at(-1).url,origin+'/music-video/assets/true-nature.mp3');
     assert.equal(mapped.at(-1).cache,'no-store');
     assert.equal((await get(path,{headers:{Range:'bytes=8-'}})).status,416);
   }
-  for(const file of ['/assets/coast-1819.webp','/assets/coast-858.webp','/music-video/assets/coast-858.webp']) {
+  for (const file of ['/music-video/assets/true-nature-lite.mp3','/music-video/assets/true-nature-stream.mp3']) {
+    const reply=await get(file,{headers:{Range:'bytes=1-2'}});
+    assert.equal(reply.status,206);
+    assert.equal(mapped.at(-1).url,origin+'/music-video/assets/true-nature.mp3');
+  }
+  for(const file of ['/assets/coast-1819.webp','/assets/coast-858.webp','/music-video/assets/coast-858.webp',
+    '/music-video/assets/coast-2904-light.webp','/music-video/assets/coast-preview.webp',
+    '/music-video/assets/coast-hd.avif','/music-video/assets/coast-economy.avif']) {
     await get(file);
-    assert.match(mapped.at(-1).url,/\/music-video\/assets\/coast-2904-light\.webp\?v=[a-f0-9]{12}$/);
+    assert.match(mapped.at(-1).url,/\/music-video\/assets\/coast-2904\.webp\?v=[a-f0-9]{12}$/);
   }
   for(const file of ['/src/true-nature.js','/music-video/src/true-nature.js']) {
     await get(file+'?v=old');
-    assert.match(mapped.at(-1).url,/\/music-video\/legacy\.js\?v=[a-f0-9]{12}$/);
+    assert.match(mapped.at(-1).url,/\/music-video\/player\.js\?v=[a-f0-9]{12}$/);
   }
   for(const prefix of ['/assets/film/', '/assets/film/7abed4cc6a4d/', '/music-video/assets/film/7abed4cc6a4d/']) {
     assert.equal(get(prefix+'adaptive.m3u8'),undefined);

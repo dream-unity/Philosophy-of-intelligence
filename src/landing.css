@@ -1,5 +1,5 @@
 :root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
-body { background: #ebe4d5 url("../music-video/assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
+body { background: #ebe4d5; }
 body::before, body::after { display: none; }
 body[data-view="journey"] .site-header,
 body[data-view="journey"] .site-footer,

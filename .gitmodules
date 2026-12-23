@@ -31,10 +31,9 @@
 	url = https://github.com/dream-unity/Appointments
 	branch = web-release
 [submodule "music-video"]
-	path = music-video
+	path = music-video/assets
 	url = https://github.com/dream-unity/music-video
 	branch = main
 [submodule "dist"]
 	path = dist
 	url = https://github.com/dream-unity/music-video
-	branch = offline
