@@ -53,7 +53,9 @@ npm run build
 npm run check
 ```
 
-The [music-video](https://github.com/dream-unity/music-video) repository supplies only the 2904 × 1080 WebP and the original stereo MP3. Its pinned location is `music-video/assets/`. The website owns the native audio controls and the direct listening page. Both listening pages request the full print at high priority in the head, including on mobile. Practice and studio deep links skip that request. The player prepares the song when the print arrives or a listener points to or focuses the Play button, whichever comes first. Pressing Play always starts the native player immediately. There is no animation or separate video stream.
+The [music-video](https://github.com/dream-unity/music-video) repository supplies the 2904 × 1080 WebP and original stereo MP3 at `music-video/assets/`. Both listening pages carry a complete 2904 × 1080 AVIF of the same artwork from [the original asset set](https://github.com/dream-unity/music-video/blob/ea8c417502ab32127320f110b22855de97a55934/assets/coast-economy.avif). The player replaces it with the WebP once the latter has decoded. The offline build uses the WebP directly.
+
+The page includes the first 43,987 bytes of the recording. Browsers that can stream MP3 through MediaSource append that opening and continue from the next byte using HTTP ranges. The initial request is capped at 256 KiB including the embedded bytes until Play. Other browsers start native preloading during parsing. Unsupported ranges, decoding errors and seeks beyond the buffer use the same native audio element and original file.
 
 Edit the homepage markup in `index.html` and the controls in `music-video/player.js`. Run `node scripts/prepare-homepage.mjs` to regenerate the direct listening page and cache versions. Run the checks above and `node music-video/check-playback.mjs` using Chrome or a Chrome binary specified by `CHROME_BIN`. The existing offline practice downloads stay pinned at their historical `dist` revision. Local offline builds embed the print without the recording.
 

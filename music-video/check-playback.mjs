@@ -21,10 +21,19 @@ async function check() {
   if (document.readyState === 'loading')
     await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve));
   const audio = get('#site-song'), play = get('.tn-start'), picture = get('.tn-print img');
-  if (!play || !audio || !picture || play.parentElement.hidden) throw Error('Controls unavailable');
+  if (!play || !audio || !picture) throw Error('Controls unavailable');
+  await until(() => !play.parentElement.hidden && !play.closest('aside').hidden, 'Controls startup');
+  const hold = location.search === '?hold';
+  const fullSize = () => picture.complete && picture.naturalWidth === 2904 && picture.naturalHeight === 1080;
+  if (hold) {
+    await until(fullSize, 'Initial 1080-line image');
+    if (!picture.currentSrc.startsWith('data:image/avif;')) throw Error('Opening image missing');
+  }
   play.click();
   await until(() => audio.currentTime > .5 && !audio.paused, 'Audio start');
-  await until(() => picture.complete && picture.naturalWidth === 2904 && picture.naturalHeight === 1080, 'Original print');
+  if (hold) await fetch('/release');
+  await until(() => fullSize() && picture.currentSrc.endsWith(picture.dataset.original), 'Original print');
+  await until(() => audio.currentTime > 2.4 && !audio.paused, 'Continued original audio');
   const rect = picture.getBoundingClientRect();
   if (rect.left < -1 || rect.right > innerWidth+1 || !rect.width ||
       Math.abs(rect.height - rect.width * 1080 / 2904) > 1) throw Error('Cropped picture');
@@ -56,8 +65,15 @@ async function run(width, route) {
   let chrome, timer, done, fail;
   let printRequests = 0;
   const result = new Promise((resolve, reject) => {done=resolve; fail=reject;});
-  const server = createServer((req,res) => {
+  let unblock;
+  const held = new Promise(resolve => { unblock = resolve; });
+  if (!route.includes('?hold')) unblock();
+  const server = createServer(async (req,res) => {
     const url = new URL(req.url,'http://localhost');
+    if (url.pathname === '/release') {
+      unblock();
+      return res.end('OK');
+    }
     if (url.pathname==='/result') {
       res.end('OK');
       if (url.searchParams.has('error')) fail(Error(url.searchParams.get('error')));
@@ -66,6 +82,9 @@ async function run(width, route) {
     }
     const name = url.pathname.slice(1) + (url.pathname.endsWith('/')?'index.html':'');
     if (name.endsWith('/coast-2904.webp')) printRequests++;
+    // Simulate a late media server. The first whole image and the opening
+    // of the recording must work before either server response arrives.
+    if (name.endsWith('.mp3') || name.endsWith('.webp')) await held;
     if (!/^(?:index\.html|icon\.svg|manifest\.webmanifest|styles\.css|(?:src|music-video|assets)\/[a-z0-9.\/-]+)$/i.test(name)
         || name.includes('..') || !types[extname(name)]) return res.writeHead(404).end();
     let bytes;
@@ -102,12 +121,13 @@ async function run(width, route) {
     if (printRequests !== 1) throw Error('Expected one print request, got ' + printRequests);
     console.log('Passed playback at',width,route);
   } finally {
+    unblock();
     clearTimeout(timer);
     server.close();server.closeAllConnections();
     if (chrome?.pid && chrome.exitCode===null) { const exit=once(chrome,'exit'); chrome.kill(); await exit; }
     await rm(profile,{recursive:true,force:true,maxRetries:6,retryDelay:200});
   }
 }
-await run(390,'/');
+await run(390,'/?hold');
 await run(1440,'/');
 await run(1280,'/music-video/');

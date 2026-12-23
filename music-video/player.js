@@ -1,7 +1,13 @@
 // Progressive controls for a single recording. Native playback remains
 // available if this script is blocked, or an older browser cannot run it.
-(() => {
+(function initialize() {
   'use strict';
+  // Start when both the script and its controls exist, even if the remainder
+  // of the practice page is still arriving over a slow connection.
+  if (document.readyState === 'loading' && !document.querySelector('#homepage-feature .tn-message')) {
+    document.addEventListener('true-nature-ready', initialize, {once:true});
+    return;
+  }
   const host = document.getElementById('homepage-feature');
   if (!host) return;
   const find = selector => host.querySelector(selector);
@@ -31,60 +37,185 @@
   // have no useful transfer sample. Browser downlink estimates can be stale.
   // Some engines publish the navigation byte count only after load.
   // Use the compressed size of this shell as a conservative fallback.
-  const bytes = nav?.encodedBodySize || (document.getElementById('stage-path') ? 26000 : 3500);
+  const bytes = nav?.encodedBodySize || 130000;
   const kbps = nav?.responseStart && elapsed > 100 ? bytes * 8 / elapsed :
     (connection?.downlink || 10) * 1000;
   const slow = kbps < 850 || connection?.saveData || /2g$/.test(connection?.effectiveType);
   Object.defineProperties(host, {
     playing: { get: () => !song.paused || song.seeking },
-    busy: { get: () => !image.complete || (!song.paused && song.readyState < 3) },
+    busy: { get: () => !image.complete || upgrading || (!song.paused && song.readyState < 3) },
     constrained: { get: () => Boolean(slow) }
   });
 
-  // The original is already loading from the head on both listening pages.
-  // Only speculative audio downloads wait. A tap always invokes play directly.
-  function primeAudio() {
-    if (!inPractice() && !connection?.saveData && navigator.onLine !== false &&
-        song.paused && !song.error && song.preload !== 'auto') song.preload = 'auto';
+  const panel = find('.tn-player');
+  const recording = song.src;
+  let pendingSeek = null;
+  let startup = false;
+  let audioStartedAt;
+  let stream = null;
+  let releaseStream;
+  const listening = new Promise(resolve => { releaseStream = resolve; });
+  song.addEventListener('play', releaseStream, {once:true});
+
+  function playSong() {
+    song.play()?.catch(error => { if (error.name !== 'AbortError') failed(); });
   }
-  // Even metadata can transfer hundreds of kilobytes on a cold visit.
-  // Listen for intent without putting the image on the Play critical path.
-  for (const event of ['pointerenter', 'pointerdown', 'focusin'])
-    play.addEventListener(event, primeAudio, {passive:true});
+  function contains(time) {
+    for (let i = 0; i < song.buffered.length; i++)
+      if (time >= song.buffered.start(i) && time <= song.buffered.end(i)) return true;
+    return false;
+  }
+  // If a device rejects streaming or a listener jumps beyond the available
+  // bytes, hand the same element and position back to native HTTP seeking.
+  function nativeAudio(time = song.currentTime, resume = !song.paused) {
+    if (!stream) return;
+    const old = stream;
+    stream = null;
+    old.abort();
+    releaseStream();
+    pendingSeek = time > 0 ? time : null;
+    song.preload = 'auto';
+    song.src = recording;
+    song.load();
+    if (resume) playSong();
+  }
+  function append(buffer, bytes) {
+    return new Promise((resolve, reject) => {
+      const finish = event => {
+        for (const name of ['error','abort','updateend']) buffer.removeEventListener(name, finish);
+        if (event.type === 'updateend') resolve();
+        else reject(Error('Audio decoder rejected the stream'));
+      };
+      for (const name of ['error','abort','updateend']) buffer.addEventListener(name, finish);
+      buffer.appendBuffer(bytes);
+    });
+  }
+  async function feed(source, request) {
+    const buffer = source.addSourceBuffer('audio/mpeg');
+    source.duration = 276.64;
+    const first = Uint8Array.from(atob(panel.dataset.opening), c => c.charCodeAt(0));
+    const size = Number(panel.dataset.size);
+    await append(buffer, first);
+    let offset = first.length;
+    // Bound the initial download on visits where the song is never played.
+    // One decoder receives every byte exactly once, including the MP3 header.
+    while (offset < size && stream === request) {
+      if (offset >= 262144 || connection?.saveData) await listening;
+      if (stream !== request) return;
+      const last = offset < 262144 && song.paused ? 262143 : size - 1;
+      const response = await fetch(recording, {
+        headers: {Range:'bytes=' + offset + '-' + last}, signal:request.signal, priority:'high'
+      });
+      if (response.status !== 206 ||
+          response.headers.get('Content-Range') !== 'bytes ' + offset + '-' + last + '/' + size)
+        throw Error('Audio range unavailable');
+      const reader = response.body.getReader();
+      while (stream === request) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        if (offset + value.length > last + 1) throw Error('Wrong audio length');
+        await append(buffer, value);
+        offset += value.length;
+      }
+      if (offset !== last + 1) throw Error('Interrupted audio');
+    }
+    if (stream === request) source.endOfStream();
+  }
+  function startAudio() {
+    if (startup || inPractice() || navigator.onLine === false) return;
+    startup = true;
+    audioStartedAt = performance.now();
+    if (song.preload !== 'none' || !song.paused || song.currentTime || !panel.dataset.opening ||
+        !window.MediaSource?.isTypeSupported?.('audio/mpeg') || !window.AbortController ||
+        !window.ReadableStream || !window.fetch) {
+      if (!connection?.saveData) song.preload = 'auto';
+      return;
+    }
+    const request = stream = new AbortController();
+    try {
+      const source = new MediaSource();
+      const url = URL.createObjectURL(source);
+      const fallback = () => { if (stream === request) nativeAudio(); };
+      const guard = setTimeout(() => { if (!song.readyState) fallback(); }, 2000);
+      request.signal.addEventListener('abort', () => {
+        clearTimeout(guard);
+        URL.revokeObjectURL(url);
+      }, {once:true});
+      source.addEventListener('sourceopen', () => {
+        if (stream === request) feed(source, request).catch(fallback);
+      }, {once:true});
+      song.src = url;
+      song.preload = 'auto';
+    } catch (_) { nativeAudio(); }
+  }
+  song.addEventListener('seeking', () => {
+    if (stream && song.currentTime && !contains(song.currentTime)) nativeAudio();
+  });
+
+  // The HTML already carries a complete 2904 x 1080 image. Decode the
+  // original independently, so no scan lines replace a portion of the coast.
+  let upgrading = false;
+  let attempts = 0;
+  let completePrint = false;
+  function upgrade() {
+    if (attempts >= 2 || completePrint || upgrading || inPractice() || !image.dataset.original) return;
+    upgrading = true;
+    const original = new Image();
+    original.fetchPriority = image.naturalWidth ? 'low' : 'high';
+    original.onload = async () => {
+      try {
+        if (original.decode) await original.decode();
+        if (original.naturalWidth !== 2904 || original.naturalHeight !== 1080) throw Error();
+        completePrint = true;
+        image.src = original.src;
+        upgrading = false;
+        ready();
+      } catch (_) { retry(); }
+    };
+    function retry() {
+      upgrading = false;
+      if (navigator.onLine !== false && ++attempts < 2) setTimeout(upgrade, 1000);
+      ready();
+    }
+    original.onerror = retry;
+    original.src = image.dataset.original;
+  }
+  function improveWhenReady() {
+    if (inPractice() || completePrint || upgrading) return;
+    if (image.complete && !image.naturalWidth) return upgrade();
+    if (!slow || song.error || song.ended) return upgrade();
+    // Keep enough audio in reserve for the additional 527 KB on slow links.
+    // A shared HTML and native audio transfer can understate the available
+    // link. Recheck with actual continuous audio, excluding the inline bytes.
+    const buffered = song.buffered;
+    if (!buffered.length) return;
+    const end = buffered.end(buffered.length-1);
+    const elapsed = (performance.now() - audioStartedAt) / 1000;
+    const growing = buffered.length === 1 && buffered.start(0) < .1 &&
+      elapsed > 1 && (end - 2) > elapsed * 2.2;
+    const reserve = kbps < 420 && !growing ? 18 : 4;
+    if (end - song.currentTime >= reserve) upgrade();
+  }
   function startHome() {
     if (inPractice()) return;
-    // The homepage also contains hidden practice routes. A direct visit to
-    // one of those skips the preload until the user returns to the print.
     image.loading = 'eager';
-    if (image.complete && image.naturalWidth) primeAudio();
+    startAudio();
+    improveWhenReady();
+    if (slow) setTimeout(() => { if (song.paused) upgrade(); }, 4000);
     ready();
   }
-  let triedImage = false;
-  function retryImage() {
-    if (navigator.onLine !== false && !triedImage) {
-      triedImage = true;
-      window.setTimeout(() => {
-        if (image.complete && !image.naturalWidth) image.src = image.src;
-      }, 1000);
-    }
-    ready();
-  }
-  image.addEventListener('load', () => { primeAudio(); ready(); });
-  image.addEventListener('error', retryImage);
-  if (image.complete && !image.naturalWidth && !inPractice()) retryImage();
-  window.addEventListener('online', () => {
-    if (image.complete && !image.naturalWidth) image.src = image.src;
-  });
+  image.addEventListener('load', ready);
+  image.addEventListener('error', upgrade);
+  for (const name of ['progress','canplay','ended','error','pause','timeupdate']) song.addEventListener(name, improveWhenReady);
+  window.addEventListener('online', () => { attempts = 0; startAudio(); upgrade(); });
   window.addEventListener('hashchange', () => {
     if (inPractice()) {
       if (host.classList.contains('tn-expanded')) collapse();
       song.pause();
     } else startHome();
   });
-
   const stamp = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2,'0');
   const duration = () => Number.isFinite(song.duration) && song.duration > 0 ? song.duration : 276.64;
-  let pendingSeek = null;
   let dragging = false;
   function display(time) {
     const total = duration();
@@ -116,11 +247,13 @@
     }, 700);
   }
   function failed() {
+    if (stream) return nativeAudio(song.currentTime, play.hasAttribute('data-active'));
     syncPlay();
     status(navigator.onLine === false ? 'Offline. Reconnect and press play.' : 'Press play to retry.');
   }
   function applySeek() {
     if (pendingSeek === null || song.readyState === 0) return;
+    if (stream && !contains(pendingSeek)) return nativeAudio(pendingSeek);
     song.currentTime = Math.min(pendingSeek, duration());
     pendingSeek = null;
   }
@@ -129,12 +262,15 @@
     if (!song.paused && !song.error) {
       song.pause();
     } else {
+      // On managed-media WebKit, reopening an ended MP3 buffer after
+      // rapid seeks can crash the renderer. Use native replay there.
+      if (stream && song.ended && window.ManagedMediaSource) nativeAudio(0, false);
       if (song.error) {
         if (pendingSeek === null) pendingSeek = song.currentTime;
         song.load();
       }
       // This must stay inside the gesture on phones, even during a seek.
-      song.play()?.catch(error => { if (error.name !== 'AbortError') failed(); });
+      playSong();
     }
     syncPlay();
   });
@@ -202,6 +338,9 @@
 
   syncPlay();
   update();
+  panel.hidden = false;
+  const native = find('.tn-native');
+  if (native) native.hidden = true;
   song.controls = false;
   song.hidden = true;
   find('.tn-controls').hidden = false;

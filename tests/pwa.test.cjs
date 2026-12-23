@@ -416,6 +416,10 @@ test('a stored release handles homepage aliases and deep links without waiting f
   for (const path of ['/', '/index.html#practice/advanced/wave/sphere', '/#practice/beginner']) {
     assert.equal(await Promise.race([get(path), new Promise(resolve => setImmediate(() => resolve('blocked')))]), page);
   }
+  const version = require('node:crypto').createHash('sha256')
+    .update(fs.readFileSync(path.join(root, 'index.html'))).digest('hex').slice(0,12);
+  assert.equal(await get('/', {cache:'no-cache'}), page);
+  assert.equal(await get('/?refresh=' + version), page);
   assert.equal(updates, 1, 'update checks should be shared across rapid revisits');
   assert.equal(fetches, 0);
   for (const path of ['/private', '/music-video/assets/stream.mp3', '/music-video/other.js?v=1',

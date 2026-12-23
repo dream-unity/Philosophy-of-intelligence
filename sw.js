@@ -1,12 +1,12 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-dc88a134f548';
+const CACHE_NAME = 'poi-app-v12-b287cc8c4b79';
 const RELEASE = CACHE_NAME.slice(-12);
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
 const PRECACHE_URLS = [
   '/',
-  '/music-video/player.js?v=8f6f9754b339',
+  '/music-video/player.js?v=8936cfd08dfb',
   '/src/entry-base.css?v=fabd8efb8f62',
   '/src/entry-practice.css?v=6db8c775ee8a',
   '/src/entry-core.js?v=ef979cc075a8',
@@ -289,8 +289,8 @@ self.addEventListener('fetch', event => {
     event.waitUntil(repairing);
     // Honour explicit reloads and release links, with an offline fallback.
     // Never mix a one-off network response into a complete stored release.
-    const reload = request.cache === 'reload' || request.cache === 'no-cache' ||
-      /^\?(?:v|refresh)=[a-f0-9]{6,64}$/i.test(url.search);
+    const requested = /^\?(?:v|refresh)=([a-f0-9]{6,64})$/i.exec(url.search)?.[1];
+    const reload = request.cache === 'reload' || Boolean(requested && requested !== RELEASE);
     event.respondWith(serveHome(request, reload));
     return;
   } else {
