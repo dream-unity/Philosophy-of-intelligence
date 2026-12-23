@@ -53,7 +53,7 @@ npm run build
 npm run check
 ```
 
-The [music-video](https://github.com/dream-unity/music-video) repository supplies the 2904 × 1080 WebP and original stereo MP3 at `music-video/assets/`. Both listening pages carry a complete 2904 × 1080 AVIF of the same artwork from [the original asset set](https://github.com/dream-unity/music-video/blob/ea8c417502ab32127320f110b22855de97a55934/assets/coast-economy.avif). The player replaces it with the WebP once the latter has decoded. The offline build uses the WebP directly.
+The [music-video](https://github.com/dream-unity/music-video) repository supplies the 2904 × 1080 WebP and original stereo MP3 at `music-video/assets/`. Both listening pages embed the same 2904 × 1080 AVIF of the coastal scene with sea salt on the low wooden rail. The AVIF and WebP were encoded from the approved 2056 × 765 artwork scaled to the original display dimensions. The player replaces the AVIF with the WebP once the latter has decoded. The offline build uses the WebP directly.
 
 The page delivers the first 43,987 bytes of the recording with the controls. Eight small groups after the controls and navigation extend that reserve to 131,155 bytes (about six seconds). Browsers that can stream MP3 through MediaSource append that opening and continue from the next byte using HTTP ranges. Before Play the download is capped at 256 KiB including the embedded bytes, or 512 KiB on narrow links to build a longer reserve. Other browsers start native preloading during parsing. Unsupported ranges, decoding errors and seeks beyond the buffer use the same native audio element and original file.
 
