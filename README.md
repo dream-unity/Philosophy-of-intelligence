@@ -41,7 +41,7 @@ The paced guide shows the current breath and the earlier one to retrieve. With *
 No account, API key or npm installation is required. Use Node.js 20 or later for development.
 
 ```bash
-git submodule update --init -- music-video dist
+git submodule update --init -- music-video/assets dist
 python3 -m http.server 8000
 ```
 
@@ -53,7 +53,9 @@ npm run build
 npm run check
 ```
 
-The homepage loads its feature from [music-video](https://github.com/dream-unity/music-video). The site pins one reviewed revision at `music-video/` and the two standalone files from its `offline` branch at `dist/`. To publish an update, advance the relevant Git link, run `node scripts/prepare-homepage.mjs`, then run the checks and `node music-video/check-playback.mjs`. Publish rebuilt downloads on the separate branch before updating the site’s `dist` link.
+The [music-video](https://github.com/dream-unity/music-video) repository supplies only the 2904 × 1080 WebP and the original stereo MP3. Its pinned location is `music-video/assets/`. The website owns the native audio controls and the direct listening page. The small inline preview of the print fills its space while the original is loading. Only the original file is used for the final picture, including on mobile. There is no animation or separate video stream.
+
+Edit the homepage markup in `index.html` and the controls in `music-video/player.js`. Run `node scripts/prepare-homepage.mjs` to regenerate the direct listening page and cache versions. Run the checks above and `node music-video/check-playback.mjs` using Chrome or a Chrome binary specified by `CHROME_BIN`. The existing offline practice downloads stay pinned at their historical `dist` revision. Local offline builds embed the print without the recording.
 
 The build embeds local scripts, styles and artwork in both offline filenames. The home symbol, parchment appearance and geometry remain the visual reference. See [verification](docs/VERIFICATION.md) for checks actually performed.
 

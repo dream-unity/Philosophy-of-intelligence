@@ -11,25 +11,32 @@
   <meta name="description" content="Philosophy of Intelligence is a geometric apprenticeship in relational reasoning. Build one connection at a time, from Circle to Sphere, with a gentle optional breath guide.">
   <title>Philosophy of Intelligence</title>
   <link rel="manifest" href="manifest.webmanifest" data-online-only>
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" data-online-only>
-  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=5fb62a66a91f"></script>
+  <template id="touch-icon" data-online-only>
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  </template>
+  <script data-online-only defer fetchpriority="high" src="music-video/player.js?v=c407585b6eb1"></script>
   <template id="entry-preload" data-online-only>
     <link rel="preload" as="script" href="src/entry-core.js?v=ef979cc075a8">
     <link rel="preload" as="script" href="src/training.js?v=4d996660f929">
-    <link rel="preload" as="style" href="src/entry-base.css?v=b2cbd400779b">
+    <link rel="preload" as="style" href="src/entry-base.css?v=fabd8efb8f62">
     <link rel="preload" as="style" href="src/entry-practice.css?v=6db8c775ee8a">
     <link rel="preload" as="script" href="src/app.js?v=6242a8c23792">
   </template>
-  <template id="coast-underlay" data-online-only>
-    <link rel="preload" as="image" href="music-video/assets/coast-preview.webp?v=65223a96927b" fetchpriority="high">
-    <!-- The offline installer uses this version. Only the preview is inserted here. -->
-    <link rel="prefetch" as="image" href="music-video/assets/coast-2904-light.webp?v=09e322f56b18" fetchpriority="low">
-  </template>
-  <template id="hero-preload" data-online-only>
-    <link rel="preload" as="image" type="image/avif" href="music-video/assets/coast-hd.avif?v=b555120d0529" fetchpriority="high">
-    <link rel="preload" as="image" type="image/avif" href="music-video/assets/coast-economy.avif?v=0ab9fd4ede64" fetchpriority="high">
-  </template>
   <script data-online-only>
+    if (navigator.maxTouchPoints > 0) {
+      const installIcon = () => document.head.append(document.getElementById('touch-icon').content);
+      window.addEventListener('load', () => {
+        window.setTimeout(installIcon, 6000);
+      });
+    }
+    // Keep the original picture native, and give the recording a head start
+    // on a slow first visit. Without scripts, the original loads directly.
+    document.documentElement?.classList?.add('tn-defer');
+    window.addEventListener?.('load', () => {
+      if (!document.querySelector('.tn-controls:not([hidden])')) {
+        document.documentElement.classList.remove('tn-defer');
+      }
+    });
     // Some browsers keep the original navigation URL on WindowClient
     // after a history change. Let a newly installed worker know this tab
     // already handles refresh links, even during the first Play gesture.
@@ -40,30 +47,7 @@
     }
     if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
       document.head.append(document.getElementById('entry-preload').content);
-    }
-    if (/^#(?:practice|studio)(?:\/|$)/.test(location.hash)) {
       document.documentElement.classList.add('opening-practice');
-    } else {
-      // Paint just the small preview while the feature is downloading.
-      // An extra CSS layer would request the full file even on browsers
-      // that cannot decode it. Leave slow or unknown links to the feature.
-      const base = document.getElementById('coast-underlay').content.children[0];
-      const net = navigator.connection;
-      if (navigator.onLine !== false && net?.downlink > 2 && !net.saveData && !(net.rtt >= 300) &&
-          !/(?:2g|3g)$/.test(net.effectiveType)) {
-        // A stale Wi-Fi estimate can otherwise pin a large, uncancellable
-        // preload. Only warm the full picture after a fast preview load.
-        const started = window.performance?.now();
-        base.onload = () => {
-          if (started == null || window.performance.now() - started > 155 ||
-              document.querySelector?.('.coast-print')) return;
-          const hint = document.getElementById('hero-preload').content.children[net.downlink < 3 ? 1 : 0];
-          hint.id = 'hero-image';
-          document.head.append(hint);
-        };
-      }
-      document.head.append(base);
-      document.documentElement?.style?.setProperty('--first-coast', 'url("'+base.href+'")');
     }
     if ((typeof window.matchMedia === 'function' && (
       window.matchMedia('(display-mode: standalone)').matches ||
@@ -82,7 +66,7 @@
     .opening-practice #view-journey {display:none}
     #practice-loading {margin:2rem auto;padding:0 1rem;text-align:center;font-family:var(--serif)}
   </style>
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=69d49b562939">
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=69d49b562939" fetchpriority="low">
   <style id="first-paint">
 :root { --serif: Georgia, 'Times New Roman', serif; --sans: var(--serif); --coral: #805c45; }
 * { box-sizing: border-box }
@@ -95,7 +79,7 @@ body {margin:0;color:var(--ink);font:16px/1.7 var(--serif);-webkit-font-smoothin
 .portal-page button:focus-visible {outline:3px solid #244b40;outline-offset:3px}
 .level-chooser p {margin-bottom:0}
 :root { --paper: #ebe4d5; --ink: #302b23; color-scheme: light; }
-body { background: #ebe4d5 url("music-video/assets/parchment-texture.svg") repeat; background-size: 268px 268px; }
+body { background: #ebe4d5; }
 body::before, body::after { display: none; }
 body[data-view="journey"] .site-header,
 body[data-view="journey"] .site-footer,
@@ -126,27 +110,74 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
   <template id="practice-base-style" data-local-assets data-packed="src/entry-base.css">
     <link rel="stylesheet" href="styles.css?v=3137cea5ce05">
     <link rel="stylesheet" href="src/training.css?v=b5b7bb533fce">
-    <link rel="stylesheet" href="src/landing.css?v=66b64436c640">
+    <link rel="stylesheet" href="src/landing.css?v=cf314e82efd2">
   </template>
 
   <!-- Keep the first screen usable even on the first visit from a cached shape-first edition. -->
   <style id="practice-level-choices">
-/* Reserve the feature slot while its deferred script is arriving. */
-#homepage-feature { width: 100%; position: relative; }
-#homepage-feature:empty::before,
-#homepage-feature .coast-paper:not(.printed)::before {
-  content: ""; position: absolute; inset: 0 0 auto; width: 100%; aspect-ratio: 2904 / 1080;
-  pointer-events: none; background-image: var(--first-coast, none);
-  background-size: 100% 100%; background-repeat: no-repeat;
+/* True Nature. The print keeps its aspect ratio at every viewport size. */
+#homepage-feature { width:100%; flex:none; color:#382c1a; }
+.tn-print { position:relative; width:100%; aspect-ratio:2904/1080; background:center/100% 100% no-repeat; }
+.tn-print img { display:block; width:100%; height:auto; }
+.tn-print::after {
+  content:""; pointer-events:none; position:absolute; inset:auto 0 -1px; height:12%;
+  background:linear-gradient(transparent,#ebe4d5);
 }
-#homepage-feature:empty::after {
-  content:"";position:absolute;inset:31.98vw 0 auto;height:5.21vw;
-  pointer-events:none;background:linear-gradient(transparent,#ebe4d5);
+.tn-print:not(.loaded) { background-image:url("data:image/webp;base64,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") }
+.tn-defer .tn-print img { display:none }
+
+.tn-print:not(.loaded) { overflow:hidden }
+.tn-player {
+  position:relative; width:min(calc(100% - 24px),360px); min-height:78px;
+  margin:clamp(-86px, -6.9vw, -58px) auto 0;
+  background:#f2e9d6; color:#382c1a; border:3px double #937f57;
+  border-radius:48px 4px 4px 48px; box-shadow:0 2px 5px #48361724;
+  font:16px/1 Georgia, 'Times New Roman', serif; font-variant-numeric:tabular-nums;
 }
-#homepage-feature:empty { height: calc(36.82vw + 86px); }
-@media(min-width:701px) {
-  #homepage-feature:empty { height: max(calc(30.02vw + 91px), 37.19vw); }
+.tn-player audio { display:block; max-width:100%; width:100%; height:72px }
+.tn-player audio[hidden], .tn-player [hidden] { display:none!important }
+.tn-controls { position:relative; height:72px }
+.tn-controls button { background:none; color:inherit; padding:0; margin:0; border:0; cursor:pointer; font:inherit; touch-action:manipulation }
+.tn-controls button:focus-visible, .tn-seek input:focus-visible { outline:3px solid #255e5b; outline-offset:1px }
+.tn-start {
+  display:flex; align-items:center; gap:10px; height:40px;
+  position:absolute; top:0; left:0; padding-left:82px!important; white-space:nowrap
 }
+.tn-start svg { position:absolute; left:0; top:0; width:72px; height:72px; overflow:visible }
+.tn-start em { font-size:21px }
+.tn-start:hover { color:#654b23 }
+.tn-start .tn-pause, .tn-start[data-active] .tn-play { display:none }
+.tn-start[data-active] .tn-pause { display:block }
+.tn-clock { position:absolute; top:13px; right:53px; font-size:14px; line-height:1.1; }
+.tn-wide { position:absolute; top:0; right:1px; display:grid; place-items:center; height:40px; width:44px }
+.tn-wide:hover { color:#835e23 }
+.tn-seek { position:absolute; left:82px; top:36px; right:14px; height:34px; color:#897752 }
+.tn-seek svg { display:block; width:100%; height:22px; margin-top:5px }
+.tn-seek input {
+  appearance:none; -webkit-appearance:none; background:transparent; border:0; padding:0;
+  position:absolute; inset:0; margin:0; width:100%; height:100%; cursor:pointer; touch-action:pan-y
+}
+.tn-seek input::-webkit-slider-thumb { -webkit-appearance:none; background:#432e15; width:3px; height:26px; border:0; border-radius:1px }
+.tn-seek input::-moz-range-thumb { background:#432e15; border:0; width:3px; height:26px; border-radius:1px }
+.tn-seek input::-moz-range-track { background:transparent; border:none }
+.tn-message:not(:empty) { display:block; margin:0 12px 9px 74px; font-size:14px; line-height:1.3 }
+@media(max-width:840px) { .tn-player { margin-top:8px } }
+@media(max-width:346px) {
+  .tn-start em { font-size:17px }
+  .tn-start { padding-left:73px!important }
+  .tn-seek { left:74px }
+  .tn-clock { right:40px; font-size:12px }
+  .tn-wide { width:38px }
+}
+@media(max-width:275px) { .tn-wide { display:none } .tn-clock { right:8px } }
+#homepage-feature.tn-expanded {
+  position:fixed; inset:0; z-index:9999; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; background:#ebe4d5; overflow:auto;
+}
+.tn-expanded .tn-print { flex:none; max-width:calc((100vh - 100px)*2.6889); max-width:calc((100dvh - 100px)*2.6889) }
+.tn-expanded .tn-player { flex:none; margin:8px auto }
+.tn-expanded .tn-print::after { display:none }
+.tn-open { overflow:hidden }
 /* The level links share the engraving’s paper and double ink border. */
 .level-chooser {
   flex: none;
@@ -281,7 +312,47 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
   <main id="main" tabindex="-1">
     <section id="view-journey" class="view journey-view">
       <div class="portal-page">
-        <div id="homepage-feature"></div>
+        <div id="homepage-feature">
+          <div class="tn-print">
+            <img width="2904" height="1080" src="music-video/assets/coast-2904.webp?v=19b5a5110634" alt="Three sunlit circles above a coastal engraving of mountains, a waterfall and two gulls." loading="lazy" fetchpriority="high">
+          </div>
+          <aside class="tn-player" data-online-only aria-label="True Nature">
+            <audio controls id="site-song" preload="none" src="music-video/assets/true-nature.mp3" aria-label="True Nature"><a href="music-video/assets/true-nature.mp3">Play True Nature</a></audio>
+            <script data-online-only>
+              if (!/^#(?:practice|studio)(?:\/|$)/.test(location.hash) &&
+                  navigator.onLine !== false && !navigator.connection?.saveData) {
+                document.getElementById('site-song').preload = 'auto';
+              }
+            </script>
+            <div class="tn-controls" hidden>
+              <button type="button" class="tn-start" aria-label="Play True Nature">
+                <svg viewBox="0 0 72 72" aria-hidden="true" fill="none" stroke="currentColor">
+                  <circle cx="36" cy="36" r="33" stroke-width=".7"/>
+                  <circle cx="36" cy="36" r="30" stroke-width="4.4" stroke-dasharray=".7 2.44"/>
+                  <path fill="currentColor" stroke="none" d="M33 7l3-8 3 8zM33 65l3 8 3-8zM7 33l-8 3 8 3zM65 33l8 3-8 3z"/>
+                  <circle cx="36" cy="36" r="25" fill="currentColor"/>
+                  <circle cx="36" cy="36" r="22.5" stroke="#ddc58f"/>
+                  <path class="tn-play" d="M31 26L46 36 31 46Z" fill="#fff1d0" stroke="none"/>
+                  <path class="tn-pause" d="M32 27V45M40 27V45" stroke="#fff1d0" stroke-width="4.5"/>
+                </svg>
+                <em>True Nature</em>
+              </button>
+              <span class="tn-clock">4:37</span>
+              <button class="tn-wide" type="button" aria-label="Full screen" aria-pressed="false">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
+                  <path d="M1 7V1H7M13 1H19V7M19 13V19H13M7 19H1V13"/>
+                </svg>
+              </button>
+              <div class="tn-seek">
+                <svg viewBox="0 0 284 24" aria-hidden="true" preserveAspectRatio="none">
+                  <path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M2 8v8M6 8v8M10 8v8M14 8v8M18 8v8M22 7v10M26 8v8M30 7v10M34 7v10M38 7v10M42 8v8M46 5v14M50 5v14M54 6v12M58 6v12M62 5v14M66 5v14M70 6v12M74 5v14M78 5v14M82 5v14M86 3v18M90 3v18M94 4v16M98 4v16M102 6v12M106 5v14M110 5v14M114 5v14M118 5v14M122 5v14M126 5v14M130 5v14M134 5v14M138 2v20M142 4v16M146 4v16M150 1v22M154 3v18M158 3v18M162 3v18M166 4v16M170 3v18M174 3v18M178 2v20M182 1v22M186 3v18M190 4v16M194 2v20M198 4v16M202 7v10M206 7v10M210 6v12M214 5v14M218 5v14M222 3v18M226 3v18M230 6v12M234 6v12M238 7v10M242 3v18M246 3v18M250 3v18M254 1v22M258 2v20M262 2v20M266 2v20M270 2v20M274 7v10M278 7v10M282 9v6"/>
+                </svg>
+                <input type="range" min="0" max="276.64" value="0" step="0.1" aria-label="Seek in True Nature" aria-valuetext="0:00 of 4:37">
+              </div>
+            </div>
+            <span role="status" class="tn-message"></span>
+          </aside>
+        </div>
         <section id="stage-path" class="level-chooser" aria-labelledby="level-heading" tabindex="-1">
           <h2 id="level-heading">Choose a level</h2>
           <div class="level-choices">
@@ -319,15 +390,15 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
   <noscript><div class="noscript">Philosophy of Intelligence needs JavaScript for its interactive exercises. Your browser can run it entirely offline.</div></noscript>
   <template id="wave-chair-basic">
     <figure class="wave-chair-figure wave-chair-basic">
-      <img src="assets/wave-chair-basic.svg?v=4069a86a5a03" width="510" height="480" alt="Two horizontal strips cross two vertical strips. The upper horizontal covers the left vertical and dips behind the right. The lower horizontal does the reverse. The left vertical is wider.">
+      <img loading="lazy" src="assets/wave-chair-basic.svg?v=4069a86a5a03" width="510" height="480" alt="Two horizontal strips cross two vertical strips. The upper horizontal covers the left vertical and dips behind the right. The lower horizontal does the reverse. The left vertical is wider.">
       <figcaption>Two strips each way</figcaption>
     </figure>
   </template>
   <template id="wave-chair-comparison">
     <p>Both chairs have four horizontal tan strips and four upright green strips. At a crossing, the edges and pale centre line of the strip in front continue through. The other strip’s line breaks.</p>
     <div class="wave-chair-pair">
-      <figure class="wave-chair-figure"><img src="assets/wave-chair-a.svg?v=ef3e9bc3ca0a" width="510" height="480" alt="Chair A, front view. From top to bottom, the horizontal strips cover the following uprights counted from the left: first, second and fourth; first, second and third; third and fourth; first and second."><figcaption>Chair A</figcaption></figure>
-      <figure class="wave-chair-figure"><img src="assets/wave-chair-b.svg?v=b346fc87bf99" width="510" height="480" alt="Chair B, front view. From top to bottom, the horizontal strips cover the following uprights counted from the left: second, third and fourth; first, third and fourth; first and second; first and second."><figcaption>Chair B</figcaption></figure>
+      <figure class="wave-chair-figure"><img loading="lazy" src="assets/wave-chair-a.svg?v=ef3e9bc3ca0a" width="510" height="480" alt="Chair A, front view. From top to bottom, the horizontal strips cover the following uprights counted from the left: first, second and fourth; first, second and third; third and fourth; first and second."><figcaption>Chair A</figcaption></figure>
+      <figure class="wave-chair-figure"><img loading="lazy" src="assets/wave-chair-b.svg?v=b346fc87bf99" width="510" height="480" alt="Chair B, front view. From top to bottom, the horizontal strips cover the following uprights counted from the left: second, third and fourth; first, third and fourth; first and second; first and second."><figcaption>Chair B</figcaption></figure>
     </div>
   </template>
   <template id="wave-chair-further">
@@ -335,8 +406,8 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
       <summary>A further pair of chair backs</summary>
       <p>Each horizontal has a different over-and-under pattern from the other horizontals. The five uprights are all different from each other, too. The horizontal strips have two fine lines, the uprights one pale line. The strip whose lines continue through a crossing is in front.</p>
       <div class="wave-chair-pair wave-chair-five">
-        <figure class="wave-chair-figure"><img src="assets/wave-chair-c.svg?v=27c635dd821b" width="350" height="267" alt="Chair C. Horizontals are H1 to H5 from the top, uprights V1 to V5 from the left. H1 covers V1, V3 and V5. H2 covers V1 and V2. H3 covers V3 and V4. H4 covers only V1. H5 covers only V2."><figcaption>Chair C</figcaption></figure>
-        <figure class="wave-chair-figure"><img src="assets/wave-chair-d.svg?v=cfefe567d04c" width="350" height="267" alt="Chair D. Horizontals are H1 to H5 from the top, uprights V1 to V5 from the left. H1 covers V1, V3 and V5. H2 covers V2 and V3. H3 covers V1 and V4. H4 covers only V1. H5 covers only V2."><figcaption>Chair D</figcaption></figure>
+        <figure class="wave-chair-figure"><img loading="lazy" src="assets/wave-chair-c.svg?v=27c635dd821b" width="350" height="267" alt="Chair C. Horizontals are H1 to H5 from the top, uprights V1 to V5 from the left. H1 covers V1, V3 and V5. H2 covers V1 and V2. H3 covers V3 and V4. H4 covers only V1. H5 covers only V2."><figcaption>Chair C</figcaption></figure>
+        <figure class="wave-chair-figure"><img loading="lazy" src="assets/wave-chair-d.svg?v=cfefe567d04c" width="350" height="267" alt="Chair D. Horizontals are H1 to H5 from the top, uprights V1 to V5 from the left. H1 covers V1, V3 and V5. H2 covers V2 and V3. H3 covers V1 and V4. H4 covers only V1. H5 covers only V2."><figcaption>Chair D</figcaption></figure>
       </div>
       <p>On Chair C, the second, fourth and lowest horizontals come to the front only at the two left uprights. Three horizontals would each need a different upright to follow them in one round. On Chair D one round visits all ten strips once before it returns to the first.</p>
       <details class="wave-circuit-key"><summary>One complete loop on Chair D</summary><p>Each arrow goes from the strip in front to the strip behind at their crossing.</p><p>H1 → V5 → H5 → V2 → H4 → V1 → H2 → V3 → H3 → V4 → H1.</p></details>
@@ -554,7 +625,7 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
     <script src="src/model-view.js?v=ccdb16ecc73f"></script>
   </template>
   <template id="packed-practice" data-online-only>
-    <link rel="stylesheet" href="src/entry-base.css?v=b2cbd400779b" data-slot="practice-base-style">
+    <link rel="stylesheet" href="src/entry-base.css?v=fabd8efb8f62" data-slot="practice-base-style">
     <link rel="stylesheet" href="src/entry-practice.css?v=6db8c775ee8a" data-slot="practice-styles">
     <script src="src/entry-core.js?v=ef979cc075a8"></script>
   </template>

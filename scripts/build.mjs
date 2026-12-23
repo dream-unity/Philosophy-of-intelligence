@@ -122,9 +122,7 @@ export function buildOfflineHtml(source, { fromDirectory = projectRoot, rootDire
 
 export async function buildProject() {
   prepareHomepage();
-  const {default: feature} = await import('../music-video/player.js');
-  const source = readFileSync(resolve(projectRoot, 'index.html'), 'utf8')
-    .replace('<div id="homepage-feature"></div>', () => feature.offline);
+  const source = readFileSync(resolve(projectRoot, 'index.html'), 'utf8');
   const { html, stats } = buildOfflineHtml(source);
   const output = resolve(projectRoot, 'dist/Philosophy-of-Intelligence-Offline.html');
   mkdirSync(resolve(projectRoot, 'dist'), { recursive: true });
