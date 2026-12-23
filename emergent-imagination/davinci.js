@@ -9,33 +9,39 @@ const defaults=['an astronomical observatory','a beehive','a courtroom','a dance
   'a quarry','a railway station','a submarine','a theatre','an underwater reef',
   'a violin workshop','a weather station','an X-ray lab','a yacht race','a zero-gravity lab'];
 const letterKey=Object.fromEntries(C.LETTERS.map((letter,i)=>[letter,defaults[i]]));
+const suggestedTrials=n=>10*n;
 function worlds(letters,config) {
   if(config.mode==='free')return {};
   const pool=Object.values(config.key);
   return Object.fromEntries(letters.map(l=>[l,config.mode==='key'?config.key[l]:pool.splice(Math.floor(Math.random()*pool.length),1)[0]]));
 }
 function planRound(config,history=[]) {
+  const size=config.trialsPerRound??suggestedTrials(config.n);
+  if(!Number.isSafeInteger(size)||size<1)throw new RangeError('Enter a positive whole number of trials.');
   const memory=config.carry?history.slice(-config.n):[], rng={next:()=>Math.random()};
   const options={premiseCount:config.count,directionResolution:config.directions};
   const numbers=config.prefix||config.suffix?D.createGenerator():null;
   const entries=[];
   function ensure(index){
-  while(entries.length<=index&&entries.length<10) {
-    const target=memory.at(-config.n),previous=memory.at(-1);
-    const trial=target
-      ? C.generateMaximalScoredTrial(rng,target,previous,{...options,match:Math.random()*100<config.probability})
-      : C.generateMaximalWarmupTrial(rng,previous,options);
-    if(config.prefix)trial.numberPrefixes=numbers.generate(config.count);
-    if(config.suffix)trial.numberSuffixes=numbers.generate(config.count);
-    entries.push({trial,target,worlds:worlds(trial.letters,config),notes:{}});
-    memory.push(trial);
+    if(index>=size)return;
+    while(entries.length<=index) {
+      const target=memory.at(-config.n),previous=memory.at(-1);
+      const trial=target
+        ? C.generateMaximalScoredTrial(rng,target,previous,{...options,match:Math.random()*100<config.probability})
+        : C.generateMaximalWarmupTrial(rng,previous,options);
+      if(config.prefix)trial.numberPrefixes=numbers.generate(config.count);
+      if(config.suffix)trial.numberSuffixes=numbers.generate(config.count);
+      entries.push({trial,target,worlds:worlds(trial.letters,config),notes:{}});
+      memory.push(trial);
+      if(memory.length>config.n)memory.shift();
+    }
+    return entries[index];
   }
-  return entries[index];
-  }
-  return {entries,ensure};
+  // Keep the last N trials even when a single round is shorter than N.
+  return {entries,ensure,size,history:()=>memory.slice()};
 }
 function createRound(config,history=[]){
-  const plan=planRound(config,history);plan.ensure(9);return plan.entries;
+  const plan=planRound(config,history);plan.ensure(plan.size-1);return plan.entries;
 }
 function audioSample(config) {
   const {trial}=example(0,config.count,config.directions);
@@ -136,5 +142,5 @@ function comparison(count,resolution){
   }
   return [trial,same,different].map(t=>lines(t).join('. ')+'.');
 }
-window.DaVinci={letterKey,planRound,audioSample,createRound,lines,summary,example,comparison};
+window.DaVinci={letterKey,suggestedTrials,planRound,audioSample,createRound,lines,summary,example,comparison};
 })();
