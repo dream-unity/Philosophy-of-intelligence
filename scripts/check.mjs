@@ -86,15 +86,22 @@ export function assertScriptSyntax(source, filename) {
   catch (error) { throw new Error(`Invalid script ${filename}: ${error.message}`); }
 }
 
-export function assertNoNetworkCode(source, filename, { allowServiceWorker = false } = {}) {
+export function assertNoNetworkCode(source, filename, { allowServiceWorker = false, allowSongPreload = false } = {}) {
   const forbidden = [
-    /\bfetch\s*\(/,
     /\b(?:XMLHttpRequest|WebSocket|EventSource)\b/,
     /\bimportScripts\s*\(/,
     /\bimport\s*\(/,
     /\bnew\s+(?:Worker|SharedWorker)\s*\(/,
     /\bcreateElement\s*\(\s*['"](?:script|iframe|link)['"]\s*\)/
   ];
+  if (allowSongPreload) {
+    const calls = [...source.matchAll(/\bfetch\s*\(/g)];
+    const request = "fetch('music-video/assets/true-nature.mp3', {mode:'same-origin',";
+    invariant(calls.length === 1 && source.startsWith(request, calls[0].index),
+      `${filename} must issue exactly one same-origin True Nature preload.`);
+  } else {
+    forbidden.push(/\bfetch\s*\(/);
+  }
   if (!allowServiceWorker) {
     forbidden.push(/\bserviceWorker\s*\.\s*register\s*\(/);
   } else {
@@ -209,8 +216,11 @@ export function checkProject() {
   for (const script of scripts) {
     if (script.attributes.src) continue;
     assertScriptSyntax(script.body, 'index.html inline script');
-    const isPwaBootstrap = script.attributes.id === 'pwa-bootstrap' && Object.hasOwn(script.attributes, 'data-online-only');
-    assertNoNetworkCode(script.body, 'index.html inline script', { allowServiceWorker: isPwaBootstrap });
+    const onlineOnly = Object.hasOwn(script.attributes, 'data-online-only');
+    assertNoNetworkCode(script.body, 'index.html inline script', {
+      allowServiceWorker: onlineOnly && script.attributes.id === 'pwa-bootstrap',
+      allowSongPreload: onlineOnly && script.attributes.id === 'true-nature-bootstrap'
+    });
   }
   const icon = readFileSync(resolve(projectRoot, 'icon.svg'), 'utf8');
   assertInertSvg(icon, 'icon.svg');
