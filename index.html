@@ -871,7 +871,9 @@ body[data-view="journey"] .portal-page { justify-content: flex-start; }
         feature?.removeEventListener('ready', warmWhenIdle);
       }
       function warmWhenIdle() {
-        if (engine || !canPrepare() || feature?.busy || feature?.childElementCount === 0) return;
+        // Controls are already in the HTML. Wait for an explicit idle signal
+        // before warming lessons, even if the deferred player has not arrived.
+        if (engine || !canPrepare() || feature?.busy !== false) return;
         clearTimeout(timer);
         timer = setTimeout(() => {
           const prepare = () => {
