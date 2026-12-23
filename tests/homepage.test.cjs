@@ -107,14 +107,14 @@ test('startup keeps the practice engine and worked-model atlas off the homepage 
   assert.doesNotMatch(feature, /requestAnimationFrame|createElement\(['"](?:video|canvas|audio)/);
 });
 
-test('homepage and direct player show the unchanged full print and one native recording', () => {
+test('homepage and direct player show the approved coastal print with the low salt-covered rail and one native recording', () => {
   const home = source();
   const direct = fs.readFileSync(path.join(root,'music-video/index.html'),'utf8');
   const folder = path.join(root, 'music-video/assets');
   assert.deepEqual(fs.readdirSync(folder).filter(name=>name!=='.git').sort(), ['coast-2904.webp','true-nature.mp3']);
   const hash = name => createHash('sha256').update(fs.readFileSync(path.join(folder,name))).digest('hex');
   const print = hash('coast-2904.webp');
-  assert.equal(print,'19b5a5110634e1691dddab4935a7cb25a402e78591299e5c0cb1b19efcb1e65f');
+  assert.equal(print,'abde4aaa4921be052a27645964b44c10f2118d431fb6d0cd1562d6e547964cc1');
   assert.equal(hash('true-nature.mp3'),'dcdc5b483214fed0af8f20035f6f27a4be03a20fed2b9b2dac60b950721bf840');
   for (const html of [home, direct]) {
     const fragment = html.split('<div id="homepage-feature">')[1].split('</aside>').slice(0,2).join('');
@@ -123,6 +123,7 @@ test('homepage and direct player show the unchanged full print and one native re
     assert.match(fragment, /<audio controls [^>]*src="music-video\/assets\/true-nature\.mp3"/);
     assert.ok(fragment.includes('data-original="music-video/assets/coast-2904.webp?v='+print.slice(0,12)+'"'));
     assert.doesNotMatch(fragment, /<video|<canvas|<track|\.avif|\.m4a|\.m3u8|\.mp4|autoplay/);
+    assert.match(fragment, /alt="[^"]*Sea salt rests on a low wooden rail/);
     assert.match(fragment, /aria-label="Play True Nature"/);
     assert.match(fragment, /aria-label="Seek in True Nature"/);
   }
@@ -137,7 +138,7 @@ test('both pages contain the whole 1080-line opening image and a frame-aligned s
     const image = html.match(/<img width="2904" height="1080" decoding="sync" src="data:image\/avif;base64,([^"]+)"/);
     const avif = Buffer.from(image[1], 'base64');
     assert.equal(createHash('sha256').update(avif).digest('hex'),
-      '0ab9fd4ede649e2b6a13a66cff0c509b485b3e21c7829222f0af6e147956f8c5');
+      'efa1ef766e2cbce06ad2cb89bedb2dfb98056ecddf3e29387a75180377ac7467');
     const size = avif.indexOf('ispe');
     assert.ok(size > 0);
     assert.equal(avif.readUInt32BE(size+8),2904);

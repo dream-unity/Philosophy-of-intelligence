@@ -442,6 +442,7 @@ test('a stale edge cannot pin the old player and only the explicit update tab re
   let ready = false, playerReady = false, offline = false, activation = 0;
   let network = 'new network page';
   const player = fs.readFileSync(path.join(root, 'music-video/player.js'));
+  const print = fs.readFileSync(path.join(root, 'music-video/assets/coast-2904.webp'));
   const self = {
     crypto:webcrypto, location:{origin},
     addEventListener(type,handler) {handlers.set(type,handler)},
@@ -470,6 +471,7 @@ test('a stale edge cannot pin the old player and only the explicit update tab re
       if(input.startsWith('/music-video/player.js?')) {
         return new Response(playerReady && input.includes('&release='+version) ? player : 'wrong player');
       }
+      if(input.startsWith('/music-video/assets/coast-2904.webp?')) return new Response(print);
       return new Response(ready && input==='/?v='+version ? html : 'old page');
     }
   });
@@ -614,6 +616,41 @@ test('retired players recover ranged audio, posters and scripts without intercep
     assert.equal(get(file),undefined,file);
   }
   assert.equal(get('/assets/true-nature.mp3',{method:'POST'}),undefined);
+});
+
+test('a stale or unavailable WebP never replaces the current inline artwork', async () => {
+  const {webcrypto,createHash}=require('node:crypto');
+  const origin='https://www.philosophyofintelligence.life';
+  const file='/music-video/assets/coast-2904.webp';
+  const print=fs.readFileSync(path.join(root,file));
+  const key=file+'?v='+createHash('sha256').update(print).digest('hex').slice(0,12);
+  const handlers=new Map(), stored=new Map();
+  let image=new Response('old print');
+  const cache={
+    put:async (file,response)=>stored.set(file,response),
+    match:async file=>stored.get(file)?.clone()
+  };
+  const context=vm.createContext({
+    self:{location:{origin},crypto:webcrypto,addEventListener:(event,fn)=>handlers.set(event,fn)},
+    caches:{open:async()=>cache,match:async()=>new Response('obsolete print')},
+    Response, URL, fetch:async()=>image.clone(), cache, key
+  });
+  vm.runInContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),context);
+  const missing=await vm.runInContext('cachePracticeFiles(cache, null, [key])',context);
+  assert.deepEqual([...missing],[key]);
+  assert.equal(stored.has(key),false);
+  stored.set('/__poi-practice-repair',Response.json({names:['poi-app-retired'],missing:[key]}));
+  async function read() {
+    let reply, write;
+    handlers.get('fetch')({request:new Request(origin+key),respondWith(p){reply=p},waitUntil(p){write=p}});
+    await write;
+    return reply;
+  }
+  assert.equal((await read()).type,'error');
+  image=new Response(null,{status:503});
+  assert.equal((await read()).status,503);
+  image=new Response(print);
+  assert.deepEqual(Buffer.from(await (await read()).arrayBuffer()),print);
 });
 
 test('one unavailable lesson cannot trap a phone on a retired player and is repaired on a later visit', async () => {

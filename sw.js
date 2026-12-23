@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'poi-app-v12-8cc1aaedbc48';
+const CACHE_NAME = 'poi-app-v12-baeda028dad2';
 const RELEASE = CACHE_NAME.slice(-12);
 // Explicit allowlist of Philosophy of Intelligence application assets ONLY.
 // /common-earth is strictly excluded from caching and service worker control.
@@ -12,7 +12,7 @@ const PRECACHE_URLS = [
   '/src/entry-core.js?v=ef979cc075a8',
   '/src/training.js?v=4d996660f929',
   '/src/app.js?v=6242a8c23792',
-  '/music-video/assets/coast-2904.webp?v=19b5a5110634',
+  '/music-video/assets/coast-2904.webp?v=abde4aaa4921',
   '/icon.svg?v=69d49b562939',
   '/manifest.webmanifest',
   '/src/relational-models.js?v=373a4f71f8b6',
@@ -35,6 +35,8 @@ const PRECACHE_URLS = [
 
 const installed = new Map(PRECACHE_URLS.map(file => [file.split('?')[0], file]));
 const PLAYER = installed.get('/music-video/player.js');
+const PRINT_PATH = '/music-video/assets/coast-2904.webp';
+const PRINT = installed.get(PRINT_PATH);
 
 // A previously installed home can still be open after the media moved.
 // Support only its known requests. Forward the stream directly, including
@@ -47,7 +49,7 @@ function legacyMedia(request, url) {
     target = '/music-video/assets/true-nature.mp3';
   } else if (/^\/(?:music-video\/)?assets\/coast-(?:1819|858|preview|2904-light)\.webp$/.test(path) ||
              /^\/music-video\/assets\/coast-(?:hd|economy)\.avif$/.test(path)) {
-    target = installed.get('/music-video/assets/coast-2904.webp');
+    target = PRINT;
   } else if (path === '/src/true-nature.js' || path === '/music-video/src/true-nature.js') {
     target = PLAYER;
   } else return;
@@ -114,6 +116,9 @@ async function cachePracticeFiles(cache, previous, files, signal) {
           cache: previous === null ? 'reload' : immutable ? 'force-cache' : 'default', priority: 'low', signal
         });
         if (!response.ok || response.redirected || response.status === 206) throw Error(file);
+        // A stale edge may still return the previous landscape at the same
+        // path. Keep the matching inline picture until the new WebP arrives.
+        if (file === PRINT && !await matchesRelease(response, PRINT.split('?v=')[1])) throw Error(file);
         await cache.put(file, response);
       } catch (_) {
         missing.push(file);
@@ -240,6 +245,9 @@ async function serve(request, fallback) {
     return {response: await fetch(request)};
   }
   async function backup() {
+    // The HTML includes its own matching print. Never substitute another
+    // release's artwork when the requested version is unavailable.
+    if (fallback === PRINT_PATH) return;
     const current = await cache.match(installed.get(fallback)) || await cache.match(fallback);
     if (current || fallback === '/music-video/player.js') return current;
     const task = await cache.match(REPAIR);
@@ -254,6 +262,10 @@ async function serve(request, fallback) {
   try {
     const response = await fetch(request);
     if (!response.ok) return {response: await backup() || response};
+    if (fallback === PRINT_PATH && request.url === self.location.origin + PRINT &&
+        !await matchesRelease(response, PRINT.split('?v=')[1])) {
+      return {response: Response.error()};
+    }
     if (response.type === 'basic' && !response.redirected && response.status !== 206) {
       return {response, write: cache.put(request, response.clone()).catch(() => {})};
     }
