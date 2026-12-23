@@ -61,10 +61,10 @@ export function practiceBundles(html) {
 
 // The three level links are native HTML. Shapes belong to the selected task.
 // Use the same print and audio controls at the existing direct song URL.
-function writeListeningPage(page) {
+function writeListeningPage(page, reserve) {
   const styles = page.slice(page.indexOf('/* True Nature.'), page.indexOf('/* The level links'));
   const content = page.slice(page.indexOf('<div id="homepage-feature">'),page.indexOf('<section id="stage-path"'));
-  const script = page.match(/<script [^>]*src="music-video\/player.js[^"]+"[^>]*><\/script>/)[0];
+  const preload = page.match(/<link [^>]*href="music-video\/player.js[^"]+"[^>]*>/)[0];
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -74,7 +74,7 @@ function writeListeningPage(page) {
   <base href="../">
   <title>True Nature</title>
   <link rel="icon" href="icon.svg">
-  ${script}
+  ${preload}
   <style>
 * { box-sizing:border-box }
 [hidden] {display:none!important}
@@ -90,6 +90,7 @@ ${styles}</style>
       <a href="./">Home</a>
       <a href="music-video/assets/true-nature.mp3" download="True Nature.mp3">Download song</a>
     </nav>
+    ${reserve}
   </main>
 </body>
 </html>
@@ -104,17 +105,24 @@ export function preparePracticeHome() {
     (_, tag) => tag + '<div data-practice-surface>' + practiceNavigation() + '</div></template>'
   );
   for (const [file, contents] of practiceBundles(html)) writeFileSync(resolve(root,file), contents);
-  // The first 83 MP3 frames include 1.992 seconds of the original recording.
-  // Keep the boundary on a frame header and verify it whenever the song changes.
+  // Keep the first 1.992 seconds before Play. The following eight groups
+  // of 21 MP3 frames arrive after the controls and navigation, in order.
   const song = readFileSync(resolve(root, 'music-video/assets/true-nature.mp3'));
-  const boundary = 43987;
-  if (song[boundary] !== 0xff || (song[boundary+1] & 0xe0) !== 0xe0)
-    throw Error('Review the opening frame boundary for True Nature');
-  const opening = song.subarray(0, boundary).toString('base64');
-  const page = versionAssets(html, root).replace(/data-size="\d+" data-opening="[^"]*"/,
-    `data-size="${song.length}" data-opening="${opening}"`);
+  const cuts = [43987,54835,66547,77971,89299,99667,110035,120499,131155];
+  for (const at of cuts) {
+    if (song[at] !== 0xff || (song[at+1] & 0xe0) !== 0xe0)
+      throw Error('Review the opening frame boundaries for True Nature');
+  }
+  const opening = song.subarray(0, cuts[0]).toString('base64');
+  const groups = cuts.slice(1).map((end,i) =>
+    `<span id="tn-part-${cuts[i]}" data-frames="${song.subarray(cuts[i],end).toString('base64')}"></span>`);
+  const reserve = `<aside id="tn-reserve" hidden data-online-only>${groups.join('')}</aside>`;
+  const page = versionAssets(html, root)
+    .replace(/data-resume="\d+" data-size="\d+" data-opening="[^"]*"/,
+      `data-resume="${cuts.at(-1)}" data-size="${song.length}" data-opening="${opening}"`)
+    .replace(/<aside id="tn-reserve" hidden data-online-only>[\s\S]*?<\/aside>/, reserve);
   writeFileSync(path, page);
-  writeListeningPage(page);
+  writeListeningPage(page, reserve);
 
   // Reuse the exact requests the page makes. Installing unversioned copies
   // forces a second download and leaves first-time offline opens mismatched.

@@ -2,10 +2,10 @@
 // available if this script is blocked, or an older browser cannot run it.
 (function initialize() {
   'use strict';
-  // Start when both the script and its controls exist, even if the remainder
-  // of the practice page is still arriving over a slow connection.
+  // The head preloads this file. The script runs beside its controls,
+  // before the streaming reserve or the rest of the page has to arrive.
   if (document.readyState === 'loading' && !document.querySelector('#homepage-feature .tn-message')) {
-    document.addEventListener('true-nature-ready', initialize, {once:true});
+    document.addEventListener('DOMContentLoaded', initialize, {once:true});
     return;
   }
   const host = document.getElementById('homepage-feature');
@@ -90,6 +90,27 @@
       buffer.appendBuffer(bytes);
     });
   }
+  // The parser can still be receiving the page when the listener presses
+  // Play. Feed the reserve in half-second groups as each becomes available.
+  function nextGroup(offset, signal) {
+    const id = 'tn-part-' + offset;
+    const current = document.getElementById(id);
+    if (current || document.readyState !== 'loading') return current;
+    return new Promise(resolve => {
+      const observer = new MutationObserver(check);
+      function check() {
+        const part = document.getElementById(id);
+        if (!part && !signal.aborted && document.readyState === 'loading') return;
+        observer.disconnect();
+        document.removeEventListener('DOMContentLoaded', check);
+        signal.removeEventListener('abort', check);
+        resolve(part);
+      }
+      observer.observe(document.body, {childList:true, subtree:true});
+      document.addEventListener('DOMContentLoaded', check);
+      signal.addEventListener('abort', check);
+    });
+  }
   async function feed(source, request, pending) {
     const buffer = source.addSourceBuffer('audio/mpeg');
     source.duration = 276.64;
@@ -97,6 +118,16 @@
     const size = Number(panel.dataset.size);
     await append(buffer, first);
     let offset = first.length;
+    const resume = Number(panel.dataset.resume);
+    while (offset < resume && stream === request) {
+      const part = await nextGroup(offset, request.signal);
+      if (stream !== request) return;
+      if (!part?.dataset.frames) throw Error('Incomplete audio reserve');
+      const bytes = Uint8Array.from(atob(part.dataset.frames), c => c.charCodeAt(0));
+      await append(buffer, bytes);
+      offset += bytes.length;
+    }
+    if (offset > resume) throw Error('Unexpected audio boundary');
     // A narrow link needs more audio in reserve before fetching the WebP.
     const limit = kbps < 420 ? 524288 : 262144;
     // Bound the initial download on visits where the song is never played.
@@ -199,7 +230,9 @@
     if (!buffered.length) return;
     const end = buffered.end(buffered.length-1);
     const now = performance.now();
-    if (!sample || end < sample.end) sample = {end, now};
+    // The six seconds bundled with the page are not a sample of the
+    // network rate, even if several groups were decoded together.
+    if (!sample || end < sample.end || (stream && sample.end < 6)) sample = {end, now};
     const elapsed = (now - sample.now) / 1000;
     const growing = buffered.length === 1 && buffered.start(0) < .1 &&
       elapsed > 2 && (end - sample.end) > elapsed * 2.2;

@@ -92,7 +92,12 @@ test('startup keeps the practice engine and worked-model atlas off the homepage 
   const outsideTemplates = html.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, '');
   const linked = [...outsideTemplates.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/gi)];
   assert.equal(linked.length, 1);
-  assert.match(linked[0][0], /\bdefer\b/);
+  // Start fetching in the head, but only run once the picture and player
+  // are parsed. A deferred script would wait for the whole audio reserve.
+  assert.ok(html.indexOf('as="script" href="' + linked[0][1] + '"') > 0);
+  assert.ok(html.indexOf('as="script" href="' + linked[0][1] + '"') < html.indexOf('</head>'));
+  assert.ok(linked[0].index > outsideTemplates.indexOf('class="tn-message"'));
+  assert.ok(linked[0].index < outsideTemplates.indexOf('id="tn-reserve"'));
   assert.match(linked[0][1], /^music-video\/player\.js\?v=[a-f0-9]{12}$/);
   const group = id => html.match(new RegExp('<template id="' + id + '"[^>]*>([\\s\\S]*?)</template>'))[1];
   assert.match(group('practice-scripts'), /src\/training\.js/);
@@ -145,6 +150,19 @@ test('both pages contain the whole 1080-line opening image and a frame-aligned s
     assert.deepEqual(first,mp3.subarray(0,first.length));
     assert.equal(mp3.readUInt16BE(first.length) & 0xffe0, 0xffe0);
     assert.ok(avif.length + first.length < 125000);
+    const groups = [...html.matchAll(/<span id="tn-part-(\d+)" data-frames="([^"]+)"/g)];
+    assert.equal(groups.length, 8);
+    assert.ok(groups[0].index > html.indexOf('<script data-online-only src="music-video/player.js'));
+    let offset = first.length;
+    for (const match of groups) {
+      const bytes = Buffer.from(match[2], 'base64');
+      assert.equal(Number(match[1]), offset);
+      assert.deepEqual(bytes, mp3.subarray(offset, offset + bytes.length));
+      offset += bytes.length;
+      assert.equal(mp3.readUInt16BE(offset) & 0xffe0, 0xffe0);
+    }
+    assert.equal(offset, Number(html.match(/data-resume="(\d+)"/)[1]));
+    assert.equal(offset, 131155);
   }
 });
 
