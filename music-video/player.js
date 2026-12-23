@@ -31,7 +31,7 @@
   // have no useful transfer sample. Browser downlink estimates can be stale.
   // Some engines publish the navigation byte count only after load.
   // Use the compressed size of this shell as a conservative fallback.
-  const bytes = nav?.encodedBodySize || (document.getElementById('stage-path') ? 34000 : 12500);
+  const bytes = nav?.encodedBodySize || (document.getElementById('stage-path') ? 26000 : 3500);
   const kbps = nav?.responseStart && elapsed > 100 ? bytes * 8 / elapsed :
     (connection?.downlink || 10) * 1000;
   const slow = kbps < 850 || connection?.saveData || /2g$/.test(connection?.effectiveType);
@@ -41,65 +41,37 @@
     constrained: { get: () => Boolean(slow) }
   });
 
-  let started = false;
-  let pendingPrint = true;
-  let check, printDeadline, opened;
-  function releasePrint() {
-    if (!pendingPrint) return;
-    clearTimeout(check);
-    clearTimeout(printDeadline);
-    pendingPrint = false;
-    document.documentElement.classList.remove('tn-defer');
-    image.loading = 'eager';
+  // The original is already loading from the head on both listening pages.
+  // Only speculative audio downloads wait. A tap always invokes play directly.
+  function primeAudio() {
+    if (!inPractice() && !connection?.saveData && navigator.onLine !== false &&
+        song.paused && !song.error && song.preload !== 'auto') song.preload = 'auto';
   }
-  // Do not spend half a narrow link on the picture while the song is
-  // building its first buffer. Once released, the same original stays put.
-  function whenBuffered() {
-    if (!pendingPrint) return;
-    let ahead = 0;
-    for (let i=0; i<song.buffered.length; i++) {
-      if (song.buffered.start(i) <= song.currentTime + .1)
-        ahead = song.buffered.end(i) - song.currentTime;
-    }
-    // Use an absolute reserve. A decoder reporting a jump in its first
-    // buffered range doesn't necessarily mean the network has sped up.
-    const sinceOpen = (performance.now() - opened) / 1000;
-    const reserve = kbps < 320 ? 19 : 4;
-    // On a marginal connection a tap a few seconds after opening the
-    // page needs the same reserve as a tap immediately after navigation.
-    // A phone that disallows preload should never wait for a gesture.
-    const idle = song.paused && (song.currentTime > 0 || sinceOpen >= 17 ||
-      connection?.saveData || (sinceOpen >= 4 && !ahead && song.networkState !== 2));
-    if (idle || song.error || (ahead >= reserve && (song.paused || song.currentTime > .1)) ||
-        ahead + song.currentTime >= duration() - .15) releasePrint();
-    else check = setTimeout(whenBuffered, 400);
-  }
+  // Even metadata can transfer hundreds of kilobytes on a cold visit.
+  // Listen for intent without putting the image on the Play critical path.
+  for (const event of ['pointerenter', 'pointerdown', 'focusin'])
+    play.addEventListener(event, primeAudio, {passive:true});
   function startHome() {
-    if (started || inPractice()) return;
-    started = true;
-    if (!connection?.saveData && navigator.onLine !== false && song.preload !== 'auto') song.preload = 'auto';
-    if (slow) {
-      opened = performance.now();
-      check = setTimeout(whenBuffered, 1100);
-      // A stream with no useful buffer information must not suppress the print.
-      printDeadline = setTimeout(releasePrint, 64000);
-    } else releasePrint();
+    if (inPractice()) return;
+    // The homepage also contains hidden practice routes. A direct visit to
+    // one of those skips the preload until the user returns to the print.
+    image.loading = 'eager';
+    if (image.complete && image.naturalWidth) primeAudio();
     ready();
   }
-  function showPrint() {
-    if (image.naturalWidth) image.parentNode.classList.add('loaded');
-    ready();
-  }
-  image.addEventListener('load', showPrint);
-  if (image.complete) showPrint();
   let triedImage = false;
-  image.addEventListener('error', () => {
-    if (navigator.onLine && !triedImage) {
+  function retryImage() {
+    if (navigator.onLine !== false && !triedImage) {
       triedImage = true;
-      window.setTimeout(() => { if (!image.naturalWidth) image.src = image.src; }, 1000);
+      window.setTimeout(() => {
+        if (image.complete && !image.naturalWidth) image.src = image.src;
+      }, 1000);
     }
     ready();
-  });
+  }
+  image.addEventListener('load', () => { primeAudio(); ready(); });
+  image.addEventListener('error', retryImage);
+  if (image.complete && !image.naturalWidth && !inPractice()) retryImage();
   window.addEventListener('online', () => {
     if (image.complete && !image.naturalWidth) image.src = image.src;
   });
