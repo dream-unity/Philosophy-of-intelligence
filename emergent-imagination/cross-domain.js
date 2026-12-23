@@ -11,11 +11,14 @@ const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
 const defaults={n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
+const trialCount=$('trialsPerRound');
+const trialLabel=n=>n===1?'1 trial':n+' trials';
+let customTrials=null;
 let lastVolume=80,log=[],run=null,clock=null,previewing=false,quickFlow=false;
 function choose(id,values,label){
   $(id).replaceChildren(...values.map(v=>new Option(label(v),v)));
 }
-choose('n',range(8),n=>n+'-back');
+choose('n',range(20),n=>n+'-back');
 choose('count',range(3),n=>n+' premise'+(n>1?'s':''));
 choose('rate',speech.RATES,n=>n+'×');
 choose('gap',[0,.1,.2,.4,.6,.8,1,1.2,1.5,2],n=>n?n+' s':'None');
@@ -37,6 +40,8 @@ function restore(){
       if(el.value===''||!el.validity.valid)el.value=fallback;
     }
   }
+  if(Number.isSafeInteger(p.trialsPerRound)&&p.trialsPerRound>0)customTrials=p.trialsPerRound;
+  trialCount.value=customTrials??game.suggestedTrials(+$('n').value);
   for(const l of core.LETTERS)$('key-'+l).value=p.key?.[l]||game.letterKey[l];
   lastVolume=+p.volume||+stored.lastVolume||80;
 }
@@ -47,12 +52,13 @@ function settings(){
     s[id]=typeof fallback==='boolean'?el.checked:typeof fallback==='number'?
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
+  s.trialsPerRound=customTrials??game.suggestedTrials(s.n);
   s.key=Object.fromEntries(core.LETTERS.map(l=>[l,$('key-'+l).value.trim()||game.letterKey[l]]));
   return s;
 }
 let warm=null,warmTimer,saveTimer;
 function planKey(s){
-  return JSON.stringify([s.n,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
+  return JSON.stringify([s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
 }
 // Fetch only the first playable prompt once settings have settled. Speech
 // playback and context unlock still happen inside the user's tap.
@@ -73,7 +79,10 @@ function saveSoon(){
   clearTimeout(saveTimer);saveTimer=setTimeout(save,220);
 }
 function save(){clearTimeout(saveTimer);
-  try{localStorage.setItem(storeKey,JSON.stringify({settings:settings(),log,lastVolume}))}
+  // An omitted count follows N. An explicit count stays fixed across level changes.
+  const prefs=settings();
+  if(customTrials===null)delete prefs.trialsPerRound;
+  try{localStorage.setItem(storeKey,JSON.stringify({settings:prefs,log,lastVolume}))}
   catch{$('toast').textContent='This browser could not save your settings or history.';$('toast').classList.add('visible')}
 }
 function volume(){
@@ -104,7 +113,17 @@ function refresh(changed){
   warmFirst();
   const s=settings(),silent=s.voice==='off',manual=s.cadence==='manual';
   const pace=manual||silent&&!s.interval?'Manual':s.interval?s.interval+' s '+(s.cadence==='after'?'to think':'per trial'):'Continuous speech';
-  $('short').textContent=pace+' · '+duration(s.duration)+' · '+duration(s.loci)+' Imagi Loci';
+  const valid=trialCount.validity.valid, size=s.trialsPerRound;
+  const noComparison=size<=s.n&&!s.carry;
+  const interval=size===1?'each trial':'every '+trialLabel(size);
+  $('short').textContent=pace+' · '+duration(s.duration)+' · '+(valid?duration(s.loci)+' of Imagi Loci '+interval:'Check trial count');
+  $('autoTrials').hidden=customTrials===null&&valid;
+  $('autoTrials').textContent='Use 10 × N ('+trialLabel(game.suggestedTrials(s.n))+')';
+  $('round-help').textContent=!valid?'Enter a whole number of trials, starting at 1.':
+    noComparison?'A fresh '+s.n+'-back round needs at least '+trialLabel(s.n+1)+' for one comparison. Increase the count or carry N-back across rounds.':
+    customTrials===null?'The trial count follows 10 × N. Enter your own count to keep it across levels.':
+    'Your count stays the same when you change N-back levels.';
+  $('round-help').classList.toggle('alert',!valid||noComparison);
   $('quick-flow').hidden=silent||(!manual&&!s.interval);
   $('key-panel').hidden=s.mode==='free';
   $('digits-panel').hidden=!(s.prefix||s.suffix);
@@ -116,13 +135,13 @@ function refresh(changed){
   $('preview').disabled=silent;
   $('master').hidden=silent;
   $('rate').disabled=$('gap').disabled=$('digits').disabled=silent;
-  $('rule').textContent='Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. '+
+  $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
     (s.count===1?'A single link tests the compass axis.':'Use the same letter mapping for all '+s.count+' links. A near miss changes one link.');
   $('timing').textContent=manual?'Choose Next trial when you are ready.':s.interval===0?
     (silent?'Text with zero seconds waits for you to advance.':'Flow plays trials continuously with no thinking pause.') :
     (s.cadence==='starts'?'Timing starts with each prompt. Speech always finishes before the next trial.':'The countdown begins after the last word.')+' Choose Flow for continuous speech.';
-  const short=s.duration&&!manual&&s.duration*60<=s.interval*10;
-  $('session-help').textContent=short?'This session may end before Imagi Loci. Allow time for ten trials and your palace.':
+  const short=s.duration&&!manual&&valid&&s.duration*60<=s.interval*size;
+  $('session-help').textContent=short?'This session may end before Imagi Loci. Allow time for '+trialLabel(size)+' and your palace.':
     'Session time includes speech, thinking and Imagi Loci. A spoken trial finishes before time is called.';
   $('session-help').classList.toggle('alert',!!short);
   $('volume-help').textContent=s.voice==='device'?'Device speech uses up to 100% volume. Changes apply to the next phrase.':
@@ -228,10 +247,12 @@ function stage(phase,length=0){
   clearTimeout(run.loadingMessage);
   run.phase=phase;run.span=length;run.until=elapsed()+length;
 }
+function position(){return run.rounds*run.plan.size+run.i+1}
 function progress(){
+  const current=run.i+1, total=run.plan.size;
   return '<div class="meta-row"><span class="level-tag">Round '+(run.rounds+1)+' · '+run.config.n+'-back</span>'+
-    '<div class="progress" aria-label="Trial '+(run.i+1)+' of 10">'+range(10).map(n=>'<i class="'+(n<=run.i?'done':n===run.i+1?'current':'')+'"></i>').join('')+
-    ' <span class="small">'+(run.i+1)+' / 10</span></div></div>';
+    '<div class="progress"><progress aria-label="Trial in round" value="'+current+'" max="'+total+'"></progress>'+
+    '<span class="small">'+current+' / '+total+'</span></div></div>';
 }
 function review(results){
   return results.map(r=>'<div class="review-row"><strong>Trial '+r.position+' · '+r.lines.map(escape).join('. ')+'</strong>'+
@@ -251,6 +272,7 @@ function mappingForm(entry){
 }
 function render(){
   const {phase,paused,config:s,rounds,i,error}=run;
+  const size=run.plan.size;
   const entry=current(),palace=phase==='guide'||phase==='loci',thinking=phase==='think';
   let body='',actions='',after='',title='',caption='';
   if(error){
@@ -265,26 +287,27 @@ function render(){
     title='Imagi Loci';caption='Now build your learning palace.'+(run.cueMissed?' The voice cue was unavailable.':'');
     body='<div class="challenge-card"><p class="challenge-core">Walk your familiar route.</p><p class="challenge-extra">At each stop, recall one world. Bring its connections to life, then remember the compass pattern.</p></div>';
     actions=(phase==='guide'?button('beginLoci','Start timer now','primary'):'')+button('pause','Pause');
-    after='<details class="review"><summary>Revisit the ten trials</summary>'+review(run.results.slice(-10))+'</details>';
+    after='<details class="review"><summary>Revisit '+trialLabel(size)+'</summary>'+review(run.results.slice(-size))+'</details>';
   }else{
     const hidden=s.hide&&s.voice!=='off'&&!run.revealed;
     title=thinking?'Build your world':'Listen to the premises';
-    caption=entry.target?'Compare with trial '+(rounds*10+i+1-s.n)+'. Keep one letter mapping for the whole pattern.':
-      'Warm-up · Hold this pattern. Your first comparison is trial '+(rounds*10+s.n+1)+'.';
+    caption=entry.target?'Compare with trial '+(position()-s.n)+'. Keep one letter mapping for the whole pattern.':
+      !s.carry&&size<=s.n?'Warm-up · This round ends before the first comparison.':
+      'Warm-up · Hold this pattern. Your first comparison is trial '+((s.carry?0:rounds*size)+s.n+1)+'.';
     const key=Object.entries(entry.worlds).filter(([,w])=>w).map(([l,w])=>l+' — '+escape(w)).join(' · ');
     body='<div class="challenge-card">'+(hidden?'<p class="challenge-core">Imagine the connections.</p>':
       '<p class="challenge-core">'+game.lines(entry.trial).map(line=>'<span>'+escape(line)+'</span>').join('')+'</p>'+
       (key?'<p class="challenge-extra" id="legend">'+key+'</p>':'<p class="small" id="legend">Give each letter a world from a different field.</p>'))+
       (s.hide&&s.voice!=='off'?button('reveal',hidden?'Reveal prompt':'Conceal prompt','small-btn'):'')+'</div>';
     if(thinking||phase==='listen'||phase==='loading'){
-      actions=button('advance',i===9?'Begin Imagi Loci':'Next trial','primary')+button('pause','Pause')+
+      actions=button('advance',i+1===size?'Begin Imagi Loci':'Next trial','primary')+button('pause','Pause')+
         (s.voice!=='off'?button('replay','Replay'):'');
     }
     if(thinking&&!hidden)after=mappingForm(entry);
   }
   const timed=run.span>0;
   $('trial').innerHTML=progress()+'<h2>'+title+'</h2><p class="small" style="margin-top:8px">'+caption+'</p>'+body+
-    '<div class="panel"><div class="timer-line"><div class="status">'+(error?'Narration unavailable':paused?'Paused':phase==='guide'?'Listening':palace?'Consolidation':thinking?'Thinking':'Trial '+(10*rounds+i+1))+'</div>'+
+    '<div class="panel"><div class="timer-line"><div class="status">'+(error?'Narration unavailable':paused?'Paused':phase==='guide'?'Listening':palace?'Consolidation':thinking?'Thinking':'Trial '+position())+'</div>'+
     '<div id="timer" class="timer" role="timer">'+(timed?'':thinking?'∞':'')+'</div></div>'+
     (timed?'<div class="timer-track"><span id="timerBar"></span></div>':'')+'<div class="actions">'+actions+button('end','End session','subtle')+'</div>'+after+'</div>';
   updateTime();
@@ -312,14 +335,14 @@ function tick(){
   }
 }
 function record(){
-  const position=run.rounds*10+run.i+1;
-  if(run.results.length>=position)return;
-  run.results.push(game.summary(current(),position,run.config.n));
+  const index=position();
+  if(run.results.length>=index)return;
+  run.results.push(game.summary(current(),index,run.config.n));
 }
 function checkpoint(){
   if(!run.results.length)return;
   const {date,config:s,rounds,results}=run;
-  const summary={date,n:s.n,count:s.count,directions:s.directions,rounds,total:results.length,
+  const summary={date,n:s.n,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
     seconds:Math.floor(elapsed()/1000),recent:results.slice(-10)};
   log=[summary,...log.filter(l=>l.date!==date)].slice(0,20);
   save();
@@ -346,7 +369,7 @@ function audioError(token){
   render();
 }
 function ready(i){
-  if(i>9||run.config.voice!=='recorded')return null;
+  if(i>=run.plan.size||run.config.voice!=='recorded')return null;
   if(!run.audio.has(i)){
     const trial=run.plan.ensure(i).trial;
     const r=run;
@@ -364,9 +387,9 @@ function ahead(i,token){
   const batch=run.plan;
   setTimeout(()=>{
     if(generation!==token||!run||run.plan!==batch)return;
-    if(i>=8)speech.preloadGuide(run.config.guide);
-    if(i<9)ready(i+1);
-    if(i<8)speech.preload(batch.ensure(i+2).trial);
+    if(i+2>=batch.size)speech.preloadGuide(run.config.guide);
+    if(i+1<batch.size)ready(i+1);
+    if(i+2<batch.size)speech.preload(batch.ensure(i+2).trial);
   },45);
 }
 function continuous(s){
@@ -378,7 +401,8 @@ async function flow(i,when,token){
   const buffer=await ready(i);
   if(generation!==token)return;
   if(!buffer)throw Error('Voice file unavailable');
-  if(i===9)speech.preloadGuide(run.config.guide);
+  const endOfRound=i+1===run.plan.size;
+  if(endOfRound)speech.preloadGuide(run.config.guide);
   const ticket=player.schedulePrepared(buffer,{
     when:when??player.audioTime()+.055,
     onStart(){
@@ -391,13 +415,13 @@ async function flow(i,when,token){
       run.audio.delete(i-1);
     }
   });
-  const last=i===9||(ticket.endTime-player.audioTime())*1000>=left();
+  const last=endOfRound||(ticket.endTime-player.audioTime())*1000>=left();
   if(!last){
     const wait=Math.max(0,(ticket.startTime-player.audioTime())*1000+25);
     setTimeout(()=>{
       if(generation!==token)return;
       flow(i+1,ticket.endTime,token).catch(()=>audioError(token));
-      if(i<8&&generation===token)speech.preload(run.plan.ensure(i+2).trial);
+      if(generation===token&&i+2<run.plan.size)speech.preload(run.plan.ensure(i+2).trial);
     },wait);
   }
   const ok=await ticket.finished;
@@ -442,7 +466,7 @@ function advance(){
   if(run.phase!=='think')restartAudio();
   record();
   if(!left()){end();return}
-  if(run.i===9){checkpoint();guide();return}
+  if(run.i+1===run.plan.size){checkpoint();guide();return}
   run.audio.delete(run.i);run.i++;
   run.plan.ensure(run.i);
   if(window.scrollY>0)window.scrollTo(0,0);
@@ -468,7 +492,7 @@ function beginLoci(){
   stage('loci',run.config.loci*60000);render();
 }
 function newRound(){
-  const prev=run.round?.map(e=>e.trial)||[];
+  const prev=run.plan?.history();
   run.i=0;run.audio.clear();
   run.plan=run.rounds===0&&warm?.key===planKey(run.config)?warm.plan:game.planRound(run.config,prev);
   warm=null;run.round=run.plan.entries;
@@ -527,6 +551,8 @@ function setup(){
 }
 function change(e){
   const id=e.target.id;
+  if(id==='n'&&customTrials===null)trialCount.value=game.suggestedTrials(+$('n').value);
+  if(e.target===trialCount&&trialCount.validity.valid)customTrials=trialCount.valueAsNumber;
   if(id==='volume'){volume();saveSoon();return}
   if(run||!id)return;
   silence();$('feedback').textContent='';
@@ -547,7 +573,12 @@ $('app').addEventListener('input',e=>{
 $('options').addEventListener('change',save);
 $('mute').onclick=()=>{$('volume').value=+$('volume').value?0:lastVolume;volume();save()};
 $('preview').onclick=()=>preview();
-$('quick-flow').onclick=()=>start(true);
+$('quick-flow').onclick=()=>{if($('options').reportValidity()){save();start(true)}};
+$('autoTrials').onclick=()=>{
+  customTrials=null;
+  trialCount.value=game.suggestedTrials(+$('n').value);
+  refresh('trialsPerRound');save();
+};
 $('restore').onclick=()=>{
   for(const l of core.LETTERS)$('key-'+l).value=game.letterKey[l];
   silence();save();

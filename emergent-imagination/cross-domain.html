@@ -8,12 +8,12 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=fast2">
-  <script defer src="relations.js?v=1"></script>
+<link rel="stylesheet" href="worlds.css?v=rounds1">
+  <script defer src="relations.js?v=rounds1"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
   <script defer src="speech.js?v=fast2"></script>
-  <script defer src="davinci.js?v=fast2"></script>
-  <script defer src="cross-domain.js?v=fast2"></script>
+  <script defer src="davinci.js?v=rounds1"></script>
+  <script defer src="cross-domain.js?v=rounds1"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -57,7 +57,7 @@
           <li><strong>Invent a meaning for each direction.</strong> In “B is north of C”, imagine B lending a pattern to C. Then “C is south of B” means C borrows that pattern. You choose the meanings afresh each trial. Keep opposites consistent within that trial. A diagonal can blend two ideas, with north-northeast leaning more towards north.</li>
           <li><strong>Make one world.</strong> Imagine all the links working together. See what would change if one link broke. Directions can express a cycle of influence even when a literal map would be impossible.</li>
           <li><strong>Let the images go.</strong> Compare the compass relationships with the trial N places back. Ignore the names of the worlds. Use one consistent replacement for each letter across all premises. Order can change. Reversing both the letters and direction preserves a link. Answer in your mind.</li>
-          <li><strong>Walk your route.</strong> After ten trials, place one scene and its connections at each of ten familiar stops. Try recalling the pattern before opening the review.</li>
+          <li><strong>Walk your route.</strong> At the end of each round, place one scene and its connections at each familiar stop. Try recalling the pattern before opening the review.</li>
         </ol>
         <h3>Would these match?</h3><div id="comparison"></div>
         <h3>Ten ways to build a world</h3>
@@ -70,12 +70,16 @@
         <div class="field" id="interval-field"><label for="interval">Seconds per trial</label><input id="interval" type="number" inputmode="decimal" min="0" max="300" step="any" required><div class="quick-times" id="presets"></div></div>
       </div>
       <p class="small" id="timing"></p>
-      <div class="grid2">
+      <div class="round-settings">
         <div class="field"><label for="duration">Session duration</label><select id="duration"></select></div>
-        <div class="field"><label for="loci">Imagi Loci after 10 trials</label><select id="loci"></select></div>
+        <div class="field"><label for="trialsPerRound">Imagi Loci after set trials</label>
+          <input id="trialsPerRound" type="number" inputmode="numeric" min="1" step="1" max="9007199254740991" required aria-describedby="round-help">
+        </div>
+        <div class="field"><label for="loci">Imagi Loci duration</label><select id="loci"></select></div>
       </div>
+      <div class="round-help"><span class="small" id="round-help" aria-live="polite"></span><button type="button" class="small-btn" id="autoTrials" hidden></button></div>
       <p class="small" id="session-help"></p>
-      <label class="check-row" for="carry"><span>Carry N-back across rounds<small>Leave off for a fresh warm-up every ten trials. The palace never counts as a trial.</small></span><input id="carry" type="checkbox"></label>
+      <label class="check-row" for="carry"><span>Carry N-back across rounds<small>Leave off for a fresh warm-up each round. Imagi Loci never counts as a trial.</small></span><input id="carry" type="checkbox"></label>
       <h3>Narration</h3>
       <div class="grid2">
         <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select></div>
@@ -99,7 +103,7 @@
       <button type="button" id="preview">Test audio</button>
       <p id="feedback" class="small" role="status"></p>
       <button class="primary" id="start">Begin Cross-domain Worlds</button>
-      <p class="small">Ten trials, then one Imagi Loci exercise. Rounds repeat until the session ends. No answer buttons or scores.</p>
+      <p class="small">Each round ends with Imagi Loci. Rounds repeat until the session ends. No answer buttons or scores.</p>
     </form>
     <aside class="panel">
       <details id="history"><summary>Training history</summary><div id="recents"></div></details>

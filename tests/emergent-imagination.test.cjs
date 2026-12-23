@@ -33,17 +33,18 @@ test('A single mapping must preserve every link, including inversions and reorde
   assert.equal(core.analyseAlignment(first,make(['TWV','TSR'])).wholeTrialMatch,true);
   assert.equal(core.analyseAlignment(first,make(['VET','RNV'])).matchedCount,1);
 });
-test('Ten trials per round, N-back continuity, independent digits and one-link lures',()=>{
+test('Custom rounds preserve N-back continuity, independent digits and one-link lures',()=>{
   for(const count of [1,2,3])for(const directions of [4,8,16])for(let n=1;n<=8;n++){
     for(const probability of [0,100])for(const carry of [true,false]){
-      const options={count,directions,n,probability,carry,prefix:true,suffix:true,mode:'shuffle',key:game.letterKey};
+      const trialsPerRound=n+3;
+      const options={trialsPerRound,count,directions,n,probability,carry,prefix:true,suffix:true,mode:'shuffle',key:game.letterKey};
       const first=game.createRound(options);
       const second=game.createRound(options,first.map(e=>e.trial));
-      assert.equal(first.length,10);
-      assert.equal(second.length,10);
+      assert.equal(first.length,trialsPerRound);
+      assert.equal(second.length,trialsPerRound);
       first.concat(second).forEach((entry,i,all)=>{
         const {trial,target,worlds}=entry;
-        assert.equal(target,carry||i%10>=n?all[i-n]?.trial:undefined);
+        assert.equal(target,carry||i%trialsPerRound>=n?all[i-n]?.trial:undefined);
         assert.equal(new Set(Object.values(worlds)).size,trial.letters.length);
         for(const digits of [trial.numberPrefixes,trial.numberSuffixes]){
           assert.equal(digits.length,count);
@@ -57,6 +58,42 @@ test('Ten trials per round, N-back continuity, independent digits and one-link l
         assert.equal(review.match,!!probability);
         assert.ok(review.Before&&review.After);
       });
+    }
+  }
+});
+test('11-back suggests 110 trials and keeps explicit counts independent of N',()=>{
+  const options={n:11,count:2,directions:8,mode:'free',probability:65};
+  const plan=game.planRound(options);
+  assert.equal(plan.size,110);
+  assert.equal(plan.ensure(0).target,undefined);
+  assert.equal(plan.entries.length,1);
+  assert.equal(plan.ensure(10).target,undefined);
+  assert.equal(plan.ensure(11).target,plan.entries[0].trial);
+  assert.equal(plan.ensure(109).target,plan.entries[98].trial);
+  assert.equal(plan.ensure(110),undefined);
+  assert.equal(plan.entries.length,110);
+  assert.equal(core.evaluateHistory(plan.entries.map(e=>e.trial),109,11).targetIndex,98);
+  assert.equal(game.summary(plan.entries[109],110,11).against,99);
+  assert.equal(game.createRound({...options,trialsPerRound:137}).length,137);
+  for(const trialsPerRound of [0,-1,1.5,NaN,Infinity]){
+    assert.throws(()=>game.planRound({...options,trialsPerRound}),/positive whole number/);
+  }
+});
+test('Carry retains exactly the last N trials across multiple short rounds',()=>{
+  for(const carry of [true,false])for(const trialsPerRound of [1,4,11,110]){
+    const config={n:11,count:1,directions:4,mode:'free',probability:65,carry,trialsPerRound};
+    const all=[];
+    let history=[];
+    for(let round=0;round<Math.max(2,Math.ceil(15/trialsPerRound));round++){
+      const plan=game.planRound(config,history);
+      for(let i=0;i<trialsPerRound;i++){
+        const entry=plan.ensure(i);
+        assert.equal(entry.target,carry||i>=config.n?all.at(-config.n):undefined);
+        all.push(entry.trial);
+      }
+      history=plan.history();
+      assert.ok(history.length<=config.n);
+      assert.equal(history.at(-1),all.at(-1));
     }
   }
 });

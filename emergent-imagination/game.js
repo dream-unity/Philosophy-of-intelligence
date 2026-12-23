@@ -2,18 +2,19 @@
 (() => {
 const P=window.ImaginationPrompts, BANK=window.IMAGINATION_AUDIO;
 const app=document.querySelector('#app'), toastEl=document.querySelector('#toast');
-const MIN=90,MAX=160,ROUND=10,KEY='poi.emergent-imagination.v2';
+const MIN=90,MAX=160,KEY='poi.emergent-imagination.v2';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const times=[0,...Array.from({length:298},(_,i)=>i+3)];
 const prettyTime=s=>s===0?'Untimed':s<60?s+' seconds':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
-const defaultPrefs={level:90,sessionMinutes:30,minutes:1,seconds:120,voice:'heart',rate:1,gap:-1,hide:false};
+const defaultPrefs={level:90,sessionMinutes:30,trialsPerRound:10,minutes:1,seconds:120,voice:'heart',rate:1,gap:-1,hide:false};
 function blank(){return{version:2,conceptDeck:true,prefs:{...defaultPrefs},decks:{},history:[],lastSession:null}}
 function read(){
  try{let d=JSON.parse(localStorage.getItem(KEY));if(d?.version===2&&d.prefs&&d.decks&&Array.isArray(d.history)){
   if(!d.conceptDeck){d.decks={};d.conceptDeck=true;d.prefs.level=90}
   d.prefs={...defaultPrefs,...d.prefs};
   d.prefs.level=P.LEVELS.some(l=>l.level===+d.prefs.level)?+d.prefs.level:90;
+  if(!Number.isSafeInteger(d.prefs.trialsPerRound)||d.prefs.trialsPerRound<1)d.prefs.trialsPerRound=defaultPrefs.trialsPerRound;
   if(!Number.isInteger(d.prefs.minutes)||d.prefs.minutes<1||d.prefs.minutes>30)d.prefs.minutes=1;
   if(!Number.isInteger(d.prefs.sessionMinutes)||d.prefs.sessionMinutes<0||d.prefs.sessionMinutes>240)d.prefs.sessionMinutes=30;
   d.prefs.seconds=times.includes(+d.prefs.seconds)?+d.prefs.seconds:120;
@@ -33,7 +34,12 @@ function deckFor(level){let d=data.decks[level];if(!d||!Number.isInteger(d.curso
 function draw(level){let d=deckFor(level);if(d.cursor===1000){d.seed=randomSeed();d.cursor=0;d.cycle=(d.cycle||1)+1}let p=P.make(level,P.order(d.seed,d.cursor++));save();return p}
 function label(n){return 'Level '+(1+(n-MIN)/5)+' · '+n}
 function levelName(level){return P.LEVELS.find(l=>l.level===level)?.name||''}
-function header(){const position=session.results.length;return '<div class="meta-row"><span class="level-tag">Level '+(1+(session.level-MIN)/5)+' · '+session.level+' · '+esc(levelName(session.level))+'</span><div class="progress" aria-label="Challenge '+(position+1)+' of '+ROUND+'">'+Array.from({length:ROUND},(_,i)=>'<i class="'+(i<position?'done':i===position?'current':'')+'"></i>').join('')+' <span class="small">'+Math.min(ROUND,position+1)+' / '+ROUND+'</span></div></div>'}
+function header(){
+ const position=session.results.length+1,total=data.prefs.trialsPerRound;
+ return '<div class="meta-row"><span class="level-tag">'+label(session.level)+' · '+esc(levelName(session.level))+'</span>'+
+  '<div class="progress"><progress aria-label="Trial in round" value="'+position+'" max="'+total+'"></progress>'+
+  '<span class="small">'+position+' / '+total+'</span></div></div>'
+}
 const btn=(action,label,cls='',disabled=false)=>'<button type="button" data-action="'+action+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 const checked=x=>x?' checked':'';
 function examplesHTML(level){
@@ -46,10 +52,30 @@ function examplesHTML(level){
  }).join('');
  return '<h3>'+esc(level.name)+'</h3><p>'+esc(level.rule)+'</p><p class="small">'+hint+' Each example shows one possible story. You invent your own.</p>'+btn('show-examples','Expand all','small-btn')+rows
 }
-function durationLabel(p){return (p.sessionMinutes?duration(p.sessionMinutes):'Until I stop')+' · '+duration(p.minutes)+' Imagi Loci'}
+function durationLabel(p){
+ const interval=p.trialsPerRound===1?'each trial':'every '+p.trialsPerRound+' trials';
+ return (p.sessionMinutes?duration(p.sessionMinutes):'Until I stop')+' · '+duration(p.minutes)+' of Imagi Loci '+interval
+}
+function timingFields(p){
+ return '<div class="round-settings">'+
+  '<div class="field"><label for="sessionMinutes">Session duration</label><select id="sessionMinutes">'+
+  Array.from({length:241},(_,i)=>'<option value="'+i+'" '+(p.sessionMinutes===i?'selected':'')+'>'+(i?duration(i):'Until I stop')+'</option>').join('')+'</select></div>'+
+  '<div class="field"><label for="trialsPerRound">Imagi Loci after set trials</label>'+
+  '<input type="number" id="trialsPerRound" inputmode="numeric" min="1" step="1" max="9007199254740991" required value="'+p.trialsPerRound+'" aria-describedby="session-help"></div>'+
+  '<div class="field"><label for="minutes">Imagi Loci duration</label><select id="minutes">'+
+  Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(p.minutes===i+1?'selected':'')+'>'+duration(i+1)+'</option>').join('')+'</select></div></div>'+
+  '<p id="session-help" class="small" aria-live="polite">'+sessionHelp(p)+'</p>'
+}
+function sessionHelp(p){
+ return p.sessionMinutes&&p.sessionMinutes*60<=p.seconds*p.trialsPerRound?
+  'The session may end before Imagi Loci. Allow time for all the trials and your recall exercise.':
+  'Session time includes narration, thinking and Imagi Loci. The session ends when time runs out, even mid-round.'
+}
 function settingsHTML(){
  let p=data.prefs,L=P.LEVELS.find(l=>l.level===p.level),used=deckFor(p.level).cursor,latest=data.history.slice(-5).reverse();
- return '<section><h1>Narrative <em>Worlds</em></h1><p class="lead">Weave the words into one unfolding story. After ten trials, place each lesson along a familiar route.</p><div class="panel stack"><div class="quick-start"><span class="small" id="narrativeSummary">'+durationLabel(p)+'</span>'+btn('quick-start','Start session','primary')+'</div><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="rule-panel"><p id="rule" class="small">'+esc(L.rule)+'</p>'+btn('hear-rule','Hear level rule','small-btn',p.voice==='off')+'</div><details class="instructions"><summary>How to play <span id="example-count">10 examples · '+label(p.level)+'</span></summary><div id="examples">'+examplesHTML(L)+'</div><p class="small">You’ll hear the rule the first time you play each level from 100 onwards. Each trial timer starts after the last word. The session clock starts with the first prompt. Pause stops both clocks. Back ends play and saves completed trials.</p></details><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'"><label for="gap">Time between words</label><select id="gap">'+[-1,0,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,3000].map(g=>'<option value="'+g+'" '+(g===p.gap?'selected':'')+'>'+(g===-1?'Original spacing':g===0?'No added pause':g/1000+' seconds')+'</option>').join('')+'</select><span class="small">Choose a shorter pause without speeding up the voice.</span>'+btn('test-audio','Preview level','small-btn')+'</div></div><div class="grid2"><div class="field"><label for="sessionMinutes">Session duration</label><select id="sessionMinutes">'+Array.from({length:241},(_,i)=>'<option value="'+i+'" '+(p.sessionMinutes===i?'selected':'')+'>'+(i?duration(i):'Until I stop')+'</option>').join('')+'</select><span class="small">Includes narration, thinking and Imagi Loci. The session ends when time runs out, even mid-round.</span></div><div class="field"><label for="minutes">Imagi Loci duration after 10 trials</label><select id="minutes">'+Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'" '+(p.minutes===i+1?'selected':'')+'>'+duration(i+1)+'</option>').join('')+'</select></div></div><div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">10 trials, then one Imagi Loci exercise. Repeat at the same level.</p></div></section><section class="panel"><h3>After ten trials</h3><p class="small">Recall the lessons in your stories and place each one along a familiar route. The countdown starts after the spoken prompt. The next ten trials start automatically. With untimed trials, tap Next trial when you are ready.</p><p class="privacy">Difficulty labels are inspired by IQ. No score is assigned.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+(h.mode==='Imagi Loci'?h.results.length+' trials · '+(h.rounds??1)+' Imagi Loci':h.passed+' / '+h.results.length+' fulfilled')+'</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(h.mode==='Imagi Loci'?'Practice':(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source))+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset Narrative Worlds','small-btn danger')+'</div></details></section>'
+ return '<section><h1>Narrative <em>Worlds</em></h1><p class="lead">Weave the words into one unfolding story. After each round, place the lessons along a familiar route.</p><div class="panel stack"><div class="quick-start"><span class="small" id="narrativeSummary">'+durationLabel(p)+'</span>'+btn('quick-start','Start session','primary')+'</div><div class="grid2"><div class="field"><label for="level">Starting level</label><select id="level">'+P.LEVELS.map(l=>'<option value="'+l.level+'" '+(l.level===p.level?'selected':'')+'>Level '+(1+(l.level-MIN)/5)+' · '+l.level+' — '+esc(l.name)+'</option>').join('')+'</select><span id="deckInfo" class="small">'+used+' / 1,000 prompts explored at '+label(p.level)+'</span></div><div class="field"><label for="seconds">Time between trials</label><select id="seconds">'+times.map(s=>'<option value="'+s+'" '+(s===p.seconds?'selected':'')+'>'+prettyTime(s)+'</option>').join('')+'</select><div class="quick-times" aria-label="Quick intervals">'+[3,10,30,60,120].map(t=>'<button type="button" data-seconds="'+t+'">'+(t<60?t+'s':t/60+'m')+'</button>').join('')+'</div><span class="small">The countdown starts when narration ends.</span></div></div><div class="rule-panel"><p id="rule" class="small">'+esc(L.rule)+'</p>'+btn('hear-rule','Hear level rule','small-btn',p.voice==='off')+'</div><details class="instructions"><summary>How to play <span id="example-count">10 examples · '+label(p.level)+'</span></summary><div id="examples">'+examplesHTML(L)+'</div><p class="small">You’ll hear the rule the first time you play each level from 100 onwards. Each trial timer starts after the last word. The session clock starts with the first prompt. Pause stops both clocks. Back ends play and saves completed trials.</p></details><div class="grid2"><div class="field"><label for="voice">Narration</label><select id="voice"><option value="heart" '+(p.voice==='heart'?'selected':'')+'>Heart · American English</option><option value="emma" '+(p.voice==='emma'?'selected':'')+'>Emma · British English</option><option value="device" '+(p.voice==='device'?'selected':'')+'>Device voice</option><option value="off" '+(p.voice==='off'?'selected':'')+'>Text only</option></select><span class="small">Built-in narration covers all 15,000 prompts.</span></div><div class="field"><label for="rate">Voice speed <span id="rateLabel" class="small">'+p.rate.toFixed(2)+'×</span></label><input id="rate" type="range" min="0.6" max="1.8" step=".05" value="'+p.rate+'"><label for="gap">Time between words</label><select id="gap">'+[-1,0,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,3000].map(g=>'<option value="'+g+'" '+(g===p.gap?'selected':'')+'>'+(g===-1?'Original spacing':g===0?'No added pause':g/1000+' seconds')+'</option>').join('')+'</select><span class="small">Choose a shorter pause without speeding up the voice.</span>'+btn('test-audio','Preview level','small-btn')+'</div></div>'+
+  timingFields(p)+
+  '<div class="check-row"><div><label for="hide"><strong>Eyes-free imagination</strong></label><p class="small">Conceal the prompt while you think. You can reveal it anytime.</p></div><input id="hide" type="checkbox"'+checked(p.hide)+'></div><div id="setupNotice" '+(notice?'class="notice"':'')+'>'+esc(notice)+'</div>'+btn('start','Begin imagination','primary full')+'<p class="small">Each round ends with Imagi Loci. Rounds repeat at the same level.</p></div></section><section class="panel"><h3>Imagi Loci</h3><p class="small">Recall the lessons in your stories and place each one along a familiar route. The countdown starts after the spoken prompt. The next round starts automatically. With untimed trials, tap Next trial when you are ready.</p><p class="privacy">Difficulty labels are inspired by IQ. No score is assigned.</p><details><summary>Training history ('+data.history.length+' sessions)</summary>'+(latest.length?latest.map(h=>'<div class="history-entry"><strong>'+(h.results[0]?.id?.startsWith('EI3-')?label(h.level):'Previous deck '+h.level)+' · '+(h.mode==='Imagi Loci'?h.results.length+' trials · '+(h.rounds??1)+' Imagi Loci':h.passed+' / '+h.results.length+' fulfilled')+'</strong><div class="small">'+esc(new Date(h.ended).toLocaleString())+' · '+esc(h.mode)+'</div><details><summary>Challenges</summary>'+h.results.map(r=>'<div class="history-entry"><strong>'+esc(r.id)+'</strong><p class="small">'+esc(r.prompt)+'</p><p class="small">'+(h.mode==='Imagi Loci'?'Practice':(r.pass?'All criteria met':'Needs review')+' · '+esc(r.source))+(r.replays?' · '+r.replays+' replays':'')+'</p>'+(r.story?'<p class="story-text">'+esc(r.story)+'</p>':'')+'</div>').join('')+'</details></div>').join(''):'<p class="small">Your completed sessions appear here.</p>')+'<div class="actions">'+btn('export','Export history','small-btn',!data.history.length)+btn('reset','Reset Narrative Worlds','small-btn danger')+'</div></details></section>'
 }
 function promptCard(){
  if(data.prefs.hide&&stage==='think'&&!showPrompt)return '<div class="challenge-card hidden-prompt"><strong>Close your eyes.</strong><span>Construct the entire story in your imagination.</span>'+btn('reveal','Reveal prompt','small-btn')+'</div>';
@@ -58,7 +84,7 @@ function promptCard(){
 function challengeHTML(){
  let title=stage==='listen'?(replaying?'Replay':'Listen to the challenge'):paused?'Paused':'Imagine your story';
  let caption=stage==='listen'?'The timer waits until narration is finished.':paused?'Resume when you are ready.':'Let the story unfold.';
- return '<section>'+header()+'<h2>'+title+'</h2><p class="small" style="margin-top:8px">'+caption+'</p>'+promptCard()+'<details><summary>Level instructions</summary><p>'+esc(challenge.rule)+'</p></details><div class="panel"><div class="timer-line"><div><div class="status">'+(stage==='listen'?'Listening':paused?'Paused':'Thinking')+'</div><div class="small">'+(data.prefs.seconds?'Time remaining':'No time limit')+'</div></div><div id="timer" class="timer" role="timer">'+(data.prefs.seconds?formatTime(remaining):'∞')+'</div></div><div class="timer-track" '+(!data.prefs.seconds?'hidden':'')+'><span id="timerBar"></span></div>'+(notice?'<p class="notice" style="margin-top:13px">'+esc(notice)+'</p>':'')+'<div class="actions">'+(stage==='listen'?btn('manual-think','Begin thinking','primary'):btn('capture',session.results.length===ROUND-1?'Begin Imagi Loci':'Next trial','primary'))+btn('sound',data.prefs.voice==='off'?'Turn on voice':stage==='listen'?'Restart voice':'Replay · R')+(stage==='think'?btn('pause',paused?'Resume':'Pause'):'')+btn('skip','Skip challenge','subtle')+'</div></div><div class="actions">'+btn('exit','End session','subtle small-btn')+'<span class="small">Challenge '+esc(challenge.id)+'</span></div></section>'
+ return '<section>'+header()+'<h2>'+title+'</h2><p class="small" style="margin-top:8px">'+caption+'</p>'+promptCard()+'<details><summary>Level instructions</summary><p>'+esc(challenge.rule)+'</p></details><div class="panel"><div class="timer-line"><div><div class="status">'+(stage==='listen'?'Listening':paused?'Paused':'Thinking')+'</div><div class="small">'+(data.prefs.seconds?'Time remaining':'No time limit')+'</div></div><div id="timer" class="timer" role="timer">'+(data.prefs.seconds?formatTime(remaining):'∞')+'</div></div><div class="timer-track" '+(!data.prefs.seconds?'hidden':'')+'><span id="timerBar"></span></div>'+(notice?'<p class="notice" style="margin-top:13px">'+esc(notice)+'</p>':'')+'<div class="actions">'+(stage==='listen'?btn('manual-think','Begin thinking','primary'):btn('capture',session.results.length+1===data.prefs.trialsPerRound?'Begin Imagi Loci':'Next trial','primary'))+btn('sound',data.prefs.voice==='off'?'Turn on voice':stage==='listen'?'Restart voice':'Replay · R')+(stage==='think'?btn('pause',paused?'Resume':'Pause'):'')+btn('skip','Skip challenge','subtle')+'</div></div><div class="actions">'+btn('exit','End session','subtle small-btn')+'<span class="small">Challenge '+esc(challenge.id)+'</span></div></section>'
 }
 function render(){
  app.setAttribute('aria-busy','false');
@@ -71,7 +97,13 @@ function readPrefs(){
  if(stage!=='setup')return;
  const $=id=>document.getElementById(id);
  if(!$('level'))return;
- data.prefs={level:+$('level').value,sessionMinutes:+$('sessionMinutes').value,minutes:+$('minutes').value,seconds:+$('seconds').value,voice:$('voice').value,gap:+$('gap').value,rate:+$('rate').value,hide:$('hide').checked,};$('narrativeSummary').textContent=durationLabel(data.prefs);clearTimeout(settingsTimer);settingsTimer=setTimeout(save,180)
+ const count=$('trialsPerRound'),valid=count.validity.valid;
+ const trialsPerRound=valid?count.valueAsNumber:data.prefs.trialsPerRound;
+ data.prefs={trialsPerRound,level:+$('level').value,sessionMinutes:+$('sessionMinutes').value,minutes:+$('minutes').value,seconds:+$('seconds').value,voice:$('voice').value,gap:+$('gap').value,rate:+$('rate').value,hide:$('hide').checked,};
+ $('narrativeSummary').textContent=valid?durationLabel(data.prefs):'Check trial count';
+ $('session-help').textContent=valid?sessionHelp(data.prefs):'Enter a whole number of trials, starting at 1.';
+ $('session-help').classList.toggle('alert',!valid);
+ clearTimeout(settingsTimer);settingsTimer=setTimeout(save,180)
 }
 function stopClock(){if(timer){clearInterval(timer);timer=null}if(clockStart!==null){const elapsed=Math.max(0,performance.now()-clockStart);thinkingMs+=elapsed;if(data.prefs.seconds||stage==='loci')remaining=Math.max(0,remaining-elapsed);clockStart=null}}
 function updateTimer(){
@@ -199,7 +231,7 @@ function warmNext(){
   const level=data.prefs.level,d=deckFor(level);
   const pieces=d.cursor<1000?segments(P.make(level,P.order(d.seed,d.cursor))):[];
   if(stage==='setup'&&level>=100&&!data.heardRules?.[level])pieces.unshift(['scenes-'+narrationFile(),String(level)]);
-  if(session?.results.length===9)pieces.unshift(['palace-'+narrationFile(),'cue']);
+  if(session&&session.results.length+1===data.prefs.trialsPerRound)pieces.unshift(['palace-'+narrationFile(),'cue']);
   for(const piece of pieces)wordClip(piece,'low').catch(()=>{});
  },stage==='setup'?220:90);
 }
@@ -361,7 +393,7 @@ function checkSession(){
 function checkpoint(){
  if(!run.results.length)return;
  const entry={level:session.level,started:run.started,ended:Date.now(),mode:'Imagi Loci',
-  results:run.results.slice(),rounds:run.rounds,skipped:session.skipped,
+  results:run.results.slice(),trialsPerRound:data.prefs.trialsPerRound,rounds:run.rounds,skipped:session.skipped,
   consolidationSeconds:run.rounds*data.prefs.minutes*60,sessionSeconds:Math.round(elapsed()/1000)};
  if(run.index===undefined)run.index=data.history.length;
  data.history[run.index]=entry;data.lastSession=entry.ended;save()
@@ -401,7 +433,7 @@ function capture(){
  stopClock();stopAudio();
  session.results.push({id:challenge.id,prompt:challenge.text,replays,thinkingSeconds:Math.round(thinkingMs/1000)});
  run.results.push(session.results[session.results.length-1]);
- if(session.results.length<ROUND)return nextChallenge();
+ if(session.results.length<data.prefs.trialsPerRound)return nextChallenge();
  stage='guide';remaining=(data.prefs.minutes*60000);paused=false;notice='';render();window.scrollTo(0,0);
  playGuide()
 }
@@ -415,10 +447,11 @@ function startMinute(){
 }
 function lociHTML(){
 
- return '<section><div class="meta-row"><span class="level-tag">'+label(session.level)+' · 10 / 10</span></div><h2>'+'Imagi Loci'+'</h2>'+
+ const count=session.results.length;
+ return '<section><div class="meta-row"><span class="level-tag">'+label(session.level)+' · '+count+' / '+data.prefs.trialsPerRound+'</span></div><h2>'+'Imagi Loci'+'</h2>'+
  (
  (notice?'<p class="notice">'+esc(notice)+'</p>':'')+'<p class="lead">'+instruction()+'</p><div class="panel"><div class="timer-line"><span class="status">'+(stage==='guide'?'Listening':paused?'Paused':'Consolidation')+'</span><div class="timer" id="timer" role="timer">'+formatTime(remaining)+'</div></div><div class="timer-track"><span id="timerBar"></span></div><div class="actions">'+(stage==='guide'?btn('minute','Start timer now')+btn('sound','Restart voice'):btn('pause',paused?'Resume':'Pause'))+btn('exit','End session','subtle')+'</div></div>')+
- '<details><summary>Revisit the ten prompts</summary><ol>'+session.results.map(r=>'<li>'+esc(r.prompt)+'</li>').join('')+'</ol></details></section>'
+ '<details><summary>Revisit '+count+(count===1?' prompt':' prompts')+'</summary><ol>'+session.results.map(r=>'<li>'+esc(r.prompt)+'</li>').join('')+'</ol></details></section>'
 }
 function finishMinute(){
  stopClock();run.rounds++;checkpoint();session.results=[];nextChallenge()
@@ -459,6 +492,7 @@ app.addEventListener('click',e=>{
  const preset=e.target.closest('button[data-seconds]');
  if(preset){document.querySelector('#seconds').value=preset.dataset.seconds;readPrefs();return}
  let b=e.target.closest('button[data-action]');if(!b||b.disabled)return;
+ if(['start','quick-start'].includes(b.dataset.action)&&!document.getElementById('trialsPerRound').reportValidity())return;
  if(['start','quick-start','hear-example','hear-rule','test-audio','repeat','retry','same','sound'].includes(b.dataset.action))enableSound();
  switch(b.dataset.action){
  case 'sound':if(data.prefs.voice==='off'){data.prefs.voice='heart';save()}if(stage==='guide')playGuide();else if(stage==='listen')playPrompt();else repeat();break;

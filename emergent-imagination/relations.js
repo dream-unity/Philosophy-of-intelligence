@@ -337,7 +337,7 @@
     return trial;
   }
   function evaluateHistory(history, currentIndex, nBackLevel) {
-    const level = Math.max(1, Math.min(8, Math.round(Number(nBackLevel) || 1))), targetIndex = currentIndex - level;
+    const level = Math.max(1, Math.round(Number(nBackLevel) || 1)), targetIndex = currentIndex - level;
     const current = history[currentIndex], shape = validateTrial(current);
     if (targetIndex < 0) return Object.freeze({ warmup: true, scored: false, isMatch: false, currentIndex, targetIndex, nBackLevel: level,
       statementMatches: Object.freeze(Array(shape.premiseCount).fill(false)), responseVector: Object.freeze(Array(shape.premiseCount).fill(false)),
