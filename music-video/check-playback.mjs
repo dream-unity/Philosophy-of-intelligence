@@ -31,7 +31,11 @@ async function check() {
   }
   play.click();
   await until(() => audio.currentTime > .5 && !audio.paused, 'Audio start');
-  if (hold) await fetch('/release');
+  if (hold) {
+    await until(() => audio.currentTime > 5.5 && !audio.paused, 'Audio reserve');
+    await fetch('/release');
+    await until(() => audio.currentTime > 6.5 && !audio.paused, 'Reserve handoff');
+  }
   await until(() => fullSize() && picture.currentSrc.endsWith(picture.dataset.original), 'Original print');
   await until(() => audio.currentTime > 2.4 && !audio.paused, 'Continued original audio');
   const rect = picture.getBoundingClientRect();
@@ -86,7 +90,7 @@ async function run(width, route) {
     if (name.endsWith('/coast-2904.webp')) printRequests++;
     // Simulate a late media server. The first whole image and the opening
     // of the recording must work before either server response arrives.
-    if (name.endsWith('.mp3') && req.headers.range === 'bytes=43987-262143') {
+    if (name.endsWith('.mp3') && req.headers.range === 'bytes=131155-262143') {
       firstRanges++;
       if (lateScript) unblock();
     }

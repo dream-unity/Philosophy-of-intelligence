@@ -11,7 +11,7 @@ const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle
 
 test('Only the online song bootstrap can preload one range of the same-origin recording', async () => {
   const [, {assertNoNetworkCode}] = await modules;
-  const request = "fetch('music-video/assets/true-nature.mp3', {mode:'same-origin', headers:{Range:'bytes=43987-262143'}})";
+  const request = "fetch('music-video/assets/true-nature.mp3', {mode:'same-origin', headers:{Range:'bytes=131155-262143'}})";
   const check = source => assertNoNetworkCode(source, 'song', {allowSongPreload:true});
   assert.doesNotThrow(() => check(request));
   assert.throws(() => assertNoNetworkCode(request, 'offline'));
