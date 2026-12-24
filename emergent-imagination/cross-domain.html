@@ -13,15 +13,59 @@
   <script defer src="speech/samples.js?v=fast2"></script>
   <script defer src="speech.js?v=fast2"></script>
   <script defer src="davinci.js?v=rounds1"></script>
-  <script defer src="cross-domain.js?v=rounds1"></script>
+  <script defer src="cross-domain.js?v=offline1"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
+  <style>
+    .cross .site-header{max-width:none;flex-wrap:nowrap;padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+    .cross .brand{min-width:0}
+    .cross .brand img{flex:none}
+    .cross .brand span{overflow-wrap:anywhere}
+    @media(min-width:720px){.cross .site-header{padding-inline:max(4vw,env(safe-area-inset-left)) max(4vw,env(safe-area-inset-right))}}
+    @media(max-width:440px){.cross .brand{font-size:18px;gap:6px}}
+    @media(max-width:350px){.cross .brand img{display:none}}
+  </style>
+  <style id="download-styles">
+    .downloads{display:flex;align-items:stretch;position:relative;flex:none;font-size:14px;color:var(--accent)}
+    .download-game,.downloads summary{display:flex;align-items:center;justify-content:center;min-height:44px;background:#102930;border:1px solid var(--edge);color:var(--accent)}
+    .download-game{border-radius:12px 0 0 12px;gap:8px;padding:0 14px;font-weight:650}
+    .download-game:hover,.downloads summary:hover,.downloads details[open] summary{background:#1b3e46;text-decoration:none}
+    .downloads details{border:none;padding:0;margin:0}
+    .downloads summary{list-style:none;border-radius:0 12px 12px 0;border-left:0;width:44px}
+    .downloads summary::-webkit-details-marker{display:none}
+    .downloads details[open] summary svg{transform:rotate(180deg)}
+    .download-panel{position:absolute;z-index:12;right:0;top:calc(100% + 8px);width:min(326px,calc(100vw - 36px));max-height:70vh;overflow:auto;padding:14px;background:#101d30;border:1px solid #3c536a;border-radius:15px;box-shadow:0 12px 36px #02091399}
+    .download-panel p{margin:0 4px 8px;font-size:13px;color:var(--muted)}
+    .download-panel a,.download-panel button{display:flex;align-items:center;justify-content:space-between;min-height:44px;width:100%;text-align:left;background:transparent;border:none;border-radius:8px;font-weight:600;padding:8px;color:var(--accent)}
+    .download-panel a:hover,.download-panel button:hover{background:#1c3044;text-decoration:none}
+    .download-panel span{color:var(--muted);font-weight:400;font-size:13px}
+    .download-panel input{font-size:16px;width:100%}
+    @media(max-width:440px){.download-game{gap:5px;font-size:13px;padding-inline:10px}}
+  </style>
 </head>
 <body class="cross">
 <header class="site-header">
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
-  <span class="module-name">Cross-domain Worlds</span>
+  <!-- Downloads -->
+  <div class="downloads" hidden>
+    <a class="download-game" href="Cross-domain-Worlds.html" download="Cross-domain-Worlds.html" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play" title="Download offline game with audio · HTML · 35.6 MB">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download
+    </a>
+    <details>
+      <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="download-panel">
+        <p>Download saves the game and its recordings in one HTML file. Open it in a browser to play offline.</p>
+        <p>If your app previews the file, save the ZIP and extract it first. You can also copy the ZIP link into a browser.</p>
+        <a id="game-zip" href="Cross-domain-Worlds.zip" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>25.3 MB</span></a>
+        <button type="button" id="share-game" hidden>Share download link</button>
+        <button type="button" id="copy-game">Copy download link</button>
+        <input id="download-url" aria-label="ZIP download link" readonly hidden>
+        <span id="download-status" role="status"></span>
+      </div>
+    </details>
+  </div>
+  <!-- End downloads -->
 </header>
 <main id="app">
   <noscript>Enable JavaScript to play Cross-domain Worlds.</noscript>
@@ -123,5 +167,34 @@
 
 
 
+<script id="download-actions">
+(() => {
+  const group=document.querySelector('.downloads'), menu=group.querySelector('details');
+  const url=document.getElementById('game-zip').href, field=document.getElementById('download-url');
+  const share=document.getElementById('share-game'), status=document.getElementById('download-status');
+  function showLink(){
+    field.value=url;field.hidden=false;field.focus();field.select();
+    status.textContent='Select and copy the link above.';
+  }
+  document.getElementById('copy-game').onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(url);
+      status.textContent='ZIP link copied.';
+    }catch{showLink()}
+  };
+  if(navigator.share){
+    share.hidden=false;
+    share.onclick=async()=>{
+      try{await navigator.share({title:'Cross-domain Worlds',url})}
+      catch(error){if(error.name!=='AbortError')showLink()}
+    };
+  }
+  menu.addEventListener('toggle',()=>{if(!menu.open){field.hidden=true;status.textContent=''}});
+  document.addEventListener('click',event=>{if(!menu.contains(event.target))menu.open=false});
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}
+  });
+})();
+</script>
 </body>
 </html>

@@ -515,7 +515,8 @@ function start(flowOnly=false){
   const s=settings();
   if(flowOnly){s.interval=0;s.cadence='starts'}
   if(s.voice!=='off'&&(s.voice==='recorded'||['heart','emma'].includes(s.guide)))player.prepare();
-  if(!history.state?.crossPlaying)history.pushState({crossPlaying:true},'');
+  // A local file viewer may refuse History API writes. In-game navigation still works.
+  try{if(!history.state?.crossPlaying)history.pushState({crossPlaying:true},'')}catch{}
   run={config:s,limit:s.duration*60000,elapsed:0,since:now(),paused:false,date:Date.now(),
     i:0,rounds:0,results:[],audio:new Map(),error:''};
   $('live').append($('master'));
@@ -610,7 +611,7 @@ $('app').addEventListener('click',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
-  if(!run||e.repeat||/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY|A/.test(e.target.tagName))return;
+  if(!run||e.repeat||e.target.closest?.('.downloads')||/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY|A/.test(e.target.tagName))return;
   if(e.code==='Space'){e.preventDefault();pause()}
   if(run.paused||run.phase!=='think')return;
   if(e.key==='Enter'){e.preventDefault();advance()}
