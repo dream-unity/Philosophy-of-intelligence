@@ -1,0 +1,61 @@
+name: Build offline Cross-domain Worlds
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cross-domain-downloads.yml'
+      - 'scripts/build-cross-domain-offline.py'
+      - 'emergent-imagination/cross-domain.html'
+      - 'emergent-imagination/cross-domain.js'
+      - 'emergent-imagination/relations.js'
+      - 'emergent-imagination/speech.js'
+      - 'emergent-imagination/davinci.js'
+      - 'emergent-imagination/*.css'
+      - 'emergent-imagination/*.svg'
+      - 'emergent-imagination/speech/*.bin'
+      - 'emergent-imagination/speech/credits.html'
+      - 'emergent-imagination/speech/small-digits.json'
+      - 'emergent-imagination/audio/palace-*.mp3'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: cross-domain-downloads
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && github.repository == 'dream-unity/Philosophy-of-intelligence'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/build-cross-domain-offline.py
+            /emergent-imagination/*
+            !/emergent-imagination/audio/*
+            /emergent-imagination/audio/palace-*.mp3
+            !/emergent-imagination/speech/fast/
+      - name: Build and verify the self-contained game
+        run: |
+          python3 scripts/build-cross-domain-offline.py
+          python3 scripts/build-cross-domain-offline.py --check
+          unzip -t emergent-imagination/Cross-domain-Worlds.zip
+      - name: Publish only the two downloads
+        id: publish
+        run: |
+          git add -- emergent-imagination/Cross-domain-Worlds.{html,zip}
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Refresh the offline Cross-domain Worlds game and ZIP"
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Request a Pages build for the generated files
+        if: steps.publish.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
