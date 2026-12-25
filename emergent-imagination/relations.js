@@ -227,20 +227,25 @@
       currentLetters, targetOverlapCount, previousOverlapCount: overlap(currentLetters, previousLetters).length,
       identityPolicy: 'variable-overlap-random-roles' };
   }
-  function canonicalTrial(trial) {
-    const shape = validateTrial(trial), letters = [...shape.letters], labels = LETTERS.slice(0, letters.length);
+  // Compare these keys only inside a single shape and compass resolution.
+  function canonicalKey(premises, mappings) {
     let best = null;
-    for (const assigned of permutations(labels)) {
-      const mapping = Object.fromEntries(letters.map((letter, index) => [letter, assigned[index]]));
-      const key = trial.premises.map(statement => canonicalStatement(statement, mapping)).sort().join(';');
+    for (const mapping of mappings) {
+      const key = premises.map(statement => canonicalStatement(statement, mapping)).sort().join(';');
       if (best === null || key < best) best = key;
     }
-    const premises = best.split(';').map(edge => {
+    return best;
+  }
+  function canonicalMappings(letters) {
+    return permutations(LETTERS.slice(0, letters.length)).map(assigned =>
+      Object.fromEntries(letters.map((letter, index) => [letter, assigned[index]])));
+  }
+  function fromKey(key, resolution) {
+    const premises = key.split(';').map(edge => {
       const [subject, relation, object] = edge.split('>');
       return { subject, relation, object };
     });
-    return { key: `${shape.directionResolution}|${shape.premiseCount}|${best}`,
-      trial: makeTrial(premises, shape.directionResolution) };
+    return makeTrial(premises, resolution);
   }
   const NONMATCH_CACHE_LIMIT = 64;
   const nonmatchCache = new Map();
@@ -250,13 +255,17 @@
     return Object.freeze(trial);
   }
   function enumerateNonmatchClasses(target) {
-    const canonical = canonicalTrial(target), cached = nonmatchCache.get(canonical.key);
+    const shape = validateTrial(target);
+    const original = canonicalKey(target.premises, canonicalMappings(shape.letters));
+    const cacheKey = `${shape.directionResolution}|${shape.premiseCount}|${original}`;
+    const cached = nonmatchCache.get(cacheKey);
     if (cached) {
-      nonmatchCache.delete(canonical.key); nonmatchCache.set(canonical.key, cached);
+      nonmatchCache.delete(cacheKey); nonmatchCache.set(cacheKey, cached);
       return cached;
     }
-    const base = canonical.trial, letters = trialLetters(base), count = base.premises.length;
-    const pool = allowedCodes(base.directionResolution), classes = new Map(), pairs = [];
+    const base = fromKey(original, shape.directionResolution), letters = base.letters, count = base.premises.length;
+    const mappings = canonicalMappings(letters);
+    const pool = allowedCodes(base.directionResolution), classes = new Set(), pairs = [];
     for (let first = 0; first < letters.length; first++) for (let second = first + 1; second < letters.length; second++) {
       pairs.push([letters[first], letters[second]]);
     }
@@ -272,11 +281,11 @@
       for (const [subject, object] of pairs) {
         if (retainedPairs.has([subject, object].sort().join('|'))) continue;
         for (const relation of pool) {
-          const edited = makeTrial(base.premises.map((statement, position) => position === index
-            ? { subject, relation, object } : statement), base.directionResolution);
-          if (analyseAlignment(base, edited).matchedCount !== count - 1) continue;
-          const normalized = canonicalTrial(edited);
-          if (!classes.has(normalized.key)) classes.set(normalized.key, freezePrototype(normalized.trial));
+          // Every candidate already preserves P−1 links under the identity
+          // mapping. It preserves all P iff its canonical key is unchanged.
+          // Avoid building and rescoring every candidate while audio plays.
+          const key = canonicalKey([...retained, { subject, relation, object }], mappings);
+          if (key !== original) classes.add(key);
         }
       }
     }
@@ -284,8 +293,8 @@
     // P−1 alternative. Deduplication makes each eligible relational class
     // equally likely, regardless of how many construction paths reach it.
     if (!classes.size) throw new Error('No exact single-premise nonmatch could be constructed.');
-    const alternatives = Object.freeze([...classes.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, trial]) => trial));
-    nonmatchCache.set(canonical.key, alternatives);
+    const alternatives = Object.freeze([...classes].sort().map(key => freezePrototype(fromKey(key, shape.directionResolution))));
+    nonmatchCache.set(cacheKey, alternatives);
     if (nonmatchCache.size > NONMATCH_CACHE_LIMIT) nonmatchCache.delete(nonmatchCache.keys().next().value);
     return alternatives;
   }

@@ -64,6 +64,9 @@ function evaluateTracks(target,trial) {
   // per fixed position merges into exactly one injective trial-wide mapping.
   const perms=orders[n];
   const lanes=trial.tracks.map((t,i)=>laneOptions(target.tracks[i],t,a[i].letters,b[i].letters,perms));
+  // A symmetric set of links can admit two equally close renamings with
+  // different unmatched trios. Track all such rows for each fixed channel.
+  const possible=[0,0,0],fullMask=(1<<n)-1;
   let best=null;
   for(let k=0;k<perms.length;k++){
     const [l,c,r]=lanes.map(x=>x[k]),score=l.score+c.score+r.score;
@@ -72,6 +75,11 @@ function evaluateTracks(target,trial) {
     for(const left of l.byMask.values())for(const centre of c.byMask.values())for(const right of r.byMask.values()){
       const together=left.mask&centre.mask&right.mask;
       const groups=order.filter((_,i)=>together&(1<<i)).length;
+      if(score===3*n-1){
+        possible[0]|=fullMask^left.mask;
+        possible[1]|=fullMask^centre.mask;
+        possible[2]|=fullMask^right.mask;
+      }
       if(!best||score>best.score||groups>best.groups||(groups===best.groups&&fixed>best.fixed))
         best={score,groups,fixed,order,parts:[left,centre,right]};
     }
@@ -80,9 +88,14 @@ function evaluateTracks(target,trial) {
   const laneMatches=best.order.map((_,i)=>best.parts.map(p=>Boolean(p.mask&(1<<i))));
   const statementMatches=laneMatches.map(row=>row.every(Boolean));
   const first=laneMatches.flat().indexOf(false);
-  return {wholeTrialMatch:first<0,statementMatches,laneMatches,groupOrder:best.order.slice(),
+  const result={wholeTrialMatch:first<0,statementMatches,laneMatches,groupOrder:best.order.slice(),
     letterMapping:Object.assign({},...best.parts.map(p=>p.map)),matchedCount:best.score,
     matchedGroups:best.groups,position:first<0?undefined:positions[first%3]};
+  if(best.score===3*n-1){
+    const candidates=perms[0].filter(i=>possible[first%3]&(1<<i));
+    if(candidates.length>1)result.possibleDifferences=candidates;
+  }
+  return result;
 }
 function spatialTrial(rng,options,target,previous,probability) {
   const n=options.premiseCount;
@@ -110,6 +123,15 @@ function spatialTrial(rng,options,target,previous,probability) {
     const result=evaluateTracks(target,trial);
     if(result.wholeTrialMatch!==(miss<0)||result.matchedCount!==3*n-Number(miss>=0))
       throw Error('Invalid three-position pattern.');
+    if(miss>=0){
+      // On ties the earlier single-channel generator can choose a different
+      // witness. Keep the generated flags in sync with the joint review.
+      if(result.position!==positions[miss])throw Error('Invalid headphone position.');
+      const track=tracks[miss];
+      track.statementMatchVector=result.laneMatches.map(row=>row[miss]);
+      track.conflictResponseVector=track.statementMatchVector.slice();
+      track.logicalInterference.changedStatement=track.statementMatchVector.indexOf(false);
+    }
   }
   return trial;
 }
@@ -178,6 +200,7 @@ function summary(entry,position,n) {
       result.matchedLinks=evaluation.matchedCount;
       if(evaluation.position){
         result.channel=evaluation.position;
+        if(evaluation.possibleDifferences)result.possibleDifferences=evaluation.possibleDifferences;
         const i=evaluation.statementMatches.indexOf(false);
         const lane=evaluation.laneMatches[i].indexOf(false);
         const old=target.tracks[lane].premises[evaluation.groupOrder[i]];

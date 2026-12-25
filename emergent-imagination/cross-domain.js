@@ -11,7 +11,7 @@ const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
 const voiceNames=['Warm alto','Low baritone','Bright soprano'];
 const gainIds=['gainLeft','gainCentre','gainRight'];
-const defaults={stereo:false,androidMedia:false,gainLeft:100,gainCentre:100,gainRight:100,
+const defaults={palaceNumbers:false,stereo:false,androidMedia:false,gainLeft:100,gainCentre:100,gainRight:100,
   n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
 const trialCount=$('trialsPerRound');
@@ -31,10 +31,115 @@ choose('loci',range(30),duration);
 choose('duration',[0,...range(360)],duration);
 $('presets').innerHTML=[0,10,30,45,60,120].map(n=>'<button type="button" data-seconds="'+n+'">'+(n?n+'s':'Flow')+'</button>').join('');
 $('key').innerHTML=core.LETTERS.map(l=>'<label>'+l+'<input id="key-'+l+'" maxlength="64" autocomplete="off" type="text"></label>').join('');
+// Import the same generator, digit recordings and option lists as the
+// standalone game, only on opt-in. Its own session and player stay idle.
+const numberFields=['n','count','response','probability','interference','rate','spacing','volume','seconds'];
+const numberChecks=['listening','speak','audioOnly','keyboard','haptic'];
+let numberKit=null,kitFrame=null,palacePrefs=null;
+function readNumbers(){
+  return Object.fromEntries([...numberFields,...numberChecks].map(k=>{
+    const el=$('pal-'+k);
+    return [k,numberChecks.includes(k)?el.checked:el.value];
+  }));
+}
+function setPalaceReady(ok){
+  for(const b of $('options').querySelectorAll?.('button[type="submit"],#start,#quick-flow')||[])b.disabled=!ok;
+}
+function loadNumbers(){
+  if(kitFrame)return;
+  const status=$('palace-load'),frame=kitFrame=document.createElement('iframe');
+  status.hidden=false;status.textContent='Loading number settings…';
+  frame.hidden=true;frame.title='Sentience number library';frame.tabIndex=-1;
+  const failed=()=>{
+    if(frame!==kitFrame||numberKit)return;
+    frame.remove();kitFrame=null;
+    status.textContent='Could not load Sentience. Untick to play without numbers, or tick again to retry.';
+  };
+  const timeout=setTimeout(failed,16000);
+  frame.onload=()=>{
+    if(frame!==kitFrame||numberKit)return;
+    clearTimeout(timeout);
+    try{
+      const w=frame.contentWindow;
+      const kit={game:w.__sentienceRules,audio:w.__numberSpeechAudio,data:w.__numberSpeechData};
+      if(!kit.game?.makeTrial||!kit.data?.clips||!kit.audio?.buildSequence)throw Error('Incomplete Sentience data');
+      const lookup={listening:'number-listening',seconds:'number-seconds',audioOnly:'audio-only'};
+      let standalone={};
+      try{standalone=JSON.parse(localStorage.getItem('poi.emergent-imagination.sentience.v1'))||{}}catch{}
+      for(const key of [...numberFields,...numberChecks]){
+        const id=lookup[key]||key,original=w.document.getElementById(id),el=$('pal-'+key);
+        if(numberChecks.includes(key)){
+          el.checked=palacePrefs?.[key]??(key==='listening'&&!(id in standalone)?true:original.checked);
+        }else{
+          if(original.options)el.replaceChildren(...Array.from(original.options,o=>new Option(o.text,o.value)));
+          el.value=palacePrefs?.[key]??original.value;
+          if(!el.value||!el.validity.valid)el.value=original.value;
+        }
+      }
+      numberKit=kit;
+      refreshNumbers();
+    }catch{failed()}
+  };
+  frame.onerror=failed;
+  const bundled=$('sentience-source');
+  if(bundled)frame.srcdoc=JSON.parse(bundled.textContent);
+  else frame.src=$('number-room').dataset.page;
+  document.body.append(frame);
+}
+function refreshNumbers(){
+  const enabled=$('palaceNumbers').checked,show=enabled&&!!numberKit;
+  $('palace-options').hidden=$('palace-options').disabled=!show;
+  $('palace-load').hidden=!enabled||show;
+  setPalaceReady(!enabled||show);
+  if(!show){
+    if(enabled)loadNumbers();
+    return;
+  }
+  const listening=$('pal-listening').checked;
+  if(listening)$('pal-speak').checked=true;
+  const spoken=$('pal-speak').checked;
+  $('pal-pace').hidden=$('pal-seconds').disabled=!listening;
+  $('pal-window').hidden=$('pal-response').disabled=listening;
+  for(const k of ['keyboard','haptic','speak'])$('pal-'+k).disabled=listening;
+  for(const k of ['volume','spacing','rate','audioOnly','test'])$('pal-'+k).disabled=!spoken;
+  const s=numberKit.game.normaliseSettings(readNumbers()),minutes=+$('loci').value;
+  $('palace-summary').textContent='Each palace lasts '+duration(minutes)+'. A fresh '+s.n+'-back begins after the cue. Number trials never change your Worlds comparisons.';
+  const audio=numberKit.audio;
+  const minClip=Math.min(...range(9).map(d=>audio.decodeClip(numberKit.data,s.rate,d).length))/numberKit.data.sampleRate;
+  const phrase=s.speak?minClip*s.count+audio.LEAD_SECONDS+audio.TAIL_SECONDS+.08+(s.count-1)*audio.GAPS[s.spacing]/1000:0;
+  const pace=s.listening?Math.max(s.seconds,phrase):phrase+s.response+.45;
+  const short=pace*s.n+phrase>=minutes*60-.4;
+  $('pal-help').classList.toggle('alert',short);
+  $('pal-help').textContent=(short?'This pace leaves time for memory fill only. Increase the palace duration or shorten each trial. ':'')+
+    'A match needs at least one digit in the same position as '+trialLabel(s.n)+' ago. '+
+    (listening?'Place each new sequence at the next stop on your route.':
+     'Use the buttons after the sequence.'+(s.keyboard?' F or J for Match, D or K for No Match.':'')+
+     ' On supported headsets, use Next for Match or Previous for No Match. Hidden timeouts are unscored.');
+}
+async function previewNumbers(){
+  const stop=previewing&&$('pal-test').textContent==='Stop test';
+  silence();
+  if(stop||!numberKit||run)return;
+  const token=generation,s=numberKit.game.normaliseSettings(readNumbers());
+  previewing=true;$('pal-test').textContent='Stop test';
+  const status=$('pal-test-status');
+  const digits=[6,8,9,2,4,1].slice(0,s.count);
+  status.textContent=digits.join(' · ');
+  try{
+    if(!await player.prepare())throw Error();
+    if(token!==generation)return;
+    const buffer=player.prepareNumbers(numberKit.audio.buildSequence(digits,s,numberKit.data),s.volume);
+    await player.schedulePrepared(buffer,{when:player.audioTime()+player.startLead()}).finished;
+  }catch{if(token===generation)status.textContent='Could not play the example. Check your sound output.'}
+  finally{if(token===generation){previewing=false;$('pal-test').textContent='Test number speech'}}
+}
+$('pal-test').onclick=previewNumbers;
+
 function restore(){
   let stored={};
   try{stored=JSON.parse(localStorage.getItem(storeKey))||{}}catch{}
   const p=stored.settings||{};
+  palacePrefs=p.numbers||null;
   log=Array.isArray(stored.log)?stored.log:[];
   for(const [id,fallback] of Object.entries(defaults)){
     const el=$(id),value=p[id]??fallback;
@@ -57,6 +162,7 @@ function settings(){
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
   if(s.stereo)s.voice='recorded';
+  if(s.palaceNumbers&&numberKit)s.numbers=numberKit.game.normaliseSettings(readNumbers());
   s.trialsPerRound=customTrials??game.suggestedTrials(s.n);
   s.key=Object.fromEntries(core.LETTERS.map(l=>[l,$('key-'+l).value.trim()||game.letterKey[l]]));
   return s;
@@ -74,10 +180,10 @@ function warmFirst(){
     const s=settings();
     if(s.voice!=='recorded')return;
     const key=planKey(s);
-    if(warm?.key===key)return;
+    if(warm?.key===key&&warm.rate===s.rate)return;
     const plan=game.planRound(s);
-    warm={key,plan};
-    speech.preload(plan.ensure(0).trial);
+    warm={key,plan,rate:s.rate};
+    speech.preload(plan.ensure(0).trial,s);
   },220);
 }
 function saveSoon(){
@@ -88,6 +194,8 @@ function save(){clearTimeout(saveTimer);
   const prefs=settings();
   if(customTrials===null)delete prefs.trialsPerRound;
   prefs.voice=$('voice').value;
+  if(numberKit)palacePrefs=readNumbers();
+  if(palacePrefs)prefs.numbers=palacePrefs;
   try{localStorage.setItem(storeKey,JSON.stringify({settings:prefs,log,lastVolume}))}
   catch{$('toast').textContent='This browser could not save your settings or history.';$('toast').classList.add('visible')}
 }
@@ -174,6 +282,7 @@ function showExamples(s) {
   }).join('');
 }
 function refresh(changed){
+  refreshNumbers();
   warmFirst();
   const s=settings(),silent=s.voice==='off',manual=s.cadence==='manual';
   const pace=manual||silent&&!s.interval?'Manual':s.interval?s.interval+' s '+(s.cadence==='after'?'to think':'per trial'):'Continuous speech';
@@ -202,7 +311,7 @@ function refresh(changed){
   $('interval-field').hidden=manual;
   $('interval').disabled=manual;
   $('hide').disabled=silent;
-  $('guide').disabled=silent;
+  $('guide').disabled=silent&&!s.palaceNumbers;
   $('readKey').disabled=silent;
   $('preview').disabled=silent;
   $('master').hidden=silent;
@@ -234,7 +343,7 @@ function silence(){
   }
   generation++;player.cancel();
   abortUtterance?.();
-  if(previewing){resetDemo();previewing=false;$('preview').textContent='Test audio';$('feedback').textContent=''}
+  if(previewing){$('pal-test').textContent='Test number speech';$('pal-test-status').textContent='';resetDemo();previewing=false;$('preview').textContent='Test audio';$('feedback').textContent=''}
 }
 function speak(text,rate,level,token){
   if(token!==generation||level<=0)return Promise.resolve();
@@ -344,7 +453,9 @@ function logicReview(r){
       row.map(ok=>ok?'<td>Match</td>':'<td class="miss">Differs</td>').join('')+'</tr>').join('')+'</tbody></table>';
   const detail=r.difference?'<p>In trio '+(r.changed+1)+', the '+escape(r.channel.toLowerCase())+' voice said “'+
     escape(r.difference.spoken)+'”. Under this mapping the earlier link reads “'+escape(r.difference.expected)+'”.</p>':'';
-  return '<p>'+verdict+' · '+r.matchedLinks+' of '+total+' links match</p>'+grid+detail+
+  const alternatives=r.possibleDifferences?'<p class="small">Equally close mappings place the difference in trio '+
+    r.possibleDifferences.map(i=>i+1).join(' or ')+'. The table shows one valid mapping.</p>':'';
+  return '<p>'+verdict+' · '+r.matchedLinks+' of '+total+' links match</p>'+grid+detail+alternatives+
     '<p class="small">'+(r.match?'Matching':'Closest')+' letter mapping · '+escape(r.renaming)+'</p>';
 }
 function reviewLines(rows,grouped){
@@ -366,6 +477,96 @@ function mappingForm(entry){
   });
   return '<details><summary>My world map · optional</summary><p class="small">Use the same meaning for repeated directions. These notes appear in your palace review. The timer keeps running.</p><div class="note">'+fields.join('')+'</div></details>';
 }
+// Both games use a single audio context. The palace holds only its own
+// sequences. A Worlds plan never receives a number or a response as a trial.
+function newPalace(at,end){
+  return {at,end,history:[],rows:[],heard:0,score:numberKit.game.emptyScore(),skipped:0};
+}
+function addDigitHistory(history,trial,n){
+  history.push(trial);
+  if(history.length>Math.max(8,n))history.shift();
+}
+function numberResult(score){
+  const d=numberKit?numberKit.game.dPrime(score):null;
+  return score.scored?score.correct+' / '+score.scored+' correct · '+Math.round(100*score.correct/score.scored)+'%'+
+    (d===null?'':' · d′ '+d.toFixed(2)):'No scored answers yet';
+}
+function numberSummary(stats){
+  if(!stats?.heard)return '';
+  return '<p class="small">Sentience · '+stats.heard+' number '+(stats.heard===1?'trial':'trials')+
+    (stats.listening?' · Listening mode':' · '+numberResult(stats.score)+(stats.skipped?' · '+stats.skipped+' skipped':''))+'</p>';
+}
+function resolveNumber(p,row,answer){
+  row.resolved=true;
+  if(answer===null&&row.hidden){
+    p.skipped++;run.numbers.skipped++;
+    row.feedback='Unanswered while hidden · unscored';
+    return;
+  }
+  const correct=numberKit.game.scoreAnswer(p.score,row.trial,answer);
+  numberKit.game.scoreAnswer(run.numbers.score,row.trial,answer);
+  row.feedback=(answer===null?'Time up':correct?'Correct':'Incorrect')+' · '+
+    (row.trial.match?'Match at '+row.trial.positions.map(k=>k+1).join(', '):'No match');
+  if(run.config.numbers.haptic&&answer!==null){
+    try{navigator.vibrate?.(correct?45:[70,40,70])}catch{}
+  }
+}
+function paintNumbers(){
+  const box=$('palace-board'),p=run.palace,s=run.config.numbers;
+  if(!box||!p||run.paused)return;
+  const row=p.rows[0],active=row?.started,awaiting=active&&row.finished&&row.trial.scored&&!row.resolved&&!s.listening;
+  const status=!active?(p.heard?'Finish placing the last scene.':'Follow your familiar route.'):
+    row.feedback||(!row.trial.scored?'Memory fill '+row.index+' / '+s.n:
+      !row.finished?'Listen to the sequence':s.listening?'Compare with number trial '+(row.index-s.n):
+      'Does a digit match in the same position?');
+  box.innerHTML='<p class="palace-caption">Sentience · '+s.n+'-back · '+(s.listening?'Listening':'Scored')+'</p>'+
+    (active&&(!s.speak||!s.audioOnly)?'<p class="palace-numbers">'+row.trial.values.join('  ·  ')+'</p>':'')+
+    '<p class="palace-feedback" role="status">'+status+'</p>'+
+    (awaiting?'<progress aria-label="Time to answer" id="pal-response-time" max="'+s.response+'" value="'+
+      Math.max(0,(Math.min(p.end,row.deadline)-elapsed())/1000)+'"></progress>':'')+
+    (s.listening?'':'<div class="palace-buttons">'+['Match','No Match'].map((label,i)=>
+      '<button type="button" data-do="'+(i?'pal-no':'pal-yes')+'"'+(awaiting?'':' disabled')+'>'+label+'</button>').join('')+'</div>')+
+    '<p class="small">'+trialLabel(p.heard)+' complete'+(s.listening?' · Pair the digits with a place and a connection.':
+      ' · '+numberResult(p.score)+(p.skipped?' · '+p.skipped+' skipped':''))+'</p>';
+}
+function syncNumbers(t){
+  const p=run.palace,s=run.config.numbers;
+  if(!p||!s||run.phase!=='loci')return;
+  let changed=false;
+  while(p.rows.length){
+    const row=p.rows[0];
+    if(t<row.at)break;
+    if(!row.started){row.started=true;row.index=p.heard+1;changed=true}
+    if(t<row.end)break;
+    if(!row.finished){
+      row.finished=true;changed=true;
+      p.heard++;run.numbers.heard++;
+      if(!s.listening){p.score.shown++;run.numbers.score.shown++}
+      addDigitHistory(p.history,row.trial,s.n);
+    }
+    if(!s.listening&&row.trial.scored&&!row.resolved){
+      if(run.wasHidden||document.hidden)row.hidden=true;
+      if(row.deadline<=p.end&&t>=row.deadline){resolveNumber(p,row,null);changed=true}
+    }
+    if(t<row.until)break;
+    p.rows.shift();changed=true;
+  }
+  if(changed)paintNumbers();
+}
+function respondNumber(answer){
+  if(!run||run.paused)return;
+  run.live?.sync();
+  const p=run?.palace,row=p?.rows[0];
+  if(!p||run.phase!=='loci'||run.config.numbers.listening||!row?.finished||
+     !row.trial.scored||row.resolved||elapsed()>=row.deadline)return;
+  resolveNumber(p,row,answer);
+  // The normal Sentience feedback period follows an early answer. Reschedule
+  // only future audio. The palace end remains fixed to its original deadline.
+  row.until=Math.min(p.end,elapsed()+450);
+  restartAudio();
+  paintNumbers();startQueue();
+}
+
 function render(){
   const {phase,paused,config:s,rounds,i,error}=run;
   const size=run.plan.size;
@@ -382,6 +583,11 @@ function render(){
   }else if(palace){
     title='Imagi Loci';caption='Now build your learning palace.'+(run.cueMissed?' The voice cue was unavailable.':'');
     body='<div class="challenge-card"><p class="challenge-core">Walk your familiar route.</p><p class="challenge-extra">At each stop, recall one world. Bring its connections to life, then remember the compass pattern.</p></div>';
+    if(s.numbers){
+      caption='Pair each sequence with a scene on your route. Keep its compass connections in mind.';
+      if(run.cueMissed)caption+=' The voice cue was unavailable.';
+      if(phase==='loci')body='<div id="palace-board"></div>';
+    }
     actions=(phase==='guide'?button('beginLoci','Start timer now','primary'):'')+button('pause','Pause');
     after='<details class="review"><summary>Revisit '+trialLabel(size)+'</summary>'+review(run.results.slice(-size))+'</details>';
   }else{
@@ -407,10 +613,13 @@ function render(){
     '<div class="panel"><div class="timer-line"><div class="status">'+(error?'Narration unavailable':paused?'Paused':phase==='guide'?'Listening':palace?'Consolidation':thinking?'Thinking':'Trial '+position())+'</div>'+
     '<div id="timer" class="timer" role="timer">'+(timed?'':thinking?'∞':'')+'</div></div>'+
     (timed?'<div class="timer-track"><span id="timerBar"></span></div>':'')+'<div class="actions">'+actions+button('end','End session','subtle')+'</div>'+after+'</div>';
+  if(phase==='loci'&&s.numbers)paintNumbers();
   updateTime();
 }
 function updateTime(){
-  const ms=Math.max(0,run.until-elapsed());
+  const ms=Math.max(0,(run.phase==='loci'&&run.palace?run.palace.end:run.until)-elapsed());
+  const row=run.palace?.rows[0],responseBar=$('pal-response-time');
+  if(row&&responseBar)responseBar.value=Math.max(0,(Math.min(row.deadline,run.palace.end)-elapsed())/1000);
   const label=run.limit?time(left())+' left':time(elapsed())+' elapsed';
   if($('sessionTime').textContent!==label)$('sessionTime').textContent=label;
   if($('timerBar')){
@@ -442,6 +651,7 @@ function checkpoint(){
   const {date,config:s,rounds,results}=run;
   const summary={date,n:s.n,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
     seconds:Math.floor(elapsed()/1000),recent:results.slice(-10)};
+  if(run.numbers)summary.numbers=run.numbers;
   log=[summary,...log.filter(l=>l.date!==date)].slice(0,20);
   save();
 }
@@ -450,7 +660,7 @@ function historyView(){
   if(!$('history').open){$('recents').replaceChildren();return}
   $('recents').innerHTML=log.length?log.map(l=>'<details><summary>'+escape(new Date(l.date).toLocaleString())+' · '+l.total+' trials</summary>'+
     '<p>'+l.n+'-back · '+(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · '+l.rounds+' Imagi Loci</p>'+
-    review(l.recent)+'</details>').join('')+
+    (l.numbers?numberSummary(l.numbers):'')+review(l.recent)+'</details>').join('')+
     '<p class="small">The latest ten trials from each of your last twenty sessions are saved here.</p><div class="actions">'+
     button('export','Export history','small-btn')+button('clear','Clear history','small-btn danger')+'</div>':
     '<p>Complete a trial to start your history.</p>';
@@ -505,9 +715,26 @@ const yieldForPlayback=(()=>{
   channel.port1.onmessage=()=>tasks.shift()?.();
   return ()=>new Promise(resolve=>{tasks.push(resolve);channel.port2.postMessage(0)});
 })();
+// Spread speculative preparation over real browser turns. Unblock promptly
+// when a lock hides the document, as timers can be throttled in that state.
+function paceRefill(milliseconds){
+  if(!milliseconds||document.visibilityState!=='visible')return yieldForPlayback();
+  return new Promise(done=>{
+    function finish(){
+      clearTimeout(id);
+      document.removeEventListener('visibilitychange',finish);
+      done();
+    }
+    const id=setTimeout(finish,milliseconds);
+    document.addEventListener('visibilitychange',finish);
+  });
+}
 function startQueue(){
   const owner=run,s=owner.config,token=generation;
   const events=[];
+  const onlyPalace=!!s.numbers&&!canQueue(s);
+  const visualPalace=onlyPalace&&!s.numbers.speak;
+  let prefetched=null;
   let plan=owner.plan,i=owner.i,round=owner.rounds,when=elapsed();
   let pending=0,busy=false,closed=false,retryAfter=0,primed=false;
   const queue=owner.live={sync,time:null,completed:false};
@@ -523,6 +750,7 @@ function startQueue(){
   const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'')||
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   function needsAudio(){
+    if(digits)return digits.p.rows.length<125&&when-elapsed()<125000;
     const background=mobile||document.hidden;
     return pending<3||(pending<(background?112:12)&&when-elapsed()<(background?75000:12000));
   }
@@ -541,14 +769,63 @@ function startQueue(){
     plan=game.planRound(s,plan.history());
     i=0;round++;
   }
+  // One rolling timeline covers the cue, every digit and the first prompt
+  // of the next round, even if the phone defers the page's timer callbacks.
+  let digits=null;
+  function planDigits(p,resume=false){
+    let repeat=null;
+    when=p.at+400;
+    if(resume){
+      const row=p.rows[0];
+      p.rows.length=0;
+      if(row?.finished){
+        p.rows.push(row);
+        when=row.until;
+      }else{
+        repeat=row?.trial;
+        when=Math.max(row?.at??when,elapsed()+player.startLead()*1000);
+      }
+    }
+    digits={p,history:p.history.slice(),repeat};
+  }
+  function planOneNumber(){
+    const {p,history}=digits,c=s.numbers;
+    const trial=digits.repeat||numberKit.game.makeTrial(history,c);
+    digits.repeat=null;
+    const sequence=c.speak?numberKit.audio.buildSequence(trial.values,c,numberKit.data):null;
+    const spoken=sequence?1000*sequence.samples.length/sequence.sampleRate+(player.outputDrainMs?.()||80):0;
+    let at=Math.max(when,elapsed()+(sequence?(primed?25:player.startLead()*1000):0));
+    // Allow memory fill even when one response interval exceeds the
+    // palace. A final shortened response may be answered, never timed out.
+    const required=spoken+(!c.listening&&trial.scored?1000:0);
+    if(at+required+5>p.end){
+      when=p.end;digits=null;
+      if(when<limit){
+        if(onlyPalace){add(when,'return');closed=true}
+        else nextRound();
+      }
+      return;
+    }
+    if(sequence){
+      const buffer=player.prepareNumbers(sequence,c.volume);
+      when=at;
+      at=schedule(buffer);
+    }
+    const end=at+spoken,deadline=end+(c.listening?0:c.response*1000);
+    const until=Math.min(p.end,c.listening?Math.max(at+c.seconds*1000,end):deadline+450);
+    p.rows.push({trial,at,end,deadline,until});
+    addDigitHistory(history,trial,c.n);
+    when=until;
+  }
+
   // Resume a user-paused countdown without repeating its previous speech.
   if(owner.phase==='think'){
     when=Math.max(when,owner.until);
     add(Math.min(when,limit),'complete');
     i++;
   }else if(owner.phase==='loci'){
-    when=Math.max(when,owner.until);
-    nextRound();
+    if(s.numbers)planDigits(owner.palace,true);
+    else{when=Math.max(when,owner.until);nextRound()}
   }else if(owner.phase==='guide'){
     i=plan.size;
   }
@@ -561,6 +838,13 @@ function startQueue(){
     // round. A trial is added to history only after it actually plays.
     while(events.length&&events[0].at<=time+.1){
       const e=events.shift();
+      if(owner.palace)syncNumbers(e.at);
+      if(e.kind==='return'){
+        owner.palace=null;owner.rounds++;
+        checkpoint();restartAudio();
+        if(left())newRound();else end();
+        return;
+      }
       if(e.kind==='end'){
         // A background callback may wake much later than the final sound.
         if(owner.phase==='loci'&&owner.until<=e.at+.1)owner.rounds++;
@@ -572,7 +856,7 @@ function startQueue(){
         restartAudio();guide();return;
       }
       if(e.kind==='listen'){
-        pending--;
+        pending--;owner.palace=null;
         queue.completed=false;
         if(e.round!==owner.rounds){
           owner.rounds=e.round;
@@ -583,6 +867,7 @@ function startQueue(){
       }else if(e.kind==='guide'||e.kind==='loci'){
         if(owner.phase!=='guide')checkpoint();
         owner.cueMissed=!!e.missed;
+        if(e.kind==='loci')owner.palace=e.palace||null;
       }else if(e.kind==='complete'){
         queue.completed=true;
         record();continue;
@@ -591,6 +876,7 @@ function startQueue(){
       owner.until=e.at+(e.span||0);
       changed=true;
     }
+    if(owner.palace)syncNumbers(time);
     if(changed){
       render();
       if(window.scrollY>0)window.scrollTo(0,0);
@@ -632,14 +918,16 @@ function startQueue(){
       }else missed=true;
     }
     const span=s.loci*60000;
-    add(when,'loci',{span,missed});
-    when+=span;
-    if(when<limit)nextRound();
+    const block=s.numbers?newPalace(when,Math.min(limit,when+span)):null;
+    add(when,'loci',{span,missed,palace:block});
+    if(block)planDigits(block);
+    else{when+=span;if(when<limit)nextRound()}
   }
 
   async function fill(){
     busy=true;
     try{
+      if(visualPalace)offset=0;
       if(offset===undefined){
         const ready=await player.prepare();
         if(!valid())return;
@@ -649,8 +937,17 @@ function startQueue(){
       // Limit work and memory independently of N, round length and session
       // length. Enqueue real speech on both sides of long silent intervals.
       while(valid()&&!closed&&needsAudio()){
+        if(digits){
+          if(when>=limit||elapsed()>=limit){finishAtLimit();break}
+          if(digits.p.rows.length&&digits.p.rows.length%8===0){
+            await paceRefill(when-elapsed()>10000?40:0);
+            if(!valid())return;
+          }
+          planOneNumber();continue;
+        }
         if(primed&&s.stereo){
-          await yieldForPlayback();
+          const ahead=when-elapsed();
+          await paceRefill(ahead>12000?160:ahead>4500?85:0);
           if(!valid())return;
         }
         if(when>=limit||elapsed()>=limit){
@@ -660,7 +957,19 @@ function startQueue(){
           await palace();continue;
         }
         const entry=plan.ensure(i);
-        const buffer=await player.prepareTrial(entry.trial,parts(s));
+        const buffer=await (prefetched||player.prepareTrial(entry.trial,parts(s)));
+        prefetched=null;
+        if(!valid())return;
+        if(!buffer)throw Error('Unable to prepare the next prompt');
+        // Give the renderer one trial of headroom before the first sample.
+        // A slow or failed speculative render must never block current speech.
+        if(!primed&&buffer.stereo&&i+1<plan.size){
+          const next=plan.ensure(i+1);
+          prefetched=player.prepareTrial(next.trial,parts(s)).catch(()=>null);
+          let wait;
+          await Promise.race([prefetched,new Promise(done=>{wait=setTimeout(done,280)})]);
+          clearTimeout(wait);
+        }
         if(!valid())return;
         if(offset===undefined)startClock();
         if(elapsed()+(primed?25:player.startLead()*1000)>=limit){finishAtLimit();break}
@@ -741,7 +1050,7 @@ async function guide(){
   const token=generation,s=run.config;
   run.cueMissed=false;stage('guide');render();window.scrollTo(0,0);
   try{
-    if(s.voice!=='off'&&s.guide!=='off'){
+    if((s.voice!=='off'||s.numbers)&&s.guide!=='off'){
       if(s.guide==='device')await speak('Now build your learning palace.',s.rate,s.volume,token);
       else if(!await player.playGuide(s.guide,s.rate))throw Error('Cue unavailable');
     }
@@ -754,8 +1063,11 @@ async function guide(){
 }
 function beginLoci(){
   restartAudio();
-  stage('loci',run.config.loci*60000);render();
-  if(canQueue(run.config))startQueue();
+  const span=run.config.loci*60000;
+  stage('loci',span);
+  if(run.config.numbers)run.palace=newPalace(run.until-span,Math.min(run.until,run.limit||Infinity));
+  render();
+  if(canQueue(run.config)||run.palace)startQueue();
 }
 function newRound(){
   const prev=run.plan?.history();
@@ -774,7 +1086,7 @@ function pause(){
   if(run.paused){
     run.paused=false;run.since=now();run.error='';
     player.resumePlayback();mediaState('playing');
-    if(canQueue(run.config)&&['think','loci'].includes(run.phase)){render();startQueue();return}
+    if(run.palace||canQueue(run.config)&&['think','loci'].includes(run.phase)){render();startQueue();return}
     if(run.phase==='guide')guide();
     else if(['loading','listen'].includes(run.phase))present();
     else render();
@@ -806,8 +1118,8 @@ function startPlayback(){
   }catch{}
   const actions={play:controls.resume,pause:controls.pause,
     stop:()=>{if(run===session)end()},
-    nexttrack:()=>{if(run===session)advance()},
-    previoustrack:()=>{if(run===session&&!run.paused&&['think','listen'].includes(run.phase)){restartAudio();present()}}
+    nexttrack:()=>{if(run===session){if(run.palace)respondNumber(true);else advance()}},
+    previoustrack:()=>{if(run===session&&run.palace){respondNumber(false);return}if(run===session&&!run.paused&&['think','listen'].includes(run.phase)){restartAudio();present()}}
   };
   for(const [action,handler] of Object.entries(actions)){
     try{
@@ -830,14 +1142,17 @@ function start(flowOnly=false){
   silence();
   quickFlow=flowOnly;
   const s=settings();
+  if(s.palaceNumbers&&!s.numbers){refreshNumbers();return}
   if(flowOnly){s.interval=0;s.cadence='starts'}
   // A local file viewer may refuse History API writes. In-game navigation still works.
   try{if(!history.state?.crossPlaying)history.pushState({crossPlaying:true},'')}catch{}
   run={config:s,limit:s.duration*60000,elapsed:0,since:now(),paused:false,date:Date.now(),
     i:0,rounds:0,results:[],audio:new Map(),error:''};
-  if(s.voice!=='off'){
+  run.wasHidden=!!document.hidden;
+  if(s.numbers)run.numbers={listening:s.numbers.listening,score:numberKit.game.emptyScore(),heard:0,skipped:0};
+  if(s.voice!=='off'||s.numbers){
     startPlayback();
-    if(s.voice==='recorded'||['heart','emma'].includes(s.guide))player.prepare();
+    if(s.numbers?.speak||s.voice==='recorded'||['heart','emma'].includes(s.guide))player.prepare();
   }
   $('live').append($('master'));
   $('master').hidden=s.voice==='off';
@@ -852,14 +1167,14 @@ function end(back=false){
   freeze();checkpoint();
   $('playing').hidden=true;
   $('master-home').before($('master'));
-  const {rounds,results}=run;
+  const {rounds,results,numbers}=run;
   run=null;
   $('trial').replaceChildren();
   if(!back){
     $('done').hidden=false;
     $('done').innerHTML='<nav class="session-nav">'+button('back','‹ Back to settings','small-btn')+
       '<a class="back-link" href="./">All worlds</a></nav><h2>Session complete</h2><p class="lead">'+results.length+
-      ' trials · '+rounds+' Imagi Loci</p><div class="actions">'+button('again','Start another session','primary')+
+      (results.length===1?' trial':' trials')+' · '+rounds+' Imagi Loci</p>'+numberSummary(numbers)+'<div class="actions">'+button('again','Start another session','primary')+
       button('back','Change settings')+'</div>'+(results.length?'<details class="review"><summary>Review this session</summary>'+review(results)+'</details>':'');
     window.scrollTo(0,0);
   }
@@ -912,17 +1227,21 @@ $('app').addEventListener('click',e=>{
   if(b.dataset.seconds!==undefined){$('interval').value=b.dataset.seconds;change({target:$('interval')});return}
   if(b.dataset.example!==undefined){preview(+b.dataset.example);return}
   // Touch controls may arrive before the first timer after a screen lock.
-  if(run?.live && ['advance','replay','end','back','beginLoci','reveal'].includes(b.dataset.do)){
+  if(run?.live && ['advance','replay','end','back','beginLoci','reveal','pal-yes','pal-no'].includes(b.dataset.do)){
     run.live.sync();
     if(!run)return;
   }
   switch(b.dataset.do){
     case 'back':setup();if(history.state?.crossPlaying)history.back();break;
     case 'again':start(quickFlow);break;
+    case 'pal-yes':case 'pal-no':respondNumber(b.dataset.do==='pal-yes');break;
     case 'advance':advance();break;
     case 'replay':if(!run.paused&&['think','listen','loading'].includes(run.phase)){restartAudio();present()}break;
     case 'pause':case 'retry':pause();break;
-    case 'text':run.config.voice='off';$('master').hidden=true;pause();break;
+    case 'text':
+      run.config.voice='off';$('master').hidden=true;
+      if(run.config.numbers){run.config.numbers.speak=false;run.config.numbers.audioOnly=false}
+      pause();break;
     case 'noKey':run.config.readKey=false;pause();break;
     case 'end':end();break;
     case 'beginLoci':if(run.phase==='guide')beginLoci();break;
@@ -937,6 +1256,11 @@ $('app').addEventListener('click',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
+  if(run?.config.numbers?.keyboard&&!run.paused&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&
+      !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&['f','j','d','k'].includes(e.key.toLowerCase())){
+    run.live?.sync();
+    if(run?.palace){e.preventDefault();respondNumber(['f','j'].includes(e.key.toLowerCase()));return}
+  }
   if(!run||e.repeat||e.target.closest?.('.downloads')||/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY|A/.test(e.target.tagName))return;
   if(e.code==='Space'){e.preventDefault();pause()}
   if(!run||run.paused||run.phase!=='think')return;
@@ -953,6 +1277,7 @@ function resumeView(){
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)run?.live?.sync();
   else resumeView();
+  if(run)run.wasHidden=!!document.hidden;
 });
 document.addEventListener('resume',resumeView);
 window.addEventListener('pageshow',resumeView);

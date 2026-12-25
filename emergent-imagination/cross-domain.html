@@ -8,13 +8,13 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=trios1">
-  <script defer src="relations.js?v=trios1"></script>
+<link rel="stylesheet" href="worlds.css?v=palace3">
+  <script defer src="relations.js?v=palace3"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
-  <script async src="speech/cast.js?v=trios1" id="headphone-cast" fetchpriority="low"></script>
-  <script defer src="speech.js?v=clear3"></script>
-  <script defer src="davinci.js?v=trios1"></script>
-  <script defer src="cross-domain.js?v=sentience2"></script>
+  <script async src="speech/cast.js?v=palace3" id="headphone-cast" fetchpriority="low"></script>
+  <script defer src="speech.js?v=palace3"></script>
+  <script defer src="davinci.js?v=palace3"></script>
+  <script defer src="cross-domain.js?v=palace3"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -62,15 +62,15 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.zip?v=sentience2" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 30.8 MB">
+    <a class="download-game" href="Cross-domain-Worlds.zip?v=palace3" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 30.8 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
         <p>The ZIP includes Cross-domain Worlds, Sentience n-back and their recorded voices. Extract it and open Cross-domain-Worlds.html in your browser to play either game offline.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=sentience2" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>30.8 MB</span></a>
-        <a href="Cross-domain-Worlds.html?v=sentience2" download="Cross-domain-Worlds.html" target="_blank" rel="noopener">Download HTML <span>43.7 MB</span></a>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=palace3" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>30.8 MB</span></a>
+        <a href="Cross-domain-Worlds.html?v=palace3" download="Cross-domain-Worlds.html" target="_blank" rel="noopener">Download HTML <span>43.7 MB</span></a>
         <p>If your app previews the HTML or blocks the download, use the ZIP or copy its link into a browser.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
@@ -175,6 +175,39 @@
       <div class="round-help"><span class="small" id="round-help" aria-live="polite"></span><button type="button" class="small-btn" id="autoTrials" hidden></button></div>
       <p class="small" id="session-help"></p>
       <label class="check-row" for="carry"><span>Carry N-back across rounds<small>Leave off for a fresh warm-up each round. Imagi Loci never counts as a trial.</small></span><input id="carry" type="checkbox"></label>
+      <div id="palace-box">
+        <label for="palaceNumbers" class="check-row">
+          <span><strong>Play Sentience n-back during Imagi Loci</strong>
+            <small>Pair each number sequence with a scene on your route. Cross-domain Worlds resumes when the palace timer ends.</small>
+          </span>
+          <input type="checkbox" id="palaceNumbers" aria-controls="palace-options">
+        </label>
+        <p class="small" id="palace-load" role="status" hidden></p>
+        <fieldset id="palace-options" hidden disabled>
+          <legend>Sentience n-back</legend>
+          <p class="small" id="palace-summary"></p>
+          <label class="check-row" for="pal-listening"><span>Listening mode<small>Answer in your mind. Switch off for scored Match and No Match responses.</small></span><input type="checkbox" id="pal-listening"></label>
+          <div class="grid2" id="palace-fields">
+            <div class="field"><label for="pal-n">Number n-back level</label><select id="pal-n"></select></div>
+            <div class="field"><label for="pal-count">Numbers per trial</label><select id="pal-count"></select></div>
+            <div class="field" id="pal-pace"><label for="pal-seconds">Seconds per trial</label><input id="pal-seconds" type="number" required min="1" max="300" step="any" inputmode="decimal"><small>1–300 seconds between starts. Each sequence finishes in full.</small></div>
+            <div class="field" id="pal-window"><label for="pal-response">Trial response time</label><select id="pal-response"></select></div>
+            <div class="field"><label for="pal-probability">Match probability</label><select id="pal-probability"></select></div>
+            <div class="field"><label for="pal-interference">Cognitive interference</label><select id="pal-interference"></select></div>
+            <div class="field"><label for="pal-volume">Number volume</label><select id="pal-volume"></select></div>
+            <div class="field"><label for="pal-rate">Number speech speed</label><select id="pal-rate"></select></div>
+            <div class="field"><label for="pal-spacing">Time between numbers</label><select id="pal-spacing"></select></div>
+          </div>
+          <div class="grid2">
+            <label class="check-row" for="pal-speak">Speak stimuli<input type="checkbox" id="pal-speak"></label>
+            <label class="check-row" for="pal-audioOnly">Audio-only display<input type="checkbox" id="pal-audioOnly"></label>
+            <label class="check-row" for="pal-keyboard">Keyboard controls<input type="checkbox" id="pal-keyboard"></label>
+            <label class="check-row" for="pal-haptic">Haptics<input type="checkbox" id="pal-haptic"></label>
+          </div>
+          <p class="small" id="pal-help"></p>
+          <div class="actions"><button type="button" class="small-btn" id="pal-test">Test number speech</button><span class="small" role="status" id="pal-test-status"></span></div>
+        </fieldset>
+      </div>
       <h3>Narration</h3>
       <div class="grid2">
         <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select><strong class="small" id="recorded-label" hidden>Three headphone voices</strong></div>
@@ -198,11 +231,11 @@
       <button type="button" id="preview">Test audio</button>
       <p id="feedback" class="small" role="status"></p>
       <button class="primary" id="start">Begin Cross-domain Worlds</button>
-      <p class="small">Each round ends with Imagi Loci. Rounds repeat until the session ends. No answer buttons or scores.</p>
+      <p class="small">Each round ends with Imagi Loci. Rounds repeat until the session ends. Answer Worlds comparisons in your mind.</p>
     </form>
     <aside class="panel">
       <details id="history"><summary>Training history</summary><div id="recents"></div></details>
-      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html?v=trios1" target="_blank" rel="noopener">Voice credits ↗</a></p>
+      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html?v=palace3" target="_blank" rel="noopener">Voice credits ↗</a></p>
     </aside>
   </section>
   <section id="playing" hidden>
@@ -212,7 +245,7 @@
   </section>
   <section id="done" hidden></section>
 </main>
-<section id="number-room" aria-label="Sentience n-back" data-page="sentience.html?v=2" hidden>
+<section id="number-room" aria-label="Sentience n-back" data-page="sentience.html?v=3" hidden>
   <p id="number-status" role="status">Opening Sentience n-back…</p>
   <a id="number-return" href="#">‹ Back to Cross-domain Worlds</a>
 </section>
