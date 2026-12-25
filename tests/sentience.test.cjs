@@ -61,6 +61,34 @@ test('Every digit at each speech speed plays in a complete, correctly spaced seq
   }
 });
 
+test('The baritone reads every solo and centre digit at identical gain and preserves all solo slots',()=>{
+  const centre=data.trios[1];
+  assert.equal(centre.voice,'Gentle baritone');
+  assert.equal(centre.sampleRate,data.sampleRate);
+  const backup={...data,trios:[]};
+  for(const rate of Object.keys(audio.RATES)) {
+    for(let digit=1;digit<=9;digit++){
+      const word=audio.decodeLane(data,rate,1,digit);
+      const solo=audio.decodeClip(data,rate,digit);
+      const original=audio.decodeClip(backup,rate,digit);
+      assert.equal(solo.length,original.length);
+      assert.equal(solo.length,data.frames[rate][digit]);
+      assert.ok(word.length<=solo.length);
+      assert.deepEqual(solo.subarray(0,word.length),word);
+      assert.ok(solo.subarray(word.length).every(x=>x===0));
+      assert.equal(audio.decodeClip(data,rate,digit),solo);
+      assert.equal(word[0],0);
+      assert.equal(word.at(-1),0);
+      let energy=0,peak=0;
+      for(const x of word){energy+=x*x;peak=Math.max(peak,Math.abs(x))}
+      const rms=Math.sqrt(energy/word.length);
+      assert.ok(rms>.055 && rms<.14 && peak<=.75, rate+' '+digit+' level');
+      // Ensure an unavailable centre file still leaves playable solo speech.
+      assert.ok(original.some(x=>Math.abs(x)>.1));
+    }
+  }
+});
+
 test('N-back comparisons and repetition limits hold across all number lengths and N levels',()=>{
   let seed=807;
   const rng=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
