@@ -100,7 +100,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <body>
 <main id="trainer" class="container">
 <header>
-  <a id="back-to-menu" class="back" href="cross-domain.html?v=sentience1" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
+  <a id="back-to-menu" class="back" href="cross-domain.html?v=sentience2" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
   <span class="brand">Dream Unity</span>
 </header>
 <div class="heading">
@@ -115,7 +115,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <summary>How to play</summary>
 <p>Remember each ordered sequence of 1–6 digits. Select <strong>Match</strong> when <strong>at least one digit</strong> is the same in the <strong>same position</strong> as it was exactly N trials earlier. Otherwise select <strong>No Match</strong>. A digit repeated in a different position is not a match.</p>
 <p>For example, if the N-back target is <strong>1, 2, 3</strong>, then the sequence <strong>8, 2, 7</strong> is a match in position two. <strong>2, 3, 1</strong> is not a match.</p>
-<p>The first N trials fill your memory and are not scored. When speech is enabled, the complete sequence plays before the response timer starts. Missing a scored response counts against accuracy. For hands-free practice, enable <strong>Listening mode — no response input</strong> and choose 1–300 seconds (up to 5 minutes) per trial. Listening mode advances automatically after the interval and complete audio, with no score or penalty.</p>
+<p>The first N trials fill your memory and are not scored. When speech is enabled, the complete sequence plays before the response timer starts. A missed response counts against accuracy only when the game is visible throughout the response window. For hands-free practice, enable <strong>Listening mode — no response input</strong> and choose 1–300 seconds (up to 5 minutes) per trial. Listening mode advances automatically after the interval and complete audio, with no score or penalty.</p>
 <p><strong>Keyboard:</strong> F or J = Match; D or K = No Match; Escape = Stop. Use the Pause/Resume button to pause. Returning to Cross-domain Worlds stops an active session.</p>
 <p class="help">Haptics operate only on devices and browsers that support vibration. The same-position matching rule, options, scoring and recorded voice are preserved. Each digit appears at most twice per string. No digit repeats three times consecutively in the number stream or in the same position across trials. These limits take priority over the requested match rate.</p>
 </details>
@@ -137,6 +137,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <input id="number-seconds" type="number" min="1" max="300" step="any" value="5" required inputmode="decimal" aria-describedby="number-cadence-help" disabled>
 <p id="number-cadence-help" class="help">Choose any value from 1 to 300 seconds (5 minutes), including decimals. This is the time between trial starts. If the speech takes longer, the next trial waits for it to finish. Speech stays on in listening mode.</p>
 </div>
+<p id="screen-help" class="help"><strong>Screen locked</strong> · Start a spoken session before locking your phone. Use Listening mode to practise without answering. <span id="screen-controls">During the response window, use Next for Match and Previous for No Match on supported lock screens or headsets. Unanswered trials while hidden don’t affect accuracy.</span></p>
 <div class="toggles"><label><input id="speak" type="checkbox" checked> Speak stimuli</label><label><input id="audio-only" type="checkbox"> Audio-only display</label><label><input id="keyboard" type="checkbox" checked> Keyboard controls</label><label><input id="haptic" type="checkbox" checked> Haptics</label></div>
 </div>
 <div class="buttons"><button id="start">Start</button><button id="pause" class="secondary" disabled>Pause</button><button id="stop" class="secondary" disabled>Stop</button><button id="test" class="secondary">Test speech</button><span id="test-status"></span></div>
@@ -147,6 +148,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <p id="number-key-guide" class="help key-guide">F or J for Match · D or K for No Match · Escape to stop</p>
 <p id="number-listening-summary" class="help" style="text-align:center" hidden>Listening mode · Not scored · Only fully played trials count as heard.</p>
 <div id="number-listening-stats" class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))" hidden><div class="stat"><small>Trials heard</small><strong id="number-heard">0</strong></div><div class="stat"><small>Scoring</small><strong>Not scored</strong></div></div>
+<p class="help" id="number-skipped" hidden></p>
 <div class="timer"><div id="timerbar"></div></div><div class="sessionbar"><div id="sessionprogress"></div></div>
 <div id="number-scored-stats" class="stats"><div class="stat"><small>Trials</small><strong id="trials">0</strong></div><div class="stat"><small>Hits</small><strong id="hits">0</strong></div><div class="stat"><small>Accuracy</small><strong id="accuracy">0%</strong></div><div class="stat" title="Signal sensitivity uses corrected hit and false-alarm rates. Timeouts count against accuracy and are excluded from d′. Both match and non-match responses are needed."><small>d′</small><strong id="dprime">—</strong></div></div>
 </section>
@@ -893,6 +895,259 @@ Creative Commons Notice
     return normalQuantile((score.hits + .5) / (signals + 1)) - normalQuantile((score.falseAlarms + .5) / (noise + 1));
   }
 
+  // One output for the whole live session. Speech previews use the independent
+  // one-shot player above, never a second speaker during training.
+  function numberOutput(env, callbacks) {
+    const nav=env.navigator || {}, media=nav.mediaSession;
+    const android=/Android/i.test(nav.userAgent||'')||nav.userAgentData?.platform==='Android';
+    const AC=env.AudioContext||env.webkitAudioContext;
+    let ctx, bus, stream, element, originalType, gate, closed=false, paused=false;
+    const actions=[],sources=new Set();
+    function direct(){
+      if(element){
+        element.onpause=element.onplay=element.onerror=null;
+        element.pause();element.srcObject=null;element=null;
+      }
+      stream?.stream.getTracks().forEach(t=>t.stop());
+      stream=null;
+      bus.disconnect();
+      bus.connect(ctx.destination);
+      gate?.finish();
+    }
+    function playStream(){
+      if(!element)return Promise.resolve();
+      if(gate)return gate.promise;
+      const output=element;
+      let done,timeout;
+      const ticket=gate={promise:new Promise(r=>{done=r}),finish(){
+        if(gate!==ticket)return;
+        env.clearTimeout(timeout);gate=null;done();
+      }};
+      function fallback(){
+        if(gate!==ticket)return;
+        if(!closed&&!paused&&element===output)direct();
+        else ticket.finish();
+      }
+      timeout=env.setTimeout(fallback,1800);
+      try{Promise.resolve(output.play()).then(ticket.finish,fallback)}catch{fallback()}
+      return ticket.promise;
+    }
+    function status(value){
+      if(media)try{media.playbackState=value}catch{}
+    }
+    function bind(s){
+      if(!media)return;
+      const handlers={play:callbacks.resume,pause:callbacks.pause,stop:callbacks.stop};
+      if(!s.listening){
+        handlers.nexttrack=()=>callbacks.answer(true);
+        handlers.previoustrack=()=>callbacks.answer(false);
+      }
+      for(const [action,fn] of Object.entries(handlers)){
+        try{media.setActionHandler(action,()=>{if(!closed)fn()});actions.push(action)}catch{}
+      }
+      try{
+        media.metadata=new env.MediaMetadata({title:'Sentience n-back',
+          artist:s.n+'-back · '+(s.listening?'Listening':'Next = Match · Previous = No Match')});
+      }catch{}
+    }
+    function recover(){
+      if(closed||paused||!ctx)return;
+      if(ctx.state==='closed'){callbacks.failure();return}
+      if(ctx.state==='suspended'||ctx.state==='interrupted'){
+        try{Promise.resolve(ctx.resume()).catch(()=>{})}catch{}
+      }
+      if(element?.paused&&!gate)playStream();
+    }
+    async function prepare(s){
+      if(closed)return false;
+      paused=false;
+      let timer;
+      try{
+        if(!ctx){
+          try{if(nav.audioSession){originalType=nav.audioSession.type;nav.audioSession.type='playback'}}catch{}
+          try{ctx=new AC({latencyHint:android?'interactive':'playback'})}catch{ctx=new AC()}
+          bus=ctx.createGain();bus.gain.value=s.volume;
+          if(android&&ctx.createMediaStreamDestination&&env.Audio){
+            try{
+              stream=ctx.createMediaStreamDestination();
+              element=new env.Audio();
+              element.playsInline=true;
+              element.srcObject=stream.stream;
+              element.onerror=()=>{if(element&&!closed)direct()};
+              element.onpause=()=>{if(element?.paused&&!paused&&!closed&&!gate)callbacks.pause()};
+              element.onplay=()=>{if(element&&!element.paused&&paused&&!closed)callbacks.resume()};
+              bus.connect(stream);
+            }catch{direct()}
+          }else direct();
+          ctx.addEventListener?.('statechange',recover);
+          bind(s);
+        }
+        // Invoke both APIs synchronously during Start/Resume. Wait for both
+        // before establishing the first trial's audio-clock origin.
+        const resume=ctx.state==='running'?Promise.resolve():ctx.resume();
+        const ready=await Promise.race([
+          Promise.all([resume,playStream()]).then(()=>true),
+          new Promise(resolve=>{timer=env.setTimeout(()=>resolve(false),4000)})
+        ]);
+        if(!ready||closed||paused||ctx.state!=='running')return false;
+        status('playing');return true;
+      }catch{return false}
+      finally{env.clearTimeout(timer)}
+    }
+    function schedule(sequence,when){
+      const buffer=ctx.createBuffer(1,sequence.samples.length,sequence.sampleRate);
+      buffer.getChannelData(0).set(sequence.samples);
+      const source=ctx.createBufferSource();
+      source.buffer=buffer;source.connect(bus);
+      sources.add(source);
+      source.onended=()=>{
+        if(!sources.delete(source))return;
+        source.disconnect();
+        if(!paused&&!closed)callbacks.tick();
+      };
+      source.start(when);
+    }
+    function cancel(){
+      for(const node of sources){
+        node.onended=null;
+        try{node.stop()}catch{}
+        node.disconnect();
+      }
+      sources.clear();
+    }
+    function pause(){
+      paused=true;gate?.finish();cancel();element?.pause();status('paused');
+    }
+    function close(){
+      if(closed)return;
+      closed=true;pause();
+      if(ctx){
+        ctx.removeEventListener?.('statechange',recover);
+        if(bus){direct();bus.disconnect()}
+        try{ctx.close().catch(()=>{})}catch{}
+      }
+      for(const action of actions)try{media.setActionHandler(action,null)}catch{}
+      status('none');
+      try{if(media)media.metadata=null}catch{}
+      try{if(originalType!==undefined&&nav.audioSession?.type==='playback')nav.audioSession.type=originalType}catch{}
+    }
+    return {prepare,schedule,cancel,pause,close,recover,get ctx(){return ctx},get bus(){return bus},
+      get route(){return stream?'media':'direct'}};
+  }
+
+  // A reproducible cursor separates scheduled speech from the player's N-back
+  // history. Only a prompt that actually starts can become a later target.
+  function planNumber(cursor) {
+    const {settings:s,history,lengths}=cursor;
+    const random=()=>{
+      let x=cursor.seed;
+      x^=x<<13;x^=x>>>17;x^=x<<5;
+      cursor.seed=x>>>0;
+      return cursor.seed/4294967296;
+    };
+    const trial=makeTrial(history,s,random);
+    history.push({values:trial.values});
+    if(history.length>Math.max(8,s.n))history.shift();
+    const frames=trial.values.reduce((total,d)=>total+lengths[d],cursor.padding);
+    const at=cursor.next;
+    const end=at+frames/cursor.rate+cursor.drain;
+    const deadline=s.listening?end:end+s.response;
+    const until=s.listening?Math.max(at+s.seconds,end):deadline+.45;
+    cursor.next=until;
+    return {at,end,deadline,until,trial,seed:cursor.seed};
+  }
+
+  // Native buffer sources normally cover the entire run. If the page thread
+  // sleeps through the whole scheduling window, continue on the audio thread
+  // from the very next trial, sharing the generator, seed and recent digits.
+  // A manual pause, response or stop disarms that continuation immediately.
+  function continuationProcessor(){
+    class NumberContinuation extends AudioWorkletProcessor {
+      constructor(options){
+        super();
+        this.audio=options.processorOptions;
+        this.port.onmessage=event=>{
+          this.plan=event.data;this.parts=null;
+          if(event.data===false)this.closed=true;
+        };
+        this.port.postMessage('ready');
+      }
+      process(inputs,outputs){
+        if(this.closed)return false;
+        const plan=this.plan,output=outputs[0][0];
+        if(!plan||!output)return true;
+        const end=currentFrame+output.length;
+        if(!this.parts&&plan.next<plan.limit&&Math.round((plan.origin+plan.next)*sampleRate)<end){
+          const row=planNumber(plan);
+          let start=row.at+plan.origin+this.audio.lead;
+          this.parts=row.trial.values.map(digit=>{
+            const part={frame:Math.round(start*sampleRate),clip:this.audio.clips[digit]};
+            start+=plan.lengths[digit]/plan.rate+this.audio.gap;
+            return part;
+          });
+        }
+        if(this.parts){
+          for(const {frame,clip} of this.parts){
+            if(frame>=end)break;
+            const a=Math.max(0,frame-currentFrame),b=Math.min(output.length,frame+clip.length-currentFrame);
+            for(let j=a;j<b;j++)output[j]=clip[currentFrame+j-frame];
+          }
+          const last=this.parts[this.parts.length-1];
+          if(last.frame+last.clip.length<=end)this.parts=null;
+        }
+        return true;
+      }
+    }
+    registerProcessor('sentience-live',NumberContinuation);
+  }
+
+  async function setupContinuation(env,output,api,data,s,disposed,onReady,onError){
+    const ctx=output.ctx,Offline=env.OfflineAudioContext||env.webkitOfflineAudioContext;
+    if(!ctx.audioWorklet||!env.AudioWorkletNode||!Offline)return;
+    let url,node;
+    try{
+      const code="'use strict';const DIGITS="+JSON.stringify(DIGITS)+",MAX_DIGIT_OCCURRENCES="+MAX_DIGIT_OCCURRENCES+";\n"+
+        [sameSlots,shuffled,makeTrial,planNumber,continuationProcessor].map(fn=>fn.toString()).join('\n')+
+        '\ncontinuationProcessor();';
+      try{
+        url=env.URL.createObjectURL(new env.Blob([code],{type:'text/javascript'}));
+        await ctx.audioWorklet.addModule(url);
+      }catch{
+        // In a file: download Chromium can reject a blob:null URL from
+        // the embedded game. Load the same local module without a network.
+        if(disposed())return;
+        await ctx.audioWorklet.addModule('data:application/javascript,'+encodeURIComponent(code));
+      }
+      if(disposed())return;
+      // Convert the nine existing spoken digits once at the hardware rate.
+      // Leave silence between clips to isolate the resampler's filter tails.
+      const starts=[],clips=[];
+      let offset=0;
+      const pieces=DIGITS.map(d=>api.decodeClip(data,s.rate,d));
+      const length=pieces.reduce((n,x)=>n+x.length+640,0);
+      const dest=new Offline(1,Math.ceil(length*ctx.sampleRate/data.sampleRate),ctx.sampleRate);
+      const buf=dest.createBuffer(1,length,data.sampleRate);
+      for(const samples of pieces){
+        starts.push(Math.round(offset*ctx.sampleRate/data.sampleRate));
+        buf.getChannelData(0).set(samples,offset);
+        offset+=samples.length+640;
+      }
+      const src=dest.createBufferSource();src.buffer=buf;src.connect(dest.destination);src.start();
+      const rendered=(await dest.startRendering()).getChannelData(0);
+      if(disposed())return;
+      for(const [i,x] of pieces.entries())clips[i+1]=rendered.slice(starts[i],starts[i]+Math.round(x.length*ctx.sampleRate/data.sampleRate));
+      node=new env.AudioWorkletNode(ctx,'sentience-live',{numberOfInputs:0,numberOfOutputs:1,
+        outputChannelCount:[1],processorOptions:{clips,lead:api.LEAD_SECONDS,gap:api.GAPS[s.spacing]/1000}});
+      node.onprocessorerror=()=>{node.disconnect();if(!disposed())onError(node)};
+      node.port.onmessage=event=>{
+        if(disposed()){node.port.postMessage(false);node.disconnect();return}
+        if(event.data==='ready')onReady(node);
+      };
+      node.connect(output.bus);
+    }catch{node?.disconnect()} // Web Audio scheduling remains available on its own.
+    finally{if(url)env.URL.revokeObjectURL(url)}
+  }
+
   function createTrainer(environment) {
     const document = environment.document, $ = id => document.getElementById(id);
     const now = () => environment.Date.now();
@@ -918,6 +1173,243 @@ Creative Commons Notice
     function audioEnabled(settings) {
       return !!(settings.speak && settings.volume > 0 && speechPlayer?.available());
     }
+    let live=null;
+    function openTimeline(s){
+      const data=environment.__numberSpeechData;
+      const limit=s.session==='open'?Infinity:s.session*60;
+      const rows=[];
+      let origin=null,frozen=0,paused=false,closed=false,starting=false,generation=0;
+      let cursor,backup=null,preparingBackup=false,extended=false,armed=false;
+      let hidden=!!document.hidden,wake=null,pausing=false;
+      const lengths=[0,...DIGITS.map(d=>speechApi.decodeClip(data,s.rate,d).length)];
+      const padding=Math.ceil(speechApi.LEAD_SECONDS*data.sampleRate)+Math.ceil(speechApi.TAIL_SECONDS*data.sampleRate)+
+        (s.count-1)*Math.round(data.sampleRate*speechApi.GAPS[s.spacing]/1000);
+      const createOutput=()=>numberOutput(environment,{
+        pause:()=>{if(!paused)pause()},resume:()=>{if(paused)pause()},
+        stop:()=>stop(),failure:fail,tick:sync,answer
+      });
+      let output=createOutput();
+      const time=()=>origin===null?frozen:Math.max(0,output.ctx.currentTime-origin);
+      function resetPlan(at,seed){
+        const ctx=output.ctx;
+        cursor={next:at,limit,settings:s,seed:seed||((random()*4294967296)>>>0)||1,
+          history:state.trials.map(t=>({values:t.values})),lengths,padding,rate:data.sampleRate,
+          drain:Math.max(.06,(Number(ctx.baseLatency)||0)+(Number(ctx.outputLatency)||0))};
+      }
+      function disarm(){
+        extended=armed=false;
+        if(backup)backup.port.postMessage(null);
+        output.cancel();
+        clear(wake);wake=null;
+      }
+      function arm(){
+        if(!backup||closed||paused||starting||extended||!cursor)return;
+        // Never change the hand-off point when the audio thread is close to
+        // reaching it. The time margin prevents two speakers playing together.
+        if(cursor.next-time()<3)return;
+        backup.port.postMessage({...cursor,origin});
+        armed=true;
+      }
+      function enableBackup(){
+        if(preparingBackup)return;
+        preparingBackup=true;
+        const current=output;
+        setupContinuation(environment,current,speechApi,data,s,()=>closed||current!==output,
+          node=>{backup=node;arm()},
+          node=>{
+            if(backup!==node)return;
+            backup=null;armed=false;
+            if(extended)fail();
+          });
+      }
+      function schedule(row){
+        const sequence=speechApi.buildSequence(row.trial.values,s,data);
+        output.schedule(sequence,origin+row.at);
+      }
+      function refill(t){
+        if(armed&&cursor.next-t<3&&cursor.next<limit)extended=true;
+        let changed=false;
+        // 120 seconds covers long mobile timer throttling without building a
+        // recording of the session. Keep bounded memory even in open play.
+        while(cursor.next<limit&&rows.length<124&&cursor.next-t<120){
+          if(!extended&&cursor.next<t){
+            // With no worklet and no scheduled audio, a delay is silence.
+            // Resume at the actual device clock. Never count imaginary trials.
+            cursor.next=t+.025;
+            if(cursor.next>=limit)break;
+          }
+          const row=planNumber(cursor);
+          if(!extended)schedule(row);
+          rows.push(row);changed=true;
+        }
+        if(changed)arm();
+      }
+      function presentRow(row){
+        row.started=true;
+        const trial=state.current=row.trial;
+        state.trials.push(trial);
+        if(state.trials.length>Math.max(s.n,8))state.trials.shift();
+        state.presented++;
+        if(!s.listening)state.score.shown++;
+        state.trialStarted=row.at*1000;
+        state.phase='speaking';state.awaiting=false;
+        $('stimulus').textContent=trial.values.join(', ');
+        $('stimulus').classList.toggle('hidden',s.audioOnly);
+        $('feedback').style.color='';
+        $('feedback').textContent=s.listening?'LISTENING · NOT SCORED':
+          trial.scored?'':'MEMORY FILL '+state.presented+'/'+s.n;
+        $('explanation').textContent=trial.scored?(s.listening?'Compare in your mind with the sequence exactly '+s.n+' trials earlier.':''):
+          'Remember this ordered sequence. '+(s.listening?'Memory fill '+state.presented+'/'+s.n+'.':'Responses begin after memory fill.');
+        buttons();updateStats();progress();
+      }
+      function finishVoice(row,t){
+        row.finished=true;row.trial.audioAvailable=true;
+        state.phase=s.listening?'listening':'response';
+        state.awaiting=!s.listening&&row.trial.scored;
+        if(s.listening){
+          row.trial.heard=true;state.heard++;updateStats();
+          $('explanation').textContent='Answer in your mind. The next trial starts automatically.';
+        }
+        state.remaining=Math.max(0,((s.listening?row.until:row.deadline)-t)*1000);
+        state.deadline=now()+state.remaining;
+        if(state.remaining>0)progress();
+        buttons();
+      }
+      function resolve(row,response){
+        row.resolved=true;
+        state.phase='feedback';state.awaiting=false;
+        if(row.trial.scored){
+          if(response===null&&row.hidden){
+            state.unanswered++;
+            $('feedback').textContent='NO RESPONSE · UNSCORED';
+            $('explanation').textContent='The screen was hidden. Accuracy is unchanged.';
+            $('number-skipped').hidden=false;
+            $('number-skipped').textContent='Unanswered while hidden · '+state.unanswered;
+          }else scoreResponse(row.trial,response);
+        }
+        buttons();updateStats();progress();
+      }
+      function sync(){
+        if(closed||paused||starting||origin===null)return;
+        if(output.ctx.state==='closed'){fail();return}
+        if(output.ctx.state!=='running'){output.recover();return}
+        const t=time();
+        clear(wake);wake=null;
+        try{
+          // Consume every transition up to the real audio clock. A continuation
+          // beyond the native queue uses the exact same cursor as the processor.
+          do{
+            if(!rows.length||cursor.next-t<95)refill(t);
+            const row=rows[0];
+            if(!row||row.at>t)break;
+            if(!row.started)presentRow(row);
+            if(t<row.end)break;
+            if(!row.finished)finishVoice(row,t);
+            if(!s.listening&&!row.resolved){
+              if(hidden||document.hidden)row.hidden=true;
+              if(t>=row.deadline&&row.deadline<=limit)resolve(row,null);
+            }
+            if(t<row.until)break;
+            rows.shift();
+          }while(rows.length||cursor.next<=t&&cursor.next<limit);
+          const row=rows[0];
+          if(t>=limit&&(!row||!row.started||row.finished)){
+            frozen=Math.max(limit,row?.end||0);origin=null;
+            stop('SESSION COMPLETE');return;
+          }
+          const next=!row?limit:!row.started?row.at:!row.finished?row.end:
+            !s.listening&&!row.resolved?row.deadline:row.until;
+          const due=t<limit?Math.min(next,limit):next;
+          if(Number.isFinite(due))wake=later(sync,Math.max(12,Math.ceil((due-t)*1000)));
+        }catch{fail()}
+      }
+      function respond(value){
+        if(s.listening||typeof value!=='boolean'||paused||starting||closed)return;
+        sync();
+        const row=rows[0];
+        if(!row||!state.awaiting||row.resolved||closed||time()>=row.deadline)return;
+        resolve(row,value);
+        // A real answer shortens the response window. Rebuild only UNPLAYED
+        // entries from the same seed so future targets stay exactly the same.
+        disarm();rows.length=1;
+        row.until=time()+.45;
+        resetPlan(row.until,row.seed);sync();
+      }
+      function hold(){
+        if(paused||closed||pausing)return;
+        pausing=true;
+        sync();
+        if(closed||paused){pausing=false;return}
+        paused=state.paused=true;generation++;
+        frozen=time();origin=null;starting=false;
+        disarm();output.pause();
+        if(rows.length)rows.length=1;
+        $('pause').textContent='Resume';
+        $('stimulus').classList.add('hidden');
+        state.remaining=Math.max(0,((s.listening?rows[0]?.until:rows[0]?.deadline)||0)-frozen)*1000;
+        progress();buttons();updateClock();
+        pausing=false;
+      }
+      function fail(){
+        if(closed||paused)return;
+        starting=true;hold();
+        $('pause').textContent='Retry audio';
+        $('feedback').textContent='AUDIO PAUSED';
+        $('explanation').textContent='Check your sound output and retry. Unfinished speech will replay from the beginning.';
+      }
+      async function begin(){
+        if(closed||starting)return;
+        paused=state.paused=false;starting=true;
+        const id=++generation;
+        $('pause').textContent='Pause';
+        try{
+          if(output.ctx?.state==='closed'){
+            // A discarded device context cannot be resumed. Keep the current
+            // trial, but create a fresh output from the player's Retry tap.
+            if(backup){backup.disconnect();backup=null}
+            output.close();output=createOutput();preparingBackup=false;
+          }
+          const ready=await output.prepare(s);
+          if(closed||id!==generation)return;
+          if(!ready){fail();return}
+          origin=output.ctx.currentTime-frozen;
+          const row=rows[0];
+          if(row){
+            if(!row.finished){
+              // A partial sequence is replayed intact; it retains one index.
+              const shift=frozen-row.at;
+              for(const key of ['at','end','deadline','until'])row[key]+=shift;
+              schedule(row);
+              if(row.started){
+                state.phase='speaking';
+                $('feedback').textContent=s.listening?'LISTENING · NOT SCORED':'';
+                $('explanation').textContent='Replaying the interrupted sequence.';
+              }
+            }
+            resetPlan(row.until,row.seed);
+            $('stimulus').classList.toggle('hidden',s.audioOnly);
+          }else resetPlan(frozen);
+          starting=false;
+          hidden=!!document.hidden;
+          buttons();progress();sync();enableBackup();
+        }catch{if(!closed&&id===generation)fail()}
+      }
+      function visibility(){
+        if(closed)return;
+        sync();
+        hidden=!!document.hidden;
+        if(!paused&&!closed)output.recover();
+      }
+      function close(){
+        closed=true;generation++;
+        clear(wake);
+        if(backup){backup.port.postMessage(false);backup.disconnect();backup=null}
+        output.close();
+      }
+      return {begin,hold,close,sync,visibility,respond,elapsed:()=>time()*1000,
+        get route(){return output.route},get continuation(){return extended?'active':armed?'ready':'native'}};
+    }
+
     function syncListeningUI() {
       const listening = state.running ? state.settings.listening : $('number-listening').checked;
       $('number-listening-settings').hidden = !listening;
@@ -932,6 +1424,8 @@ Creative Commons Notice
       $('number-scored-stats').hidden = listening;
       $('number-listening-stats').hidden = !listening;
       $('number-listening-summary').hidden = !listening;
+      $('screen-help').hidden = !listening&&!$('speak').checked;
+      $('screen-controls').hidden = listening;
     }
     function buttons() { $('match').disabled = $('no-match').disabled = !state.running || state.paused || !state.awaiting || !!state.settings?.listening; }
     function updateStats() {
@@ -942,14 +1436,14 @@ Creative Commons Notice
       const value = dPrime(state.score);
       $('dprime').textContent = value === null ? '—' : value.toFixed(2);
     }
-    function elapsed() { return state.elapsed + (state.running && !state.paused ? now() - state.activeStarted : 0); }
+    function elapsed() { if(live)return live.elapsed(); return state.elapsed + (state.running && !state.paused ? now() - state.activeStarted : 0); }
     function updateClock() {
       const duration = state.settings.session === 'open' ? null : state.settings.session * 60000;
       const amount = duration === null ? elapsed() : Math.max(0, duration - elapsed());
       const minutes = Math.floor(amount / 60000), seconds = Math.floor(amount % 60000 / 1000);
       $('clock').textContent = `${duration === null ? 'OPEN · ' : ''}${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
       $('sessionprogress').style.width = duration === null ? '0%' : `${Math.min(100, elapsed() / duration * 100)}%`;
-      if (duration !== null && amount <= 0 && state.running) {
+      if (!live && duration !== null && amount <= 0 && state.running) {
         if (state.phase === 'speaking') state.finishAfterSpeech = true;
         else stop('SESSION COMPLETE');
       }
@@ -976,49 +1470,14 @@ Creative Commons Notice
       }, state.remaining);
       progress();
     }
-    async function present() {
-      const trial = state.current, generation = state.generation;
-      state.phase = 'speaking'; state.awaiting = false; state.trialStarted = elapsed(); buttons();
-      const audible = audioEnabled(state.settings);
-      $('stimulus').classList.toggle('hidden', !!(state.settings.audioOnly && audible));
-      const spoken = await speak(trial.values, state.settings);
-      if (!state.running || state.paused || state.generation !== generation || state.current !== trial) return;
-      if (state.settings.listening) {
-        if (!spoken || !audible) {
-          pause();
-          $('pause').textContent = 'Retry audio';
-          $('feedback').textContent = 'AUDIO PAUSED';
-          $('feedback').style.color = '#b42318';
-          $('explanation').textContent = 'Audio could not finish. Check your sound output, then select Retry audio to replay this same trial. Nothing has been scored or counted as heard.';
-          return;
-        }
-        trial.audioAvailable = true;
-        if (!trial.heard) { trial.heard = true; state.heard += 1; }
-        updateStats();
-        if (state.finishAfterSpeech) { stop('SESSION COMPLETE'); return; }
-        state.phase = 'listening'; state.awaiting = false; buttons();
-        $('feedback').textContent = 'LISTENING · NOT SCORED';
-        $('feedback').style.color = '';
-        $('explanation').textContent = 'Answer in your mind. The next trial starts automatically.';
-        armTimer(state.settings.seconds * 1000 - (elapsed() - state.trialStarted));
-        return;
-      }
-      if (state.finishAfterSpeech) { stop('SESSION COMPLETE'); return; }
-      trial.audioAvailable = !!(spoken && audible);
-      if (state.settings.audioOnly && !spoken) {
-        $('stimulus').classList.remove('hidden');
-        $('explanation').textContent = 'Audio unavailable. The sequence is shown so you can continue.';
-      }
-      state.phase = 'response'; state.awaiting = trial.scored; buttons();
-      armTimer(state.settings.response * 1000);
+    function present() {
+      state.phase='response';state.awaiting=state.current.scored;
+      $('stimulus').classList.remove('hidden');
+      buttons();armTimer(state.settings.response*1000);
     }
     function next() {
       if (!state.running || state.paused) return;
       clear(state.timer);
-      if (state.settings.listening && state.settings.session !== 'open' && elapsed() >= state.settings.session * 60000) {
-        stop('SESSION COMPLETE');
-        return;
-      }
       state.current = makeTrial(state.trials, state.settings, random);
       state.trials.push(state.current);
       // Only N-back targets and recent interference digits are needed, even in
@@ -1030,10 +1489,6 @@ Creative Commons Notice
       $('feedback').style.color = '';
       $('feedback').textContent = state.current.scored ? '' : `MEMORY FILL ${state.score.shown}/${state.settings.n}`;
       $('explanation').textContent = state.current.scored ? '' : 'Remember this ordered sequence. Responses begin after memory fill.';
-      if (state.settings.listening) {
-        $('feedback').textContent = 'LISTENING · NOT SCORED';
-        $('explanation').textContent = state.current.scored ? 'Compare in your mind with the sequence exactly ' + state.settings.n + ' trials earlier.' : 'Memory fill ' + state.presented + '/' + state.settings.n + '. Remember this ordered sequence.';
-      }
       updateStats(); present();
     }
     function finishTrial(response) {
@@ -1041,6 +1496,11 @@ Creative Commons Notice
       state.awaiting = false; state.phase = 'feedback'; clear(state.timer); buttons();
       const trial = state.current;
       if (trial.scored) {
+        scoreResponse(trial,response);
+      }
+      updateStats(); armTimer(450);
+    }
+    function scoreResponse(trial,response){
         const correct = response !== null && response === trial.match;
         state.score.scored += 1;
         if (correct) state.score.correct += 1;
@@ -1055,10 +1515,9 @@ Creative Commons Notice
         const slots = trial.positions.map(i => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][i]).join(', ');
         const result = trial.match ? `MATCH at the ${slots} position${trial.positions.length > 1 ? 's' : ''}.` : 'NO MATCH. Repeated digits in different positions do not count.';
         $('explanation').textContent = `${result} Current ${trial.values.join(', ')}; ${state.settings.n}-back target ${trial.target.join(', ')}.`;
-      }
-      updateStats(); armTimer(450);
     }
     function answer(response) {
+      if(live){live.respond(response);return}
       if (!state.running || state.paused || state.settings.listening || !state.awaiting || typeof response !== 'boolean') return;
       finishTrial(now() >= state.deadline ? null : response);
     }
@@ -1067,26 +1526,48 @@ Creative Commons Notice
       if ($('number-listening').checked && !$('number-seconds').reportValidity()) return;
       cancelSpeech(); clear(state.timer); environment.clearInterval(state.clock);
       Object.assign(state, { running: true, paused: false, awaiting: false, trials: [], current: null, finishAfterSpeech: false, elapsed: 0, activeStarted: now(), settings: readSettings(), score: emptyScore(), heard: 0, presented: 0, trialStarted: 0, generation: state.generation + 1 });
-      if (audioEnabled(state.settings)) speechPlayer.prepare();
+      speechPlayer?.release();
+      state.unanswered=0;$('number-skipped').hidden=true;
+      if(state.settings.speak){
+        if(audioEnabled(state.settings))live=openTimeline(state.settings);
+        else{
+          state.running=false;
+          $('feedback').textContent='AUDIO UNAVAILABLE';
+          $('explanation').textContent='Check your audio output, or switch off speech for a visual session.';
+          return;
+        }
+      }
       CONTROL_IDS.forEach(id => { $(id).disabled = true; });
       syncListeningUI();
       $('start').disabled = true; $('pause').disabled = $('stop').disabled = false; $('pause').textContent = 'Pause';
       updateStats(); updateClock();
-      state.clock = environment.setInterval(updateClock, 250);
-      next();
+      state.clock = environment.setInterval(()=>{
+        live?.sync();if(state.running)updateClock();
+      },250);
+      if(live){
+        $('feedback').textContent='Preparing audio…';$('explanation').textContent='';
+        $('stimulus').classList.toggle('hidden',state.settings.audioOnly);
+        live.begin();
+      }else next();
     }
     function stop(message = 'READY') {
-      if (state.running && !state.paused) state.elapsed += now() - state.activeStarted;
+      if(live){
+        if(message!=='SESSION COMPLETE')live.sync();
+        if(!live)return;
+        state.elapsed=live.elapsed();live.close();live=null;
+      }else if (state.running && !state.paused) state.elapsed += now() - state.activeStarted;
       Object.assign(state, { running: false, paused: false, awaiting: false, phase: 'idle', generation: state.generation + 1 });
       clear(state.timer); environment.clearInterval(state.clock); cancelSpeech(); speechPlayer?.release?.();
       CONTROL_IDS.forEach(id => { $(id).disabled = false; });
       syncListeningUI();
       $('start').disabled = false; $('pause').disabled = $('stop').disabled = true; $('pause').textContent = 'Pause';
       buttons(); progress();
+      if(state.settings)updateClock();
       $('stimulus').classList.remove('hidden'); $('stimulus').textContent = message;
     }
     function pause() {
       if (!state.running) return;
+      if(live){if(state.paused)live.begin();else live.hold();return}
       if (!state.paused) {
         state.elapsed += now() - state.activeStarted;
         state.remaining = Math.max(0, state.deadline - now());
@@ -1099,15 +1580,12 @@ Creative Commons Notice
       } else {
         state.paused = false; state.activeStarted = now(); $('pause').textContent = 'Pause';
         $('stimulus').classList.toggle('hidden', !!(state.settings.audioOnly && state.current.audioAvailable));
-        if (state.phase === 'speaking') {
-          if (state.settings.listening) { $('feedback').textContent = 'LISTENING · NOT SCORED'; $('feedback').style.color = ''; }
-          present();
-        }
-        else { buttons(); armTimer(state.remaining); }
+        buttons(); armTimer(state.remaining);
         updateClock();
       }
     }
     $('number-listening').addEventListener('change', syncListeningUI);
+    $('speak').addEventListener('change',syncListeningUI);
     syncListeningUI();
     $('start').onclick = start; $('stop').onclick = () => stop(); $('pause').onclick = pause;
     $('match').onclick = () => answer(true); $('no-match').onclick = () => answer(false);
@@ -1126,14 +1604,20 @@ Creative Commons Notice
     };
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && state.running) { stop(); return; }
+      live?.sync();
       if (!state.settings?.keyboard || !state.awaiting || state.paused || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || '') || event.target?.isContentEditable) return;
       const key = event.key.toLowerCase();
       if (['f', 'j', 'd', 'k'].includes(key)) { event.preventDefault(); answer(key === 'f' || key === 'j'); }
     });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && state.running && !state.paused) pause(); });
+    document.addEventListener('visibilitychange',()=>{
+      if(live){live.visibility();if(state.running)updateClock()}
+      else if(document.hidden&&state.running&&!state.paused)pause();
+    });
+    document.addEventListener('resume',()=>live?.visibility());
+    environment.addEventListener('pageshow',()=>live?.visibility());
     environment.addEventListener('pagehide', () => stop());
-    return { state, start, stop, pause, answer, player: speechPlayer };
+    return { state, start, stop, pause, answer, player: speechPlayer, get live(){return live} };
   }
   return { createTrainer, makeTrial, sameSlots, normaliseSettings, dPrime, normalQuantile };
 });
