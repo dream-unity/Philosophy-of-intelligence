@@ -361,9 +361,8 @@
 
   // One stereo buffer and one marker per premise, including any leading
   // and trailing digits. Keep both ears on the same sample clock.
-  async function stereoBuffers(trial,config,decoder,token) {
+  async function stereoBuffers(trial,config,decoder,token,sampleRate=decoder.sampleRate) {
     if(!window.EI_CAST && !(await castPending))throw Error('Headphone voices failed to load. Reload the game.');
-    const sampleRate=decoder.sampleRate;
     const digit=key=>key?processedClip({type:'number',key},config,decoder):null;
     const rows=await Promise.all(trial.tracks[0].premises.map(async(_,i)=>{
       const [prefix,voices,suffix]=await Promise.all([
@@ -472,10 +471,14 @@
 
     // Opt in only for a real training session. Test audio and other games
     // keep their normal mixing behaviour. No microphone or recorder is used.
-    let session=null, priorType, streamOutput=null, element=null, bus=null;
+    let session=null, priorType, streamOutput=null, element=null, bus=null, startingOutput=null;
+    const android=environment.navigator?.userAgentData?.platform==='Android' ||
+      /Android/i.test(environment.navigator?.userAgent||'');
+    const useMediaOutput=()=>android && session && (!session.stereo || session.androidMedia===true);
     function disconnectStream() {
       const current=element;
       element=null;
+      startingOutput?.finish();
       if (current) {
         current.onpause=current.onplay=current.onerror=null;
         current.pause(); current.srcObject=null;
@@ -491,8 +494,22 @@
     function playOutput() {
       const current=element;
       if (!current || session?.paused()) return;
-      const fallback=()=>{if (current===element && session && !session.paused()) directOutput()};
-      try {current.play()?.catch(fallback)} catch {fallback()}
+      if(startingOutput)return startingOutput.ready;
+      // A running Web Audio clock does not mean the Android player is
+      // consuming the stream yet. Gate the very first sample on BOTH clocks.
+      let resolve,timer;
+      const gate=startingOutput={ready:new Promise(r=>{resolve=r}),finish(){
+        if(startingOutput!==gate)return;
+        startingOutput=null;clear(timer);resolve();
+      }};
+      const fallback=()=>{
+        if(startingOutput!==gate)return;
+        if(current===element && session && !session.paused())directOutput();
+        gate.finish();
+      };
+      timer=later(fallback,1500);
+      try {Promise.resolve(current.play()).then(gate.finish,fallback)} catch {fallback()}
+      return gate.ready;
     }
     function stereoChannels(node) {
       // Preserve the phantom centre, as well as single-channel guide cues.
@@ -500,12 +517,9 @@
     }
     function attachOutput() {
       if (!context || !session || element) return;
-      const device=environment.navigator;
-      // Android gives a media player audio focus. Feed the actual game mix
-      // directly to one live element, including digit cues and the palace voice.
-      // WebKit uses its native AudioContext output with playback intent.
-      if (!(device?.userAgentData?.platform==='Android' || /Android/i.test(device?.userAgent||'')) ||
-          !context.createMediaStreamDestination || !environment.Audio) return;
+      // Use one hardware clock by default for headphones. The Android media
+      // bridge is available for phones that require it for lock-screen focus.
+      if (!useMediaOutput() || !context.createMediaStreamDestination || !environment.Audio) return;
       try {
         const output=element=new environment.Audio();
         streamOutput=context.createMediaStreamDestination();
@@ -531,7 +545,7 @@
       } catch {}
       attachOutput();
     }
-    function pausePlayback() {element?.pause()}
+    function pausePlayback() {startingOutput?.finish();element?.pause()}
     function resumePlayback() {
       if (!session || session.paused()) return;
       if (element?.paused) playOutput();
@@ -557,8 +571,10 @@
       try {
         if (!context || context.state === 'closed') {
           const AudioContext = environment.AudioContext || environment.webkitAudioContext;
-          try { context = new AudioContext({ latencyHint: 'interactive', sampleRate: SAMPLE_RATE }); }
-          catch (_) { context = new AudioContext({ latencyHint: 'interactive' }); }
+          // Let the browser choose the output device's native sample rate.
+          // The 22.05 kHz voice library is not the clock of the audio device.
+          try { context = new AudioContext({latencyHint:useMediaOutput()?'interactive':'playback'}); }
+          catch (_) { context = new AudioContext(); }
           diagnostics.contextsCreated++;
           premiseGain = context.createGain();
           premisePeakControl = context.createWaveShaper();
@@ -596,7 +612,7 @@
       } catch (_) { return Promise.resolve(false); }
       let timeout, abortThisPreparation;
       const pending = Promise.race([
-        Promise.resolve(resume).then(() => !disposed && context === preparedContext && preparationGeneration === prepToken && preparedContext.state === 'running', () => false),
+        Promise.all([resume,startingOutput?.ready]).then(() => !disposed && context === preparedContext && preparationGeneration === prepToken && preparedContext.state === 'running', () => false),
         new Promise(resolve => { timeout = later(() => resolve(false), 3000); }),
         new Promise(resolve => { abortThisPreparation = () => resolve(false); abortPreparation = abortThisPreparation; })
       ]).finally(() => {
@@ -617,7 +633,11 @@
       if (token !== generation || disposed) throw aborted();
       if (!ready || !decoderContext) throw new Error('The browser could not start audio. Tap Resume or Test audio.');
       if(trial.tracks){
-        const prepared=await stereoBuffers(trial,config,decoderContext,token);
+        // Keep voice-only buffers at the source rate. Native Web Audio
+        // converts the complete stereo mix once, instead of JS upsampling
+        // each voice in every queued trial. Digits use the decoder's rate.
+        const rate=trial.numberPrefixes||trial.numberSuffixes?decoderContext.sampleRate:SAMPLE_RATE;
+        const prepared=await stereoBuffers(trial,config,decoderContext,token,rate);
         if(token!==generation||context!==decoderContext||disposed)throw aborted();
         diagnostics.prepared++;
         return prepared;
@@ -779,13 +799,18 @@
         timer = later(() => pending.finish(token === generation && context === drainingContext && drainingContext.state === 'running' && !disposed), milliseconds);
       });
     }
+    function startLead(){
+      // Allow the output path to settle only when starting or restarting.
+      // Consecutive trials stay contiguous on the same audio timeline.
+      return Math.min(.35,Math.max(element ? .24 : .16,2*(Number(context?.baseLatency)||0)));
+    }
     async function playTrial(trial, settings = {}, onStatement) {
       cancel();
       const token = generation;
       try {
         const prepared = await prepareTrial(trial, settings);
         if (token !== generation || disposed) return false;
-        const finished = await schedulePrepared(prepared, { when: audioTime() + .025, onStatement }).finished;
+        const finished = await schedulePrepared(prepared, { when: audioTime() + startLead(), onStatement }).finished;
         return finished ? await drainOutput() : false;
       } catch (error) { if (token !== generation || error.name === 'AbortError') return false; throw error; }
     }
@@ -842,12 +867,13 @@
     function dispose() { disposed = true; release(); }
     function getState() { return { ...diagnostics, contextState: context?.state || 'closed',
       audioTime: audioTime(), sampleRate: context?.sampleRate || null,
+      output:!context?'closed':element?'media':'direct', startingOutput:!!startingOutput,
       premiseVolume, premiseBoostGain: premiseBoostGain(premiseVolume),
       effectivePremiseGain: premiseGain ? premiseGain.gain.value * MAX_PREMISE_GAIN : null,
       premisePeakControl: !!premisePeakControl,
       baseLatency: Number(context?.baseLatency) || 0, outputLatency: Number(context?.outputLatency) || 0,
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
-    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, schedulePrepared, playTrial, playGuide, chime, drainOutput, audioTime, getState, setPremiseVolume, cancel, release, dispose, available };
+    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, schedulePrepared, playTrial, playGuide, chime, drainOutput, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
   }
   return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });

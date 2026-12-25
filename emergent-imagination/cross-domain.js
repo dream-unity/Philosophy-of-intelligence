@@ -11,7 +11,7 @@ const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
 const voiceNames=['Warm alto','Low baritone','Bright soprano'];
 const gainIds=['gainLeft','gainCentre','gainRight'];
-const defaults={stereo:false,gainLeft:100,gainCentre:100,gainRight:100,
+const defaults={stereo:false,androidMedia:false,gainLeft:100,gainCentre:100,gainRight:100,
   n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
 const trialCount=$('trialsPerRound');
@@ -189,6 +189,7 @@ function refresh(changed){
     'Your count stays the same when you change N-back levels.';
   $('round-help').classList.toggle('alert',!valid||noComparison);
   $('headphone-test').hidden=!s.stereo;
+  $('android-output').hidden=!(navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||''));
   $('voice').disabled=s.stereo;
   $('voice').hidden=s.stereo;
   $('recorded-label').hidden=!s.stereo;
@@ -278,7 +279,7 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
     const prepared=await ready;
     if(token!==generation)return;
     if(!prepared)throw Error('Voice file unavailable');
-    const ok=await player.schedulePrepared(prepared,{when:player.audioTime()+.025,onStart:playing}).finished;
+    const ok=await player.schedulePrepared(prepared,{when:player.audioTime()+player.startLead(),onStart:playing}).finished;
     if(token===generation&&(!ok||!await player.drainOutput()))throw Error('Audio interrupted');
     return keyUnavailable;
   }
@@ -396,8 +397,8 @@ function render(){
       (key?'<p class="challenge-extra" id="legend">'+key+'</p>':'<p class="small" id="legend">Give each letter a world from a different field.</p>'))+
       (s.hide&&s.voice!=='off'?button('reveal',hidden?'Reveal prompt':'Conceal prompt','small-btn'):'')+'</div>';
     if(thinking||phase==='listen'||phase==='loading'){
-      actions=button('advance',i+1===size?'Begin Imagi Loci':'Next trial','primary')+button('pause','Pause')+
-        (s.voice!=='off'?button('replay','Replay'):'');
+      actions=(phase==='loading'?'':button('advance',i+1===size?'Begin Imagi Loci':'Next trial','primary'))+button('pause','Pause')+
+        (s.voice!=='off'&&phase!=='loading'?button('replay','Replay'):'');
     }
     if(thinking&&!hidden)after=mappingForm(entry);
   }
@@ -495,11 +496,20 @@ function ahead(i,token){
 function canQueue(s){
   return s.voice==='recorded'&&!readWorlds(s)&&s.cadence!=='manual';
 }
+// An async function resolving from cached PCM only yields a microtask. Give
+// the browser a real turn between trials so play, pause and paint can run
+// during a long mobile refill. This also works when page timers are throttled.
+const yieldForPlayback=(()=>{
+  if(typeof MessageChannel==='undefined')return ()=>Promise.resolve();
+  const tasks=[],channel=new MessageChannel();
+  channel.port1.onmessage=()=>tasks.shift()?.();
+  return ()=>new Promise(resolve=>{tasks.push(resolve);channel.port2.postMessage(0)});
+})();
 function startQueue(){
   const owner=run,s=owner.config,token=generation;
   const events=[];
   let plan=owner.plan,i=owner.i,round=owner.rounds,when=elapsed();
-  let pending=0,busy=false,closed=false,retryAfter=0;
+  let pending=0,busy=false,closed=false,retryAfter=0,primed=false;
   const queue=owner.live={sync,time:null};
   const valid=()=>owner===run&&owner.live===queue&&token===generation&&!owner.paused;
   const add=(at,kind,extra)=>events.push({at,kind,...extra});
@@ -530,9 +540,9 @@ function startQueue(){
     i=plan.size;
   }
 
-  function sync(){
+  function sync(through=Infinity){
     if(!valid())return;
-    const time=elapsed();
+    const time=Math.min(elapsed(),through);
     let changed=false;
     // Consume transitions in time order, even if one callback spans a whole
     // round. A trial is added to history only after it actually plays.
@@ -570,9 +580,20 @@ function startQueue(){
   }
 
   function schedule(buffer){
-    const ticket=player.schedulePrepared(buffer,{when:Math.max(player.audioTime()+.025,(when-offset)/1000)});
-    ticket.finished.then(ok=>{if(ok&&valid())sync()},()=>{if(valid())audioError(token)});
-    return offset+ticket.startTime*1000;
+    const lead=primed ? .025 : player.startLead();
+    const ticket=player.schedulePrepared(buffer,{when:Math.max(player.audioTime()+lead,(when-offset)/1000)});
+    primed=true;
+    const start=offset+ticket.startTime*1000;
+    function interrupted(){
+      if(!valid())return; // A deliberate cancellation invalidates the queue first.
+      // A delayed timer may still be showing an earlier prompt. Commit only
+      // the completed predecessors and retry the interrupted prompt intact.
+      closed=true;
+      sync(start);
+      if(valid())audioError(token);
+    }
+    ticket.finished.then(ok=>{if(ok)sync();else interrupted()},interrupted);
+    return start;
   }
   async function palace(){
     if(s.guide==='device'){
@@ -608,6 +629,10 @@ function startQueue(){
       // Limit work and memory independently of N, round length and session
       // length. Enqueue real speech on both sides of long silent intervals.
       while(valid()&&!closed&&needsAudio()){
+        if(primed&&s.stereo){
+          await yieldForPlayback();
+          if(!valid())return;
+        }
         if(when>=limit||elapsed()>=limit){
           closed=true;add(limit,'end');break;
         }
@@ -617,7 +642,7 @@ function startQueue(){
         const entry=plan.ensure(i);
         const buffer=await player.prepareTrial(entry.trial,parts(s));
         if(!valid())return;
-        if(elapsed()+25>=limit){closed=true;add(limit,'end');break}
+        if(elapsed()+(primed?25:player.startLead()*1000)>=limit){closed=true;add(limit,'end');break}
         const start=schedule(buffer),finish=start+buffer.duration*1000;
         add(start,'listen',{round,plan,i});pending++;
         const gap=s.interval*1000;
@@ -630,12 +655,12 @@ function startQueue(){
         }
         i++;
         if(i===plan.size)speech.preloadGuide(s.guide);
-        else if(i+1<plan.size)speech.preload(plan.ensure(i+1).trial);
+        else if(!s.stereo&&i+1<plan.size)speech.preload(plan.ensure(i+1).trial);
       }
     }catch(error){
       if(!valid())return;
       // A slow fetch for a future prompt must not interrupt the current one.
-      if(when>elapsed()+100){
+      if(when>elapsed()){
         retryAfter=Math.min(when,elapsed()+1000);
       }else{
         sync();
@@ -664,7 +689,7 @@ async function present(){
       const audio=ready(run.i);
       if(audio&&!await audio)throw Error('Voice file unavailable');
       if(token!==generation)return;
-      stage('listen');$('trial').querySelector('h2').textContent='Listen to the premises';
+      stage('listen');render();
       run.startedSpeech=elapsed();
       if(s.voice==='recorded')ahead(run.i,token);
       await narrate(current(),s,token,audio);
@@ -681,7 +706,7 @@ function restartAudio(){
   silence();run.audio.clear();
 }
 function advance(){
-  if(!run||run.paused||['guide','loci'].includes(run.phase))return;
+  if(!run||run.paused||['loading','guide','loci'].includes(run.phase))return;
   if(run.live||run.phase!=='think')restartAudio();
   record();
   if(!left()){end();return}
@@ -720,6 +745,11 @@ function newRound(){
   window.scrollTo(0,0);present();
 }
 function pause(){
+  if(!run)return;
+  if(!run.paused){
+    run.live?.sync();
+    if(!run||run.paused)return;
+  }
   if(run.paused){
     run.paused=false;run.since=now();run.error='';
     player.resumePlayback();mediaState('playing');
@@ -739,6 +769,7 @@ function startPlayback(){
   const session=run;
   const controls=session.controls={
     stereo:session.config.stereo,
+    androidMedia:session.config.androidMedia,
     paused:()=>run!==session||session.paused,
     pause:()=>{if(run===session&&!run.paused)pause()},
     resume:()=>{if(run===session&&run.paused)pause()}
@@ -810,6 +841,7 @@ function end(back=false){
   }
 }
 function setup(){
+  run?.live?.sync();
   if(run)end(true);
   $('done').hidden=$('playing').hidden=true;
   $('setup').hidden=false;$('done').replaceChildren();
@@ -855,16 +887,21 @@ $('app').addEventListener('click',e=>{
   if(!b||b.disabled)return;
   if(b.dataset.seconds!==undefined){$('interval').value=b.dataset.seconds;change({target:$('interval')});return}
   if(b.dataset.example!==undefined){preview(+b.dataset.example);return}
+  // Touch controls may arrive before the first timer after a screen lock.
+  if(run?.live && ['advance','replay','end','back','beginLoci','reveal'].includes(b.dataset.do)){
+    run.live.sync();
+    if(!run)return;
+  }
   switch(b.dataset.do){
     case 'back':setup();if(history.state?.crossPlaying)history.back();break;
     case 'again':start(quickFlow);break;
     case 'advance':advance();break;
-    case 'replay':restartAudio();present();break;
+    case 'replay':if(!run.paused&&['think','listen','loading'].includes(run.phase)){restartAudio();present()}break;
     case 'pause':case 'retry':pause();break;
     case 'text':run.config.voice='off';$('master').hidden=true;pause();break;
     case 'noKey':run.config.readKey=false;pause();break;
     case 'end':end();break;
-    case 'beginLoci':beginLoci();break;
+    case 'beginLoci':if(run.phase==='guide')beginLoci();break;
     case 'reveal':run.revealed=!run.revealed;render();break;
     case 'clear':if(confirm('Clear only Cross-domain Worlds history on this device?')){log=[];save();historyView()}break;
     case 'export':{
@@ -878,7 +915,9 @@ $('app').addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(!run||e.repeat||e.target.closest?.('.downloads')||/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY|A/.test(e.target.tagName))return;
   if(e.code==='Space'){e.preventDefault();pause()}
-  if(run.paused||run.phase!=='think')return;
+  if(!run||run.paused||run.phase!=='think')return;
+  run.live?.sync();
+  if(!run||run.paused||run.phase!=='think')return;
   if(e.key==='Enter'){e.preventDefault();advance()}
   if(e.key.toLowerCase()==='r'&&run.config.voice!=='off'){restartAudio();present()}
 });
