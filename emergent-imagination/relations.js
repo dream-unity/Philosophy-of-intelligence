@@ -195,8 +195,9 @@
     const alignment = analyseAlignment(target, current);
     return Object.freeze({ ...alignment, responseVector: Object.freeze([...alignment.statementMatches]) });
   }
-  function freshTrial(rng, count, directionResolution, previous) {
-    const letters = shuffle(rng, sampleLetters(rng, LETTERS, count === 1 ? 2 : 3, exposureBefore(previous))), pool = allowedCodes(directionResolution);
+  function freshTrial(rng, count, directionResolution, previous, blocked) {
+    const available = blocked ? LETTERS.filter(l => !blocked.has(l)) : LETTERS;
+    const letters = shuffle(rng, sampleLetters(rng, available, count === 1 ? 2 : 3, exposureBefore(previous))), pool = allowedCodes(directionResolution);
     const pairs = count === 1 ? [[0, 1]] : count === 2 ? [[0, 1], [1, 2]] : [[0, 1], [1, 2], [0, 2]];
     // Independent pool draws: mixed axes, cycles, and contradictory spatial
     // readings are valid stimuli. Warmups do not inherit a preceding graph.
@@ -207,7 +208,7 @@
     return freshTrial(rng, normalisePremiseCount(options.premiseCount), normaliseResolution(options.directionResolution), null);
   }
   const overlap = (first, second) => first.filter(letter => second.includes(letter));
-  function chooseIdentityUpdatePlan(rng, target, previous = target) {
+  function chooseIdentityUpdatePlan(rng, target, previous = target, blocked) {
     previous = previous || target;
     const targetLetters = trialLetters(target), previousLetters = trialLetters(previous), before = exposureBefore(previous);
     // Draw 0..k−1 retained identities before selecting any match/nonmatch
@@ -215,7 +216,7 @@
     // There is no permanent anchor or mandatory predecessor bridge.
     const targetOverlapCount = Math.floor(random(rng) * targetLetters.length);
     const retainedTargetLetters = sampleLetters(rng, targetLetters, targetOverlapCount, before);
-    const introducedLetters = sampleLetters(rng, LETTERS.filter(letter => !targetLetters.includes(letter)), targetLetters.length - targetOverlapCount, before);
+    const introducedLetters = sampleLetters(rng, LETTERS.filter(letter => !targetLetters.includes(letter) && !blocked?.has(letter)), targetLetters.length - targetOverlapCount, before);
     const currentLetters = [...retainedTargetLetters, ...introducedLetters];
     const removedTargetLetters = targetLetters.filter(letter => !retainedTargetLetters.includes(letter));
     if (new Set(currentLetters).size !== targetLetters.length || overlap(currentLetters, targetLetters).length !== targetOverlapCount) throw new Error('The variable letter-overlap plan failed.');
@@ -296,7 +297,7 @@
       const previousShape = validateTrial(previous);
       if (previousShape.premiseCount !== count || previousShape.directionResolution !== directionResolution) throw new Error('The preceding trial does not belong to this session.');
     }
-    const match = Boolean(options.match), plan = chooseIdentityUpdatePlan(rng, target, previous || target);
+    const match = Boolean(options.match), plan = chooseIdentityUpdatePlan(rng, target, previous || target, options.blocked);
     const prototype = match ? target : pick(rng, enumerateNonmatchClasses(target));
     // Randomize the full bijection, including retained letter identities.
     // A retained letter is no longer tied to its former hub/leaf role.
@@ -304,7 +305,15 @@
     const roleMapping = Object.fromEntries(sourceLetters.map((letter, index) => [letter, assignedLetters[index]]));
     let trial = renameTrial(prototype, roleMapping);
     trial = makeTrial(shuffle(rng, trial.premises.map(statement => random(rng) < 0.5 ? invert(statement) : statement)), directionResolution);
-    const evaluation = evaluateConflictMatrix(target, trial);
+    let evaluation = evaluateConflictMatrix(target, trial);
+    if (options.groupOrder) {
+      // Convert the generator's shuffled edges to the shared headphone order.
+      // Recompute per-statement results in that order, including any lure.
+      const rows = options.groupOrder.map(old => evaluation.assignment.indexOf(old));
+      trial = makeTrial(rows.map(i => trial.premises[i]), directionResolution);
+      const vector = rows.map(i => evaluation.statementMatches[i]);
+      evaluation = { ...evaluation, assignment: options.groupOrder, statementMatches: vector, responseVector: vector };
+    }
     if (evaluation.matchedCount !== (match ? count : count - 1) || evaluation.wholeTrialMatch !== match) throw new Error('Generated N-back answers failed independent evaluation.');
     const changedStatement = match ? null : evaluation.statementMatches.findIndex(value => !value);
     const currentLetters = trialLetters(trial);
@@ -327,7 +336,7 @@
       const previousShape = validateTrial(previous);
       if (previousShape.premiseCount !== count || previousShape.directionResolution !== directionResolution) throw new Error('The preceding trial does not belong to this session.');
     }
-    const trial = freshTrial(rng, count, directionResolution, previous);
+    const trial = freshTrial(rng, count, directionResolution, previous, options.blocked);
     Object.assign(trial, { nBackWarmup: true, scored: false, submitted: false,
       nBackRequestedMatch: false, nBackMatch: false, isMatch: false,
       statementMatchVector: Array(count).fill(false), conflictResponseVector: Array(count).fill(false),
@@ -346,7 +355,7 @@
     return Object.freeze({ ...evaluation, warmup: false, scored: true, isMatch: evaluation.wholeTrialMatch, currentIndex, targetIndex, nBackLevel: level });
   }
   return Object.freeze({ version: 1, LETTERS, DIRECTIONS, direction, opposite, allowedCodes, invert,
-    normalisePremiseCount, normaliseResolution, statements, trialLetters, validateTrial, renderStatement, renderTrial, renameTrial,
+    normalisePremiseCount, normaliseResolution, permutations, canonicalStatement, statements, trialLetters, validateTrial, renderStatement, renderTrial, renameTrial,
     analyseAlignment, evaluateConflictMatrix, evaluateHistory, generateTrial,
     generateMaximalScoredTrial, generateMaximalWarmupTrial, chooseIdentityUpdatePlan, enumerateNonmatchClasses });
 });

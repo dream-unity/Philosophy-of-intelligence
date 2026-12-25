@@ -1,7 +1,6 @@
 'use strict';
-// Every statement is one complete recording. Optional whole digit
-// recordings may precede and follow it; the words and letters within a statement are never
-// synthesized or stitched at playback.
+// Single-voice trials use the original full-sentence library. Headphone
+// trials use separate recorded words and phrases from three speakers.
 (function exposeRelationalSpeech(root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -53,7 +52,7 @@
     return unpack(encoded);
   }
   function preload(trial){
-    for(const p of trial.premises){
+    if(!trial.tracks)for(const p of trial.premises){
       const key=p.subject+'|'+p.relation+'|'+p.object;
       if(!window.EI_AUDIO_TEST?.[key])readFile(locationFor(key)[0],'low').catch(()=>{});
     }
@@ -98,6 +97,7 @@
     const rate = Number(settings.rate);
     return { rate: RATES.includes(rate) ? rate : 1, gap: bound(settings.gap, 0, 2, 0),
       volume: bound(settings.volume, 0, 1, .85), premiseVolume: bound(settings.premiseVolume, 0, 2, .8),
+      laneGains:[0,1,2].map(i=>bound(settings.laneGains?.[i],.5,1.3,1)),
       listeningOnly: settings.listeningOnly === true };
   }
   function decoderFor(context) {
@@ -306,10 +306,128 @@
     return combine(parts, config, decoderContext);
   }
 
+  // Each position owns a complete vocabulary from one speaker. The embedded
+  // PCM needs neither network requests nor device TTS during headphone play.
+  // The cast downloads independently so classic sessions can start immediately.
+  // The offline version already has all of the audio before these functions run.
+  const voiceCache = new Map();
+  const castTag=typeof document!=='undefined'&&document.getElementById('headphone-cast');
+  let castPending=null;
+  if(castTag&&!window.EI_CAST&&castTag.addEventListener) {
+    castPending=new Promise(resolve=>{
+      const finish=()=>resolve(!!window.EI_CAST);
+      castTag.addEventListener('load',finish,{once:true});
+      castTag.addEventListener('error',finish,{once:true});
+      // Covers a failed fast request before this deferred script started.
+      if(document.readyState==='complete')finish();
+      else window.addEventListener('load',finish,{once:true});
+    });
+  }
+  function castPart(lane, key, hz){
+    const id=lane+':'+key+'@'+hz;
+    if(voiceCache.has(id))return voiceCache.get(id);
+    const packed=window.EI_CAST?.[lane]?.[key];
+    if(!packed)throw Error('Headphone voice unavailable. Reload the game.');
+    const data=new DataView(unpack(packed)), count=data.byteLength/2;
+    const pcm=new Float32Array(count);
+    for(let i=0;i<count;i++)pcm[i]=data.getInt16(i*2,true)/32768;
+    let samples=pcm;
+    if(hz!==SAMPLE_RATE){
+      // Some devices require a native 44.1 or 48 kHz context.
+      samples=new Float32Array(Math.round(count*hz/SAMPLE_RATE));
+      for(let i=0;i<samples.length;i++){
+        const pos=i*SAMPLE_RATE/hz, j=Math.floor(pos);
+        samples[i]=pcm[j]+(pos-j)*(pcm[Math.min(count-1,j+1)]-pcm[j]);
+      }
+    }
+    if(voiceCache.size>=384)voiceCache.clear();
+    voiceCache.set(id,samples);
+    return samples;
+  }
+  // Front and final letter readings come from their natural positions
+  // in complete spoken sentences. Join them with the speaker's own phrase.
+  // Change speed only for the finished sentence and only at the user's rate.
+  function castLine(p,lane,config,hz) {
+    statementPart(p,0,0);
+    const start=castPart(lane,'s'+p.subject,hz);
+    const middle=castPart(lane,'d'+p.relation,hz);
+    const end=castPart(lane,'o'+p.object,hz);
+    const line=new Float32Array(start.length+middle.length+end.length);
+    line.set(start);
+    line.set(middle,start.length);
+    line.set(end,start.length+middle.length);
+    return stretch(line,hz,config.rate);
+  }
+
+  // One stereo buffer and one marker per premise, including any leading
+  // and trailing digits. Keep both ears on the same sample clock.
+  async function stereoBuffers(trial,config,decoder,token) {
+    if(!window.EI_CAST && !(await castPending))throw Error('Headphone voices failed to load. Reload the game.');
+    const sampleRate=decoder.sampleRate;
+    const digit=key=>key?processedClip({type:'number',key},config,decoder):null;
+    const rows=await Promise.all(trial.tracks[0].premises.map(async(_,i)=>{
+      const [prefix,voices,suffix]=await Promise.all([
+        digit(trial.numberPrefixes?.[i]),
+        Promise.all(trial.tracks.map((t,lane)=>castLine(t.premises[i],lane,config,sampleRate))),
+        digit(trial.numberSuffixes?.[i])
+      ]);
+      // No lane has a delay or a separate clock. Wait for the longest
+      // natural ending before the next group or number cue can begin.
+      return {voices,prefix:prefix?.samples,suffix:suffix?.samples,
+        size:Math.max(...voices.map(x=>x.length))};
+    }));
+    const gap=Math.round(config.gap*sampleRate);
+    const length=rows.reduce((n,r)=>n+(r.prefix?.length||0)+r.size+(r.suffix?.length||0),gap*(rows.length-1));
+    const premiseBuffer=decoder.createBuffer(2,length,sampleRate);
+    const numberBuffer=trial.numberPrefixes||trial.numberSuffixes?decoder.createBuffer(1,length,sampleRate):null;
+    const left=premiseBuffer.getChannelData(0),right=premiseBuffer.getChannelData(1);
+    const markers=[],segments=[];
+    let cursor=0;
+    function writeNumber(samples){
+      if(!samples)return;
+      const start=cursor;
+      const out=numberBuffer.getChannelData(0);
+      for(let j=0;j<samples.length;j++)out[cursor++]=samples[j]*config.volume;
+      segments.push({type:'number',start:start/sampleRate,end:cursor/sampleRate});
+    }
+    rows.forEach((row,index)=>{
+      const begin=cursor;
+      writeNumber(row.prefix);
+      const speechStart=cursor;
+      row.voices.forEach((samples,lane)=>{
+        if(trial.soloLane!=null&&trial.soloLane!==lane)return;
+        // Hard sides, coherent centre. No delay, artificial widening, or
+        // opposite-ear reflections. Account for binaural summation.
+        const gain=[.71,.52,.8][lane]*config.laneGains[lane];
+        const start=cursor;
+        for(let j=0;j<samples.length;j++){
+          const v=gain*samples[j];
+          if(lane!==2)left[start+j]+=v;
+          if(lane!==0)right[start+j]+=v;
+        }
+      });
+      cursor+=row.size;
+      segments.push({type:'statement',start:speechStart/sampleRate,end:cursor/sampleRate});
+      writeNumber(row.suffix);
+      markers.push({index,start:begin/sampleRate,end:cursor/sampleRate,statement:trial.tracks.map(t=>t.premises[index])});
+      if(index+1<rows.length)cursor+=gap;
+    });
+    // One constant attenuation for both ears, preserving relative levels
+    // and transients even with all voice trims at their maximum.
+    let peak=0;
+    for(let i=0;i<length;i++)peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
+    if(peak>.68){
+      const scale=.68/peak;
+      for(let i=0;i<length;i++){left[i]*=scale;right[i]*=scale;}
+    }
+    return {stereo:true,buffer:premiseBuffer,premiseBuffer,numberBuffer,sampleRate,duration:length/sampleRate,
+      playbackDuration:length/sampleRate,markers,segments,rate:config.rate,generation:token};
+  }
+
   function createPlayer(environment = typeof window !== 'undefined' ? window : globalThis) {
     let context = null, preparation = null, disposed = false, generation = 0, preparationGeneration = 0;
     let nextId = 0, abortPreparation = null, contextListener = null;
-    let premiseGain = null, premisePeakControl = null, premiseVolume = .8, explicitPremiseVolume = false;
+    let stereoGain=null, premiseGain = null, premisePeakControl = null, premiseVolume = .8, explicitPremiseVolume = false;
     const active = new Set(), drains = new Set();
     const diagnostics = { backend: 'persistent-webaudio', contextsCreated: 0, prepared: 0, scheduled: 0,
       completed: 0, cancelled: 0, failed: 0, lateSchedules: 0, ambientRequested: false, lastError: '' };
@@ -321,10 +439,14 @@
 
     function applyPremiseVolume(smooth = true) {
       if (!context || !premiseGain) return;
-      const parameter = premiseGain.gain, time = context.currentTime;
-      // Keep the WaveShaper input within [-1, 1] even at maximum boost.
-      // Its curve restores this fixed scaling and gently controls large peaks.
-      const target = premiseBoostGain(premiseVolume) / MAX_PREMISE_GAIN;
+      // No waveshaping on the stereo path. The maximum clean boost
+      // is bounded by the headroom reserved in stereoBuffers.
+      const level=premiseVolume<=1?premiseVolume:1+.36*(premiseVolume-1);
+      ramp(stereoGain.gain,level,smooth);
+      ramp(premiseGain.gain,premiseBoostGain(premiseVolume)/MAX_PREMISE_GAIN,smooth);
+    }
+    function ramp(parameter,target,smooth) {
+      const time = context.currentTime;
       if (smooth && context.state === 'running' && typeof parameter.linearRampToValueAtTime === 'function') {
         // All scheduled premise sources share this bus. A short transition
         // avoids a click while changing the currently sounding recording.
@@ -372,6 +494,10 @@
       const fallback=()=>{if (current===element && session && !session.paused()) directOutput()};
       try {current.play()?.catch(fallback)} catch {fallback()}
     }
+    function stereoChannels(node) {
+      // Preserve the phantom centre, as well as single-channel guide cues.
+      try {node.channelCount=2;node.channelCountMode='explicit';node.channelInterpretation='speakers'} catch {}
+    }
     function attachOutput() {
       if (!context || !session || element) return;
       const device=environment.navigator;
@@ -383,6 +509,10 @@
       try {
         const output=element=new environment.Audio();
         streamOutput=context.createMediaStreamDestination();
+        stereoChannels(streamOutput);
+        if(session.stereo&&streamOutput.stream?.getAudioTracks?.()[0]?.getSettings?.()?.channelCount===1){
+          directOutput();return;
+        }
         output.playsInline=true;
         output.srcObject=streamOutput.stream;
         output.onerror=()=>{if (element===output) directOutput()};
@@ -439,6 +569,9 @@
           premiseGain.connect(premisePeakControl);
           bus=context.createGain();
           premisePeakControl.connect(bus);
+          stereoGain=context.createGain();
+          stereoChannels(stereoGain);stereoChannels(bus);
+          stereoGain.connect(bus);
           bus.connect(context.destination);
           attachOutput();
           applyPremiseVolume(false);
@@ -483,6 +616,12 @@
       const ready = await prepare(), decoderContext = context;
       if (token !== generation || disposed) throw aborted();
       if (!ready || !decoderContext) throw new Error('The browser could not start audio. Tap Resume or Test audio.');
+      if(trial.tracks){
+        const prepared=await stereoBuffers(trial,config,decoderContext,token);
+        if(token!==generation||context!==decoderContext||disposed)throw aborted();
+        diagnostics.prepared++;
+        return prepared;
+      }
       const sequence = await buildTrialSequence(trial, config, decoderContext);
       if (token !== generation || context !== decoderContext || disposed) throw aborted();
       const length = sequence.samples.length, sampleRate = sequence.sampleRate;
@@ -541,7 +680,7 @@
       const startTime = Math.max(context.currentTime, requested), endTime = startTime + prepared.duration;
       if (requested < context.currentTime - .001) diagnostics.lateSchedules++;
       premiseSource.buffer = prepared.premiseBuffer || prepared.buffer;
-      premiseSource.playbackRate.value = 1; premiseSource.connect(premiseGain);
+      premiseSource.playbackRate.value = 1; premiseSource.connect(prepared.stereo?stereoGain:premiseGain);
       if (numberSource) {
         numberSource.buffer = prepared.numberBuffer; numberSource.playbackRate.value = 1;
         numberSource.connect(bus);
@@ -690,6 +829,8 @@
       } catch {}
       session=null;priorType=undefined;
       const retiring = context; context = null;
+      try { stereoGain?.disconnect(); } catch (_) {}
+      stereoGain=null;
       try { premiseGain?.disconnect(); } catch (_) {}
       try { premisePeakControl?.disconnect(); } catch (_) {}
       premiseGain = null; premisePeakControl = null;

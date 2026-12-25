@@ -8,12 +8,13 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=rounds1">
-  <script defer src="relations.js?v=rounds1"></script>
+<link rel="stylesheet" href="worlds.css?v=trios1">
+  <script defer src="relations.js?v=trios1"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
-  <script defer src="speech.js?v=live2"></script>
-  <script defer src="davinci.js?v=rounds1"></script>
-  <script defer src="cross-domain.js?v=live2"></script>
+  <script async src="speech/cast.js?v=trios1" id="headphone-cast" fetchpriority="low"></script>
+  <script defer src="speech.js?v=trios1"></script>
+  <script defer src="davinci.js?v=trios1"></script>
+  <script defer src="cross-domain.js?v=trios1"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -49,15 +50,15 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.html?v=live2" download="Cross-domain-Worlds.html" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play" title="Download offline game with audio · HTML · 35.6 MB">
+    <a class="download-game" href="Cross-domain-Worlds.html?v=trios1" download="Cross-domain-Worlds.html" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play" title="Download offline game with audio · HTML · 42.1 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
-        <p>Download saves the game and its recordings in one HTML file. Open it in a browser to play offline.</p>
+        <p>Download saves the game and all three headphone voices in one HTML file. Open it in a browser to play offline.</p>
         <p>If your app previews the file, save the ZIP and extract it first. You can also copy the ZIP link into a browser.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=live2" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>25.3 MB</span></a>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=trios1" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>29.9 MB</span></a>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
         <input id="download-url" aria-label="ZIP download link" readonly hidden>
@@ -81,6 +82,28 @@
         <div class="field"><label for="count">Premises per trial</label><select id="count"></select></div>
         <div class="field"><label for="directions">Directions</label><select id="directions"><option value="4">4 · N, E, S, W</option><option value="8">8 · Diagonals</option><option value="16">16 · Full compass</option></select></div>
       </div>
+      <div id="headphone-box">
+        <label for="stereo" class="check-row">
+          <span><strong>Three-way headphone mode</strong>
+            <small>Three voices speak at the same time, one on the left, one in the centre and one on the right. Together they count as one premise.</small>
+          </span>
+          <input id="stereo" type="checkbox" aria-controls="headphone-test">
+        </label>
+        <div id="headphone-test" hidden>
+          <div class="sound-heading"><strong>Try one premise</strong></div>
+          <div class="sound-grid" id="sound-solos"></div>
+          <div class="sound-actions">
+            <button type="button" id="stereo-demo" aria-describedby="sound-note">Hear all three together</button>
+          </div>
+          <small id="sound-note" role="status"></small>
+          <div class="sound-grid sound-levels" role="group" aria-label="Voice volumes">
+            <label for="gainLeft">Left volume<select id="gainLeft"></select></label>
+            <label for="gainCentre">Centre volume<select id="gainCentre"></select></label>
+            <label for="gainRight">Right volume<select id="gainRight"></select></label>
+          </div>
+          <small id="sound-count"></small>
+        </div>
+      </div>
       <div class="grid2">
         <div class="field"><label for="probability">Whole-trial match (%)</label><input type="number" id="probability" step="any" min="0" max="100" required inputmode="decimal"></div>
         <div class="field"><label for="mode">Letter worlds</label><select id="mode"><option value="free">Invent my own each trial</option><option value="key">Use my letter key</option><option value="shuffle">Shuffle my worlds each trial</option></select></div>
@@ -100,7 +123,7 @@
           <li><strong>Give each letter a world.</strong> Choose vivid settings from distant fields. Keep the same world for every use of that letter within this trial.</li>
           <li><strong>Invent a meaning for each direction.</strong> In “B is north of C”, imagine B lending a pattern to C. Then “C is south of B” means C borrows that pattern. You choose the meanings afresh each trial. Keep opposites consistent within that trial. A diagonal can blend two ideas, with north-northeast leaning more towards north.</li>
           <li><strong>Make one world.</strong> Imagine all the links working together. See what would change if one link broke. Directions can express a cycle of influence even when a literal map would be impossible.</li>
-          <li><strong>Let the images go.</strong> Compare the compass relationships with the trial N places back. Ignore the names of the worlds. Use one consistent replacement for each letter across all premises. Order can change. Reversing both the letters and direction preserves a link. Answer in your mind.</li>
+          <li id="compare-rule"><strong>Let the images go.</strong> Compare the compass relationships with the trial N places back. Ignore the names of the worlds. Use one consistent replacement for each letter across all premises. Order can change. Reversing both the letters and direction preserves a link. Answer in your mind.</li>
           <li><strong>Walk your route.</strong> At the end of each round, place one scene and its connections at each familiar stop. Try recalling the pattern before opening the review.</li>
         </ol>
         <h3>Would these match?</h3><div id="comparison"></div>
@@ -126,7 +149,7 @@
       <label class="check-row" for="carry"><span>Carry N-back across rounds<small>Leave off for a fresh warm-up each round. Imagi Loci never counts as a trial.</small></span><input id="carry" type="checkbox"></label>
       <h3>Narration</h3>
       <div class="grid2">
-        <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select></div>
+        <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select><strong class="small" id="recorded-label" hidden>Three headphone voices</strong></div>
         <div class="field"><label for="guide">Imagi Loci cue</label><select id="guide"><option value="heart">Heart · American English</option><option value="emma">Emma · British English</option><option value="device">Device voice</option><option value="off">Silent</option></select></div>
         <div class="field"><label for="rate">Speech speed</label><select id="rate"></select></div>
         <div class="field"><label for="gap">Pause between premises</label><select id="gap"></select></div>
@@ -151,7 +174,7 @@
     </form>
     <aside class="panel">
       <details id="history"><summary>Training history</summary><div id="recents"></div></details>
-      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html" target="_blank" rel="noopener">Voice credits ↗</a></p>
+      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html?v=trios1" target="_blank" rel="noopener">Voice credits ↗</a></p>
     </aside>
   </section>
   <section id="playing" hidden>

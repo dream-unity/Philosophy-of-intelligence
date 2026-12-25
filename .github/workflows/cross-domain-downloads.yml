@@ -15,6 +15,7 @@ on:
       - 'emergent-imagination/*.svg'
       - 'emergent-imagination/speech/*.bin'
       - 'emergent-imagination/speech/credits.html'
+      - 'emergent-imagination/speech/cast.js'
       - 'emergent-imagination/speech/small-digits.json'
       - 'emergent-imagination/audio/palace-*.mp3'
 permissions:

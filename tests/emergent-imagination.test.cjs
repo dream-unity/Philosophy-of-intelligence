@@ -243,3 +243,34 @@ test('Mobile Flow bridges a minute without timers, keeps 11-back and resumes aft
   assert.match(g.el('trial').innerHTML,/Compare with trial 100/);
   g.actions.stop();
 });
+
+test('Headphone Flow reviews the actual N-back trios after a palace, without revealing answers in play',async()=>{
+  for(const probability of [0,100]){
+    const g=liveGame({stereo:true,n:2,count:3,directions:16,carry:true,trialsPerRound:4,probability,
+      interval:0,loci:1,duration:3,guide:'heart',prefix:true,suffix:true},'Android');
+    await g.at(0);
+    const [one,two,three,four,cue,again]=g.output;
+    assert.equal(cue.guide,true);
+    await g.at(three.startTime+.3);
+    assert.match(g.el('trial').innerHTML,/Compare with trial 1/);
+    assert.doesNotMatch(g.el('trial').innerHTML,/logic-grid|Closest letter mapping/);
+    assert.equal((g.el('trial').innerHTML.match(/class="sound-group"/g)||[]).length,3);
+    await g.at(cue.endTime+.3);
+    const review=g.el('trial').innerHTML;
+    assert.equal((review.match(/class="logic-grid"/g)||[]).length,2);
+    assert.match(review,probability?/9 of 9 links match/:/8 of 9 links match/);
+    assert.equal((review.match(/class="miss"/g)||[]).length,probability?0:2);
+    assert.match(review,/Before · 1/);
+    assert.match(review,/After · 1/);
+    const history=g.history()[0];
+    assert.equal(history.stereo,true);
+    assert.equal(history.total,4);
+    assert.equal(history.recent[0].match,undefined);
+    assert.equal(history.recent[1].match,undefined);
+    assert.equal(history.recent[2].match,probability===100);
+    assert.equal(history.recent[3].against,2);
+    await g.at(again.startTime+.2);
+    assert.match(g.el('trial').innerHTML,/Compare with trial 3/);
+    g.actions.stop();
+  }
+});
