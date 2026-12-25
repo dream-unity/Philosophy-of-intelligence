@@ -128,7 +128,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <body>
 <main id="trainer" class="container">
 <header>
-  <a id="back-to-menu" class="back" href="cross-domain.html?v=triodigits1" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
+  <a id="back-to-menu" class="back" href="cross-domain.html?v=locklive2" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
   <span class="brand">Dream Unity</span>
 </header>
 <div class="heading">
@@ -1171,9 +1171,48 @@ Creative Commons Notice
     const AC=env.AudioContext||env.webkitAudioContext;
     let ctx, bus, stream, element, originalType, gate, closed=false, paused=false;
     const actions=[],sources=new Set();
+    let resumePending=false,lastInterruption=-Infinity;
+    let audioSession,lastMedia=null,lastClock=0;
+    const lostFocus=()=>ctx?.state==='interrupted'||audioSession?.state==='interrupted';
+    function focusChanged(){
+      if(paused||closed||!ctx)return;
+      if(lostFocus())callbacks.rejoin(true);
+      else recover();
+    }
+    // An Android media player can remain nominally playing even when its
+    // consumer clock has stopped. Do not infer a fault from elapsed wall
+    // time, silence, deferred timers or an unsupported live-stream clock.
+    function healthy(){
+      if(lostFocus()){callbacks.rejoin(true);return false}
+      if(!element||gate||element.paused)return true;
+      const position=element.currentTime;
+      if(position>0&&Number.isFinite(position)){
+        if(lastMedia!==position){lastMedia=position;lastClock=ctx.currentTime}
+        else if(ctx.currentTime-lastClock>=4){
+          direct();callbacks.rejoin();return false;
+        }
+      }
+      return true;
+    }
+    // Only a Media Session or in-game Pause sets paused. When a phone
+    // interrupts the route, the underlying media element can also emit pause.
+    // Recover a hidden transport only if explicit Pause is handled separately.
+    function mediaPaused(){
+      if(!element?.paused||closed||paused||gate)return;
+      if(lostFocus()){callbacks.rejoin(true);return}
+      if(env.document.hidden&&actions.includes('pause')){
+        // A stream which immediately pauses again is no longer a viable
+        // destination. Fall back to the same stereo bus on the device.
+        const at=ctx.currentTime;
+        if(at-lastInterruption<4)direct();
+        lastInterruption=at;
+        callbacks.rejoin();
+      }else callbacks.pause();
+    }
     function direct(){
       if(element){
         element.onpause=element.onplay=element.onerror=null;
+        if(stream?.stream)stream.stream.oninactive=null;
         element.pause();element.srcObject=null;element=null;
       }
       stream?.stream.getTracks().forEach(t=>t.stop());
@@ -1221,18 +1260,30 @@ Creative Commons Notice
     function recover(){
       if(closed||paused||!ctx)return;
       if(ctx.state==='closed'){callbacks.failure();return}
-      if(ctx.state==='suspended'||ctx.state==='interrupted'){
-        try{Promise.resolve(ctx.resume()).catch(()=>{})}catch{}
+      if(audioSession?.state==='interrupted')return;
+      if((ctx.state==='suspended'||ctx.state==='interrupted')&&!resumePending){
+        resumePending=true;
+        try{
+          Promise.resolve(ctx.resume()).catch(()=>{}).finally(()=>{resumePending=false});
+        }catch{resumePending=false}
       }
-      if(element?.paused&&!gate)playStream();
+      if(element&&(stream?.stream?.active===false||stream?.stream?.getAudioTracks?.()[0]?.readyState==='ended'))direct();
+      if(ctx.state==='running'&&callbacks.restoreFocus())return;
+      if(element?.paused&&!gate&&!lostFocus())playStream();
     }
     async function prepare(s){
       if(closed)return false;
-      paused=false;
+      paused=false;lastMedia=null;
       let timer;
       try{
         if(!ctx){
-          try{if(nav.audioSession){originalType=nav.audioSession.type;nav.audioSession.type='playback'}}catch{}
+          try{
+            audioSession=nav.audioSession;
+            if(audioSession){
+              originalType=audioSession.type;audioSession.type='playback';
+              audioSession.addEventListener?.('statechange',focusChanged);
+            }
+          }catch{}
           try{ctx=new AC({latencyHint:android?'interactive':'playback'})}catch{ctx=new AC()}
           bus=ctx.createGain();bus.gain.value=s.volume;
           if(s.stereo)try{bus.channelCount=2;bus.channelCountMode='explicit';bus.channelInterpretation='speakers'}catch{}
@@ -1246,13 +1297,19 @@ Creative Commons Notice
               element=new env.Audio();
               element.playsInline=true;
               element.srcObject=stream.stream;
-              element.onerror=()=>{if(element&&!closed)direct()};
-              element.onpause=()=>{if(element?.paused&&!paused&&!closed&&!gate)callbacks.pause()};
-              element.onplay=()=>{if(element&&!element.paused&&paused&&!closed)callbacks.resume()};
+              stream.stream.oninactive=element.onerror=()=>{if(element&&!closed)direct()};
+              element.onpause=mediaPaused;
+              element.onplay=()=>{
+                if(!element||element.paused||closed)return;
+                if(paused){
+                  if(actions.includes('play'))element.pause();
+                  else callbacks.resume();
+                }
+              };
               bus.connect(stream);
             }catch{direct()}
           }else direct();
-          ctx.addEventListener?.('statechange',recover);
+          ctx.addEventListener?.('statechange',focusChanged);
           bind(s);
         }
         // Invoke both APIs synchronously during Start/Resume. Wait for both
@@ -1268,7 +1325,9 @@ Creative Commons Notice
       finally{env.clearTimeout(timer)}
     }
     function schedule(sequence,when){
-      const buffer=env.__numberSpeechAudio.audioBuffer(ctx,sequence);
+      scheduleBuffer(env.__numberSpeechAudio.audioBuffer(ctx,sequence),when);
+    }
+    function scheduleBuffer(buffer,when){
       const source=ctx.createBufferSource();
       source.buffer=buffer;source.connect(bus);
       sources.add(source);
@@ -1294,7 +1353,8 @@ Creative Commons Notice
       if(closed)return;
       closed=true;pause();
       if(ctx){
-        ctx.removeEventListener?.('statechange',recover);
+        ctx.removeEventListener?.('statechange',focusChanged);
+        audioSession?.removeEventListener?.('statechange',focusChanged);
         if(bus){direct();bus.disconnect()}
         try{ctx.close().catch(()=>{})}catch{}
       }
@@ -1303,7 +1363,7 @@ Creative Commons Notice
       try{if(media)media.metadata=null}catch{}
       try{if(originalType!==undefined&&nav.audioSession?.type==='playback')nav.audioSession.type=originalType}catch{}
     }
-    return {prepare,schedule,cancel,pause,close,recover,get ctx(){return ctx},get bus(){return bus},
+    return {prepare,schedule,scheduleBuffer,cancel,pause,close,recover,healthy,get ctx(){return ctx},get bus(){return bus},
       get route(){return stream?'media':'direct'}};
   }
 
@@ -1392,7 +1452,7 @@ Creative Commons Notice
 
   async function setupContinuation(env,output,api,data,s,disposed,onReady,onError){
     const ctx=output.ctx,Offline=env.OfflineAudioContext||env.webkitOfflineAudioContext;
-    if(!ctx.audioWorklet||!env.AudioWorkletNode||!Offline)return;
+    if(!ctx.audioWorklet||!env.AudioWorkletNode||!Offline){onError(null);return}
     let url,node;
     try{
       const code="'use strict';const DIGITS="+JSON.stringify(DIGITS)+",MAX_DIGIT_OCCURRENCES="+MAX_DIGIT_OCCURRENCES+";\n"+
@@ -1434,7 +1494,7 @@ Creative Commons Notice
         if(event.data==='ready')onReady(node);
       };
       node.connect(output.bus);
-    }catch{node?.disconnect()} // Web Audio scheduling remains available on its own.
+    }catch{node?.disconnect();if(!disposed())onError(null)}
     finally{if(url)env.URL.revokeObjectURL(url)}
   }
 
@@ -1471,13 +1531,47 @@ Creative Commons Notice
       let origin=null,frozen=0,paused=false,closed=false,starting=false,generation=0;
       let cursor,backup=null,preparingBackup=false,extended=false,armed=false;
       let hidden=!!document.hidden,wake=null,pausing=false;
+      let nativeOnly=false,backupTimer,priorFeedback;
+      const groups=new Map(),reserveSeconds=12*60;
+      // When the audio processor is blocked by browser policy, scheduling
+      // complete trials for a long lock would duplicate their PCM. Cache one
+      // buffer per distinct simultaneous group (9 singles or 504 trios).
+      // Every buffer uses the chosen voices and gains. Nothing is recorded.
+      function reserveRow(row){
+        const values=row.trial.values,width=s.stereo?3:1,ctx=output.ctx;
+        let at=origin+row.at+speechApi.LEAD_SECONDS;
+        for(let i=0;i<values.length;i+=width){
+          const digits=values.slice(i,i+width),key=digits.join('');
+          let buffer=groups.get(key);
+          if(!buffer){
+            const length=groupFrames(values,i,width,lengths);
+            buffer=ctx.createBuffer(width===3?2:1,length,data.sampleRate);
+            const left=buffer.getChannelData(0);
+            if(width===1)left.set(speechApi.decodeClip(data,s.rate,digits[0]));
+            else{
+              const right=buffer.getChannelData(1);
+              for(let lane=0;lane<3;lane++){
+                const word=speechApi.decodeLane(data,s.rate,lane,digits[lane]),gain=s.gains[lane];
+                for(let j=0;j<word.length;j++){
+                  const v=word[j]*gain;
+                  if(lane!==2)left[j]+=v;
+                  if(lane!==0)right[j]+=v;
+                }
+              }
+            }
+            groups.set(key,buffer);
+          }
+          output.scheduleBuffer(buffer,at);
+          at+=buffer.duration+speechApi.GAPS[s.spacing]/1000;
+        }
+      }
       const lengths=[0,...(s.stereo?[0,1,2].flatMap(i=>DIGITS.map(d=>speechApi.decodeLane(data,s.rate,i,d).length)):
         DIGITS.map(d=>speechApi.decodeClip(data,s.rate,d).length))];
       const padding=Math.ceil(speechApi.LEAD_SECONDS*data.sampleRate)+Math.ceil(speechApi.TAIL_SECONDS*data.sampleRate)+
         (s.count-1)*Math.round(data.sampleRate*speechApi.GAPS[s.spacing]/1000);
       const createOutput=()=>numberOutput(environment,{
         pause:()=>{if(!paused)pause()},resume:()=>{if(paused)pause()},
-        stop:()=>stop(),failure:fail,tick:sync,answer
+        stop:()=>stop(),failure:fail,tick:sync,answer,rejoin,restoreFocus
       });
       let output=createOutput();
       const time=()=>origin===null?frozen:Math.max(0,output.ctx.currentTime-origin);
@@ -1505,12 +1599,26 @@ Creative Commons Notice
         if(preparingBackup)return;
         preparingBackup=true;
         const current=output;
+        // Some WebViews never settle addModule(). Start the bounded
+        // native fallback if the audio thread has not acknowledged readiness.
+        const fallback=()=>{
+          if(closed||current!==output||backup)return;
+          nativeOnly=true;
+          clear(backupTimer);
+          backupTimer=later(()=>sync(),0);
+        };
+        backupTimer=later(fallback,1500);
         setupContinuation(environment,current,speechApi,data,s,()=>closed||current!==output,
-          node=>{backup=node;arm()},
+          node=>{
+            clear(backupTimer);nativeOnly=false;
+            backup=node;arm();
+          },
           node=>{
             if(backup!==node)return;
             backup=null;armed=false;
-            if(extended)fail();
+            const interrupted=extended;
+            fallback();
+            if(interrupted)rejoin();
           });
       }
       function schedule(row){
@@ -1537,6 +1645,20 @@ Creative Commons Notice
           if(s.stereo&&!extended&&++prepared>=4&&cursor.next-t>5)break;
         }
         if(changed)arm();
+      }
+      function reserve(t,urgent){
+        if(armed||extended||cursor.next>=limit||cursor.next-t>=reserveSeconds||rows.length>=reserveSeconds+2)return false;
+        // Grow in short batches during foreground play. On visibilitychange
+        // or freeze, timers may be about to stop, so finish the reserve now.
+        let budget=urgent?Infinity:24;
+        while(cursor.next<limit&&cursor.next-t<reserveSeconds&&rows.length<reserveSeconds+2){
+          if(cursor.next<t)return false;
+          if(budget<=0)return true;
+          const row=planNumber(cursor);
+          reserveRow(row);rows.push(row);
+          budget-=s.count;
+        }
+        return false;
       }
       function presentRow(row){
         row.started=true;
@@ -1585,10 +1707,13 @@ Creative Commons Notice
         }
         buttons();updateStats();progress();
       }
-      function sync(){
-        if(closed||paused||starting||origin===null)return;
+      function sync(protect=false){
+        if(closed||paused||starting)return;
+        if(state.focusLost){output.recover();return}
+        if(origin===null)return;
         if(output.ctx.state==='closed'){fail();return}
         if(output.ctx.state!=='running'){output.recover();return}
+        if(!output.healthy())return;
         const t=time();
         clear(wake);wake=null;
         try{
@@ -1619,7 +1744,9 @@ Creative Commons Notice
           }
           const next=!row?limit:!row.started?row.at:!row.finished?row.end:
             !s.listening&&!row.resolved?row.deadline:row.until;
-          const toppingUp=s.stereo&&!extended&&cursor.next<limit&&cursor.next-t<95&&rows.length<124;
+          const urgent=protect||!!document.hidden;
+          const needsReserve=(nativeOnly||urgent)&&reserve(t,urgent);
+          const toppingUp=needsReserve||(s.stereo&&!extended&&cursor.next<limit&&cursor.next-t<95&&rows.length<124);
           const due=Math.min(t<limit?Math.min(next,limit):next,toppingUp?t+.045:Infinity);
           if(Number.isFinite(due))wake=later(sync,Math.max(12,Math.ceil((due-t)*1000)));
         }catch{fail()}
@@ -1628,7 +1755,7 @@ Creative Commons Notice
         if(s.listening||typeof value!=='boolean'||paused||starting||closed)return;
         sync();
         const row=rows[0];
-        if(!row||!state.awaiting||row.resolved||closed||time()>=row.deadline)return;
+        if(!row||!state.awaiting||row.resolved||closed||state.focusLost||starting||time()>=row.deadline)return;
         if(!addAnswer(row.trial,value,lane)){buttons();return}
         resolve(row,value);
         // A real answer shortens the response window. Rebuild only UNPLAYED
@@ -1637,12 +1764,34 @@ Creative Commons Notice
         row.until=time()+.45;
         resetPlan(row.until,row.seed);sync();
       }
+      // An interrupted audio route is not an explicit pause. Keep the
+      // same history, seed, pending answers and remaining response time.
+      // Retry the current unfinished utterance from its first sample.
+      function rejoin(waitForFocus=false){
+        if(closed||paused||pausing||starting||origin===null)return;
+        frozen=time();origin=null;
+        disarm();
+        if(rows.length)rows.length=1;
+        if(waitForFocus){
+          state.focusLost=true;
+          priorFeedback=$('feedback').textContent;
+          $('feedback').textContent='WAITING FOR AUDIO';
+          state.remaining=Math.max(0,((s.listening?rows[0]?.until:rows[0]?.deadline)||0)-frozen)*1000;
+          progress();buttons();return;
+        }
+        begin();
+      }
+      function restoreFocus(){
+        if(!state.focusLost||closed||paused||starting)return false;
+        state.focusLost=false;
+        begin();return true;
+      }
       function hold(){
         if(paused||closed||pausing)return;
         pausing=true;
         sync();
         if(closed||paused){pausing=false;return}
-        paused=state.paused=true;generation++;
+        paused=state.paused=true;state.focusLost=false;generation++;
         frozen=time();origin=null;starting=false;
         disarm();output.pause();
         if(rows.length)rows.length=1;
@@ -1669,12 +1818,17 @@ Creative Commons Notice
             // A discarded device context cannot be resumed. Keep the current
             // trial, but create a fresh output from the player's Retry tap.
             if(backup){backup.disconnect();backup=null}
-            output.close();output=createOutput();preparingBackup=false;
+            clear(backupTimer);groups.clear();
+            output.close();output=createOutput();preparingBackup=nativeOnly=false;
           }
           const ready=await output.prepare(s);
           if(closed||id!==generation)return;
           if(!ready){fail();return}
           origin=output.ctx.currentTime-frozen;
+          if(priorFeedback!==undefined){
+            $('feedback').textContent=priorFeedback;
+            priorFeedback=undefined;
+          }
           const row=rows[0];
           if(row){
             if(!row.finished){
@@ -1696,15 +1850,15 @@ Creative Commons Notice
           buttons();progress();sync();enableBackup();
         }catch{if(!closed&&id===generation)fail()}
       }
-      function visibility(){
+      function visibility(protect=false){
         if(closed)return;
-        sync();
+        sync(protect);
         hidden=!!document.hidden;
         if(!paused&&!closed)output.recover();
       }
       function close(){
-        closed=true;generation++;
-        clear(wake);
+        closed=true;state.focusLost=false;generation++;
+        clear(wake);clear(backupTimer);groups.clear();
         if(backup){backup.port.postMessage(false);backup.disconnect();backup=null}
         output.close();
       }
@@ -1745,7 +1899,7 @@ Creative Commons Notice
       $('screen-controls').hidden = listening;
     }
     function buttons() {
-      const active=state.running&&!state.paused&&state.awaiting&&!state.settings.listening;
+      const active=state.running&&!state.paused&&!state.focusLost&&state.awaiting&&!state.settings.listening;
       $('match').disabled=$('no-match').disabled=!active||state.settings?.rule==='individual';
       if(!$('lane-answers').hidden)$('lane-answers').innerHTML=laneControls(state.current,active);
     }
@@ -1775,7 +1929,7 @@ Creative Commons Notice
       const fraction = state.settings ? state.remaining / ((state.settings.listening ? state.settings.seconds : state.settings.response) * 1000) : 0;
       $('timerbar').style.transition = 'none';
       $('timerbar').style.width = ['response', 'listening'].includes(state.phase) ? `${Math.min(1, Math.max(0, fraction)) * 100}%` : '0%';
-      if (!state.paused && ['response', 'listening'].includes(state.phase)) {
+      if (!state.paused && !state.focusLost && ['response', 'listening'].includes(state.phase)) {
         void $('timerbar').offsetWidth;
         $('timerbar').style.transition = `width ${state.remaining}ms linear`;
         $('timerbar').style.width = '0%';
@@ -1951,6 +2105,7 @@ Creative Commons Notice
       if(live){live.visibility();if(state.running)updateClock()}
       else if(document.hidden&&state.running&&!state.paused)pause();
     });
+    document.addEventListener('freeze',()=>live?.visibility(true));
     document.addEventListener('resume',()=>live?.visibility());
     environment.addEventListener('pageshow',()=>live?.visibility());
     environment.addEventListener('pagehide', () => stop());

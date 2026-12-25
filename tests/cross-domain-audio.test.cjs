@@ -47,6 +47,8 @@ function phone({channels=2,throws=false}={}){
       this.state='suspended';
     }
     get currentTime(){return ms/1000;}
+    addEventListener(type,fn){if(type==='statechange')this.listener=fn;}
+    removeEventListener(type,fn){if(type==='statechange'&&fn===this.listener)this.listener=null;}
     async resume(){this.state='running';}
     async close(){this.state='closed';}
     createGain(){return new AudioNode();}
@@ -83,7 +85,10 @@ function phone({channels=2,throws=false}={}){
     }
     pause(){this.paused=true;}
   }
-  const environment={AudioContext,Audio,navigator:{userAgent:'Android 16',audioSession:{type:'auto'}},
+  const audioSession={type:'auto',state:'active',
+    addEventListener(type,fn){if(type==='statechange')this.listener=fn;},
+    removeEventListener(type,fn){if(type==='statechange'&&fn===this.listener)this.listener=null;}};
+  const environment={AudioContext,Audio,navigator:{userAgent:'Android 16',audioSession},
     setTimeout(fn,delay){const key=++id;timers.set(key,{id:key,at:ms+delay,fn});return key;},
     clearTimeout(key){timers.delete(key);}};
   const player=game.__relationalSpeech.createPlayer(environment);
@@ -99,7 +104,7 @@ function phone({channels=2,throws=false}={}){
   return {player,begin,advance,route,contexts,media,tracks,starts,environment};
 }
 
-test('Android headphone sessions use native-rate direct playback by default',async t=>{
+test('Android headphone sessions can select single-clock direct playback',async t=>{
   const p=phone();t.after(()=>p.player.release());
   p.begin();
   assert.equal(await p.player.prepare(),true);
@@ -215,3 +220,110 @@ for(const pathType of ['normal','webkit','unsupported','decode failure']){
     p.route('direct');
   });
 }
+
+test('A phone interruption during an audio-thread session recovers after five minutes and respects explicit pause',async t=>{
+  const p=phone();t.after(()=>p.player.release());
+  const session=p.environment.navigator.audioSession;
+  let paused=false;
+  const controls={stereo:true,androidMedia:true,paused:()=>paused,
+    pause(){paused=true;p.player.pausePlayback();},
+    resume(){paused=false;p.player.resumePlayback();}};
+  p.player.beginPlayback(controls);
+  const ready=p.player.prepare();
+  const output=p.media[0],ctx=p.contexts[0];
+  Object.defineProperty(output,'currentTime',{get:()=>ctx.currentTime});
+  output.allow();
+  assert.equal(await ready,true);
+  await p.advance(315000);
+  p.route('media');
+  // No native source tickets remain while the audio thread owns presentation.
+  assert.equal(p.player.getState().queued.length,0);
+  session.state='interrupted';
+  ctx.state='interrupted';ctx.listener();
+  output.paused=true;output.onpause();
+  await p.advance(6000);
+  assert.equal(paused,false);
+  assert.equal(output.playCalls,1,'Respect another app’s audio focus');
+  session.state='active';session.listener();
+  assert.equal(ctx.state,'running');
+  assert.equal(output.playCalls,2);
+  output.allow();await p.advance(0);
+  p.route('media');
+  output.paused=true;output.onpause();
+  assert.equal(paused,true);
+  ctx.state='suspended';ctx.listener();session.listener();
+  await p.advance(60000);
+  assert.equal(output.playCalls,2,'A real pause must stay paused');
+  assert.equal(ctx.state,'suspended');
+  controls.resume();output.allow();await p.advance(0);
+  assert.equal(output.playCalls,3);
+  assert.equal(ctx.state,'running');
+  p.player.release();
+  assert.equal(session.listener,null);
+  assert.equal(ctx.listener,null);
+  assert.equal(session.type,'auto');
+  assert.equal(p.tracks[0].onended,null);
+  assert.equal(output.onended,null);
+});
+
+test('An interrupted direct stereo clock recovers without waiting for screen unlock or native tickets',async t=>{
+  const p=phone();t.after(()=>p.player.release());
+  p.begin(false);assert.equal(await p.player.prepare(),true);
+  const ctx=p.contexts[0];
+  await p.advance(321000);
+  for(const state of ['interrupted','suspended']){
+    ctx.state=state;ctx.listener();
+    await p.advance(100);
+    assert.equal(ctx.state,'running');
+    p.route('direct');
+  }
+  assert.equal(p.contexts.length,1);
+});
+
+for(const failure of ['ended track','ended media','stalled consumer']){
+  test('Long-running Android '+failure+' uses one direct stereo route without cancelling the current trio',async t=>{
+    const p=phone();t.after(()=>p.player.release());
+    p.begin(true);
+    const ready=p.player.prepare(),ctx=p.contexts[0],element=p.media[0];
+    let stalled=false;
+    Object.defineProperty(element,'currentTime',{get:()=>stalled?316:ctx.currentTime});
+    element.allow();
+    assert.equal(await ready,true);
+    await p.advance(315000);
+    p.route('media');
+    const buffer=await p.player.prepareTrial(trial);
+    const ticket=p.player.schedulePrepared(buffer,{when:ctx.currentTime+.2});
+    if(failure==='ended track')p.tracks[0].onended();
+    if(failure==='ended media')element.onended();
+    if(failure==='stalled consumer'){
+      stalled=true;
+      await p.advance(1500);
+      p.route('media');
+      await p.advance(4500);
+    }
+    p.route('direct');
+    assert.equal(p.contexts.length,1);
+    assert.equal(p.starts.length,1);
+    assert.equal(p.starts[0].node.buffer,buffer.premiseBuffer);
+    assert.equal(p.player.getState().cancelled,0);
+    assert.equal(p.player.getState().queued.length,1);
+    assert.ok(ticket.startTime>=315);
+    p.player.cancel();await ticket.finished;
+    await p.advance(10000);
+    p.route('direct');
+  });
+}
+
+test('Transition to a live Android session waits for media even if preview preparation has not resolved',async t=>{
+  const p=phone();t.after(()=>p.player.release());
+  const preview=p.player.prepare();
+  p.begin(true);
+  let started=false;
+  const live=p.player.prepare().then(ok=>{started=ok;});
+  await p.advance(850);
+  assert.equal(await preview,true);
+  assert.equal(started,false);
+  p.media[0].allow();await live;
+  assert.equal(started,true);
+  p.route('media');
+});

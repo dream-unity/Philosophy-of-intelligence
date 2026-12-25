@@ -712,6 +712,9 @@ test('Timed three-way palaces keep stereo separate from Worlds, score the spoken
     const g=liveGame({...palaceConfig,n:1,stereo:false,count:1,carry:true,numbers},'Android');
     await g.at(0);
     assert.equal(g.controls.requiresStereo,true);
+    assert.equal(g.controls.androidMedia,true);
+    assert.equal(g.controls.mediaPause,true);
+    assert.equal(g.controls.mediaPlay,true);
     assert.equal(g.controls.stereo,false);
     const cue=g.output.find(x=>x.guide);
     const [one,two]=g.output.filter(x=>x.digits);
