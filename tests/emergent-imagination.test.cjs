@@ -159,25 +159,27 @@ test('Every word and rule for both narrators is individually available',()=>{
 
 // Run the normal Start handler with a deterministic audio clock. No interval,
 // timeout, onended or animation callback fires unless the test asks it to.
-function liveGame(settings,userAgent=''){
+function liveGame(settings,userAgent='',hooks={}){
   const elements=new Map(),output=[],actions={},noop=()=>{};
-  let time=0,tick,history;
+  let time=0,tick,history,controls;
   function el(id){
     if (!elements.has(id)) elements.set(id,{id,value:'',validity:{valid:true},style:{},
-      classList:{toggle:noop},addEventListener:noop,setAttribute:noop,replaceChildren:noop,
+      classList:{toggle:noop},addEventListener:(type,fn)=>{elements.get(id)['on'+type]=fn},setAttribute:noop,replaceChildren:noop,
       querySelector:el,append:noop,before:noop});
     return elements.get(id);
   }
-  const player={prepare:async()=>true,beginPlayback:noop,resumePlayback:noop,pausePlayback:noop,
-    release:noop,setPremiseVolume:noop,audioTime:()=>time,
-    prepareTrial:async()=>({duration:1}),prepareGuide:async()=>({duration:2,guide:true}),
+  const player={prepare:async()=>true,beginPlayback:value=>{controls=value},resumePlayback:noop,pausePlayback:noop,
+    release:noop,setPremiseVolume:noop,audioTime:()=>time,startLead:()=>.025,
+    prepareTrial:hooks.prepareTrial|| (async trial=>({duration:1,trial})),prepareGuide:async()=>({duration:2,guide:true}),
     cancel:()=>{for(const item of output)item.cancelled=true},
     schedulePrepared(buffer,{when}){
-      const ticket={...buffer,startTime:when,endTime:when+buffer.duration,finished:new Promise(noop)};
+      let fail,finish;
+      const finished=new Promise((resolve,reject)=>{fail=reject;finish=resolve});
+      const ticket={...buffer,startTime:when,endTime:when+buffer.duration,finished,fail,finish};
       output.push(ticket);
       return ticket;
     }};
-  const env=vm.createContext({crypto:webcrypto,performance:{now:()=>time*1000},
+  const env=vm.createContext({crypto:webcrypto,performance:{now:()=>time*1000},MessageChannel:hooks.MessageChannel,
     document:{getElementById:el,addEventListener:noop,querySelectorAll:()=>[]},
     navigator:{userAgent,mediaSession:{setActionHandler:(k,v)=>actions[k]=v}},
     localStorage:{getItem:()=>JSON.stringify({settings}),setItem:(key,v)=>{history=JSON.parse(v).log}},
@@ -189,6 +191,8 @@ function liveGame(settings,userAgent=''){
     vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),env,{filename:name});
   el('options').onsubmit({preventDefault:noop});
   return {el,actions,output,history:()=>history,
+    jump(t){time=t},controls,
+    press(action){el('app').onclick({target:{closest:()=>({dataset:{do:action}})}})},
     async at(t){time=t;tick();await new Promise(resolve=>setImmediate(resolve))}};
 }
 
@@ -273,4 +277,190 @@ test('Headphone Flow reviews the actual N-back trios after a palace, without rev
     assert.match(g.el('trial').innerHTML,/Compare with trial 3/);
     g.actions.stop();
   }
+});
+
+const cycle = () => new Promise(resolve=>setImmediate(resolve));
+const trioConfig = {n:2,stereo:true,count:3,directions:4,carry:true,trialsPerRound:6,probability:100,interval:0,loci:1,duration:5,guide:'heart'};
+test('A rejected queued prompt retries the exact interrupted N-back trial after a deferred timer',async()=>{
+  const g=liveGame(trioConfig,'Android');
+  await g.at(0);
+  const [one,two,three]=g.output;
+  const before=g.output.length;
+  g.jump(three.startTime+.4);
+  three.fail(new Error('Output interrupted'));
+  await cycle();
+  assert.match(g.el('trial').innerHTML,/Audio paused/);
+  g.press('retry');
+  await cycle();
+  assert.equal(g.output[before].trial===three.trial,true, 'Retry selected a stale trial');
+  await g.at(g.output[before].endTime+.1);
+  g.actions.stop();
+  assert.deepEqual(g.history()[0].recent.map(r=>r.position),[1,2,3]);
+  assert.equal(g.history()[0].recent[2].against,1);
+  assert.equal(g.history()[0].recent[2].matchedLinks,9);
+});
+test('An interrupted ticket cannot be silently scored as a completed trial',async()=>{
+  const g=liveGame(trioConfig,'Android');
+  await g.at(0);
+  const [one,two,three]=g.output;
+  g.jump(three.startTime+.4);
+  three.finish(false);
+  await cycle();
+  assert.equal(g.el('trial').innerHTML.includes('Audio paused'),true);
+  g.actions.stop();
+  assert.deepEqual(g.history()[0].recent.map(r=>r.position),[1,2]);
+});
+test('A failed prefetch in the last 50ms of the previous trial must not truncate it or lose the history entry',async()=>{
+  let calls=0, fail;
+  const g=liveGame(trioConfig,'Android',{prepareTrial:async trial=>{
+    if(++calls===2)return new Promise((_,reject)=>{fail=reject});
+    return {duration:1,trial};
+  }});
+  await g.at(0);
+  const [first]=g.output;
+  g.jump(first.endTime-.05);
+  fail(new Error('Network timeout while fetching the second trial'));
+  await cycle();
+  assert.equal(first.cancelled,undefined,'The first trial was cut off by a failed prefetch');
+  await g.at(first.endTime+.05);
+  const next=g.output[1];
+  await g.at(next.endTime+.05);
+  g.actions.stop();
+  assert.deepEqual(g.history()[0].recent.map(r=>r.position),[1,2]);
+});
+for(const action of ['ui-pause','device-pause','replay','end','advance']){
+test('Deferred timer and '+action+' preserve actual audio clock position',async()=>{
+  const g=liveGame(trioConfig,'Android');
+  await g.at(0);
+  const [one,two,three,four]=g.output,before=g.output.length;
+  g.jump(three.startTime+.2);
+  if(action==='device-pause'){g.controls.pause();g.controls.resume()}
+  else if(action==='ui-pause'){g.press('pause');g.press('pause')}
+  else g.press(action);
+  await cycle();
+  if(action==='end'){
+    assert.deepEqual(g.history()[0]?.recent.map(r=>r.position),[1,2]);return;
+  }
+  assert.equal(g.output[before].trial===(action==='advance'?four:three).trial,true,'Started the wrong trial');
+  await g.at(g.output[before].endTime+.1);
+  g.actions.stop();
+  assert.deepEqual(g.history()[0].recent.map(r=>r.position),action==='advance'?[1,2,3,4]:[1,2,3]);
+});
+}
+test('Pausing and replaying after a full palace preserve the actual N-back target',async()=>{
+  const g=liveGame({...trioConfig,trialsPerRound:3},'Android');
+  await g.at(0);
+  const [one,two,three,guide,four]=g.output,before=g.output.length;
+  g.jump(four.startTime+.2);
+  g.press('pause');g.press('pause');
+  await cycle();
+  assert.equal(g.output[before].trial===four.trial,true,'Did not resume at first post-palace trial');
+  await g.at(g.output[before].endTime+.1);
+  g.actions.stop();
+  const h=g.history()[0].recent;
+  assert.deepEqual(h.map(r=>r.position),[1,2,3,4]);
+  assert.equal(h[3].against,2);
+  assert.deepEqual(h[3].earlier,h[1].lines);
+});
+
+const timedTrio={...trioConfig,trialsPerRound:3,interval:1,duration:0};
+test('pause during thinking resumes countdown and original next prompt',async()=>{
+  const g=liveGame(timedTrio,'Android');
+  await g.at(0);
+  const [one,two,three,cue]=g.output,before=g.output.length;
+  g.jump(two.endTime+.2);
+  g.press('pause');
+  g.jump(32);
+  g.press('pause');
+  await cycle();
+  assert.equal(g.output[before].trial===three.trial,true);
+  assert.ok(Math.abs(g.output[before].startTime-32.8)<1e-6);
+  await g.at(g.output[before].endTime+.3);
+  g.actions.stop();
+  assert.deepEqual(g.history()[0].recent.map(r=>r.position),[1,2,3]);
+});
+test('pause in palace resumes with full N-back history',async()=>{
+  const g=liveGame(timedTrio,'Android');
+  await g.at(0);
+  const [one,two,three,cue]=g.output,before=g.output.length;
+  g.jump(cue.endTime+.2);
+  g.press('pause');
+  g.jump(32);
+  g.press('pause');
+  await cycle();
+  assert.ok(Math.abs(g.output[before].startTime-91.8)<1e-6);
+  await g.at(g.output[before].endTime+.3);
+  g.actions.stop();
+  const recent=g.history()[0].recent;
+  assert.deepEqual(recent.map(r=>r.position),[1,2,3,4]);
+  assert.deepEqual(recent[3].earlier,recent[1].lines);
+});
+test('old failure after pause and restart does not consume repeated audio',async()=>{
+  const g=liveGame(timedTrio,'Android');
+  await g.at(0);
+  const [one,two,three,cue]=g.output,before=g.output.length;
+  g.jump(two.startTime+.2);
+  g.press('pause');
+  g.jump(32);
+  g.press('pause');
+  two.fail(new Error('Failed old ticket'));
+  await cycle();
+  assert.equal(g.output[before].trial===two.trial,true);
+  await g.at(g.output[before+1].endTime+.3);
+  g.actions.stop();
+  const recent=g.history()[0].recent;
+  assert.deepEqual(recent.map(r=>r.position),[1,2,3]);
+  assert.deepEqual(recent[2].earlier,recent[0].lines);
+});
+test('Next during loading never advances an unheard trial',async()=>{
+  const g=liveGame(timedTrio,'Android');
+  g.press('advance');
+  await g.at(0);
+  await g.at(g.output[0].endTime+.3);
+  g.actions.stop();
+  assert.deepEqual(g.history()[0].recent.map(r=>r.position),[1]);
+});
+test('A failed first prompt pauses before any audio is submitted',async()=>{
+  const g=liveGame(timedTrio,'Android',{prepareTrial:async t=>{throw new Error('Audio blocked')}});
+  await g.at(0);
+  assert.match(g.el('trial').innerHTML,/Audio paused/);
+  assert.ok(g.output.length===0);
+});
+
+test('Mobile stereo yields after each prompt, keeps the audio contiguous and cancels a pending refill on replay',async()=>{
+  const tasks=[];
+  class MessageChannel {
+    constructor(){
+      this.port1={};
+      this.port2={postMessage:()=>tasks.push(()=>this.port1.onmessage())};
+    }
+  }
+  const g=liveGame({...trioConfig,n:11,trialsPerRound:110},'Android',{MessageChannel});
+  await g.at(0);
+  assert.equal(g.output.length,1,'The first prompt must not compete with a 75-second batch');
+  const one=g.output[0];
+  await g.at(one.startTime+.1);
+  g.press('replay');
+  await cycle();
+  assert.equal(g.output.length,2);
+  assert.ok(one.cancelled);
+  assert.equal(g.output[1].trial,one.trial);
+  assert.equal(tasks.length,2);
+  tasks.shift()();
+  await cycle();
+  assert.equal(g.output.length,2,'A stale refill leaked audio after cancellation');
+  for(let i=2;i<=76;i++){
+    if(!tasks.length)break;
+    tasks.shift()();
+    await cycle();
+    assert.equal(g.output.length,i+1,'Each browser turn schedules one stereo source');
+    assert.ok(Math.abs(g.output[i].startTime-g.output[i-1].endTime)<1e-7);
+  }
+  assert.ok(g.output.length>=75);
+  await g.at(g.output[66].startTime+.2);
+  assert.match(g.el('trial').innerHTML,/Compare with trial 55\./);
+  g.actions.stop();
+  const h=g.history()[0];
+  assert.equal(h.total,65);
+  assert.deepEqual(h.recent.at(-1).earlier,Array.from(game.lines(g.output[54].trial)));
 });
