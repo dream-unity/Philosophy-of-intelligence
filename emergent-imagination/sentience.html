@@ -1,0 +1,1194 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<!-- Dream Unity, Sentience n-back 1.10.0-music-mix, #training only.
+     Number game and speech scripts preserved from Sentience-N-Back-Music-Mix.html.
+     Adapted layout, navigation and preferences for Cross-domain Worlds. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f9fd">
+<title>Sentience n-back · Number memory</title>
+<style>
+:root{color-scheme:light;--ink:#11273e;--blue:#124f8c;--muted:#465d74;--line:#c5d6e6;--green:#086b3a;--red:#b42318}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:linear-gradient(165deg,#f9fcff,#e8f1fa) fixed;color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.container{margin:auto;width:min(100%,944px);padding:0 clamp(14px,4vw,28px)}
+header,.heading{display:flex;justify-content:space-between;gap:12px;align-items:center}
+header{padding:14px 0;border-bottom:1px solid var(--line)}
+.back{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px;font-weight:640;color:var(--blue);text-decoration:none}
+.back span{font:30px/1 Georgia}
+.back:hover{text-decoration:underline}
+.brand{font-size:11px;letter-spacing:.17em;text-transform:uppercase;font-weight:800;color:var(--muted)}
+.heading{padding:20px 0}
+h1{margin:0;color:var(--blue);font-size:clamp(1.35rem,5vw,2.35rem);line-height:1.16;letter-spacing:-.03em}
+.clock{color:var(--blue);font-size:clamp(1.12rem,4vw,1.6rem);font-weight:650;font-variant-numeric:tabular-nums}
+.controls,.game{padding:clamp(16px,3vw,26px);background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 6px 22px #16467209;margin-bottom:16px}
+.rule{font-size:1rem;line-height:1.48;margin:0}
+.rule strong{color:var(--blue)}
+.help{font-size:.85rem;line-height:1.55;color:var(--muted);margin:8px 0 0}
+summary{cursor:pointer;color:var(--blue);font-weight:660;min-height:42px;padding:10px 0}
+.guide{margin:3px 0 19px;border-bottom:1px solid var(--line);font-size:.92rem}
+.guide p{margin:0 0 16px}
+.offline-credits{margin:0 auto;padding-bottom:30px}
+.offline-credits pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55;padding:14px;background:white;border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.grid>div{display:flex;flex-direction:column;justify-content:end;min-width:0}
+label{display:block;font-size:.9rem;font-weight:650;color:#234561;margin-bottom:6px}
+select,input[type=number]{font:inherit;font-size:16px;width:100%;min-width:0;padding:10px;border-radius:10px;border:1px solid #94acc2;background:#f8fbff;color:var(--ink);min-height:46px}
+input{accent-color:#125f9d}
+.toggles{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:14px}
+.toggles label{display:flex;align-items:center;gap:9px;min-height:42px;margin:0;font-weight:570;cursor:pointer}
+.toggles input{width:20px;height:20px;flex:none;margin:0}
+.number-listening-option{border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
+#number-listening-help{margin-top:0}
+.buttons,.responses{display:flex;gap:10px;flex-wrap:wrap}
+.buttons{border-top:1px solid var(--line);padding-top:18px;margin-top:16px}
+button{cursor:pointer;min-height:48px;border-radius:12px;padding:12px 17px;font:inherit;font-weight:675;line-height:1.32;touch-action:manipulation}
+button:disabled,select:disabled{opacity:.5;cursor:default}
+button:enabled:hover{filter:brightness(.95)}
+:focus-visible{outline:3px solid #2384c8;outline-offset:3px}
+#start{background:linear-gradient(110deg,#10558f,#177ab8);color:white;border:1px solid #10558f;flex:2}
+.secondary{background:#f2f7fc;color:var(--blue);border:1px solid var(--line);flex:1}
+#test{white-space:nowrap}
+.responses{margin:16px auto 0}
+#match,#no-match{flex:1;min-height:60px;font-size:1.1rem;padding:10px 5px}
+#match{background:#e9f8ef;color:var(--green);border:2px solid #55a879}
+#no-match{background:#fff0ef;color:var(--red);border:2px solid #d78b86}
+.game{container-type:inline-size;text-align:center}
+.stimulus{min-height:clamp(100px,20vh,210px);display:flex;align-items:center;justify-content:center;font-size:min(10vw,84px);font-size:min(13cqw,84px);font-weight:730;line-height:1.1;letter-spacing:-.035em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stimulus.hidden{opacity:0}
+body:not(.in-session) .stimulus{white-space:normal}
+#feedback{min-height:30px;font-weight:750;font-size:1.1rem}
+#explanation{min-height:48px;color:#30465d;line-height:1.5}
+.timer,.sessionbar{height:7px;background:#d7e1eb;border-radius:999px;overflow:hidden;margin-top:12px}
+.sessionbar{height:4px}
+#timerbar,#sessionprogress{height:100%;width:0;background:#176aa8}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:18px}
+.stat{background:#f4f8fc;border-radius:10px;padding:10px}
+.stat small,.stat strong{display:block}
+.stat small{font-size:13px;color:var(--muted)}
+.stat strong{font-size:1.18rem;color:var(--blue);font-variant-numeric:tabular-nums}
+.in-session #settings,.in-session #start,.in-session #test,.in-session .offline-credits{display:none}
+.in-session .buttons{margin:0;padding:0;border:none}
+.in-session .controls{padding:10px;background:none;box-shadow:none;border:0;padding-inline:0}
+.in-session .heading{padding:12px 0 4px}
+.in-session .game{padding-block:14px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.buttons button{flex:1 1 41%}}
+@media(max-width:530px){header{padding:6px 0}.brand{display:none}.grid{grid-template-columns:minmax(0,1fr);gap:12px}.heading{padding:14px 0}.stats{grid-template-columns:repeat(2,1fr)}.in-session .controls{margin-bottom:3px}.in-session .stimulus{min-height:clamp(66px,17vh,140px)}.in-session .game{padding:12px}.key-guide{font-size:12px}.stat{padding:6px}#explanation{font-size:.94rem}.responses{gap:6px}#match,#no-match{font-size:1rem}}
+@media(max-width:350px){.buttons button{padding:11px 6px}h1{font-size:1.19rem}}
+@media(max-height:500px) and (orientation:landscape){
+  .in-session header{padding:0}
+  .in-session .heading{padding:0}
+  .in-session h1,.in-session .clock{font-size:1.15rem}
+  .in-session .controls{margin:0;padding:6px 0}
+  .in-session .game{padding-block:8px}
+  .in-session .stimulus{min-height:0;font-size:min(10cqw,14vh)}
+  .in-session #feedback{min-height:24px}
+  .in-session #explanation{min-height:24px;font-size:.92rem}
+  .in-session .responses{margin-top:6px}
+  .in-session #match,.in-session #no-match{min-height:48px}
+}
+body:not(.in-session) :is(#pause,#stop){display:none}
+body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:white;padding:12px 0 max(12px,env(safe-area-inset-bottom))}
+#settings :is(select,input){scroll-margin-bottom:90px}
+#test-status{color:var(--muted);font-size:.9rem;align-self:center}
+#test-status:empty,.in-session #test-status{display:none}
+@media(max-width:530px){#test-status{flex-basis:100%;text-align:center}}
+</style>
+</head>
+<body>
+<main id="trainer" class="container">
+<header>
+  <a id="back-to-menu" class="back" href="cross-domain.html?v=sentience1" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
+  <span class="brand">Dream Unity</span>
+</header>
+<div class="heading">
+  <h1 id="training-title" tabindex="-1">Sentience n-back</h1>
+  <div id="clock" class="clock">00:00</div>
+</div>
+<section class="controls" aria-label="Number training">
+<div id="settings">
+<p class="rule">Choose <strong>Match</strong> if any digit is in the same position as it was N trials ago. Choose <strong>No Match</strong> if every position is different.</p>
+<p id="repetition-rule" class="help">Digits run from 1 to 9. Each digit can appear twice per sequence. A digit cannot repeat three times in a row, even across sequences or in the same position. This rule takes priority over the match probability.</p>
+<details id="how" class="guide">
+<summary>How to play</summary>
+<p>Remember each ordered sequence of 1–6 digits. Select <strong>Match</strong> when <strong>at least one digit</strong> is the same in the <strong>same position</strong> as it was exactly N trials earlier. Otherwise select <strong>No Match</strong>. A digit repeated in a different position is not a match.</p>
+<p>For example, if the N-back target is <strong>1, 2, 3</strong>, then the sequence <strong>8, 2, 7</strong> is a match in position two. <strong>2, 3, 1</strong> is not a match.</p>
+<p>The first N trials fill your memory and are not scored. When speech is enabled, the complete sequence plays before the response timer starts. Missing a scored response counts against accuracy. For hands-free practice, enable <strong>Listening mode — no response input</strong> and choose 1–300 seconds (up to 5 minutes) per trial. Listening mode advances automatically after the interval and complete audio, with no score or penalty.</p>
+<p><strong>Keyboard:</strong> F or J = Match; D or K = No Match; Escape = Stop. Use the Pause/Resume button to pause. Returning to Cross-domain Worlds stops an active session.</p>
+<p class="help">Haptics operate only on devices and browsers that support vibration. The same-position matching rule, options, scoring and recorded voice are preserved. Each digit appears at most twice per string. No digit repeats three times consecutively in the number stream or in the same position across trials. These limits take priority over the requested match rate.</p>
+</details>
+<div class="grid">
+<div><label for="n">N-back level</label><select id="n"></select></div>
+<div><label for="count">Numbers per trial</label><select id="count"><option value="1">1 number</option><option value="2">2 numbers</option><option value="3" selected>3 numbers</option><option value="4">4 numbers</option><option value="5">5 numbers</option><option value="6">6 numbers</option></select></div>
+<div><label for="response">Trial response time</label><select id="response"><option value="1">1 second</option><option value="2">2 seconds</option><option value="3" selected>3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option><option value="240">4 minutes</option><option value="300">5 minutes</option></select></div>
+<div><label for="session">Session length</label><select id="session"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="300">5 hours</option><option value="360">6 hours</option><option value="open">Open-ended session</option></select></div>
+<div><label for="probability">Match probability</label><select id="probability"><option value="20">20%</option><option value="30">30%</option><option value="35" selected>35%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option></select></div>
+<div><label for="interference">Cognitive interference</label><select id="interference"><option value="0">None</option><option value="25">Low</option><option value="50">Moderate</option><option value="75" selected>High</option><option value="100">Maximum</option></select><p class="help">Higher stages reuse recent digits, transpose remembered digits and create near-matches with misleading slot order.</p></div>
+<div><label for="rate">Number speech speed</label><select id="rate"><option value="average">Average</option><option value="moderately-fast">Moderately fast</option><option value="fast">Fast</option><option value="very-fast">Very fast</option><option value="extremely-fast">Extremely fast</option><option value="incredibly-fast">Incredibly fast</option><option value="ultra-fast">Ultra fast</option></select></div>
+<div><label for="spacing">Time between spoken numbers</label><select id="spacing"><option value="average">Average</option><option value="moderately-fast">Moderately fast</option><option value="fast">Fast</option><option value="very-fast">Very fast</option><option value="extremely-fast">Extremely fast</option><option value="incredibly-fast">Incredibly fast</option><option value="ultra-fast">Ultra fast (no gap)</option></select></div>
+<div><label for="volume">Speech volume</label><select id="volume"><option value="0.4">40%</option><option value="0.6">60%</option><option value="0.8" selected>80%</option><option value="1">100%</option></select></div>
+</div>
+<div class="toggles number-listening-option"><label><input id="number-listening" type="checkbox" aria-describedby="number-listening-help"> Listening mode — no response input</label></div>
+<p id="number-listening-help" class="help">Listen and answer in your mind. Trials advance automatically; no answers, timeouts or accuracy penalties are recorded.</p>
+<div id="number-listening-settings" hidden style="max-width:420px;margin-top:16px">
+<label for="number-seconds">Seconds per trial</label>
+<input id="number-seconds" type="number" min="1" max="300" step="any" value="5" required inputmode="decimal" aria-describedby="number-cadence-help" disabled>
+<p id="number-cadence-help" class="help">Choose any value from 1 to 300 seconds (5 minutes), including decimals. This is the time between trial starts. If the speech takes longer, the next trial waits for it to finish. Speech stays on in listening mode.</p>
+</div>
+<div class="toggles"><label><input id="speak" type="checkbox" checked> Speak stimuli</label><label><input id="audio-only" type="checkbox"> Audio-only display</label><label><input id="keyboard" type="checkbox" checked> Keyboard controls</label><label><input id="haptic" type="checkbox" checked> Haptics</label></div>
+</div>
+<div class="buttons"><button id="start">Start</button><button id="pause" class="secondary" disabled>Pause</button><button id="stop" class="secondary" disabled>Stop</button><button id="test" class="secondary">Test speech</button><span id="test-status"></span></div>
+</section>
+<section class="game" aria-label="Number sequence">
+<div id="stimulus" class="stimulus">READY</div><div id="feedback" role="status"></div><div id="explanation"></div>
+<div id="number-responses" class="responses"><button id="match" disabled>Match</button><button id="no-match" disabled>No Match</button></div>
+<p id="number-key-guide" class="help key-guide">F or J for Match · D or K for No Match · Escape to stop</p>
+<p id="number-listening-summary" class="help" style="text-align:center" hidden>Listening mode · Not scored · Only fully played trials count as heard.</p>
+<div id="number-listening-stats" class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))" hidden><div class="stat"><small>Trials heard</small><strong id="number-heard">0</strong></div><div class="stat"><small>Scoring</small><strong>Not scored</strong></div></div>
+<div class="timer"><div id="timerbar"></div></div><div class="sessionbar"><div id="sessionprogress"></div></div>
+<div id="number-scored-stats" class="stats"><div class="stat"><small>Trials</small><strong id="trials">0</strong></div><div class="stat"><small>Hits</small><strong id="hits">0</strong></div><div class="stat"><small>Accuracy</small><strong id="accuracy">0%</strong></div><div class="stat" title="Signal sensitivity uses corrected hit and false-alarm rates. Timeouts count against accuracy and are excluded from d′. Both match and non-match responses are needed."><small>d′</small><strong id="dprime">—</strong></div></div>
+</section>
+</main>
+<footer class="container help offline-credits"><details><summary>Recorded voice credits and licence</summary><p>Australian English voice: Cameron, recorded by CAMSOWN. Adapted from Asterisk Core Sounds 1.6.1. CC BY 3.0. No endorsement is claimed.</p><p>The complete attribution, modifications and original license are reproduced below.</p><pre>core-sounds-en_AU v1.0
+
+Voice - Cameron
+
+Recorded by - CAMSOWN
+
+http://voiceover.camsown.com
+
+Customised recording services available at reasonable prices.
+
+
+# Bundled spoken numbers
+
+The number trainer uses human recordings of **one** through **nine** spoken by
+**Cameron in Australian English**, recorded by **CAMSOWN** for the Asterisk Core
+Sounds project. These replace the previous Flite synthetic voice. The source is
+mono 16 kHz, signed 16-bit little-endian PCM; playback uses bundled audio and does
+not require the device&#x27;s speech-synthesis service or a speech-provider request.
+
+## Source and attribution
+
+Adapted from **Asterisk Core Sounds, Australian English, version 1.6.1**.
+Voice: Cameron. Recorded by CAMSOWN. Copyright (C) 2010–2013 CAMSOWN.com.
+
+- [Original versioned archive](https://downloads.asterisk.org/pub/telephony/sounds/releases/asterisk-core-sounds-en_AU-sln16-1.6.1.tar.gz)
+- [Asterisk sound archive index](https://downloads.asterisk.org/pub/telephony/sounds/)
+- [Creator&#x27;s URL as supplied in the original credits](http://voiceover.camsown.com)
+- [Creative Commons Attribution 3.0 Unported license](https://creativecommons.org/licenses/by/3.0/)
+- [Complete original license and copyright notice](assets/number-voice/LICENSE.txt)
+- [Original credits](assets/number-voice/CREDITS.txt)
+
+The source recordings and the adapted audio in `number-speech-data.js` are
+distributed under **CC BY 3.0**. Keep the attribution, copyright notice, license
+link and indication of modifications when redistributing them. The recordings&#x27;
+license does not change the license of unrelated application code. No endorsement
+by Cameron, CAMSOWN or the Asterisk project is claimed.
+
+`assets/number-voice/source.json` contains each complete original
+`digits/1.sln16` through `digits/9.sln16` recording inside a standard PCM WAV
+header, encoded as base64. The PCM payload is unchanged. Each entry records its
+expected transcript, original archive filename, sample count, WAV SHA-256 and
+original PCM SHA-256. The manifest also pins the source archive&#x27;s SHA-256 and
+SHA-1. Original durations are 0.38–0.76 seconds. No Free Spoken Digit Dataset
+recordings or synthetic voices are included in this replacement.
+
+## Rebuild and modifications
+
+Run from the repository root:
+
+```sh
+python3 scripts/build-number-speech.py
+```
+
+The build works offline from the checked-in source manifest, using Python 3 and
+FFmpeg with Rubber Band. It verifies the original WAV and PCM hashes before
+processing. The following modifications are applied:
+
+- A single constant gain for each complete digit targets RMS loudness of -20 dBFS,
+  capped at a peak of 0.8. The same normalized source is used for every speed.
+  No gate, compressor, limiter, speech fade or source trimming is applied.
+- Number-memory playback applies one additional +3 dB gain to the complete
+  recording of “4”, once before caching, at every speed and position. Other
+  digits and the embedded source recordings remain unchanged. A constant-gain
+  headroom guard protects against clipping if replacement assets are supplied.
+- Average retains every normalized original sample. Faster variants apply
+  whole-word, pitch-preserving Rubber Band processing with its short window.
+  Words are never split into phoneme regions or joined with crossfades.
+- Faster variants receive 250 ms of input flush silence on each side, plus one
+  terminal zero sample to avoid an incomplete flush on exact input-block
+  boundaries. Full transform duration is checked against the input duration
+  and requested tempo, to within one sample.
+- After transformation, only exactly zero PCM samples within the known flush
+  padding are removed. Every nonzero transformed sample, including quiet tails,
+  remains intact. The original input recordings are never trimmed.
+- An 80 ms duration allowance accommodates transform tails at every speed,
+  including Average. Additional zeros fill unused allowance, making every
+  faster setting predictably shorter without cutting a word ending. Each
+  complete clip also has a fixed 20 ms silent guard before and after it.
+
+| Setting | Whole-word tempo | Complete clip duration |
+| --- | ---: | ---: |
+| Average | 1.00× | 0.500–0.880 s |
+| Moderately fast | 1.12× | 0.459–0.799 s |
+| Fast | 1.25× | 0.424–0.728 s |
+| Very fast | 1.40× | 0.391–0.663 s |
+| Extremely fast | 1.55× | 0.365–0.610 s |
+| Incredibly fast | 1.70× | 0.344–0.567 s |
+| Ultra fast | 1.85× | 0.325–0.531 s |
+
+Complete clip durations include both quiet guards and the duration allowance.
+The player additionally adds its existing 350 ms sequence lead-in, the selected
+spacing between complete clips and 100 ms sequence tail. Volume is controlled
+separately. All 63 derived clips include hashes and processing frame counts in
+the generated asset. The build fails on clipping, incomplete transformed
+output, non-increasing speed or a tail exceeding its duration allowance.
+
+Source hashes and playback-waveform checks verify that the application preserves
+the supplied recordings. They do not reconstruct any audio removed by the
+original recording publisher or establish a listener&#x27;s perception of very fast
+speech or their physical speaker/headphone output.
+
+
+LICENSE FOR VOICE PROMPT FILES
+------------------------------
+
+The voice prompt files distributed herewith are Copyright (C) 2010 - 2013
+CAMSOWN.com, and provided under terms of the following License.  For
+more information, or to purchase custom voice prompt files, please
+visit:
+
+http://voiceover.camsown.com
+
+
+
+
+
+Creative Commons Legal Code
+
+Attribution 3.0 Unported
+
+     CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT
+     PROVIDE LEGAL SERVICES. DISTRIBUTION OF THIS LICENSE DOES NOT
+     CREATE AN ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES
+     THIS INFORMATION ON AN &quot;AS-IS&quot; BASIS. CREATIVE COMMONS MAKES NO
+     WARRANTIES REGARDING THE INFORMATION PROVIDED, AND DISCLAIMS
+     LIABILITY FOR DAMAGES RESULTING FROM ITS USE.
+
+License
+
+   THE WORK (AS DEFINED BELOW) IS PROVIDED UNDER THE TERMS OF THIS
+   CREATIVE COMMONS PUBLIC LICENSE (&quot;CCPL&quot; OR &quot;LICENSE&quot;). THE WORK IS
+   PROTECTED BY COPYRIGHT AND/OR OTHER APPLICABLE LAW. ANY USE OF THE
+   WORK OTHER THAN AS AUTHORIZED UNDER THIS LICENSE OR COPYRIGHT LAW
+   IS PROHIBITED.
+
+   BY EXERCISING ANY RIGHTS TO THE WORK PROVIDED HERE, YOU ACCEPT AND
+   AGREE TO BE BOUND BY THE TERMS OF THIS LICENSE. TO THE EXTENT THIS
+   LICENSE MAY BE CONSIDERED TO BE A CONTRACT, THE LICENSOR GRANTS YOU
+   THE RIGHTS CONTAINED HERE IN CONSIDERATION OF YOUR ACCEPTANCE OF
+   SUCH TERMS AND CONDITIONS.
+
+   1. Definitions a. &quot;Adaptation&quot; means a work based upon the Work, or
+    upon the Work and other pre-existing works, such as a translation,
+    adaptation, derivative work, arrangement of music or other
+    alterations of a literary or artistic work, or phonogram or
+    performance and includes cinematographic adaptations or any other
+    form in which the Work may be recast, transformed, or adapted
+    including in any form recognizably derived from the original,
+    except that a work that constitutes a Collection will not be
+    considered an Adaptation for the purpose of this License. For the
+    avoidance of doubt, where the Work is a musical work, performance
+    or phonogram, the synchronization of the Work in timed-relation
+    with a moving image (&quot;synching&quot;) will be considered an Adaptation
+    for the purpose of this License.  b. &quot;Collection&quot; means a
+    collection of literary or artistic works, such as encyclopedias
+    and anthologies, or performances, phonograms or broadcasts, or
+    other works or subject matter other than works listed in Section
+    1(f) below, which, by reason of the selection and arrangement of
+    their contents, constitute intellectual creations, in which the
+    Work is included in its entirety in unmodified form along with one
+    or more other contributions, each constituting separate and
+    independent works in themselves, which together are assembled into
+    a collective whole. A work that constitutes a Collection will not
+    be considered an Adaptation (as defined above) for the purposes of
+    this License.  c. &quot;Distribute&quot; means to make available to the
+    public the original and copies of the Work or Adaptation, as
+    appropriate, through sale or other transfer of ownership.
+    d. &quot;Licensor&quot; means the individual, individuals, entity or
+    entities that offer(s) the Work under the terms of this License.
+    e. &quot;Original Author&quot; means, in the case of a literary or artistic
+    work, the individual, individuals, entity or entities who created
+    the Work or if no individual or entity can be identified, the
+    publisher; and in addition (i) in the case of a performance the
+    actors, singers, musicians, dancers, and other persons who act,
+    sing, deliver, declaim, play in, interpret or otherwise perform
+    literary or artistic works or expressions of folklore; (ii) in the
+    case of a phonogram the producer being the person or legal entity
+    who first fixes the sounds of a performance or other sounds; and,
+    (iii) in the case of broadcasts, the organization that transmits
+    the broadcast.  f. &quot;Work&quot; means the literary and/or artistic work
+    offered under the terms of this License including without
+    limitation any production in the literary, scientific and artistic
+    domain, whatever may be the mode or form of its expression
+    including digital form, such as a book, pamphlet and other
+    writing; a lecture, address, sermon or other work of the same
+    nature; a dramatic or dramatico-musical work; a choreographic work
+    or entertainment in dumb show; a musical composition with or
+    without words; a cinematographic work to which are assimilated
+    works expressed by a process analogous to cinematography; a work
+    of drawing, painting, architecture, sculpture, engraving or
+    lithography; a photographic work to which are assimilated works
+    expressed by a process analogous to photography; a work of applied
+    art; an illustration, map, plan, sketch or three-dimensional work
+    relative to geography, topography, architecture or science; a
+    performance; a broadcast; a phonogram; a compilation of data to
+    the extent it is protected as a copyrightable work; or a work
+    performed by a variety or circus performer to the extent it is not
+    otherwise considered a literary or artistic work.  g. &quot;You&quot; means
+    an individual or entity exercising rights under this License who
+    has not previously violated the terms of this License with respect
+    to the Work, or who has received express permission from the
+    Licensor to exercise rights under this License despite a previous
+    violation.  h. &quot;Publicly Perform&quot; means to perform public
+    recitations of the Work and to communicate to the public those
+    public recitations, by any means or process, including by wire or
+    wireless means or public digital performances; to make available
+    to the public Works in such a way that members of the public may
+    access these Works from a place and at a place individually chosen
+    by them; to perform the Work to the public by any means or process
+    and the communication to the public of the performances of the
+    Work, including by public digital performance; to broadcast and
+    rebroadcast the Work by any means including signs, sounds or
+    images.  i. &quot;Reproduce&quot; means to make copies of the Work by any
+    means including without limitation by sound or visual recordings
+    and the right of fixation and reproducing fixations of the Work,
+    including storage of a protected performance or phonogram in
+    digital form or other electronic medium.
+
+   2. Fair Dealing Rights. Nothing in this License is intended to
+   reduce, limit, or restrict any uses free from copyright or rights
+   arising from limitations or exceptions that are provided for in
+   connection with the copyright protection under copyright law or
+   other applicable laws.
+
+   3. License Grant. Subject to the terms and conditions of this
+   License, Licensor hereby grants You a worldwide, royalty-free,
+   non-exclusive, perpetual (for the duration of the applicable
+   copyright) license to exercise the rights in the Work as stated
+   below: a. to Reproduce the Work, to incorporate the Work into one
+   or more Collections, and to Reproduce the Work as incorporated in
+   the Collections; b. to create and Reproduce Adaptations provided
+   that any such Adaptation, including any translation in any medium,
+   takes reasonable steps to clearly label, demarcate or otherwise
+   identify that changes were made to the original Work. For example,
+   a translation could be marked &quot;The original work was translated
+   from English to Spanish,&quot; or a modification could indicate &quot;The
+   original work has been modified.&quot;; c. to Distribute and Publicly
+   Perform the Work including as incorporated in Collections; and,
+   d. to Distribute and Publicly Perform Adaptations.  e. For the
+   avoidance of doubt: i. Non-waivable Compulsory License Schemes. In
+   those jurisdictions in which the right to collect royalties through
+   any statutory or compulsory licensing scheme cannot be waived, the
+   Licensor reserves the exclusive right to collect such royalties for
+   any exercise by You of the rights granted under this License;
+   ii. Waivable Compulsory License Schemes. In those jurisdictions in
+   which the right to collect royalties through any statutory or
+   compulsory licensing scheme can be waived, the Licensor waives the
+   exclusive right to collect such royalties for any exercise by You
+   of the rights granted under this License; and, iii. Voluntary
+   License Schemes. The Licensor waives the right to collect
+   royalties, whether individually or, in the event that the Licensor
+   is a member of a collecting society that administers voluntary
+   licensing schemes, via that society, from any exercise by You of
+   the rights granted under this License.
+
+   The above rights may be exercised in all media and formats whether
+   now known or hereafter devised. The above rights include the right
+   to make such modifications as are technically necessary to exercise
+   the rights in other media and formats. Subject to Section 8(f), all
+   rights not expressly granted by Licensor are hereby reserved.
+
+   4. Restrictions. The license granted in Section 3 above is
+   expressly made subject to and limited by the following
+   restrictions: a. You may Distribute or Publicly Perform the Work
+   only under the terms of this License. You must include a copy of,
+   or the Uniform Resource Identifier (URI) for, this License with
+   every copy of the Work You Distribute or Publicly Perform. You may
+   not offer or impose any terms on the Work that restrict the terms
+   of this License or the ability of the recipient of the Work to
+   exercise the rights granted to that recipient under the terms of
+   the License. You may not sublicense the Work. You must keep intact
+   all notices that refer to this License and to the disclaimer of
+   warranties with every copy of the Work You Distribute or Publicly
+   Perform. When You Distribute or Publicly Perform the Work, You may
+   not impose any effective technological measures on the Work that
+   restrict the ability of a recipient of the Work from You to
+   exercise the rights granted to that recipient under the terms of
+   the License. This Section 4(a) applies to the Work as incorporated
+   in a Collection, but this does not require the Collection apart
+   from the Work itself to be made subject to the terms of this
+   License. If You create a Collection, upon notice from any Licensor
+   You must, to the extent practicable, remove from the Collection any
+   credit as required by Section 4(b), as requested. If You create an
+   Adaptation, upon notice from any Licensor You must, to the extent
+   practicable, remove from the Adaptation any credit as required by
+   Section 4(b), as requested.  b. If You Distribute, or Publicly
+   Perform the Work or any Adaptations or Collections, You must,
+   unless a request has been made pursuant to Section 4(a), keep
+   intact all copyright notices for the Work and provide, reasonable
+   to the medium or means You are utilizing: (i) the name of the
+   Original Author (or pseudonym, if applicable) if supplied, and/or
+   if the Original Author and/or Licensor designate another party or
+   parties (e.g., a sponsor institute, publishing entity, journal) for
+   attribution (&quot;Attribution Parties&quot;) in Licensor&#x27;s copyright notice,
+   terms of service or by other reasonable means, the name of such
+   party or parties; (ii) the title of the Work if supplied; (iii) to
+   the extent reasonably practicable, the URI, if any, that Licensor
+   specifies to be associated with the Work, unless such URI does not
+   refer to the copyright notice or licensing information for the
+   Work; and (iv) , consistent with Section 3(b), in the case of an
+   Adaptation, a credit identifying the use of the Work in the
+   Adaptation (e.g., &quot;French translation of the Work by Original
+   Author,&quot; or &quot;Screenplay based on original Work by Original
+   Author&quot;). The credit required by this Section 4 (b) may be
+   implemented in any reasonable manner; provided, however, that in
+   the case of a Adaptation or Collection, at a minimum such credit
+   will appear, if a credit for all contributing authors of the
+   Adaptation or Collection appears, then as part of these credits and
+   in a manner at least as prominent as the credits for the other
+   contributing authors. For the avoidance of doubt, You may only use
+   the credit required by this Section for the purpose of attribution
+   in the manner set out above and, by exercising Your rights under
+   this License, You may not implicitly or explicitly assert or imply
+   any connection with, sponsorship or endorsement by the Original
+   Author, Licensor and/or Attribution Parties, as appropriate, of You
+   or Your use of the Work, without the separate, express prior
+   written permission of the Original Author, Licensor and/or
+   Attribution Parties.  c. Except as otherwise agreed in writing by
+   the Licensor or as may be otherwise permitted by applicable law, if
+   You Reproduce, Distribute or Publicly Perform the Work either by
+   itself or as part of any Adaptations or Collections, You must not
+   distort, mutilate, modify or take other derogatory action in
+   relation to the Work which would be prejudicial to the Original
+   Author&#x27;s honor or reputation. Licensor agrees that in those
+   jurisdictions (e.g.  Japan), in which any exercise of the right
+   granted in Section 3(b) of this License (the right to make
+   Adaptations) would be deemed to be a distortion, mutilation,
+   modification or other derogatory action prejudicial to the Original
+   Author&#x27;s honor and reputation, the Licensor will waive or not
+   assert, as appropriate, this Section, to the fullest extent
+   permitted by the applicable national law, to enable You to
+   reasonably exercise Your right under Section 3(b) of this License
+   (right to make Adaptations) but not otherwise.
+
+   5. Representations, Warranties and Disclaimer
+
+   UNLESS OTHERWISE MUTUALLY AGREED TO BY THE PARTIES IN WRITING,
+   LICENSOR OFFERS THE WORK AS-IS AND MAKES NO REPRESENTATIONS OR
+   WARRANTIES OF ANY KIND CONCERNING THE WORK, EXPRESS, IMPLIED,
+   STATUTORY OR OTHERWISE, INCLUDING, WITHOUT LIMITATION, WARRANTIES
+   OF TITLE, MERCHANTIBILITY, FITNESS FOR A PARTICULAR PURPOSE,
+   NONINFRINGEMENT, OR THE ABSENCE OF LATENT OR OTHER DEFECTS,
+   ACCURACY, OR THE PRESENCE OF ABSENCE OF ERRORS, WHETHER OR NOT
+   DISCOVERABLE.  SOME JURISDICTIONS DO NOT ALLOW THE EXCLUSION OF
+   IMPLIED WARRANTIES, SO SUCH EXCLUSION MAY NOT APPLY TO YOU.
+
+   6. Limitation on Liability. EXCEPT TO THE EXTENT REQUIRED BY
+   APPLICABLE LAW, IN NO EVENT WILL LICENSOR BE LIABLE TO YOU ON ANY
+   LEGAL THEORY FOR ANY SPECIAL, INCIDENTAL, CONSEQUENTIAL, PUNITIVE
+   OR EXEMPLARY DAMAGES ARISING OUT OF THIS LICENSE OR THE USE OF THE
+   WORK, EVEN IF LICENSOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH
+   DAMAGES.
+
+   7. Termination a. This License and the rights granted hereunder
+    will terminate automatically upon any breach by You of the terms
+    of this License.  Individuals or entities who have received
+    Adaptations or Collections from You under this License, however,
+    will not have their licenses terminated provided such individuals
+    or entities remain in full compliance with those
+    licenses. Sections 1, 2, 5, 6, 7, and 8 will survive any
+    termination of this License.  b. Subject to the above terms and
+    conditions, the license granted here is perpetual (for the
+    duration of the applicable copyright in the Work). Notwithstanding
+    the above, Licensor reserves the right to release the Work under
+    different license terms or to stop distributing the Work at any
+    time; provided, however that any such election will not serve to
+    withdraw this License (or any other license that has been, or is
+    required to be, granted under the terms of this License), and this
+    License will continue in full force and effect unless terminated
+    as stated above.
+
+   8. Miscellaneous a. Each time You Distribute or Publicly Perform
+    the Work or a Collection, the Licensor offers to the recipient a
+    license to the Work on the same terms and conditions as the
+    license granted to You under this License.  b. Each time You
+    Distribute or Publicly Perform an Adaptation, Licensor offers to
+    the recipient a license to the original Work on the same terms and
+    conditions as the license granted to You under this License.
+    c. If any provision of this License is invalid or unenforceable
+    under applicable law, it shall not affect the validity or
+    enforceability of the remainder of the terms of this License, and
+    without further action by the parties to this agreement, such
+    provision shall be reformed to the minimum extent necessary to
+    make such provision valid and enforceable.  d. No term or
+    provision of this License shall be deemed waived and no breach
+    consented to unless such waiver or consent shall be in writing and
+    signed by the party to be charged with such waiver or consent.
+    e. This License constitutes the entire agreement between the
+    parties with respect to the Work licensed here. There are no
+    understandings, agreements or representations with respect to the
+    Work not specified here. Licensor shall not be bound by any
+    additional provisions that may appear in any communication from
+    You. This License may not be modified without the mutual written
+    agreement of the Licensor and You.  f. The rights granted under,
+    and the subject matter referenced, in this License were drafted
+    utilizing the terminology of the Berne Convention for the
+    Protection of Literary and Artistic Works (as amended on September
+    28, 1979), the Rome Convention of 1961, the WIPO Copyright Treaty
+    of 1996, the WIPO Performances and Phonograms Treaty of 1996 and
+    the Universal Copyright Convention (as revised on July 24,
+    1971). These rights and subject matter take effect in the relevant
+    jurisdiction in which the License terms are sought to be enforced
+    according to the corresponding provisions of the implementation of
+    those treaty provisions in the applicable national law. If the
+    standard suite of rights granted under applicable copyright law
+    includes additional rights not granted under this License, such
+    additional rights are deemed to be included in the License; this
+    License is not intended to restrict the license of any rights
+    under applicable law.
+
+Creative Commons Notice
+
+     Creative Commons is not a party to this License, and makes no
+     warranty whatsoever in connection with the Work. Creative Commons
+     will not be liable to You or any party on any legal theory for
+     any damages whatsoever, including without limitation any general,
+     special, incidental or consequential damages arising in
+     connection to this license. Notwithstanding the foregoing two (2)
+     sentences, if Creative Commons has expressly identified itself as
+     the Licensor hereunder, it shall have all rights and obligations
+     of Licensor.
+
+     Except for the limited purpose of indicating to the public that
+     the Work is licensed under the CCPL, Creative Commons does not
+     authorize the use by either party of the trademark &quot;Creative
+     Commons&quot; or any related trademark or logo of Creative Commons
+     without the prior written consent of Creative Commons. Any
+     permitted use will be in compliance with Creative Commons&#x27;
+     then-current trademark usage guidelines, as may be published on
+     its website or otherwise made available upon request from time to
+     time.  For the avoidance of doubt, this trademark restriction
+     does not form part of this License.
+
+     Creative Commons may be contacted at http://creativecommons.org/
+</pre></details></footer>
+<script src="speech/sentience-numbers.js?v=1"></script>
+<script data-bundled-file="number-speech.js">
+'use strict';
+
+(function exposeNumberSpeech(root, factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.__numberSpeechAudio = api;
+})(typeof window !== 'undefined' ? window : globalThis, () => {
+  const RATES = Object.freeze({ average: 1, 'moderately-fast': 1.12, fast: 1.25, 'very-fast': 1.4, 'extremely-fast': 1.55, 'incredibly-fast': 1.7, 'ultra-fast': 1.85 });
+  const GAPS = Object.freeze({ average: 300, 'moderately-fast': 200, fast: 120, 'very-fast': 80, 'extremely-fast': 40, 'incredibly-fast': 15, 'ultra-fast': 0 });
+  // The lead-in is never accelerated. It gives a resumed audio output time to
+  // open before the first consonant, including one-number, fastest-speed trials.
+  const LEAD_SECONDS = .35, TAIL_SECONDS = .1;
+  // Four's low-frequency-heavy recording has weaker peaks than the other
+  // digits. Give its complete word a fixed +3 dB audibility calibration.
+  // Apply it once before caching, identically in every sequence position.
+  // This leaves the recordings, word lengths, spacing and master volume intact.
+  const FOUR_GAIN = Math.pow(10, 3 / 20), CALIBRATED_PEAK_CEILING = .8;
+  const decoded = new WeakMap();
+
+  function decodeClip(data, rate, digit) {
+    let cache = decoded.get(data);
+    if (!cache) { cache = new Map(); decoded.set(data, cache); }
+    const key = rate + ':' + digit;
+    if (cache.has(key)) return cache.get(key);
+    const encoded = data.clips?.[rate]?.[digit];
+    if (typeof encoded !== 'string' || !encoded.length) throw new Error('Number audio is incomplete.');
+    const binary = atob(encoded);
+    if (binary.length % 2) throw new Error('Invalid number audio samples.');
+    const samples = new Float32Array(binary.length / 2);
+    for (let i = 0; i < samples.length; i++) {
+      const value = binary.charCodeAt(i * 2) | (binary.charCodeAt(i * 2 + 1) << 8);
+      samples[i] = (value >= 32768 ? value - 65536 : value) / 32768;
+    }
+    if (String(digit) === '4') {
+      let peak = 0;
+      for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+      // Use one scalar for the whole word, never clipping or compressing its
+      // consonant. Unexpected louder replacement data is never amplified past
+      // the ceiling or attenuated; the current clips have ample headroom.
+      const gain = peak > 0 ? Math.max(1, Math.min(FOUR_GAIN, CALIBRATED_PEAK_CEILING / peak)) : 1;
+      for (let i = 0; i < samples.length; i++) samples[i] *= gain;
+    }
+    cache.set(key, samples);
+    return samples;
+  }
+
+  function buildSequence(values, settings, data) {
+    if (!Array.isArray(values) || !values.length || values.length > 6 ||
+        !Array.from(values).every(value => Number.isInteger(value) && value >= 1 && value <= 9)) {
+      throw new Error('A sequence must contain one to six digits from 1 to 9.');
+    }
+    if (!data || !Number.isInteger(data.sampleRate) || data.sampleRate < 8000 || data.sampleRate > 96000) throw new Error('Invalid number audio sample rate.');
+    const rate = Object.hasOwn(RATES, settings.rate) ? settings.rate : 'average';
+    const spacing = Object.hasOwn(GAPS, settings.spacing) ? settings.spacing : 'average';
+    const clips = values.map(digit => decodeClip(data, rate, digit));
+    const sampleRate = data.sampleRate, lead = Math.ceil(LEAD_SECONDS * sampleRate), tail = Math.ceil(TAIL_SECONDS * sampleRate);
+    const gap = Math.round(GAPS[spacing] * sampleRate / 1000);
+    const length = lead + tail + clips.reduce((total, clip) => total + clip.length, 0) + gap * (clips.length - 1);
+    const samples = new Float32Array(length), segments = [];
+    let cursor = lead;
+    clips.forEach((clip, index) => {
+      samples.set(clip, cursor);
+      segments.push({ digit: values[index], start: cursor, end: cursor + clip.length });
+      cursor += clip.length + gap;
+    });
+    return { samples, sampleRate, segments, duration: length / sampleRate, rate, spacing };
+  }
+
+  function createPlayer(environment, data = environment.__numberSpeechData) {
+    let context = null, preparation = null, keepAlive = null, active = null, disposed = false;
+    const later = (callback, delay) => environment.setTimeout(callback, delay);
+    const clear = handle => environment.clearTimeout(handle);
+    const available = () => !disposed && !!(environment.AudioContext || environment.webkitAudioContext) && !!data?.clips;
+
+    function cancel() {
+      const previous = active;
+      if (previous) previous.finish(false);
+    }
+
+    function prepare() {
+      if (!available()) return Promise.resolve(false);
+      if (preparation) return preparation;
+      try {
+        if (!context || context.state === 'closed') {
+          const AudioContext = environment.AudioContext || environment.webkitAudioContext;
+          context = new AudioContext({ latencyHint: 'playback' });
+          keepAlive = context.createBufferSource();
+          keepAlive.buffer = context.createBuffer(1, 128, context.sampleRate);
+          keepAlive.loop = true;
+          keepAlive.connect(context.destination);
+          keepAlive.start();
+        }
+        // Invoke resume synchronously inside Start/Test/Resume's user gesture.
+        const preparedContext = context;
+        const resume = preparedContext.state === 'running' ? Promise.resolve() : preparedContext.resume();
+        let timeout;
+        const pending = Promise.race([
+          Promise.resolve(resume).then(() => !disposed && context === preparedContext && preparedContext.state === 'running', () => false),
+          new Promise(resolve => { timeout = later(() => resolve(false), 2500); })
+        ]).finally(() => { clear(timeout); if (preparation === pending) preparation = null; });
+        preparation = pending;
+        return pending;
+      } catch (_) { return Promise.resolve(false); }
+    }
+
+    function play(values, settings) {
+      cancel();
+      const volume = Math.max(0, Math.min(1, Number(settings.volume)));
+      if (!settings.speak || !Number.isFinite(volume) || volume <= 0 || !available()) return Promise.resolve(false);
+      return new Promise(resolve => {
+        let finished = false, source = null, gain = null, watchdog = null, drain = null;
+        const item = { finish(ok) {
+          if (finished) return;
+          finished = true;
+          if (active === item) active = null;
+          clear(watchdog); clear(drain);
+          if (source) {
+            source.onended = null;
+            if (!ok) { try { source.stop(); } catch (_) {} }
+            try { source.disconnect(); } catch (_) {}
+          }
+          try { gain?.disconnect(); } catch (_) {}
+          resolve(ok);
+        }};
+        active = item;
+        prepare().then(ready => {
+          if (finished || active !== item) return;
+          if (!ready) { item.finish(false); return; }
+          try {
+            const sequence = buildSequence(values, settings, data);
+            const buffer = context.createBuffer(1, sequence.samples.length, sequence.sampleRate);
+            buffer.getChannelData(0).set(sequence.samples);
+            source = context.createBufferSource();
+            source.buffer = buffer;
+            source.playbackRate.value = 1; // Tempo is rendered; never speed up the protective lead-in or raise voice pitch.
+            gain = context.createGain(); gain.gain.value = volume;
+            source.connect(gain); gain.connect(context.destination);
+            source.onended = () => {
+              if (finished || active !== item || drain !== null) return;
+              // onended describes the audio graph; output devices can still have
+              // queued samples. Do not open the response timer before they drain.
+              const latency = Math.max(0, Number(context.baseLatency) || 0) + Math.max(0, Number(context.outputLatency) || 0);
+              drain = later(() => item.finish(true), Math.max(60, latency * 1000));
+            };
+            // This is a failure watchdog, never a per-number cutoff. All digits
+            // and gaps have already been copied into the same complete buffer.
+            watchdog = later(() => item.finish(false), sequence.duration * 1000 + 10000);
+            source.start();
+          } catch (_) { item.finish(false); }
+        }, () => item.finish(false));
+      });
+    }
+
+    function release() {
+      cancel();
+      const retiring = context;
+      context = null; preparation = null;
+      try { keepAlive?.stop(); keepAlive?.disconnect(); } catch (_) {}
+      keepAlive = null;
+      try { Promise.resolve(retiring?.close()).catch(() => {}); } catch (_) {}
+    }
+    function dispose() { disposed = true; release(); }
+    return { play, cancel, prepare, available, release, dispose };
+  }
+
+  return Object.freeze({ createPlayer, buildSequence, decodeClip, RATES, GAPS, LEAD_SECONDS, TAIL_SECONDS });
+});
+
+</script>
+<script data-bundled-file="extra-training-runtime.js">'use strict';
+
+(function exposeNumberTrainer(root, factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root && root.document) root.__numberTrainer = api.createTrainer(root);
+})(typeof window !== 'undefined' ? window : null, () => {
+  const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const RATES = { average: 1, 'moderately-fast': 1.12, fast: 1.25, 'very-fast': 1.4, 'extremely-fast': 1.55, 'incredibly-fast': 1.7, 'ultra-fast': 1.85 };
+  const GAPS = { average: 300, 'moderately-fast': 200, fast: 120, 'very-fast': 80, 'extremely-fast': 40, 'incredibly-fast': 15, 'ultra-fast': 0 };
+  const CONTROL_IDS = ['n', 'count', 'response', 'session', 'probability', 'interference', 'rate', 'spacing', 'volume', 'speak', 'audio-only', 'keyboard', 'haptic', 'test', 'number-listening', 'number-seconds'];
+  const emptyScore = () => ({ shown: 0, scored: 0, correct: 0, hits: 0, misses: 0, falseAlarms: 0, correctRejects: 0, omissions: 0 });
+  const bounded = (value, minimum, maximum, fallback) => Number.isFinite(Number(value)) && value !== '' ? Math.max(minimum, Math.min(maximum, Number(value))) : fallback;
+
+  function normaliseSettings(raw) {
+    return {
+      n: Math.floor(bounded(raw.n, 1, 20, 2)), count: Math.floor(bounded(raw.count, 1, 6, 3)),
+      response: bounded(raw.response, 1, 300, 3), session: raw.session === 'open' ? 'open' : bounded(raw.session, 5, 360, 15),
+      prob: bounded(raw.probability, 0, 100, 35) / 100, interference: bounded(raw.interference, 0, 100, 75),
+      rate: Object.hasOwn(RATES, raw.rate) ? raw.rate : 'average', spacing: Object.hasOwn(GAPS, raw.spacing) ? raw.spacing : 'average',
+      volume: bounded(raw.volume, raw.listening ? .01 : 0, 1, .8), speak: !!raw.speak || !!raw.listening, audioOnly: !!raw.audioOnly,
+      listening: !!raw.listening, seconds: bounded(raw.seconds, 1, 300, 5),
+      keyboard: !!raw.keyboard, haptic: !!raw.haptic
+    };
+  }
+
+  function sameSlots(values, target) {
+    return target ? values.reduce((positions, value, index) => value === target[index] ? [...positions, index] : positions, []) : [];
+  }
+
+  // Repetition is a hard stimulus constraint, not a request to the RNG.
+  // Enforce it while choosing digits, including reserved N-back matches.
+  const MAX_DIGIT_OCCURRENCES = 2;
+
+  function shuffled(values, random) {
+    const result = [...values];
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+
+  function makeTrial(history, settings, random = Math.random) {
+    const target = history[history.length - settings.n]?.values;
+    const wantMatch = !!target && random() < settings.prob;
+    const previous = history[history.length - 1]?.values || [];
+    const penultimate = history[history.length - 2]?.values || [];
+    const tail = history.slice(-2).flatMap(trial => trial.values).slice(-2);
+    // A repeated digit gets one entry, not one lottery ticket per old occurrence.
+    const lureDigits = new Set([...(target || []), ...history.slice(-8).flatMap(trial => trial.values)]);
+    const repeatedInSlot = index => previous[index] !== undefined && previous[index] === penultimate[index]
+      ? previous[index] : null;
+
+    function completeWithMatches(matchSlots) {
+      const forced = new Set(matchSlots), values = [], counts = new Map();
+      function fill(index) {
+        if (index === settings.count) return [...values];
+        const recentStream = [...tail, ...values];
+        const last = recentStream[recentStream.length - 1];
+        const beforeLast = recentStream[recentStream.length - 2];
+        let pool = (forced.has(index) ? [target[index]] : DIGITS.filter(digit => !target || digit !== target[index]))
+          .filter(digit => DIGITS.includes(digit)
+            && (counts.get(digit) || 0) < MAX_DIGIT_OCCURRENCES
+            && digit !== repeatedInSlot(index)
+            && !(digit === last && digit === beforeLast));
+        pool = shuffled(pool, random);
+        if (!forced.has(index) && target && random() < settings.interference / 100) {
+          // Prefer legal lures, but never manufacture a forbidden third repeat.
+          pool = [...pool.filter(digit => lureDigits.has(digit)), ...pool.filter(digit => !lureDigits.has(digit))];
+        }
+        for (const digit of pool) {
+          values.push(digit);
+          counts.set(digit, (counts.get(digit) || 0) + 1);
+          const result = fill(index + 1);
+          if (result) return result;
+          values.pop();
+          counts.set(digit, counts.get(digit) - 1);
+        }
+        return null;
+      }
+      return fill(0);
+    }
+
+    let values = null;
+    if (wantMatch) {
+      const possible = shuffled(Array.from({ length: settings.count }, (_, index) => index)
+        .filter(index => DIGITS.includes(target[index]) && target[index] !== repeatedInSlot(index)), random);
+      // As before, some matching trials have a second matching position.
+      // Try the entire valid plan before committing any digit to the stimulus.
+      if (possible.length > 1 && random() < .18) {
+        for (let a = 0; a < possible.length && !values; a++) {
+          for (let b = a + 1; b < possible.length && !values; b++) {
+            values = completeWithMatches([possible[a], possible[b]]);
+          }
+        }
+      }
+      for (const index of possible) {
+        if (values) break;
+        values = completeWithMatches([index]);
+      }
+    }
+    // Example: 1-back, one digit, and two preceding 7s cannot produce another
+    // matching 7. The repetition limit takes priority; score the actual digits.
+    if (!values) values = completeWithMatches([]);
+    if (!values) throw new RangeError('No sequence satisfies the repetition limits.');
+    const positions = sameSlots(values, target);
+    return {
+      values, target: target ? [...target] : null, positions,
+      match: positions.length > 0, scored: !!target,
+      repetitionLimitedMatch: wantMatch && positions.length === 0
+    };
+  }
+
+  // Acklam's inverse standard-normal approximation; log-linear correction below
+  // keeps perfect observed rates finite rather than substituting a rate difference.
+  function normalQuantile(p) {
+    const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924];
+    const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857];
+    const c = [-.00778489400243029, -.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878];
+    const d = [.00778469570904146, .32246712907004, 2.445134137143, 3.75440866190742];
+    if (p < .02425 || p > 1 - .02425) {
+      const q = Math.sqrt(-2 * Math.log(p < .02425 ? p : 1 - p));
+      const tail = (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+      return p < .02425 ? tail : -tail;
+    }
+    const q = p - .5, r = q * q;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+
+  function dPrime(score) {
+    const signals = score.hits + score.misses, noise = score.falseAlarms + score.correctRejects;
+    if (!signals || !noise) return null;
+    return normalQuantile((score.hits + .5) / (signals + 1)) - normalQuantile((score.falseAlarms + .5) / (noise + 1));
+  }
+
+  function createTrainer(environment) {
+    const document = environment.document, $ = id => document.getElementById(id);
+    const now = () => environment.Date.now();
+    const later = (callback, delay) => environment.setTimeout(callback, delay);
+    const clear = handle => environment.clearTimeout(handle);
+    const random = () => environment.Math.random();
+    const speechApi = environment.__numberSpeechAudio || (typeof require === 'function' ? require('./number-speech.js') : null);
+    const speechPlayer = speechApi?.createPlayer(environment);
+    const state = { running: false, paused: false, awaiting: false, phase: 'idle', trials: [], current: null, timer: null, clock: null, generation: 0, finishAfterSpeech: false, elapsed: 0, activeStarted: 0, remaining: 0, deadline: 0, settings: null, score: emptyScore(), heard: 0, presented: 0, trialStarted: 0 };
+    $('n').innerHTML = Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1}-back</option>`).join('');
+
+    function readSettings() {
+      const values = Object.fromEntries(CONTROL_IDS.slice(0, 9).map(id => [id, $(id).value]));
+      return normaliseSettings({ ...values, speak: $('speak').checked, audioOnly: $('audio-only').checked, keyboard: $('keyboard').checked, haptic: $('haptic').checked, listening: $('number-listening').checked, seconds: $('number-seconds').value });
+    }
+    // One complete PCM sequence replaces per-digit native synthesis. In
+    // particular, there is no shared speechSynthesis.cancel() call that can
+    // arrive late and cut off the next digit or a restarted session.
+    function cancelSpeech() { speechPlayer?.cancel(); }
+    function speak(values, settings) {
+      return speechPlayer ? speechPlayer.play(values, settings) : Promise.resolve(false);
+    }
+    function audioEnabled(settings) {
+      return !!(settings.speak && settings.volume > 0 && speechPlayer?.available());
+    }
+    function syncListeningUI() {
+      const listening = state.running ? state.settings.listening : $('number-listening').checked;
+      $('number-listening-settings').hidden = !listening;
+      $('number-seconds').disabled = state.running || !listening;
+      $('response').disabled = state.running || listening;
+      $('speak').disabled = state.running || listening;
+      $('keyboard').disabled = state.running || listening;
+      $('haptic').disabled = state.running || listening;
+      if (listening) $('speak').checked = true;
+      $('number-responses').hidden = listening;
+      $('number-key-guide').hidden = listening;
+      $('number-scored-stats').hidden = listening;
+      $('number-listening-stats').hidden = !listening;
+      $('number-listening-summary').hidden = !listening;
+    }
+    function buttons() { $('match').disabled = $('no-match').disabled = !state.running || state.paused || !state.awaiting || !!state.settings?.listening; }
+    function updateStats() {
+      $('number-heard').textContent = state.heard;
+      $('trials').textContent = state.score.shown;
+      $('hits').textContent = state.score.hits;
+      $('accuracy').textContent = (state.score.scored ? Math.round(state.score.correct / state.score.scored * 100) : 0) + '%';
+      const value = dPrime(state.score);
+      $('dprime').textContent = value === null ? '—' : value.toFixed(2);
+    }
+    function elapsed() { return state.elapsed + (state.running && !state.paused ? now() - state.activeStarted : 0); }
+    function updateClock() {
+      const duration = state.settings.session === 'open' ? null : state.settings.session * 60000;
+      const amount = duration === null ? elapsed() : Math.max(0, duration - elapsed());
+      const minutes = Math.floor(amount / 60000), seconds = Math.floor(amount % 60000 / 1000);
+      $('clock').textContent = `${duration === null ? 'OPEN · ' : ''}${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      $('sessionprogress').style.width = duration === null ? '0%' : `${Math.min(100, elapsed() / duration * 100)}%`;
+      if (duration !== null && amount <= 0 && state.running) {
+        if (state.phase === 'speaking') state.finishAfterSpeech = true;
+        else stop('SESSION COMPLETE');
+      }
+    }
+    function progress() {
+      const fraction = state.settings ? state.remaining / ((state.settings.listening ? state.settings.seconds : state.settings.response) * 1000) : 0;
+      $('timerbar').style.transition = 'none';
+      $('timerbar').style.width = ['response', 'listening'].includes(state.phase) ? `${Math.min(1, Math.max(0, fraction)) * 100}%` : '0%';
+      if (!state.paused && ['response', 'listening'].includes(state.phase)) {
+        void $('timerbar').offsetWidth;
+        $('timerbar').style.transition = `width ${state.remaining}ms linear`;
+        $('timerbar').style.width = '0%';
+      }
+    }
+    function armTimer(milliseconds) {
+      clear(state.timer);
+      state.remaining = Math.max(0, milliseconds);
+      state.deadline = now() + state.remaining;
+      const generation = state.generation;
+      state.timer = later(() => {
+        if (!state.running || state.paused || state.generation !== generation) return;
+        if (state.phase === 'response') finishTrial(null);
+        else if (state.phase === 'feedback' || state.phase === 'listening') next();
+      }, state.remaining);
+      progress();
+    }
+    async function present() {
+      const trial = state.current, generation = state.generation;
+      state.phase = 'speaking'; state.awaiting = false; state.trialStarted = elapsed(); buttons();
+      const audible = audioEnabled(state.settings);
+      $('stimulus').classList.toggle('hidden', !!(state.settings.audioOnly && audible));
+      const spoken = await speak(trial.values, state.settings);
+      if (!state.running || state.paused || state.generation !== generation || state.current !== trial) return;
+      if (state.settings.listening) {
+        if (!spoken || !audible) {
+          pause();
+          $('pause').textContent = 'Retry audio';
+          $('feedback').textContent = 'AUDIO PAUSED';
+          $('feedback').style.color = '#b42318';
+          $('explanation').textContent = 'Audio could not finish. Check your sound output, then select Retry audio to replay this same trial. Nothing has been scored or counted as heard.';
+          return;
+        }
+        trial.audioAvailable = true;
+        if (!trial.heard) { trial.heard = true; state.heard += 1; }
+        updateStats();
+        if (state.finishAfterSpeech) { stop('SESSION COMPLETE'); return; }
+        state.phase = 'listening'; state.awaiting = false; buttons();
+        $('feedback').textContent = 'LISTENING · NOT SCORED';
+        $('feedback').style.color = '';
+        $('explanation').textContent = 'Answer in your mind. The next trial starts automatically.';
+        armTimer(state.settings.seconds * 1000 - (elapsed() - state.trialStarted));
+        return;
+      }
+      if (state.finishAfterSpeech) { stop('SESSION COMPLETE'); return; }
+      trial.audioAvailable = !!(spoken && audible);
+      if (state.settings.audioOnly && !spoken) {
+        $('stimulus').classList.remove('hidden');
+        $('explanation').textContent = 'Audio unavailable. The sequence is shown so you can continue.';
+      }
+      state.phase = 'response'; state.awaiting = trial.scored; buttons();
+      armTimer(state.settings.response * 1000);
+    }
+    function next() {
+      if (!state.running || state.paused) return;
+      clear(state.timer);
+      if (state.settings.listening && state.settings.session !== 'open' && elapsed() >= state.settings.session * 60000) {
+        stop('SESSION COMPLETE');
+        return;
+      }
+      state.current = makeTrial(state.trials, state.settings, random);
+      state.trials.push(state.current);
+      // Only N-back targets and recent interference digits are needed, even in
+      // open-ended sessions. Keep memory bounded without changing trial offsets.
+      if (state.trials.length > Math.max(state.settings.n, 8)) state.trials.shift();
+      state.presented += 1;
+      if (!state.settings.listening) state.score.shown += 1;
+      $('stimulus').textContent = state.current.values.join(', ');
+      $('feedback').style.color = '';
+      $('feedback').textContent = state.current.scored ? '' : `MEMORY FILL ${state.score.shown}/${state.settings.n}`;
+      $('explanation').textContent = state.current.scored ? '' : 'Remember this ordered sequence. Responses begin after memory fill.';
+      if (state.settings.listening) {
+        $('feedback').textContent = 'LISTENING · NOT SCORED';
+        $('explanation').textContent = state.current.scored ? 'Compare in your mind with the sequence exactly ' + state.settings.n + ' trials earlier.' : 'Memory fill ' + state.presented + '/' + state.settings.n + '. Remember this ordered sequence.';
+      }
+      updateStats(); present();
+    }
+    function finishTrial(response) {
+      if (!state.running || state.paused || state.settings.listening || state.phase !== 'response') return;
+      state.awaiting = false; state.phase = 'feedback'; clear(state.timer); buttons();
+      const trial = state.current;
+      if (trial.scored) {
+        const correct = response !== null && response === trial.match;
+        state.score.scored += 1;
+        if (correct) state.score.correct += 1;
+        if (response === null) state.score.omissions += 1;
+        else if (trial.match) state.score[response ? 'hits' : 'misses'] += 1;
+        else state.score[response ? 'falseAlarms' : 'correctRejects'] += 1;
+        $('feedback').textContent = response === null ? 'TIMEOUT' : correct ? 'CORRECT' : 'INCORRECT';
+        $('feedback').style.color = correct ? '#086b3a' : '#b42318';
+        if (state.settings.haptic && environment.navigator?.vibrate) {
+          try { environment.navigator.vibrate(correct ? 45 : [70, 40, 70]); } catch (_) {}
+        }
+        const slots = trial.positions.map(i => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][i]).join(', ');
+        const result = trial.match ? `MATCH at the ${slots} position${trial.positions.length > 1 ? 's' : ''}.` : 'NO MATCH. Repeated digits in different positions do not count.';
+        $('explanation').textContent = `${result} Current ${trial.values.join(', ')}; ${state.settings.n}-back target ${trial.target.join(', ')}.`;
+      }
+      updateStats(); armTimer(450);
+    }
+    function answer(response) {
+      if (!state.running || state.paused || state.settings.listening || !state.awaiting || typeof response !== 'boolean') return;
+      finishTrial(now() >= state.deadline ? null : response);
+    }
+    function start() {
+      if (state.running) return;
+      if ($('number-listening').checked && !$('number-seconds').reportValidity()) return;
+      cancelSpeech(); clear(state.timer); environment.clearInterval(state.clock);
+      Object.assign(state, { running: true, paused: false, awaiting: false, trials: [], current: null, finishAfterSpeech: false, elapsed: 0, activeStarted: now(), settings: readSettings(), score: emptyScore(), heard: 0, presented: 0, trialStarted: 0, generation: state.generation + 1 });
+      if (audioEnabled(state.settings)) speechPlayer.prepare();
+      CONTROL_IDS.forEach(id => { $(id).disabled = true; });
+      syncListeningUI();
+      $('start').disabled = true; $('pause').disabled = $('stop').disabled = false; $('pause').textContent = 'Pause';
+      updateStats(); updateClock();
+      state.clock = environment.setInterval(updateClock, 250);
+      next();
+    }
+    function stop(message = 'READY') {
+      if (state.running && !state.paused) state.elapsed += now() - state.activeStarted;
+      Object.assign(state, { running: false, paused: false, awaiting: false, phase: 'idle', generation: state.generation + 1 });
+      clear(state.timer); environment.clearInterval(state.clock); cancelSpeech(); speechPlayer?.release?.();
+      CONTROL_IDS.forEach(id => { $(id).disabled = false; });
+      syncListeningUI();
+      $('start').disabled = false; $('pause').disabled = $('stop').disabled = true; $('pause').textContent = 'Pause';
+      buttons(); progress();
+      $('stimulus').classList.remove('hidden'); $('stimulus').textContent = message;
+    }
+    function pause() {
+      if (!state.running) return;
+      if (!state.paused) {
+        state.elapsed += now() - state.activeStarted;
+        state.remaining = Math.max(0, state.deadline - now());
+        state.paused = true; state.generation += 1;
+        clear(state.timer); cancelSpeech();
+        $('pause').textContent = 'Resume';
+        // Pausing must not provide unlimited viewing of a response trial.
+        $('stimulus').classList.add('hidden');
+        progress(); buttons(); updateClock();
+      } else {
+        state.paused = false; state.activeStarted = now(); $('pause').textContent = 'Pause';
+        $('stimulus').classList.toggle('hidden', !!(state.settings.audioOnly && state.current.audioAvailable));
+        if (state.phase === 'speaking') {
+          if (state.settings.listening) { $('feedback').textContent = 'LISTENING · NOT SCORED'; $('feedback').style.color = ''; }
+          present();
+        }
+        else { buttons(); armTimer(state.remaining); }
+        updateClock();
+      }
+    }
+    $('number-listening').addEventListener('change', syncListeningUI);
+    syncListeningUI();
+    $('start').onclick = start; $('stop').onclick = () => stop(); $('pause').onclick = pause;
+    $('match').onclick = () => answer(true); $('no-match').onclick = () => answer(false);
+    $('test').onclick = () => {
+      if (state.running) return;
+      const generation = ++state.generation;
+      $('feedback').textContent = 'TESTING AUDIO';
+      const settings = { ...readSettings(), speak: true };
+      return speak([6, 8, 9, 2, 4, 1].slice(0, settings.count), settings).then(ok => {
+        if (!state.running && state.generation === generation) {
+          speechPlayer?.release?.();
+          $('feedback').textContent = ok ? 'AUDIO READY' : 'Audio unavailable. Check the volume and try again.';
+        }
+        return ok;
+      });
+    };
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && state.running) { stop(); return; }
+      if (!state.settings?.keyboard || !state.awaiting || state.paused || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || '') || event.target?.isContentEditable) return;
+      const key = event.key.toLowerCase();
+      if (['f', 'j', 'd', 'k'].includes(key)) { event.preventDefault(); answer(key === 'f' || key === 'j'); }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && state.running && !state.paused) pause(); });
+    environment.addEventListener('pagehide', () => stop());
+    return { state, start, stop, pause, answer, player: speechPlayer };
+  }
+  return { createTrainer, makeTrial, sameSlots, normaliseSettings, dPrime, normalQuantile };
+});
+</script>
+<script>
+(() => {
+  const el = id => document.getElementById(id);
+  const prefs = 'poi.emergent-imagination.sentience.v1';
+  const fields = Array.from(document.querySelectorAll('#settings select, #settings input'));
+  // Store only preferences. Never import a Cross-domain trial or its score.
+  try {
+    const saved = JSON.parse(localStorage.getItem(prefs)) || {};
+    for (const field of fields) {
+      const value = saved[field.id];
+      if (field.type === 'checkbox' && typeof value === 'boolean') field.checked = value;
+      if (typeof value === 'string' && field.type !== 'checkbox') {
+        const initial = field.value;
+        field.value = value;
+        if (!field.value || !field.validity.valid) field.value = initial;
+      }
+    }
+    el('number-listening').dispatchEvent(new Event('change'));
+  } catch {}
+  function saveSettings(){
+    const options = Object.fromEntries(fields.map(f => [f.id,f.type==='checkbox'?f.checked:f.value]));
+    try { localStorage.setItem(prefs, JSON.stringify(options)); } catch {}
+  }
+  el('settings').addEventListener('change',saveSettings);
+  el('back-to-menu').addEventListener('click',event=>{
+    window.__numberTrainer.stop();
+    if (window.parent !== window) {
+      event.preventDefault();
+      window.parent.postMessage('sentience:back','*');
+    }
+  });
+  new MutationObserver(()=>{
+    const text=el('feedback').textContent;
+    if(!el('start').disabled)el('test-status').textContent=
+      text==='TESTING AUDIO'?'Testing speech…':text==='AUDIO READY'?'Audio ready':text.startsWith('Audio unavailable')?text:'';
+  }).observe(el('feedback'),{childList:true});
+  // Keep the sequence and answers visible together on a phone. The original
+  // trainer owns all timing, speech, input, scoring and session transitions.
+  new MutationObserver(()=>{
+    const live=el('start').disabled;
+    document.body.classList.toggle('in-session', live);
+    el('test-status').textContent='';
+    if(live){
+      window.scrollTo(0,0);
+      el('pause').focus({preventScroll:true});
+    } else {
+      el('start').scrollIntoView({block:'center'});
+    }
+  }).observe(el('start'),{attributes:true,attributeFilter:['disabled']});
+  if (window.parent !== window) window.parent.postMessage('sentience:ready','*');
+})();
+</script>
+</body>
+</html>

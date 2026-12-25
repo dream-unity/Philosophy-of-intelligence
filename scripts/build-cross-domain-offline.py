@@ -78,8 +78,27 @@ def recordings():
         yield path, b64(data)
 
 
+def number_game():
+    # Supply the same independent document to the offline iframe without
+    # requiring file:// access to neighbours or an internet connection.
+    page = source("sentience.html")
+    numbers = source("speech/sentience-numbers.js")
+    if "__numberSpeechData" not in numbers or "</script" in numbers.lower():
+        raise ValueError("Missing or invalid number speech")
+    page = replace_once(page, r'<script src="speech/sentience-numbers\.js[^"]*"></script>',
+                        "<script>" + numbers + "</script>")
+    if re.search(r'<(?:script|img|audio|link)\b[^>]*\s(?:src|href)=', page, re.I) or "fetch(" in page:
+        raise ValueError("Sentience still requests an external asset")
+    if "__numberTrainer" not in page or "sentience:ready" not in page:
+        raise ValueError("Sentience number trainer missing")
+    # Prevent embedded end tags from escaping the outer script element.
+    data = json.dumps(page, ensure_ascii=False).replace("<", r"\u003c")
+    return '<script type="application/json" id="sentience-source">' + data + '</script>'
+
+
 def offline_html():
     html = source("cross-domain.html")
+    html = replace_once(html, r' data-page="sentience\.html[^"]*"', '')
     html = replace_once(html, r'<title>.*?</title>', '<title>Cross-domain Worlds · Offline</title>')
     html = replace_once(html, r'  <style id="download-styles">.*?</style>', '')
     html = replace_once(html, r'  <!-- Downloads -->.*?<!-- End downloads -->',
@@ -112,7 +131,7 @@ def offline_html():
     html = re.sub(tags, '', html)
     if re.search(r'<script\s+[^>]*src=|<link[^>]*rel="stylesheet"|<img[^>]*src="(?!data:)', html):
         raise ValueError("Offline page still requests an external asset")
-    parts = [html.split('</body>', 1)[0]]
+    parts = [html.split('</body>', 1)[0], number_game()]
     for path, data in recordings():
         if '<' in data:
             raise ValueError(f"Unsafe data in {path}")

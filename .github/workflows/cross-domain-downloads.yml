@@ -8,6 +8,8 @@ on:
       - 'scripts/build-cross-domain-offline.py'
       - 'emergent-imagination/cross-domain.html'
       - 'emergent-imagination/cross-domain.js'
+      - 'emergent-imagination/sentience.html'
+      - 'emergent-imagination/speech/sentience-numbers.js'
       - 'emergent-imagination/relations.js'
       - 'emergent-imagination/speech.js'
       - 'emergent-imagination/davinci.js'
