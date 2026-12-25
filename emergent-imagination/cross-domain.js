@@ -11,7 +11,7 @@ const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
 const voiceNames=['Warm alto','Low baritone','Bright soprano'];
 const gainIds=['gainLeft','gainCentre','gainRight'];
-const defaults={palaceNumbers:false,stereo:false,androidMedia:false,gainLeft:100,gainCentre:100,gainRight:100,
+const defaults={palaceNumbers:false,stereo:false,androidMedia:true,gainLeft:100,gainCentre:100,gainRight:100,
   n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
 const trialCount=$('trialsPerRound');
@@ -170,6 +170,9 @@ function restore(){
   let stored={};
   try{stored=JSON.parse(localStorage.getItem(storeKey))||{}}catch{}
   const p=stored.settings||{};
+  // The old checkbox defaulted to off even if nobody had touched it.
+  // Migrate once and retain an explicit switch back to direct output.
+  if(!p.mediaRouteVersion)p.androidMedia=true;
   palacePrefs=p.numbers||null;
   log=Array.isArray(stored.log)?stored.log:[];
   for(const [id,fallback] of Object.entries(defaults)){
@@ -223,6 +226,7 @@ function saveSoon(){
 function save(){clearTimeout(saveTimer);
   // An omitted count follows N. An explicit count stays fixed across level changes.
   const prefs=settings();
+  prefs.mediaRouteVersion=2;
   if(customTrials===null)delete prefs.trialsPerRound;
   prefs.voice=$('voice').value;
   if(numberKit)palacePrefs=readNumbers();
@@ -330,6 +334,16 @@ function refresh(changed){
   $('round-help').classList.toggle('alert',!valid||noComparison);
   $('headphone-test').hidden=!s.stereo;
   $('android-output').hidden=!(navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||''));
+  const changes=[];
+  if(s.voice!=='recorded')changes.push('use the built-in premise voice');
+  if(readWorlds(s))changes.push('show your letter key without device speech');
+  if(s.guide==='device')changes.push('use the built-in Heart palace cue');
+  if(manual)changes.push('advance automatically');
+  if(s.numbers&&!s.numbers.speak)changes.push('speak palace numbers');
+  $('lock-adapt').hidden=!changes.length;
+  $('lock-help').textContent=changes.length?
+    'For locked play, '+changes.join(', ').replace(/, ([^,]+)$/,' and $1')+'.':
+    'Start normally. For locked play, wait for the background audio indicator before locking your screen. Use a full browser.';
   $('voice').disabled=s.stereo;
   $('voice').hidden=s.stereo;
   $('recorded-label').hidden=!s.stereo;
@@ -601,6 +615,7 @@ function respondNumber(answer,lane){
   // The normal Sentience feedback period follows an early answer. Reschedule
   // only future audio. The palace end remains fixed to its original deadline.
   row.until=Math.min(p.end,elapsed()+450);
+  run.lastAnswer=now();
   restartAudio();
   paintNumbers();startQueue();
 }
@@ -655,6 +670,13 @@ function render(){
   updateTime();
 }
 function updateTime(){
+  const status=$('lock-progress');
+  const automatic=canQueue(run.config)&&run.config.guide!=='device'&&(!run.config.numbers||run.config.numbers.speak);
+  const reserve=run.live?.protectedUntil?.()||0;
+  const ready=reserve>0&&((run.limit&&reserve>=run.limit-1)||reserve-elapsed()>=600000);
+  const message=run.paused||!automatic?'':ready?'Background audio ready':'Preparing background audio…';
+  if(status.textContent!==message)status.textContent=message;
+  status.hidden=!message;
   const ms=Math.max(0,(run.phase==='loci'&&run.palace?run.palace.end:run.until)-elapsed());
   const row=run.palace?.rows[0],responseBar=$('pal-response-time');
   if(row&&responseBar)responseBar.value=Math.max(0,(Math.min(row.deadline,run.palace.end)-elapsed())/1000);
@@ -772,10 +794,27 @@ function startQueue(){
   const events=[];
   const onlyPalace=!!s.numbers&&!canQueue(s);
   const visualPalace=onlyPalace&&!s.numbers.speak;
-  let prefetched=null;
+  let prefetched=null,sampler=null,armed=false,lastYield=now();
+  let cachedCue=null;
+  const sampleAhead=()=>armed&&(sampler.started||when-elapsed()>=8000);
+  async function openSampler(){
+    if(!player.openSampler||visualPalace||!valid())return;
+    sampler=player.openSampler(s.stereo,parts(s),()=>sync(),()=>{
+      if(!valid())return;
+      // Should the audio processor itself fail, abandon that generation,
+      // replay its unfinished prompt and use device-scheduled sources.
+      owner.nativeOnly=true;
+      owner.controls.rejoin();
+    },owner.nativeOnly);
+    if(sampler){
+      await sampler.ready;
+      armed=valid();
+    }
+  }
   let plan=owner.plan,i=owner.i,round=owner.rounds,when=elapsed();
   let pending=0,busy=false,closed=false,retryAfter=0,primed=false;
-  const queue=owner.live={sync,time:null,completed:false};
+  const queue=owner.live={sync,time:null,completed:false,
+    protectedUntil:()=>Math.min(when,owner.limit||Infinity),ready:()=>armed};
   // Downloading or decoding the first voices is not training time. Start
   // the session clock once that complete prompt can actually be scheduled.
   const coldStart=!owner.startedAudio&&!owner.results.length&&owner.phase==='loading';
@@ -787,7 +826,21 @@ function startQueue(){
   // retaining a hard cap on live sources, including in Until I stop sessions.
   const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'')||
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  // The ordinary queue is short because each source holds a full mix.
+  // A sampler keeps a small reusable vocabulary and just the future word
+  // positions. Bound both the time horizon and outstanding game objects.
   function needsAudio(){
+    if(armed){
+      const native=sampler.native,ahead=when-elapsed();
+      if(native&&sampler.active>12500)return false;
+      // A response can change the remaining palace schedule. Don't keep
+      // building an hour of speculative trials on each rapid key press.
+      const interactive=s.numbers&&!s.numbers.listening&&owner.palace&&
+        !document.hidden&&owner.lastAnswer!=null&&now()-owner.lastAnswer<3500;
+      const minutes=interactive?1:native?12:s.stereo?90:18;
+      const needNext=digits?digits.p.rows.length<2:pending<2;
+      return (ahead<minutes*60000||needNext)&&pending<6500&&(!digits||digits.p.rows.length<1900);
+    }
     if(digits)return digits.p.rows.length<125&&when-elapsed()<125000;
     const background=mobile||document.hidden;
     return pending<3||(pending<(background?112:12)&&when-elapsed()<(background?75000:12000));
@@ -830,8 +883,9 @@ function startQueue(){
     const {p,history}=digits,c=s.numbers;
     const trial=digits.repeat||numberKit.game.makeTrial(history,c);
     digits.repeat=null;
-    const sequence=c.speak?numberKit.audio.buildSequence(trial.values,c,numberKit.data):null;
-    const spoken=sequence?1000*sequence.samples.length/sequence.sampleRate+(player.outputDrainMs?.()||80):0;
+    const sequence=c.speak?(sampleAhead()?sampler.numbers(trial.values,c,numberKit):
+      numberKit.audio.buildSequence(trial.values,c,numberKit.data)):null;
+    const spoken=sequence?1000*(sequence.live?sequence.duration:sequence.samples.length/sequence.sampleRate)+(player.outputDrainMs?.()||80):0;
     let at=Math.max(when,elapsed()+(sequence?(primed?25:player.startLead()*1000):0));
     // Allow memory fill even when one response interval exceeds the
     // palace. A final shortened response may be answered, never timed out.
@@ -845,7 +899,7 @@ function startQueue(){
       return;
     }
     if(sequence){
-      const buffer=player.prepareNumbers(sequence,c.volume);
+      const buffer=sequence.live?sequence:player.prepareNumbers(sequence,c.volume);
       when=at;
       at=schedule(buffer);
     }
@@ -924,7 +978,8 @@ function startQueue(){
 
   function schedule(buffer){
     const lead=primed ? .025 : player.startLead();
-    const ticket=player.schedulePrepared(buffer,{when:Math.max(player.audioTime()+lead,(when-offset)/1000)});
+    const at=Math.max(player.audioTime()+lead,(when-offset)/1000);
+    const ticket=buffer.live?sampler.schedule(buffer,at):player.schedulePrepared(buffer,{when:at});
     primed=true;
     const start=offset+ticket.startTime*1000;
     tail=start+buffer.duration*1000;
@@ -937,7 +992,7 @@ function startQueue(){
       sync(start);
       if(valid())audioError(token);
     }
-    ticket.finished.then(ok=>{if(ok)sync();else interrupted()},interrupted);
+    ticket.finished?.then(ok=>{if(ok)sync();else interrupted()},interrupted);
     return start;
   }
   async function palace(){
@@ -947,7 +1002,10 @@ function startQueue(){
     let missed=false;
     if(s.guide!=='off'){
       let cue;
-      try{cue=await player.prepareGuide(s.guide,s.rate)}catch{}
+      try{
+        cue=cachedCue||await player.prepareGuide(s.guide,s.rate);
+        if(armed&&cue)cachedCue=cue;
+      }catch{}
       if(!valid())return;
       if(cue&&elapsed()<limit){
         when=schedule(cue);
@@ -971,22 +1029,32 @@ function startQueue(){
         if(!valid())return;
         if(!ready)throw Error('Audio unavailable');
         if(!coldStart)startClock();
+        // Start at once on ordinary native audio. The sampler takes over at
+        // a whole-trial boundary once its rendering thread is ready.
+        openSampler().catch(()=>{armed=false});
       }
       // Limit work and memory independently of N, round length and session
       // length. Enqueue real speech on both sides of long silent intervals.
       while(valid()&&!closed&&needsAudio()){
+        if(sampleAhead()&&now()-lastYield>6){
+          // A short turn for controls, drawing and any cancellation. No
+          // per-voice timers, especially when a page turns invisible.
+          await paceRefill(when-elapsed()>900000?32:0);
+          if(!valid())return;
+          lastYield=now();
+        }
         if(digits){
           if(when>=limit||elapsed()>=limit){finishAtLimit();break}
           // Stereo rows carry up to 18 full words. Yield more often while
           // preparing them so the current spoken trial has room to render.
           const batch=s.numbers.stereo?Math.max(1,Math.floor(6/s.numbers.count)):8;
-          if(digits.p.rows.length&&digits.p.rows.length%batch===0){
+          if(!sampleAhead()&&digits.p.rows.length&&digits.p.rows.length%batch===0){
             await paceRefill(when-elapsed()>10000?40:0);
             if(!valid())return;
           }
           planOneNumber();continue;
         }
-        if(primed&&s.stereo){
+        if(primed&&s.stereo&&!sampleAhead()){
           const ahead=when-elapsed();
           await paceRefill(ahead>12000?160:ahead>4500?85:0);
           if(!valid())return;
@@ -998,13 +1066,13 @@ function startQueue(){
           await palace();continue;
         }
         const entry=plan.ensure(i);
-        const buffer=await (prefetched||player.prepareTrial(entry.trial,parts(s)));
+        const buffer=await (prefetched||(sampleAhead()?sampler.trial(entry.trial):player.prepareTrial(entry.trial,parts(s))));
         prefetched=null;
         if(!valid())return;
         if(!buffer)throw Error('Unable to prepare the next prompt');
         // Give the renderer one trial of headroom before the first sample.
         // A slow or failed speculative render must never block current speech.
-        if(!primed&&buffer.stereo&&i+1<plan.size){
+        if(!primed&&!buffer.live&&buffer.stereo&&i+1<plan.size){
           const next=plan.ensure(i+1);
           prefetched=player.prepareTrial(next.trial,parts(s)).catch(()=>null);
           let wait;
@@ -1148,6 +1216,13 @@ function startPlayback(){
     stereo:session.config.stereo,
     requiresStereo:session.config.stereo||!!session.config.numbers?.stereo,
     androidMedia:session.config.androidMedia,
+    rejoin:()=>{
+      if(run!==session||session.paused)return;
+      // Keep the original trial, including any partially answered trio.
+      // A fresh schedule cannot overlap the generation it replaces.
+      pause();
+      if(run===session&&session.paused&&!session.error)pause();
+    },
     paused:()=>run!==session||session.paused,
     pause:()=>{if(run===session&&!run.paused)pause()},
     resume:()=>{if(run===session&&run.paused)pause()}
@@ -1171,6 +1246,8 @@ function startPlayback(){
         run.live?.sync();
         if(run===session)handler();
       });
+      if(action==='pause')controls.mediaPause=true;
+      if(action==='play')controls.mediaPlay=true;
     }catch{}
   }
   mediaState('playing');
@@ -1252,6 +1329,15 @@ $('app').addEventListener('input',e=>{
 $('options').addEventListener('change',save);
 $('mute').onclick=()=>{$('volume').value=+$('volume').value?0:lastVolume;volume();save()};
 $('preview').onclick=()=>preview();
+$('lock-adapt').onclick=()=>{
+  silence();
+  $('voice').value='recorded';
+  if($('mode').value!=='free')$('readKey').checked=false;
+  if($('guide').value==='device')$('guide').value='heart';
+  if($('cadence').value==='manual')$('cadence').value='after';
+  if($('palaceNumbers').checked&&numberKit)$('pal-speak').checked=true;
+  refresh('voice');save();
+};
 $('quick-flow').onclick=()=>{if($('options').reportValidity()){save();start(true)}};
 $('autoTrials').onclick=()=>{
   customTrials=null;
@@ -1311,6 +1397,13 @@ document.addEventListener('keydown',e=>{
   if(!run||run.paused||run.phase!=='think')return;
   if(e.key==='Enter'){e.preventDefault();advance()}
   if(e.key.toLowerCase()==='r'&&run.config.voice!=='off'){restartAudio();present()}
+});
+// Enter the background with the real device clock reconciled. Never
+// turn a user pause into a resume when the page becomes visible again.
+document.addEventListener('freeze',()=>{
+  if(!run||run.paused)return;
+  run.wasHidden=true;
+  run.live?.sync();
 });
 function resumeView(){
   if(!run||run.paused||document.hidden)return;

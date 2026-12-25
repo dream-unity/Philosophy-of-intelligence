@@ -90,9 +90,9 @@ test('N-back comparisons and repetition limits hold across all number lengths an
 
 // Advance only the audio clock. Page timers and "ended" handlers can all be
 // throttled together when a phone is locked.
-async function session({listening=true,n=11,minutes='open',speech=true,stereo=false,trios=1,rule='any'}={}){
+async function session({listening=true,n=11,minutes='open',speech=true,stereo=false,trios=1,rule='any',android=false}={}){
   const nodes={},events={},actions={},sources=[];
-  let seconds=0,ctx;
+  let seconds=0,ctx,device;
   const values={n,trios,rule,count:1,response:2,probability:35,interference:75,volume:.8,
     rate:'ultra-fast',spacing:'ultra-fast',session:minutes,'number-seconds':1.25};
   const document={
@@ -101,11 +101,24 @@ async function session({listening=true,n=11,minutes='open',speech=true,stereo=fa
       addEventListener(){},reportValidity:()=>true,style:{},classList:{add(){},remove(){},toggle(){}}}
   };
   const link={connect(){},disconnect(){}};
+  const audioSession={
+    type:'auto',state:'active',
+    addEventListener:(name,fn)=>{events.audioFocus=fn},
+    removeEventListener:()=>{events.audioFocus=null}
+  };
+  class HandsetAudio{
+    constructor(){device=this;this.paused=true}
+    play(){this.paused=false;this.onplay?.();return Promise.resolve()}
+    pause(){this.paused=true;this.onpause?.()}
+  }
   class Context{
     constructor(){ctx=this;this.state='running'}
     get currentTime(){return seconds}
     createGain(){return {...link,gain:{}}}
-    createBuffer(channels,size,rate){return {channels,duration:size/rate,getChannelData:()=>({set(){}})}}
+    createMediaStreamDestination(){
+      return {...link,stream:{active:true,getTracks:()=>[],getAudioTracks:()=>[]}};
+    }
+    createBuffer(channels,size,rate){return {channels,duration:size/rate,getChannelData:()=>new Float32Array(size)}}
     createBufferSource(){
       return {...link,start(at){this.at=at;sources.push(this)},stop(){this.cancelled=true}};
     }
@@ -114,12 +127,14 @@ async function session({listening=true,n=11,minutes='open',speech=true,stereo=fa
   const trainer=game.createTrainer({
     document,addEventListener(){},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},
     Date:{now:()=>seconds*1000},Math:{random:()=>.423},AudioContext:Context,
-    navigator:{mediaSession:{setActionHandler:(key,fn)=>actions[key]=fn}},
+    Audio:HandsetAudio,
+    navigator:{audioSession,userAgent:android?'Android':'',mediaSession:{setActionHandler:(key,fn)=>actions[key]=fn}},
     __numberSpeechAudio:audio,__numberSpeechData:data
   });
   trainer.start();
   await new Promise(resolve=>setImmediate(resolve));
-  return {trainer,state:trainer.state,actions,sources,nodes,get context(){return ctx},
+  return {trainer,state:trainer.state,actions,sources,nodes,get context(){return ctx},get device(){return device},
+    focus(state){audioSession.state=state;events.audioFocus?.()},
     visibility(hidden){document.hidden=hidden;events.visibilitychange()},
     advance(t){seconds=t;trainer.live?.sync()}};
 }
@@ -259,4 +274,142 @@ test('Standalone trio trials keep one N-back index, accept each ear once and pro
   assert.equal(state.score.scored,4);
   assert.equal(state.score.omissions,0);
   trainer.stop();
+});
+
+
+test('The native fallback covers a twelve-minute lock with reusable speech and the exact same 11-back history',async()=>{
+  for(const stereo of [false,true]){
+    const opts={android:true,stereo,n:11};
+    const locked=await session(opts),visible=await session(opts);
+    assert.equal(locked.trainer.live.route,'media');
+    locked.visibility(true);
+    const active=locked.sources.filter(src=>!src.cancelled);
+    const reserve=active.filter(src=>src.at>=120);
+    assert.ok(active.at(-1).at>718);
+    assert.ok(active.length<=722);
+    assert.ok(reserve.every(src=>src.buffer.channels===(stereo?2:1)));
+    assert.ok(new Set(reserve.map(src=>src.buffer)).size<reserve.length);
+    for(let i=0;i<active.length-1;i++)assert.ok(active[i].at+active[i].buffer.duration<=active[i+1].at+.0001);
+    for(let i=0;i<=569;i++)visible.advance(i*1.25+.1);
+    locked.advance(569*1.25+.1);
+    assert.equal(locked.state.heard,569);
+    assert.equal(locked.state.trials.length,11);
+    assert.equal(locked.state.current.scored,true);
+    assert.deepEqual(locked.state.trials,visible.state.trials);
+    locked.actions.pause();
+    assert.ok(active.every(src=>src.cancelled));
+    locked.trainer.stop();visible.trainer.stop();
+  }
+});
+
+test('Android output interruption replays an incomplete trio without changing the trial or undoing a real pause',async()=>{
+  const run=await session({stereo:true,android:true,n:1,trios:2,listening:false,rule:'individual'});
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  run.visibility(true);
+  run.advance(.5);
+  const trial=run.state.current;
+  const device=run.device;
+  device.pause();
+  await settle();
+  assert.equal(device.paused,false);
+  assert.equal(run.state.paused,false);
+  assert.equal(run.state.current,trial);
+  assert.equal(run.state.presented,1);
+  assert.equal(run.sources.find(src=>!src.cancelled).at,.5);
+  run.actions.pause();
+  assert.equal(run.state.paused,true);
+  assert.equal(device.paused,true);
+  run.advance(420);run.visibility(false);run.visibility(true);
+  await settle();
+  assert.equal(device.paused,true);
+  assert.equal(run.state.paused,true);
+  assert.equal(run.state.presented,1);
+  run.actions.play();await settle();
+  assert.equal(run.state.paused,false);
+  assert.equal(run.state.current,trial);
+  const next=run.sources.filter(src=>!src.cancelled)[1];
+  run.advance(next.at+next.buffer.duration+.07);
+  const expected=run.state.current;
+  assert.equal(run.state.awaiting,true);
+  run.trainer.answer(expected.laneMatches[0],0);
+  device.pause();await settle();
+  assert.equal(run.state.current,expected);
+  for(const lane of [1,2])run.trainer.answer(expected.laneMatches[lane],lane);
+  assert.equal(run.state.score.correct,3);
+  assert.equal(run.state.score.shown,2);
+  run.trainer.stop();
+  assert.equal(run.actions.play,null);
+});
+
+test('A repeatedly interrupted Android stream moves to direct output only once',async()=>{
+  const run=await session({android:true,stereo:true});
+  run.visibility(true);
+  const device=run.device,trial=run.state.current;
+  for(let i=0;i<2;i++){
+    device.pause();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.equal(run.trainer.live.route,'direct');
+  assert.equal(run.state.paused,false);
+  assert.equal(run.state.current,trial);
+  assert.equal(run.state.presented,1);
+  assert.equal(device.srcObject,null);
+  run.trainer.stop();
+});
+
+
+test('Lost audio focus freezes the game until focus returns and preserves explicit pauses',async()=>{
+  const run=await session({android:true,stereo:true});
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  run.visibility(true);
+  run.advance(.5);
+  const first=run.state.current;
+  run.focus('interrupted');
+  run.device.pause();
+  run.advance(330);
+  assert.equal(run.state.focusLost,true);
+  assert.equal(run.trainer.live.elapsed(),500);
+  assert.equal(run.state.presented,1);
+  run.focus('active');await settle();
+  assert.equal(run.state.focusLost,false);
+  assert.equal(run.state.current,first);
+  assert.equal(run.state.presented,1);
+  assert.equal(run.device.paused,false);
+  run.focus('interrupted');
+  run.actions.pause();
+  run.focus('active');await settle();
+  assert.equal(run.state.paused,true);
+  assert.equal(run.device.paused,true);
+  run.trainer.stop();
+});
+
+test('A stationary Android consumer clock fails over without treating late JS timers as an audio fault',async()=>{
+  const run=await session({android:true,stereo:true,trios:2});
+  run.visibility(true);
+  run.device.currentTime=.1;run.advance(.1);
+  run.device.currentTime=350;run.advance(350);
+  assert.equal(run.trainer.live.route,'media');
+  run.advance(352);assert.equal(run.trainer.live.route,'media');
+  run.advance(354.1);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run.trainer.live.route,'direct');
+  assert.equal(run.state.paused,false);
+  run.trainer.stop();
+});
+
+
+test('Android focus recovery restores the response feedback and the remaining countdown',async()=>{
+  const run=await session({android:true,n:1,stereo:true,listening:false});
+  run.advance(run.sources[1].at+run.sources[1].buffer.duration+.56);
+  assert.equal(run.state.awaiting,true);
+  const previous=run.nodes.feedback.textContent;
+  run.focus('interrupted');
+  assert.equal(run.nodes.feedback.textContent,'WAITING FOR AUDIO');
+  assert.equal(run.nodes.timerbar.style.transition,'none');
+  assert.ok(Math.abs(run.state.remaining-1500)<.001);
+  run.advance(350);
+  run.focus('active');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run.nodes.feedback.textContent,previous);
+  assert.notEqual(run.nodes.timerbar.style.transition,'none');
+  assert.ok(Math.abs(run.state.remaining-1500)<.001);
+  run.trainer.stop();
 });

@@ -361,6 +361,7 @@
       item.output=output;item.hz=hz;item.rate=rate;
       return output;
     }
+    if(request.words)return request.words.map(key=>({key,left:part(key).slice(),right:new Float32Array(0)}));
     let peak=0;
     const mixed=[];
     for(const row of rows){
@@ -448,7 +449,7 @@
     return renderCast(request,localCast);
   }
 
-  async function castRows(trial,config,hz,warm=false){
+  async function castRows(trial,config,hz,warm=false,words=null){
     if(!window.EI_CAST&&!(await castPending))throw Error('Headphone voices failed to load. Reload the game.');
     const packed={};
     const rows=trial.tracks[0].premises.map((_,i)=>trial.tracks.map((track,lane)=>{
@@ -460,7 +461,7 @@
         return id;
       });
     }));
-    const request={id:++castSerial,rows,hz,warm,rate:config.rate,gains:config.laneGains,solo:trial.soloLane};
+    const request={id:++castSerial,rows,hz,warm,words,rate:config.rate,gains:config.laneGains,solo:trial.soloLane};
     const local=()=>renderLocal({...request,packed});
     startCastWorker();
     if(!castWorker)return local();
@@ -519,6 +520,288 @@
       playbackDuration:length/sampleRate,markers,segments,rate:config.rate,generation:token};
   }
 
+  // A live voice sampler. The audio rendering thread follows the device
+  // frame clock even when no page timers, promises or ended events run.
+  // Only a vocabulary and cancellable word onsets cross the boundary.
+  function installWorldsSampler(){
+    class WorldsSampler extends AudioWorkletProcessor{
+      constructor(){
+        super();
+        this.first=this.last=null;
+        this.bank=new Map();
+        this.port.onmessage=({data})=>{
+          if(!data){this.stopped=true;this.first=this.last=null;this.bank.clear();return}
+          if(data.word){this.bank.set(data.id,data.word);return}
+          if(data.drop){this.bank.delete(data.id);return}
+          for(const part of data.parts){
+            part.samples=this.bank.get(part.id);
+            if(part.once)this.bank.delete(part.id);
+          }
+          if(this.last)this.last.next=data;else this.first=data;
+          this.last=data;
+        };
+        this.port.postMessage('ready');
+      }
+      process(inputs,outputs){
+        if(this.stopped)return false;
+        const end=currentFrame+outputs[0][0].length;
+        while(this.first&&this.first.start<end){
+          const event=this.first,parts=event.parts;
+          for(let i=event.cursor;i<parts.length;i++){
+            const part=parts[i];
+            if(part.start>=end)break;
+            if(part.end<=currentFrame){if(i===event.cursor)event.cursor++;continue}
+            const pair=outputs[part.aux],a=pair[0],b=pair[1],samples=part.samples;
+            const from=Math.max(currentFrame,part.start),to=Math.min(end,part.end);
+            const g=part.gain,lane=part.lane;
+            for(let f=from;f<to;f++){
+              const t=f-part.start;
+              let value;
+              if(part.step===1)value=samples[t];
+              else{
+                // Short isolated mono clips use their original storage rate.
+                // Cubic interpolation keeps the very last sample in bounds.
+                const x=t*part.step,k=Math.min(x|0,samples.length-1),u=x-k;
+                const y=samples[k],z=k?samples[k-1]:y;
+                const c=k+1<samples.length?samples[k+1]:y,d=k+2<samples.length?samples[k+2]:c;
+                value=y+.5*u*(c-z+u*(2*z-5*y+4*c-d+u*(3*(y-c)+d-z)));
+              }
+              const v=value*g;
+              if(lane!==2)a[f-currentFrame]+=v;
+              if(lane!==0)b[f-currentFrame]+=v;
+            }
+          }
+          if(this.first.end>end)break;
+          this.first=event.next;
+          if(!this.first)this.last=null;
+          // A notification can wake a throttled page. Playback never waits
+          // for its reply. A suspended page will catch up from audioTime().
+          this.port.postMessage(event.end);
+        }
+        return true;
+      }
+    }
+    registerProcessor('worlds-live-voices',WorldsSampler);
+  }
+
+  const samplerModules=new WeakMap();
+  async function loadSampler(env,ctx){
+    if(!ctx.audioWorklet||!env.AudioWorkletNode)return false;
+    if(!samplerModules.has(ctx)){
+      samplerModules.set(ctx,(async()=>{
+        const source="'use strict';("+installWorldsSampler.toString()+")();";
+        let url;
+        try{
+          url=env.URL.createObjectURL(new env.Blob([source],{type:'text/javascript'}));
+          await ctx.audioWorklet.addModule(url);
+        }catch{
+          // Some mobile file viewers reject blob URLs with a null origin.
+          await ctx.audioWorklet.addModule('data:application/javascript,'+encodeURIComponent(source));
+        }finally{if(url)env.URL.revokeObjectURL(url)}
+        return true;
+      })().catch(()=>false));
+    }
+    return samplerModules.get(ctx);
+  }
+
+  function liveVoices(env,ctx,main,aux,settings,onTick,onError,nativeOnly){
+    const cfg=normaliseSettings(settings),hz=ctx.sampleRate;
+    const words=new Map(),nativeSources=new Set(),nativeGain=new Map();
+    let node=null,closed=false,started=false,serial=0,timeout,fallbackPending;
+    let decoder=ctx;
+    const Offline=env.OfflineAudioContext||env.webkitOfflineAudioContext;
+    if(Offline)try{
+      const offline=new Offline(1,1,SAMPLE_RATE);
+      if(offline.sampleRate===SAMPLE_RATE&&offline.decodeAudioData)decoder=offline;
+    }catch{}
+    const ready=(nativeOnly?Promise.resolve(false):loadSampler(env,ctx)).then(enabled=>{
+      if(!enabled||closed)return;
+      return new Promise(resolve=>{
+        function fallback(){
+          env.clearTimeout(timeout);fallbackPending=null;
+          if(node){node.port.onmessage=null;node.port.postMessage(null);node.disconnect();node=null}
+          resolve();
+        }
+        fallbackPending=fallback;
+        try{
+          node=new env.AudioWorkletNode(ctx,'worlds-live-voices',{numberOfInputs:0,
+            numberOfOutputs:2,outputChannelCount:[2,2]});
+          node.port.onmessage=e=>{
+            if(e.data==='ready'){env.clearTimeout(timeout);fallbackPending=null;resolve()}
+            else if(!closed)onTick();
+          };
+          node.onprocessorerror=()=>{
+            if(closed)return;
+            if(started)onError();else fallback();
+          };
+          node.connect(main,0);node.connect(aux,1);
+          timeout=env.setTimeout(fallback,1800);
+        }catch{fallback()}
+      });
+    });
+    function ensureOpen(){if(closed||ctx.state==='closed')throw Error('Closed audio session')}
+    function cache(key,pcm,rate,once=false){
+      ensureOpen();
+      const word={id:++serial,length:pcm.length,hz:rate,pcm,once};
+      if(!once)words.set(key,word);
+      return word;
+    }
+    function forget(){
+      closed=true;env.clearTimeout(timeout);fallbackPending?.();
+      if(node){node.port.onmessage=null;node.port.postMessage(null);node.disconnect()}
+      for(const source of nativeSources){
+        source.onended=null;try{source.stop()}catch{}source.disconnect();
+      }
+      for(const gain of nativeGain.values())gain.disconnect();
+      nativeSources.clear();nativeGain.clear();words.clear();
+    }
+    function nativePart(part,when){
+      const {word,lane,aux:second,gain}=part;
+      if(!word.buffer){
+        const buffer=ctx.createBuffer(lane===1?1:2,word.length,word.hz);
+        buffer.getChannelData(lane===2?1:0).set(word.pcm);
+        word.buffer=buffer;
+      }
+      const key=second+':'+gain;
+      let level=nativeGain.get(key);
+      if(!level){
+        level=ctx.createGain();level.gain.value=gain;level.connect(second?aux:main);
+        if(nativeGain.size<24)nativeGain.set(key,level);
+      }
+      const source=ctx.createBufferSource();
+      source.buffer=word.buffer;source.connect(level);nativeSources.add(source);
+      source.onended=()=>{
+        source.disconnect();nativeSources.delete(source);
+        if(!nativeGain.has(key))level.disconnect();
+        if(!closed&&nativeSources.size%24===0)onTick();
+      };
+      source.start(when+part.at);
+    }
+    function schedule(prepared,when){
+      ensureOpen();
+      const startTime=Math.max(ctx.currentTime,when),endTime=startTime+prepared.duration;
+      started=true;
+      if(!node){
+        for(const p of prepared.parts)nativePart(p,startTime);
+      }else{
+        const parts=prepared.parts.map(({word,at,gain,lane,aux})=>{
+          if(!word.sent){
+            // Long single-voice runs have many unique sentences. Retain
+            // each only until it plays. Repeated words share one Float32.
+            let pcm=word.pcm;
+            if(word.once){
+              const small=new Int16Array(pcm.length);
+              for(let i=0;i<pcm.length;i++)small[i]=Math.round(Math.max(-1,Math.min(1,pcm[i]))*32767);
+              pcm=small;
+            }
+            node.port.postMessage({id:word.id,word:pcm},word.once?[pcm.buffer]:[]);
+            word.sent=true;
+          }
+          const start=Math.round((startTime+at)*hz);
+          return {id:word.id,once:word.once,start,end:word.hz===hz?start+word.length:Math.round((startTime+at+word.length/word.hz)*hz),
+            step:word.hz/hz,lane,aux,gain:word.once?gain/32767:gain};
+        });
+        parts.sort((a,b)=>a.start-b.start);
+        node.port.postMessage({start:Math.round(startTime*hz),end:Math.round(endTime*hz),cursor:0,parts});
+      }
+      return {startTime,endTime};
+    }
+    function voice(word,at,gain=1,lane=1,aux=0){return {word,at,gain,lane,aux}}
+    async function numeral(digit){
+      const key='digit:'+digit;
+      if(words.has(key))return words.get(key);
+      const clip=await processedClip({type:'number',key:digit},cfg,decoder).catch(()=>processedClip({type:'number',key:digit},cfg,ctx));
+      return cache(key,clip.samples,clip.sampleRate);
+    }
+    async function prepareSentence(p){
+      const descriptor=statementPart(p,0,0);
+      const clip=await processedClip(descriptor,cfg,decoder).catch(()=>processedClip(descriptor,cfg,ctx));
+      return cache('',clip.samples,clip.sampleRate,true);
+    }
+    async function trial(t){
+      await ready;ensureOpen();
+      const parts=[],stereo=!!t.tracks;
+      const rate=stereo?Math.min(hz,48000):decoder.sampleRate;
+      let rows;
+      if(stereo){
+        const vocab=new Set();
+        rows=t.tracks[0].premises.map((_,i)=>t.tracks.map((track,lane)=>{
+          const p=track.premises[i];
+          return ['s'+p.subject,'d'+p.relation,'o'+p.object].map(key=>{
+            const id=lane+':'+key;
+            if(!words.has(id))vocab.add(id);
+            return id;
+          });
+        }));
+        if(vocab.size){
+          const clips=await castRows(t,cfg,rate,false,[...vocab]);
+          for(const clip of clips)cache(clip.key,clip.left,rate);
+        }
+      }
+      let at=0,peak=0;
+      const gains=cfg.laneGains.map((g,i)=>g*[.71,.52,.8][i]);
+      async function addNumber(digit){
+        const word=await numeral(digit);
+        parts.push(voice(word,at,cfg.volume,1,1));at+=word.length/word.hz;
+      }
+      const sentences=stereo?null:await Promise.all(t.premises.map(prepareSentence));
+      for(let i=0;i<(stereo?rows.length:sentences.length);i++){
+        if(i)at+=Math.round(cfg.gap*rate)/rate;
+        if(t.numberPrefixes)await addNumber(t.numberPrefixes[i]);
+        if(stereo){
+          let length=0;
+          const lanes=rows[i].map((ids,lane)=>{
+            let cursor=0;
+            const group=ids.map(id=>{
+              const word=words.get(id);
+              parts.push(voice(word,at+cursor/rate,gains[lane],lane));
+              cursor+=word.length;
+              return word.pcm;
+            });
+            length=Math.max(length,cursor);
+            return group;
+          });
+          // The same whole-trial ceiling as the first native buffer, without
+          // storing hundreds of duplicate stereo mixes on a phone.
+          const index=[0,0,0],offset=[0,0,0],values=[0,0,0];
+          for(let f=0;f<length;f++){
+            for(let lane=0;lane<3;lane++){
+              const clip=lanes[lane][index[lane]];
+              values[lane]=clip?clip[offset[lane]++]*gains[lane]:0;
+              if(clip&&offset[lane]===clip.length){index[lane]++;offset[lane]=0}
+            }
+            peak=Math.max(peak,Math.abs(values[0]+values[1]),Math.abs(values[2]+values[1]));
+          }
+          at+=length/rate;
+        }else{
+          const word=sentences[i];parts.push(voice(word,at));at+=word.length/word.hz;
+        }
+        if(t.numberSuffixes)await addNumber(t.numberSuffixes[i]);
+      }
+      if(peak>.68)for(const part of parts)if(!part.aux)part.gain*=.68/peak;
+      return {live:true,parts,duration:at};
+    }
+    function numbers(values,s,kit){
+      const {audio,data}=kit,rate=data.sampleRate,width=s.stereo?3:1,parts=[];
+      const gap=Math.round(audio.GAPS[s.spacing]*rate/1000);
+      let frame=Math.ceil(audio.LEAD_SECONDS*rate);
+      for(let i=0;i<values.length;i+=width){
+        if(i)frame+=gap;
+        let stop=frame;
+        for(let j=0;j<width;j++){
+          const d=values[i+j],key='palace:'+j+':'+d;
+          const word=words.get(key)||cache(key,s.stereo?audio.decodeLane(data,s.rate,j,d):audio.decodeClip(data,s.rate,d),rate);
+          stop=Math.max(stop,frame+word.length);
+          parts.push(voice(word,frame/rate,s.volume*(s.stereo?s.gains[j]:1),s.stereo?j:1,1));
+        }
+        frame=stop;
+      }
+      return {live:true,parts,duration:(frame+Math.ceil(audio.TAIL_SECONDS*rate))/rate};
+    }
+    return {ready,trial,numbers,schedule,close:forget,get native(){return !node},get started(){return started},
+      get active(){return nativeSources.size}};
+  }
+
   function createPlayer(environment = typeof window !== 'undefined' ? window : globalThis) {
     let digitDecoder = null;
     let context = null, preparation = null, disposed = false, generation = 0, preparationGeneration = 0;
@@ -569,18 +852,55 @@
     // Opt in only for a real training session. Test audio and other games
     // keep their normal mixing behaviour. No microphone or recorder is used.
     let session=null, priorType, streamOutput=null, element=null, bus=null, startingOutput=null;
+    let mediaTrack=null, watchTimer=null, lastClock=null, lastMedia=null, interruptedOutput=false;
+    let audioSession,resuming=null,lastTransportLoss=-Infinity;
     const android=environment.navigator?.userAgentData?.platform==='Android' ||
       /Android/i.test(environment.navigator?.userAgent||'');
     const useMediaOutput=()=>android && session && (!session.stereo || session.androidMedia===true);
+    function stopWatch(){
+      clear(watchTimer);watchTimer=null;
+      lastClock=lastMedia=null;
+    }
+    function watchOutput(){
+      if(watchTimer!=null||!session||session.paused()||!context||context.state==='closed'||
+         (!element&&context.state==='running'))return;
+      // Compare the actual consumer and producer clocks. Never infer a stall
+      // from elapsed wall time, missing timer callbacks or a quiet palace.
+      const owner=session,observed=context,output=element;
+      watchTimer=later(()=>{
+        watchTimer=null;
+        if(session!==owner||context!==observed||owner.paused()||observed.state==='closed')return;
+        if(observed.state!=='running'||interruptedOutput){
+          lastClock=lastMedia=null;
+          resumePlayback();
+        }else if(output&&output===element&&!output.paused&&!startingOutput){
+          const now=observed.currentTime,position=output.currentTime;
+          // Some live streams never expose a media time. Use this check only
+          // after the player has reported a finite, advancing position.
+          if(position>0&&Number.isFinite(position)){
+            if(lastClock!==null&&position===lastMedia&&now-lastClock>=3){
+              directOutput();
+              return;
+            }
+            if(position!==lastMedia){lastMedia=position;lastClock=now}
+          }
+        }
+        if(element||observed.state!=='running')watchOutput();
+      },2000);
+    }
     function disconnectStream() {
+      stopWatch();interruptedOutput=false;
+      if(mediaTrack)mediaTrack.onended=null;
+      if(streamOutput?.stream)streamOutput.stream.oninactive=null;
+      mediaTrack=null;
       const current=element;
       element=null;
       startingOutput?.finish();
       if (current) {
-        current.onpause=current.onplay=current.onerror=null;
+        current.onpause=current.onplay=current.onerror=current.onended=null;
         current.pause(); current.srcObject=null;
       }
-      for (const track of streamOutput?.stream.getTracks() || []) track.stop();
+      for (const track of streamOutput?.stream?.getTracks?.() || []) track.stop();
       streamOutput=null;
     }
     function directOutput() {
@@ -614,41 +934,81 @@
     }
     function attachOutput() {
       if (!context || !session || element) return;
-      // Use one hardware clock by default for headphones. The Android media
-      // bridge is available for phones that require it for lock-screen focus.
+      // Android's media element consumes this live stereo graph. Keep exactly
+      // one output connected, even when the selected device changes.
       if (!useMediaOutput() || !context.createMediaStreamDestination || !environment.Audio) return;
       try {
         const output=element=new environment.Audio();
         streamOutput=context.createMediaStreamDestination();
         stereoChannels(streamOutput);
-        if((session.stereo||session.requiresStereo)&&streamOutput.stream?.getAudioTracks?.()[0]?.getSettings?.()?.channelCount===1){
+        mediaTrack=streamOutput.stream?.getAudioTracks?.()[0];
+        if((session.stereo||session.requiresStereo)&&mediaTrack?.getSettings?.()?.channelCount===1){
           directOutput();return;
         }
         output.playsInline=true;
         output.srcObject=streamOutput.stream;
-        output.onerror=()=>{if (element===output) directOutput()};
-        output.onpause=()=>{if (element===output && output.paused && !session.paused()) session.pause()};
-        output.onplay=()=>{if (element===output && !output.paused && session.paused()) session.resume()};
+        const failed=()=>{if(element===output)directOutput()};
+        output.onerror=output.onended=failed;
+        if(mediaTrack)mediaTrack.onended=failed;
+        streamOutput.stream.oninactive=failed;
+        output.onpause=()=>{
+          if(element!==output||!output.paused||session.paused())return;
+          if(output.error||output.ended||mediaTrack?.readyState==='ended'){failed();return}
+          // A system interruption can stop both clocks without a user action.
+          // A normal media pause always stays paused until an explicit play.
+          if(context.state==='interrupted'||audioSession?.state==='interrupted'){
+            interruptedOutput=true;watchOutput();return;
+          }
+          // Distinguish an explicit headset action from an interruption
+          // of the hidden media transport. Avoid an endless reconnect loop.
+          if(session.mediaPause&&environment.document?.hidden&&session.rejoin){
+            const t=context.currentTime;
+            if(t-lastTransportLoss<4)directOutput();
+            lastTransportLoss=t;
+            session.rejoin();
+          }else session.pause();
+        };
+        output.onplay=()=>{
+          if(element!==output||output.paused||!session.paused())return;
+          if(session.mediaPlay)output.pause();else session.resume();
+        };
         bus.disconnect();
         bus.connect(streamOutput);
-        playOutput();
+        playOutput();watchOutput();
       } catch {directOutput()}
     }
     function beginPlayback(controls) {
-      session=controls;
+      session=controls;lastTransportLoss=-Infinity;
       try {
-        const audio=environment.navigator?.audioSession;
-        if (audio) {priorType=audio.type; audio.type='playback'}
+        audioSession=environment.navigator?.audioSession;
+        if(audioSession){
+          priorType=audioSession.type;
+          audioSession.type='playback';
+          audioSession.addEventListener?.('statechange',recoverFocus);
+        }
       } catch {}
       attachOutput();
     }
-    function pausePlayback() {startingOutput?.finish();element?.pause()}
+    function pausePlayback() {
+      interruptedOutput=false;resuming=null;stopWatch();startingOutput?.finish();element?.pause();
+    }
+    function recoverFocus(){
+      if(session&&!session.paused()&&audioSession?.state==='active')resumePlayback();
+    }
     function resumePlayback() {
       if (!session || session.paused()) return;
-      if (element?.paused) playOutput();
-      if (context && ['suspended','interrupted'].includes(context.state)) {
-        try {context.resume().catch(()=>{})} catch {}
+      if(audioSession?.state!=='interrupted'){
+        if (context && !resuming && ['suspended','interrupted'].includes(context.state)) {
+          try {
+            const pending=resuming=Promise.resolve(context.resume()).catch(()=>{}).finally(()=>{
+              if(resuming===pending)resuming=null;
+            });
+          }catch{}
+        }
+        if (element?.paused&&context?.state!=='interrupted') playOutput();
+        if(!element?.paused)interruptedOutput=false;
       }
+      if(element||context?.state!=='running')watchOutput();
     }
     function requestAmbient() {
       if (session) return;
@@ -662,7 +1022,8 @@
     }
     function prepare() {
       if (!available()) return Promise.resolve(false);
-      if (preparation) return preparation;
+      if (preparation) return startingOutput?
+        Promise.all([preparation,startingOutput.ready]).then(([ready])=>ready):preparation;
       requestAmbient();
       let preparedContext, resume, prepToken;
       try {
@@ -690,11 +1051,15 @@
           applyPremiseVolume(false);
           const observed = context;
           contextListener = () => {
-            if (context !== observed || observed.state === 'running' || (!active.size && !drains.size)) return;
+            if(context!==observed)return;
+            if(observed.state==='running'){
+              if(interruptedOutput)resumePlayback();
+              return;
+            }
             // Interruption pauses the audio clock itself. Keep the scheduled
             // sources intact so a transient focus change cannot skip a trial.
             if (session && observed.state!=='closed') {
-              if (observed.state==='suspended' && !session.paused()) resumePlayback();
+              if (!session.paused()) resumePlayback();
               return;
             }
             const error = new Error('Audio was interrupted. Tap Resume to replay the trial.');
@@ -905,7 +1270,15 @@
       } catch (error) { item.finish(false, error); }
       return ticket;
     }
+    let sampler=null;
+    function openSampler(stereo,settings,onTick,onError,nativeOnly){
+      if(!context||!session||!context.sampleRate||!environment.document)return null;
+      sampler?.close();
+      sampler=liveVoices(environment,context,stereo?stereoGain:premiseGain,bus,settings,onTick,onError,nativeOnly);
+      return sampler;
+    }
     function cancel() {
+      sampler?.close();sampler=null;
       generation++; preparationGeneration++;
       if (abortPreparation) { abortPreparation(); abortPreparation = null; }
       preparation = null;
@@ -985,10 +1358,11 @@
       try { bus?.disconnect(); } catch {}
       bus=null;
       try {
+        audioSession?.removeEventListener?.('statechange',recoverFocus);
         if (session && priorType!==undefined && environment.navigator?.audioSession?.type==='playback')
           environment.navigator.audioSession.type=priorType;
       } catch {}
-      session=null;priorType=undefined;
+      session=null;priorType=undefined;audioSession=undefined;resuming=null;
       const retiring = context; context = null; digitDecoder = null;
       try { stereoGain?.disconnect(); } catch (_) {}
       stereoGain=null;
@@ -1009,7 +1383,7 @@
       premisePeakControl: !!premisePeakControl,
       baseLatency: Number(context?.baseLatency) || 0, outputLatency: Number(context?.outputLatency) || 0,
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
-    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, prepareNumbers, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
+    return { openSampler, beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, prepareNumbers, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
   }
   return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });
