@@ -45,9 +45,28 @@
     const id=i%8*23+j-Number(j>i);
     return ['speech/fast/'+direction+'-'+Math.floor(i/8)+'/'+Math.floor(id/4)+'.bin',id%4];
   }
-  async function getRecording(key){
+  // The screen-off builder can reuse hundreds of sentences per bank.
+  // Ordinary play keeps using the much smaller on-demand packs.
+  const sessionDecoders = new WeakSet();
+  function sessionDecoder(hz) {
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const context = new Offline(1, 1, hz);
+    if (!document.getElementById('speech/small-digits.json')) sessionDecoders.add(context);
+    return context;
+  }
+  async function getRecording(key, context){
     if(window.EI_AUDIO_TEST?.[key])return unpack(window.EI_AUDIO_TEST[key]);
     const [path,slot]=locationFor(key);
+    if(sessionDecoders.has(context)){
+      const [,,bank,pack]=path.split('/');
+      try{
+        const bytes=await readFile('speech/'+bank+'.bin');
+        const view=new DataView(bytes), index=parseInt(pack,10)*4+slot;
+        const start=740+view.getUint32(index*4,true), end=740+view.getUint32(index*4+4,true);
+        if(end<=bytes.byteLength && end>start && view.getUint32(start)===0x4f676753)
+          return bytes.slice(start,end);
+      }catch{} // Fall back to a small pack if a bank couldn't be downloaded.
+    }
     const encoded=new TextDecoder().decode(await readFile(path)).split('\n')[slot];
     if(!encoded?.startsWith('T2dnUw'))throw Error('Invalid recording');
     return unpack(encoded);
@@ -120,7 +139,7 @@
     if (cache.has(cacheKey)) {
       const found = cache.get(cacheKey); cache.delete(cacheKey); cache.set(cacheKey, found); return found;
     }
-    const recording = await (number ? numberRecording(key) : getRecording(key));
+    const recording = await (number ? numberRecording(key) : getRecording(key, context));
     const pending = new Promise((resolve, reject) => {
       let settled = false;
       const timeout = setTimeout(() => finish(null, new Error('Relational audio decoding timed out. Tap Resume to retry.')), DECODE_TIMEOUT_MS);
@@ -306,6 +325,11 @@
     return combine(parts, config, decoderContext);
   }
 
+  async function guideSamples(voice, rate, decoder) {
+    const bytes=await readFile(voice==='emma'?'audio/palace-emma.mp3':'audio/palace-heart.mp3');
+    const buffer=await decoder.decodeAudioData(bytes.slice(0));
+    return stretch(monoSamples(buffer), buffer.sampleRate, rate);
+  }
   function createPlayer(environment = typeof window !== 'undefined' ? window : globalThis) {
     let context = null, preparation = null, disposed = false, generation = 0, preparationGeneration = 0;
     let nextId = 0, abortPreparation = null, contextListener = null;
@@ -583,12 +607,9 @@
       const token = generation;
       if (!await prepare() || token !== generation) return false;
       const decoder = context;
-      const bytes=await readFile(voice==='emma'?'audio/palace-emma.mp3':'audio/palace-heart.mp3');
-      const buffer=await decoder.decodeAudioData(bytes.slice(0));
-      if (token !== generation) return false;
-      const samples = await stretch(monoSamples(buffer), buffer.sampleRate, rate);
+      const samples = await guideSamples(voice, rate, decoder);
       if(token!==generation)return false;
-      const cue = decoder.createBuffer(1, samples.length, buffer.sampleRate);
+      const cue = decoder.createBuffer(1, samples.length, decoder.sampleRate);
       cue.getChannelData(0).set(samples);
       const ticket = schedulePrepared({buffer:cue, duration:cue.duration, sampleRate:cue.sampleRate,
         generation:token, markers:[]});
@@ -615,7 +636,8 @@
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
     return { prepare, prepareTrial, schedulePrepared, playTrial, playGuide, chime, drainOutput, audioTime, getState, setPremiseVolume, cancel, release, dispose, available };
   }
-  return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
+  return Object.freeze({ sessionDecoder, guideSamples, premiseBoostGain, encoderBytes:()=>readFile('mp3-encoder.wasm'),
+    preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });
 });
 

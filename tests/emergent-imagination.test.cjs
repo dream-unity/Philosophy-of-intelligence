@@ -156,3 +156,65 @@ test('Every word and rule for both narrators is individually available',()=>{
   }
   assert.equal(count,468);
 });
+
+function screenOffGame() {
+  // Exercise the real mono MP3 encoder and timeline with known clip lengths.
+  // Real recorded audio is decoded by the browser in the full game.
+  const env=vm.createContext({crypto:webcrypto,Blob,performance,setTimeout,DOMException,
+    OfflineAudioContext:class {}, __relationalSpeech:{
+      sessionDecoder:()=>({}), premiseBoostGain:v=>v,
+      encoderBytes:()=>fs.readFileSync(path.join(root,'mp3-encoder.wasm')),
+      guideSamples:async()=>new Float32Array(16000),
+      buildTrialSequence:async()=>({sampleRate:16000,samples:new Float32Array(8000),segments:[]})
+    }});
+  env.window=env;
+  for(const file of ['relations.js','davinci.js','lock-session.js'])
+    vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),env,{filename:file});
+  return env.CrossDomainTrack;
+}
+const screenSettings={n:11,trialsPerRound:110,count:1,directions:4,mode:'free',carry:true,probability:60,
+  volume:80,voice:'recorded',rate:1,cadence:'after',interval:0,duration:2,loci:1,guide:'heart'};
+
+test('One MP3 covers all 110 trials, the entire palace and carry into the next round',async()=>{
+  const game=screenOffGame(), updates=[];
+  const {events,file,duration,total}=await game.build(screenSettings,{},new AbortController().signal,x=>updates.push(x));
+  assert.equal(duration,120);
+  assert.equal(total,118);
+  assert.equal(events[109].number,110);
+  assert.equal(events[109].speechEnd,55);
+  assert.equal(game.eventAt(events,55).loci,true);
+  assert.equal(events[110].speechEnd,56);
+  assert.equal(game.eventAt(events,115.99).end,116);
+  const next=game.eventAt(events,116);
+  assert.equal(next.round,2);
+  assert.equal(next.number,1);
+  assert.equal(next.entry.target,events[99].entry.trial);
+  assert.equal(updates.at(-1),1);
+  assert.equal(file.type,'audio/mpeg');
+  assert.ok(Math.abs(file.size/5000-duration)<.15);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  // Each MPEG-2 Layer III frame at 40 kbps, 16 kHz is exactly 180 bytes.
+  assert.equal(bytes.length%180,0);
+  for(let offset=0;offset<bytes.length;offset+=180) {
+    assert.equal(bytes[offset],255);
+    assert.equal(bytes[offset+1]&254,242);
+    assert.equal(bytes[offset+2]&252,88);
+  }
+});
+
+test('Screen-off timing uses the selected clock, stops at the time limit and respects cancellation',async()=>{
+  const game=screenOffGame();
+  for(const [cadence,second] of [['after',5.5],['starts',5]]) {
+    const opts={...screenSettings,cadence,interval:5,duration:1,guide:'off',trialsPerRound:999999};
+    const {events,duration}=await game.build(opts,{},new AbortController().signal,()=>{});
+    assert.equal(events[1].start,second);
+    assert.equal(events.at(-1).end,60);
+    assert.equal(duration,60);
+    assert.ok(!events.some(x=>x.loci));
+  }
+  const abort=new AbortController();
+  abort.abort();
+  await assert.rejects(game.build(screenSettings,{},abort.signal,()=>{}),{name:'AbortError'});
+  for(const patch of [{voice:'device'},{voice:'off'},{guide:'device'},{mode:'key',readKey:true},{volume:0},{cadence:'manual'}])
+    assert.ok(game.requirement({...screenSettings,...patch}));
+});

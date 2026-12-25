@@ -8,12 +8,13 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=rounds1">
+<link rel="stylesheet" href="worlds.css?v=lock1">
   <script defer src="relations.js?v=rounds1"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
-  <script defer src="speech.js?v=fast2"></script>
+  <script defer src="speech.js?v=lock1"></script>
   <script defer src="davinci.js?v=rounds1"></script>
-  <script defer src="cross-domain.js?v=offline1"></script>
+  <script defer src="lock-session.js?v=lock1"></script>
+  <script defer src="cross-domain.js?v=lock1"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -49,7 +50,7 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.html" download="Cross-domain-Worlds.html" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play" title="Download offline game with audio · HTML · 35.6 MB">
+    <a class="download-game" href="Cross-domain-Worlds.html?v=lock1" download="Cross-domain-Worlds.html" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play" title="Download offline game with audio · HTML · 35.8 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download
     </a>
     <details>
@@ -57,7 +58,7 @@
       <div class="download-panel">
         <p>Download saves the game and its recordings in one HTML file. Open it in a browser to play offline.</p>
         <p>If your app previews the file, save the ZIP and extract it first. You can also copy the ZIP link into a browser.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>25.3 MB</span></a>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=lock1" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>25.4 MB</span></a>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
         <input id="download-url" aria-label="ZIP download link" readonly hidden>
@@ -75,6 +76,13 @@
     <p class="lead">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
     <form id="options" class="panel stack">
       <div class="quick-start"><span id="short" class="small"></span><button class="primary" type="submit">Start session</button></div>
+      <div class="lock-option">
+        <button type="button" id="prepare-lock" aria-describedby="lock-help">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+          Play with screen locked
+        </button>
+        <small id="lock-help" role="status"></small>
+      </div>
       <button id="quick-flow" type="button" hidden>Play continuously · skip the thinking pause</button>
       <div class="grid3">
         <div class="field"><label for="n">N-back level</label><select id="n"></select></div>
@@ -151,13 +159,33 @@
     </form>
     <aside class="panel">
       <details id="history"><summary>Training history</summary><div id="recents"></div></details>
-      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html" target="_blank" rel="noopener">Voice credits ↗</a></p>
+      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html" target="_blank" rel="noopener">Voice credits ↗</a> · <a href="encoder-credits.txt" target="_blank" rel="noopener">MP3 credits ↗</a></p>
     </aside>
   </section>
   <section id="playing" hidden>
     <nav class="session-nav"><button class="small-btn" data-do="back">‹ Back to settings</button><span class="small" id="sessionTime"></span></nav>
     <div id="trial"></div>
     <div id="live"></div>
+  </section>
+  <section id="lock-panel" hidden aria-labelledby="lock-title">
+    <nav class="session-nav"><button class="small-btn" type="button" data-do="back" id="lock-back">‹ Back to settings</button><span class="overline">Screen-off play</span></nav>
+    <h1 id="lock-title">Cross-domain <em>Worlds</em></h1>
+    <p class="lead" id="lock-settings"></p>
+    <div class="panel stack">
+      <p role="status" id="lock-status"></p>
+      <progress id="lock-build" aria-label="Preparing session" max="1" value="0"></progress>
+      <button class="primary" type="button" id="play-lock" hidden>Play session</button>
+      <audio id="lock-audio" aria-label="Full training session" preload="auto" controls playsinline hidden></audio>
+      <div id="lock-stage" hidden>
+        <div class="meta-row"><strong class="level-tag" id="lock-label"></strong><span class="small" id="lock-remaining"></span></div>
+        <div class="challenge-card"><p class="challenge-core" id="lock-lines"></p><p class="challenge-extra" id="lock-caption"></p></div>
+      </div>
+      <div class="lock-export" hidden>
+        <a id="save-lock" download="Cross-domain-Worlds.mp3">Save session MP3</a>
+        <button type="button" class="small-btn" id="share-lock" hidden>Share MP3</button>
+        <small>If your browser pauses when locked, open this file in your music player. Playback outside the game won’t update training history.</small>
+      </div>
+    </div>
   </section>
   <section id="done" hidden></section>
 </main>
