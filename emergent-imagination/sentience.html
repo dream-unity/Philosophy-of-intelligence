@@ -128,7 +128,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <body>
 <main id="trainer" class="container">
 <header>
-  <a id="back-to-menu" class="back" href="cross-domain.html?v=velvet1" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
+  <a id="back-to-menu" class="back" href="cross-domain.html?v=resume4" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
   <span class="brand">Dream Unity</span>
 </header>
 <div class="heading">
@@ -628,7 +628,7 @@ Creative Commons Notice
 
      Creative Commons may be contacted at http://creativecommons.org/
 </pre></details></footer>
-<script src="live-media.js?v=player3"></script>
+<script src="live-media.js?v=resume4"></script>
 <script src="speech/sentience-numbers.js?v=1"></script>
 <script src="speech/trio-left.js?v=1"></script>
 <script src="speech/trio-centre.js?v=velvet1"></script>
@@ -1174,6 +1174,8 @@ Creative Commons Notice
     let audioSession,lastMedia=null,lastClock=0;
     let sampledTime=null,sampledAt=0;
     const lostFocus=()=>ctx?.state==='interrupted'||audioSession?.state==='interrupted';
+    // On unlock the document is already visible before its first sync.
+    const hiddenTransport=()=>actions.includes('pause')&&(env.document.hidden||callbacks.wasHidden());
     function focusChanged(){
       if(paused||closed||!ctx)return;
       if(lostFocus())callbacks.rejoin(true);
@@ -1182,8 +1184,14 @@ Creative Commons Notice
     // An Android media player can remain nominally playing even when its
     // consumer clock has stopped. Do not infer a fault from elapsed wall
     // time, silence, deferred timers or an unsupported live-stream clock.
-    function healthy(){
+    function healthy(pausing){
       if(lostFocus()){callbacks.rejoin(true);return false}
+      // A frozen page can miss the element's pause event while the
+      // producer keeps rendering. Check the sink before consuming rows.
+      if(element?.paused&&!gate&&hiddenTransport()){
+        if(!pausing)mediaPaused();
+        return false;
+      }
       const wall=env.Date.now();
       if(sampledTime!==ctx.currentTime){
         sampledAt=wall;sampledTime=ctx.currentTime;
@@ -1208,13 +1216,13 @@ Creative Commons Notice
     function mediaPaused(){
       if(!element?.paused||closed||paused||gate)return;
       if(lostFocus()){callbacks.rejoin(true);return}
-      if(env.document.hidden&&actions.includes('pause')){
+      if(hiddenTransport()){
         // A stream which immediately pauses again is no longer a viable
         // destination. Fall back to the same stereo bus on the device.
         const at=ctx.currentTime;
         if(at-lastInterruption<4)direct();
         lastInterruption=at;
-        callbacks.rejoin();
+        callbacks.rejoin(false,false,sampledTime);
       }else callbacks.pause();
     }
     function direct(){
@@ -1415,6 +1423,7 @@ Creative Commons Notice
       get ctx(){return ctx},get bus(){return bus},get player(){return player},
       get failed(){return !!player&&!usePlayer},
       get currentTime(){
+        if(!player&&element?.paused&&!gate&&sampledTime!==null&&hiddenTransport())return sampledTime;
         if(!player)return ctx?.currentTime||0;
         lastMedia=Math.max(lastMedia||0,player.time()||0);
         return lastMedia;
@@ -1627,6 +1636,7 @@ Creative Commons Notice
       const padding=Math.ceil(speechApi.LEAD_SECONDS*data.sampleRate)+Math.ceil(speechApi.TAIL_SECONDS*data.sampleRate)+
         (s.count-1)*Math.round(data.sampleRate*speechApi.GAPS[s.spacing]/1000);
       const createOutput=()=>numberOutput(environment,{
+        wasHidden:()=>hidden,
         pause:()=>{if(!paused)pause()},resume:()=>{if(paused)pause()},
         stop:()=>stop(),failure:fail,tick:sync,answer,rejoin,restoreFocus
       });
@@ -1824,7 +1834,7 @@ Creative Commons Notice
         if(!output.player){
           if(output.ctx.state==='closed'){fail();return}
           if(output.ctx.state!=='running'){output.recover();return}
-          if(!output.healthy())return;
+          if(!output.healthy(pausing))return;
         }
         const t=time();
         clear(wake);wake=null;
@@ -1892,9 +1902,11 @@ Creative Commons Notice
       // An interrupted audio route is not an explicit pause. Keep the
       // same history, seed, pending answers and remaining response time.
       // Retry the current unfinished utterance from its first sample.
-      function rejoin(waitForFocus=false,replaceDevice=false){
+      function rejoin(waitForFocus=false,replaceDevice=false,lastPlaying=null){
         if(closed||paused||pausing||starting||origin===null)return;
-        frozen=time();origin=null;
+        // A disconnected stream can leave the producer minutes ahead.
+        // Retain the last confirmed response window and trial position.
+        frozen=lastPlaying===null?time():Math.max(0,lastPlaying-origin);origin=null;
         disarm();
         if(rows.length)rows.length=1;
         if(waitForFocus){

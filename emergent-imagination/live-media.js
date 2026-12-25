@@ -263,8 +263,9 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
   const workerMedia=!!(env.MediaSource.canConstructInDedicatedWorker&&'srcObject' in audio);
   let priorType;
   let worker,url,main,closed=false,failed=false,playing=false,attached=false;
-  let parts=[],until=0,final=false,observed=0,lastChange=0,firstFeed=0;
-  let timer,unsafe=false,interrupted=false,lastRetry=0,partialFailure=null;
+  let parts=[],until=0,final=false,observed=0,lastChange=0,firstFeed=false;
+  let timer,unsafe=false,interrupted=false,lastRetry=-Infinity,partialFailure=null;
+  let wasHidden=!!env.document?.hidden;
   const now=()=>env.performance.now();
   const time=()=>closed?observed:Math.max(observed,audio.currentTime||0);
   function buffered(){
@@ -287,6 +288,7 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     if(closed)return;
     observed=time();closed=true;
     env.clearInterval(timer);
+    env.document?.removeEventListener?.('visibilitychange',visibility);
     try{
       nav.audioSession?.removeEventListener?.('statechange',focus);
       if(priorType!==undefined&&nav.audioSession?.type==='playback')nav.audioSession.type=priorType;
@@ -307,15 +309,39 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     })}catch(error){fail(error)}
   }
   function focus(){
-    if(closed)return;
+    if(closed||failed)return;
     if(nav.audioSession?.state==='interrupted'){interrupted=true;return}
-    if(interrupted&&nav.audioSession?.state==='active'){
-      interrupted=false;lastChange=now();play();
+    // An interrupted session can become inactive until we request playback.
+    // Waiting for 'active' in that state would leave a paused player stranded.
+    if(interrupted){
+      interrupted=false;lastChange=now();unsafe=false;
+      if(!audio.ended&&(audio.paused||!playing))play();
     }
+  }
+  function mediaPaused(){
+    if(closed||failed||audio.ended||!audio.paused)return;
+    if(nav.audioSession?.state==='interrupted'){interrupted=true;return}
+    if(interrupted){focus();return}
+    // In-game and Media Session Pause close this player. Only treat a
+    // hidden native pause as a route loss when those controls are separate.
+    if(!(env.document?.hidden||wasHidden)||!canRecoverPause()){onPause?.();return}
+    const stamp=now();
+    if(stamp-lastRetry<8000){
+      // Repeated failures need a new route at the last played frame.
+      // The game owns that retry and its bounded fallback to Web Audio.
+      fail(Error('Background media repeatedly paused'));
+      return;
+    }
+    lastRetry=lastChange=stamp;unsafe=false;play();
+  }
+  function visibility(){
+    // Unlock may be the first opportunity to notice a missed pause.
+    check();
+    wasHidden=!!env.document?.hidden;
   }
   function check(){
     if(closed||failed||!firstFeed)return;
-    if(interrupted&&nav.audioSession?.state==='active')focus();
+    if(interrupted||nav.audioSession?.state==='interrupted')focus();
     const t=time(),stamp=now(),ahead=buffered()-t;
     if(t!==observed||interrupted){
       observed=t;lastChange=stamp;unsafe=false;
@@ -325,6 +351,10 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     if(interrupted)return;
     if(partialFailure&&ahead<2){fail(partialFailure);return}
     if(!playing&&stamp-lastChange>15000){fail(Error('Media startup stalled'));return}
+    // A suspended page can miss the element's pause event altogether.
+    if(playing&&audio.paused&&!audio.ended&&(env.document?.hidden||wasHidden)&&canRecoverPause()){
+      mediaPaused();return;
+    }
     if(playing&&!audio.ended&&!audio.paused&&stamp-lastChange>4500){
       if(ahead<.1&&until/48000-t<2.1&&!final)return;
       if(!unsafe){
@@ -344,15 +374,7 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     audio.onended=()=>{if(final)tick();else fail(Error('Early end of playback'))};
     audio.onplaying=()=>{if(!playing)lastChange=now();playing=true;tick()};
     audio.ontimeupdate=tick;
-    audio.onpause=()=>{
-      if(closed||audio.ended||!audio.paused||failed)return;
-      if(nav.audioSession?.state==='interrupted'){interrupted=true;return}
-      // A deliberate pause (including the media-session button) closes
-      // this generation. Retry a stray hidden interruption just once.
-      if(env.document.hidden&&canRecoverPause()&&(!lastRetry||now()-lastRetry>8000)){
-        lastRetry=now();lastChange=lastRetry;play();
-      }else onPause?.();
-    };
+    audio.onpause=mediaPaused;
     try{
       if(nav.audioSession&&nav.audioSession.type!=='playback'){
         priorType=nav.audioSession.type;nav.audioSession.type='playback';
@@ -382,6 +404,7 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
       audio.src=url;attached=true;play();
     }
     worker.postMessage({channels,workerMedia,type:mime});
+    env.document?.addEventListener?.('visibilitychange',visibility);
     timer=env.setInterval(check,1800);
   }catch{close();return null}
   function push(key,pcm,hz,at,gain=1,lane=1,limit=false){
@@ -400,7 +423,7 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     const next=Math.max(until,Math.round(seconds*48000));
     if(!parts.length&&next===until&&!last)return;
     parts.sort((a,b)=>a.start-b.start);
-    if(!firstFeed&&next>0)firstFeed=lastChange=now();
+    if(!firstFeed&&next>0){firstFeed=true;lastChange=now()}
     until=next;final=last;
     worker.postMessage({parts,until,final});
     parts=[];
