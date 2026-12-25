@@ -71,7 +71,7 @@
       <div class="download-panel">
         <p>The ZIP includes Cross-domain Worlds, Sentience n-back and their recorded voices. Extract it and open Cross-domain-Worlds.html in your browser to play either game offline.</p>
         <a id="game-zip" href="Cross-domain-Worlds.zip?v=resume4" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.1 MB</span></a>
-        <a href="Cross-domain-Worlds.html?v=resume4" download="Cross-domain-Worlds.html" target="_blank" rel="noopener">Download HTML <span>47.1 MB</span></a>
+        <a id="game-html" href="Cross-domain-Worlds.html?v=resume4" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.1 MB</span></a>
         <p>If your app previews the HTML or blocks the download, use the ZIP or copy its link into a browser.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
@@ -278,6 +278,57 @@
   const group=document.querySelector('.downloads'), menu=group.querySelector('details');
   const url=document.getElementById('game-zip').href, field=document.getElementById('download-url');
   const share=document.getElementById('share-game'), status=document.getElementById('download-status');
+  // Some in-app browsers preview a large HTML link or give no indication
+  // that it is loading. Fetch only on request, then offer a local Save link
+  // so a browser requiring a fresh tap never has to download it twice.
+  const html=document.getElementById('game-html'),label=html.querySelector('b');
+  const original=html.href;
+  let request,local,expiry;
+  function release(){
+    clearTimeout(expiry);
+    request?.abort();request=null;
+    if(local)URL.revokeObjectURL(local);
+    local=null;
+    html.href=original;html.target='_blank';
+    html.removeAttribute('aria-busy');
+    label.textContent='Download HTML';
+    status.textContent='';
+  }
+  if(window.fetch&&window.AbortController&&window.URL?.createObjectURL&&window.Blob?.prototype.text){
+    html.addEventListener('click',async event=>{
+      if(local||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+      event.preventDefault();
+      if(request)return;
+      const task=request=new AbortController();
+      const limit=setTimeout(()=>task.abort(),180000);
+      html.setAttribute('aria-busy','true');
+      label.textContent='Preparing HTML…';
+      status.textContent='Loading the game and all voices. Keep this page open.';
+      try{
+        const response=await fetch(original,{mode:'same-origin',signal:task.signal});
+        if(!response.ok)throw Error('Offline game unavailable');
+        const file=await response.blob();
+        if(!file.type.startsWith('text/html')||
+            !(await file.slice(0,512).text()).includes('Cross-domain Worlds · Offline')||
+            !(await file.slice(-128).text()).trimEnd().endsWith('</html>'))throw Error('Incomplete offline game');
+        if(request!==task)return;
+        local=URL.createObjectURL(file);
+        html.href=local;html.removeAttribute('target');
+        label.textContent='Save HTML';
+        status.textContent='File ready. If the download didn’t start, tap Save HTML.';
+        expiry=setTimeout(release,180000);
+        html.click();
+      }catch{
+        if(request!==task)return;
+        label.textContent='Retry HTML';
+        status.textContent='Couldn’t load the full game. Retry or download the ZIP with the same HTML inside.';
+      }finally{
+        clearTimeout(limit);
+        if(request===task){request=null;html.removeAttribute('aria-busy')}
+      }
+    });
+    window.addEventListener('pagehide',release);
+  }
   function showLink(){
     field.value=url;field.hidden=false;field.focus();field.select();
     status.textContent='Select and copy the link above.';
