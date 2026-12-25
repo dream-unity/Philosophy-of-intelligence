@@ -51,7 +51,8 @@
     if(!encoded?.startsWith('T2dnUw'))throw Error('Invalid recording');
     return unpack(encoded);
   }
-  function preload(trial){
+  function preload(trial,settings){
+    if(trial.tracks&&settings)castRows(trial,normaliseSettings(settings),SAMPLE_RATE,true).catch(()=>{});
     if(!trial.tracks)for(const p of trial.premises){
       const key=p.subject+'|'+p.relation+'|'+p.object;
       if(!window.EI_AUDIO_TEST?.[key])readFile(locationFor(key)[0],'low').catch(()=>{});
@@ -310,7 +311,6 @@
   // PCM needs neither network requests nor device TTS during headphone play.
   // The cast downloads independently so classic sessions can start immediately.
   // The offline version already has all of the audio before these functions run.
-  const voiceCache = new Map();
   const castTag=typeof document!=='undefined'&&document.getElementById('headphone-cast');
   let castPending=null;
   if(castTag&&!window.EI_CAST&&castTag.addEventListener) {
@@ -323,58 +323,173 @@
       else window.addEventListener('load',finish,{once:true});
     });
   }
-  function castPart(lane, key, hz){
-    const id=lane+':'+key+'@'+hz;
-    if(voiceCache.has(id))return voiceCache.get(id);
-    const packed=window.EI_CAST?.[lane]?.[key];
-    if(!packed)throw Error('Headphone voice unavailable. Reload the game.');
-    const data=new DataView(unpack(packed)), count=data.byteLength/2;
-    const pcm=new Float32Array(count);
-    for(let i=0;i<count;i++)pcm[i]=data.getInt16(i*2,true)/32768;
-    let samples=pcm;
-    if(hz!==SAMPLE_RATE){
-      // Some devices require a native 44.1 or 48 kHz context.
-      samples=new Float32Array(Math.round(count*hz/SAMPLE_RATE));
-      for(let i=0;i<samples.length;i++){
-        const pos=i*SAMPLE_RATE/hz, j=Math.floor(pos);
-        samples[i]=pcm[j]+(pos-j)*(pcm[Math.min(count-1,j+1)]-pcm[j]);
+  // The cast has just 192 distinct readings. Cache each at the selected
+  // tempo instead of running a fresh pitch search on nine complete sentences
+  // on every trial. Each reading retains its own attack and final consonant.
+  // This same function runs in the worker and in the no-worker path.
+  function renderCast(request, cache) {
+    const {rows, rate, hz, gains, solo, packed, warm} = request;
+    function part(id) {
+      let item=cache.get(id);
+      if(!item){
+        item={encoded:packed[id]};cache.set(id,item);
+      }
+      if(item.rate===rate&&(item.hz===hz||(warm&&hz===22050)))return item.output;
+      let input;
+      if(item.rate===rate&&item.hz===22050)input=item.output; // warmed before the device opened
+      else{
+        const raw=atob(item.encoded), pcm=new Float32Array(raw.length/2);
+        for(let j=0;j<pcm.length;j++){
+          const sample=raw.charCodeAt(2*j)|raw.charCodeAt(2*j+1)<<8;
+          pcm[j]=(sample<<16>>16)/32768;
+        }
+        input=rate===1?pcm:timeStretch(pcm,22050,rate);
+      }
+      let output=input;
+      if(hz!==22050){
+        // Convert once before the first use, outside the live audio graph.
+        // Cubic interpolation preserves quiet high-frequency consonants.
+        output=new Float32Array(Math.round(input.length*hz/22050));
+        const last=input.length-1;
+        for(let i=0;i<output.length;i++){
+          const pos=i*22050/hz,j=pos|0,x=pos-j;
+          const b=input[j],a=j?input[j-1]:b,c=j<last?input[j+1]:b,d=j+1<last?input[j+2]:c;
+          output[i]=b+.5*x*(c-a+x*(2*a-5*b+4*c-d+x*(3*(b-c)+d-a)));
+        }
+      }
+      // Only retain one tempo and sample rate for each vocabulary item.
+      item.output=output;item.hz=hz;item.rate=rate;
+      return output;
+    }
+    let peak=0;
+    const mixed=[];
+    for(const row of rows){
+      const tracks=row.map(ids=>ids.map(part));
+      if(warm)continue;
+      const length=Math.max(...tracks.map(t=>t[0].length+t[1].length+t[2].length));
+      const left=new Float32Array(length),right=new Float32Array(length);
+      // Render every lane from the very same frame. Never advance to
+      // the next premise until the longest of the three voices is complete.
+      for(let lane=0;lane<3;lane++){
+        if(solo!=null&&lane!==solo)continue;
+        const gain=[.71,.52,.8][lane]*gains[lane];
+        let at=0;
+        for(const clip of tracks[lane]){
+          for(let i=0;i<clip.length;i++,at++){
+            const v=gain*clip[i];
+            if(lane!==2)left[at]+=v;
+            if(lane!==0)right[at]+=v;
+          }
+        }
+      }
+      for(let j=0;j<length;j++)peak=Math.max(peak,Math.abs(left[j]),Math.abs(right[j]));
+      mixed.push({left,right});
+    }
+    // One constant attenuation for the whole trial. No gain gating or
+    // compression between syllables, even at maximum per-voice settings.
+    if(peak>.68){
+      const scale=.68/peak;
+      for(const {left,right} of mixed){
+        for(let j=0;j<left.length;j++){left[j]*=scale;right[j]*=scale}
       }
     }
-    if(voiceCache.size>=384)voiceCache.clear();
-    voiceCache.set(id,samples);
-    return samples;
-  }
-  // Front and final letter readings come from their natural positions
-  // in complete spoken sentences. Join them with the speaker's own phrase.
-  // Change speed only for the finished sentence and only at the user's rate.
-  function castLine(p,lane,config,hz) {
-    statementPart(p,0,0);
-    const start=castPart(lane,'s'+p.subject,hz);
-    const middle=castPart(lane,'d'+p.relation,hz);
-    const end=castPart(lane,'o'+p.object,hz);
-    const line=new Float32Array(start.length+middle.length+end.length);
-    line.set(start);
-    line.set(middle,start.length);
-    line.set(end,start.length+middle.length);
-    return stretch(line,hz,config.rate);
+    return mixed;
   }
 
-  // One stereo buffer and one marker per premise, including any leading
-  // and trailing digits. Keep both ears on the same sample clock.
-  async function stereoBuffers(trial,config,decoder,token,sampleRate=decoder.sampleRate) {
-    if(!window.EI_CAST && !(await castPending))throw Error('Headphone voices failed to load. Reload the game.');
-    const digit=key=>key?processedClip({type:'number',key},config,decoder):null;
-    const rows=await Promise.all(trial.tracks[0].premises.map(async(_,i)=>{
-      const [prefix,voices,suffix]=await Promise.all([
-        digit(trial.numberPrefixes?.[i]),
-        Promise.all(trial.tracks.map((t,lane)=>castLine(t.premises[i],lane,config,sampleRate))),
-        digit(trial.numberSuffixes?.[i])
-      ]);
-      // No lane has a delay or a separate clock. Wait for the longest
-      // natural ending before the next group or number cue can begin.
-      return {voices,prefix:prefix?.samples,suffix:suffix?.samples,
-        size:Math.max(...voices.map(x=>x.length))};
+  const localCast=new Map(), sentParts=new Set(), castJobs=new Map();
+  let castWorker,castSerial=0;
+  function fallbackCast(){
+    castWorker?.terminate();castWorker=null;sentParts.clear();
+    for(const finish of castJobs.values())finish();
+    castJobs.clear();
+  }
+  function startCastWorker(){
+    if(castWorker!==undefined||typeof Worker==='undefined')return;
+    let url;
+    try{
+      const code=timeStretch.toString()+'\n'+renderCast.toString()+'\n'+
+        'const cache=new Map();onmessage=({data})=>{'+
+        'const mixed=renderCast(data,cache);'+
+        'postMessage({id:data.id,mixed},mixed.flatMap(r=>[r.left.buffer,r.right.buffer]))};';
+      url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+      castWorker=new Worker(url);
+      castWorker.onerror=castWorker.onmessageerror=event=>{event.preventDefault?.();fallbackCast()};
+      castWorker.onmessage=({data})=>{
+        const finish=castJobs.get(data.id);
+        if(finish){castJobs.delete(data.id);finish(data.mixed)}
+      };
+    }catch{castWorker=null}
+    finally{if(url)URL.revokeObjectURL(url)}
+  }
+
+  async function renderLocal(request){
+    // A restricted browser can reject blob workers. Prepare missing readings
+    // in short turns there, so a cold cache cannot block playback controls for
+    // the full duration of a nine-line pitch search. No per-word timers.
+    if(typeof MessageChannel!=='undefined'&&typeof performance!=='undefined'){
+      let channel;
+      try{channel=new MessageChannel()}catch{}
+      if(channel)try{
+        let since=performance.now();
+        for(const id of Object.keys(request.packed)){
+          const prior=localCast.get(id);
+          if(prior?.rate===request.rate&&prior.hz===request.hz)continue;
+          renderCast({...request,rows:[[[id]]],warm:true},localCast);
+          if(performance.now()-since>=6){
+            await new Promise(resolve=>{
+              channel.port1.onmessage=resolve;
+              channel.port2.postMessage(0);
+            });
+            since=performance.now();
+          }
+        }
+      }finally{channel.port1.close();channel.port2.close()}
+    }
+    return renderCast(request,localCast);
+  }
+
+  async function castRows(trial,config,hz,warm=false){
+    if(!window.EI_CAST&&!(await castPending))throw Error('Headphone voices failed to load. Reload the game.');
+    const packed={};
+    const rows=trial.tracks[0].premises.map((_,i)=>trial.tracks.map((track,lane)=>{
+      const p=track.premises[i];statementPart(p,0,0);
+      return ['s'+p.subject,'d'+p.relation,'o'+p.object].map(key=>{
+        const id=lane+':'+key, data=window.EI_CAST[lane]?.[key];
+        if(!data)throw Error('Headphone voice unavailable. Reload the game.');
+        packed[id]=data;
+        return id;
+      });
     }));
+    const request={id:++castSerial,rows,hz,warm,rate:config.rate,gains:config.laneGains,solo:trial.soloLane};
+    const local=()=>renderLocal({...request,packed});
+    startCastWorker();
+    if(!castWorker)return local();
+    // FIFO delivery means a voice token needs to cross the boundary only
+    // once. Never clone the multi-megabyte library for a future trial.
+    const added={};
+    for(const id of Object.keys(packed))if(!sentParts.has(id)){
+      added[id]=packed[id];sentParts.add(id);
+    }
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(fallbackCast,6000);
+      castJobs.set(request.id,mixed=>{
+        clearTimeout(timer);
+        try{resolve(mixed||local())}catch(e){reject(e)}
+      });
+      try{castWorker.postMessage({...request,packed:added})}catch{fallbackCast()}
+    });
+  }
+
+  async function stereoBuffers(trial,config,decoder,token,sampleRate=decoder.sampleRate) {
+    const digit=key=>key?processedClip({type:'number',key},config,decoder):null;
+    const [mixed,cues]=await Promise.all([
+      castRows(trial,config,sampleRate),
+      Promise.all(trial.tracks[0].premises.map((_,i)=>Promise.all([
+        digit(trial.numberPrefixes?.[i]),digit(trial.numberSuffixes?.[i])
+      ])))
+    ]);
+    const rows=mixed.map(({left,right},i)=>({left,right,size:left.length,
+      prefix:cues[i][0]?.samples,suffix:cues[i][1]?.samples}));
     const gap=Math.round(config.gap*sampleRate);
     const length=rows.reduce((n,r)=>n+(r.prefix?.length||0)+r.size+(r.suffix?.length||0),gap*(rows.length-1));
     const premiseBuffer=decoder.createBuffer(2,length,sampleRate);
@@ -393,32 +508,13 @@
       const begin=cursor;
       writeNumber(row.prefix);
       const speechStart=cursor;
-      row.voices.forEach((samples,lane)=>{
-        if(trial.soloLane!=null&&trial.soloLane!==lane)return;
-        // Hard sides, coherent centre. No delay, artificial widening, or
-        // opposite-ear reflections. Account for binaural summation.
-        const gain=[.71,.52,.8][lane]*config.laneGains[lane];
-        const start=cursor;
-        for(let j=0;j<samples.length;j++){
-          const v=gain*samples[j];
-          if(lane!==2)left[start+j]+=v;
-          if(lane!==0)right[start+j]+=v;
-        }
-      });
+      left.set(row.left,cursor);right.set(row.right,cursor);
       cursor+=row.size;
       segments.push({type:'statement',start:speechStart/sampleRate,end:cursor/sampleRate});
       writeNumber(row.suffix);
       markers.push({index,start:begin/sampleRate,end:cursor/sampleRate,statement:trial.tracks.map(t=>t.premises[index])});
       if(index+1<rows.length)cursor+=gap;
     });
-    // One constant attenuation for both ears, preserving relative levels
-    // and transients even with all voice trims at their maximum.
-    let peak=0;
-    for(let i=0;i<length;i++)peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
-    if(peak>.68){
-      const scale=.68/peak;
-      for(let i=0;i<length;i++){left[i]*=scale;right[i]*=scale;}
-    }
     return {stereo:true,buffer:premiseBuffer,premiseBuffer,numberBuffer,sampleRate,duration:length/sampleRate,
       playbackDuration:length/sampleRate,markers,segments,rate:config.rate,generation:token};
   }
@@ -634,9 +730,9 @@
       if (token !== generation || disposed) throw aborted();
       if (!ready || !decoderContext) throw new Error('The browser could not start audio. Tap Resume or Test audio.');
       if(trial.tracks){
-        // Keep the whole stereo mix at the 22.05 kHz cast rate, even
-        // with number cues. The optional decoder resamples only the nine
-        // 16 kHz digits. Web Audio converts the finished mix for the device.
+        // Avoid live resampling of the main headphone stream. Numbered
+        // trials stay on the same clock as their independently decoded cues.
+        // Cap sample storage on high-rate external audio devices.
         const numbered=!!(trial.numberPrefixes||trial.numberSuffixes);
         if(numbered&&!digitDecoder){
           digitDecoder=decoderContext;
@@ -651,7 +747,8 @@
         const decoder=numbered?digitDecoder:decoderContext;
         let prepared;
         try {
-          prepared=await stereoBuffers(trial,config,decoder,token,numbered?decoder.sampleRate:SAMPLE_RATE);
+          const rate=numbered?decoder.sampleRate:Math.min(48000,decoderContext.sampleRate||SAMPLE_RATE);
+          prepared=await stereoBuffers(trial,config,decoder,token,rate);
         } catch (error) {
           if(decoder===decoderContext||token!==generation||context!==decoderContext||disposed)throw error;
           // Some browsers expose but cannot decode MP3 in an offline context.
@@ -709,6 +806,17 @@
         appliedGain: numberAppliedGain, numberAppliedGain, premiseSafetyGain,
         markers: sequence.markers, segments: sequence.segments, generation: token };
     }
+    // Palace digits use the session's existing playback device and clock,
+    // with their own gain, independent of the relational premise volume.
+    function prepareNumbers(sequence,volume){
+      if(!context||context.state==='closed'||disposed)throw Error('Audio is not ready.');
+      if(!sequence?.samples?.length||!Number.isFinite(sequence.sampleRate))throw Error('Invalid number audio.');
+      const gain=bound(volume,0,1,.8);
+      const buffer=context.createBuffer(1,sequence.samples.length,sequence.sampleRate);
+      const channel=buffer.getChannelData(0);
+      for(let i=0;i<channel.length;i++)channel[i]=gain*sequence.samples[i];
+      return {palace:true,buffer,duration:buffer.duration,sampleRate:buffer.sampleRate,generation,markers:[]};
+    }
     function schedulePrepared(prepared, options = {}) {
       if (!available() || !context || context.state !== 'running') throw new Error('Audio is not ready. Tap Resume to retry.');
       if (!prepared?.buffer || !Number.isFinite(prepared.duration) || prepared.duration <= 0) throw new Error('Prepared audio is invalid.');
@@ -720,7 +828,7 @@
       const startTime = Math.max(context.currentTime, requested), endTime = startTime + prepared.duration;
       if (requested < context.currentTime - .001) diagnostics.lateSchedules++;
       premiseSource.buffer = prepared.premiseBuffer || prepared.buffer;
-      premiseSource.playbackRate.value = 1; premiseSource.connect(prepared.stereo?stereoGain:premiseGain);
+      premiseSource.playbackRate.value = 1; premiseSource.connect(prepared.palace?bus:prepared.stereo?stereoGain:premiseGain);
       if (numberSource) {
         numberSource.buffer = prepared.numberBuffer; numberSource.playbackRate.value = 1;
         numberSource.connect(bus);
@@ -825,7 +933,8 @@
     function startLead(){
       // Allow the output path to settle only when starting or restarting.
       // Consecutive trials stay contiguous on the same audio timeline.
-      return Math.min(.35,Math.max(element ? .24 : .16,2*(Number(context?.baseLatency)||0)));
+      const lead=android&&session?.stereo?(element ? .32 : .28) : (element ? .24 : .16);
+      return Math.min(.35,Math.max(lead,2*(Number(context?.baseLatency)||0)));
     }
     async function playTrial(trial, settings = {}, onStatement) {
       cancel();
@@ -896,7 +1005,7 @@
       premisePeakControl: !!premisePeakControl,
       baseLatency: Number(context?.baseLatency) || 0, outputLatency: Number(context?.outputLatency) || 0,
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
-    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
+    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, prepareNumbers, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
   }
   return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });

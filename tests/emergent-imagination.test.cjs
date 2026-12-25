@@ -157,13 +157,31 @@ test('Every word and rule for both narrators is individually available',()=>{
   assert.equal(count,468);
 });
 
+// Load the actual number generator and recordings from the same assets as
+// the hidden library frame. No independent Sentience player or clock runs.
+function numberLibrary(){
+  const page=fs.readFileSync(path.join(root,'sentience.html'),'utf8');
+  let seed=1729;
+  const math=Object.create(Math);
+  math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
+  const env=vm.createContext({module:{exports:{}},atob,Math:math});
+  const read=name=>{
+    const code=page.split('<script data-bundled-file="'+name+'">')[1].split('</script>')[0];
+    vm.runInContext(code,env,{filename:name});
+    return env.module.exports;
+  };
+  return {__numberSpeechAudio:read('number-speech.js'),__sentienceRules:read('extra-training-runtime.js'),
+    __numberSpeechData:require(path.join(root,'speech/sentience-numbers.js')),
+    document:{getElementById:()=>({})}};
+}
 // Run the normal Start handler with a deterministic audio clock. No interval,
 // timeout, onended or animation callback fires unless the test asks it to.
 function liveGame(settings,userAgent='',hooks={}){
   const elements=new Map(),output=[],actions={},noop=()=>{};
   let time=0,tick,history,controls;
   function el(id){
-    if (!elements.has(id)) elements.set(id,{id,value:'',validity:{valid:true},style:{},
+    if(id==='sentience-source')return null;
+    if (!elements.has(id)) elements.set(id,{id,value:'',dataset:{},validity:{valid:true},style:{},
       classList:{toggle:noop},addEventListener:(type,fn)=>{elements.get(id)['on'+type]=fn},setAttribute:noop,replaceChildren:noop,
       querySelector:el,append:noop,before:noop});
     return elements.get(id);
@@ -171,6 +189,7 @@ function liveGame(settings,userAgent='',hooks={}){
   const player={prepare:async()=>true,beginPlayback:value=>{controls=value},resumePlayback:noop,pausePlayback:noop,
     release:noop,setPremiseVolume:noop,audioTime:()=>time,startLead:()=>.025,
     prepareTrial:hooks.prepareTrial|| (async trial=>({duration:1,trial})),prepareGuide:hooks.prepareGuide|| (async()=>({duration:2,guide:true})),
+    prepareNumbers:(sequence,volume)=>({duration:sequence.duration,digits:Array.from(sequence.segments,o=>o.digit),volume}),
     outputDrainMs:hooks.outputDrainMs,
     cancel:()=>{for(const item of output)item.cancelled=true},
     schedulePrepared(buffer,{when}){
@@ -181,7 +200,8 @@ function liveGame(settings,userAgent='',hooks={}){
       return ticket;
     }};
   const env=vm.createContext({crypto:webcrypto,performance:{now:()=>time*1000},MessageChannel:hooks.MessageChannel,
-    document:{getElementById:el,addEventListener:noop,querySelectorAll:()=>[]},
+    document:{getElementById:el,addEventListener:noop,querySelectorAll:()=>[],
+      createElement:()=>({contentWindow:numberLibrary()}),body:{append:frame=>frame.onload()}},
     navigator:{userAgent,mediaSession:{setActionHandler:(k,v)=>actions[k]=v}},
     localStorage:{getItem:()=>JSON.stringify({settings}),setItem:(key,v)=>{history=JSON.parse(v).log}},
     Option:class{},scrollTo:noop,addEventListener:noop,clearInterval:noop,
@@ -192,7 +212,7 @@ function liveGame(settings,userAgent='',hooks={}){
     vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),env,{filename:name});
   el('options').onsubmit({preventDefault:noop});
   return {el,actions,output,history:()=>history,
-    jump(t){time=t},controls,
+    jump(t){time=t},controls,document:env.document,
     press(action){el('app').onclick({target:{closest:()=>({dataset:{do:action}})}})},
     async at(t){time=t;tick();await new Promise(resolve=>setImmediate(resolve))}};
 }
@@ -533,5 +553,153 @@ test('A complete Imagi Loci interval ending exactly at the session limit counts 
     await g.at(0);await g.at(125);
     assert.equal(g.history()[0].rounds,delta?0:1);
     assert.equal(g.history()[0].seconds,120);
+  }
+});
+
+const palaceConfig={...trioConfig,n:11,count:3,directions:16,trialsPerRound:4,duration:4,
+  probability:0,palaceNumbers:true,numbers:{n:2,count:2,response:2,probability:35,interference:75,
+    listening:true,speak:true,rate:'ultra-fast',spacing:'ultra-fast',volume:.6,seconds:5,
+    audioOnly:false,keyboard:true,haptic:false}};
+const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-5,actual+' vs '+expected);
+
+test('11-back keeps four-trial Worlds rounds separate from repeated timed Sentience palaces',async()=>{
+  for(const carry of [true,false]){
+    const g=liveGame({...palaceConfig,carry},'Android');
+    await g.at(0);
+    const worlds=()=>g.output.filter(x=>x.trial);
+    // No timers or ended callbacks between the start of a round and the
+    // next. Each gap covers all four Worlds trials, the cue and an entire palace.
+    for(let round=0;round<3;round++){
+      const cue=g.output.filter(x=>x.guide)[round];
+      near(cue.startTime,worlds()[4*round+3].endTime);
+      const next=worlds()[4*round+4];
+      near(next.startTime,cue.endTime+60);
+      const spoken=g.output.filter(x=>x.digits&&x.startTime>=cue.endTime&&x.startTime<next.startTime);
+      assert.equal(spoken.length,12);
+      spoken.forEach((x,i)=>{
+        near(x.startTime,cue.endTime+.4+5*i);
+        assert.equal(x.digits.length,2);assert.equal(x.volume,.6);
+        assert.ok(x.endTime<=next.startTime);
+      });
+      await g.at(next.startTime+.15);
+      assert.match(g.el('trial').innerHTML,new RegExp('Round '+(round+2)));
+      assert.equal(g.history()[0].total,(round+1)*4);
+      assert.equal(g.history()[0].rounds,round+1);
+    }
+    await g.at(300);
+    const log=g.history()[0];
+    assert.equal(log.rounds,3);
+    assert.equal(log.total,16);
+    assert.equal(log.seconds,240);
+    for(const row of log.recent){
+      assert.deepEqual(row.lines,Array.from(game.lines(worlds()[row.position-1].trial)));
+      if(carry&&row.position>11){
+        assert.equal(row.against,row.position-11);
+        assert.deepEqual(row.earlier,Array.from(game.lines(worlds()[row.position-12].trial)));
+        assert.equal(row.matchedLinks,8);
+      }else assert.equal(row.against,undefined);
+    }
+    assert.ok(g.output.every(x=>x.endTime<=240.00001));
+    assert.equal(g.el('done').hidden,false);
+  }
+});
+
+test('Pause during a number replays only that sequence and preserves the original palace deadline',async()=>{
+  const g=liveGame(palaceConfig,'Android');
+  await g.at(0);
+  const first=g.output.find(x=>x.digits),cue=g.output.find(x=>x.guide);
+  g.jump(first.startTime+.2);g.press('pause');
+  const before=g.output.length;
+  assert.ok(first.cancelled);
+  g.jump(first.startTime+31.2);g.press('pause');await cycle();
+  const resumed=g.output.slice(before);
+  assert.deepEqual(resumed[0].digits,first.digits);
+  const next=resumed.find(x=>x.trial);
+  near(next.startTime,cue.endTime+60+31);
+  await g.at(next.startTime+.2);
+  assert.equal(g.history()[0].total,4);
+  assert.equal(g.history()[0].rounds,1);
+  g.actions.stop();
+});
+
+test('Palace media answers use the spoken digit positions, score once, and leave the Worlds timer intact',async()=>{
+  const numbers={...palaceConfig.numbers,listening:false,count:3};
+  const g=liveGame({...palaceConfig,numbers},'Android');
+  await g.at(0);
+  const [one,two,three]=g.output.filter(x=>x.digits),cue=g.output.find(x=>x.guide);
+  await g.at(two.endTime+.2);
+  assert.match(g.el('palace-board').innerHTML,/Memory fill 2/);
+  g.actions.nexttrack();
+  assert.ok(!three.cancelled);
+  await g.at(three.endTime+.2);
+  const match=three.digits.some((x,i)=>x===one.digits[i]);
+  const press=match?g.actions.nexttrack:g.actions.previoustrack;
+  press();press();await cycle();
+  assert.match(g.el('palace-board').innerHTML,/1 \/ 1 correct/);
+  const next=g.output.find(x=>!x.cancelled&&x.trial);
+  near(next.startTime,cue.endTime+60);
+  g.document.hidden=true;
+  await g.at(next.startTime-.1);
+  assert.match(g.el('palace-board').innerHTML,/1 \/ 1 correct/);
+  assert.match(g.el('palace-board').innerHTML,/skipped/);
+  await g.at(next.startTime+.3);
+  assert.equal(g.history()[0].total,4);
+  g.actions.stop();
+});
+
+test('A 30-minute palace after a single trial uses a bounded rolling number queue',async()=>{
+  const numbers={...palaceConfig.numbers,seconds:1,count:1};
+  const g=liveGame({...palaceConfig,trialsPerRound:1,loci:30,duration:0,numbers},'Android');
+  await g.at(0);
+  const count=g.output.filter(x=>x.digits).length;
+  assert.ok(count>=55&&count<=150,'Number queue size '+count);
+  await g.at(65);
+  assert.ok(g.output.filter(x=>x.digits).length>count);
+  assert.ok(!g.output.slice(1).some(x=>x.trial));
+  g.actions.stop();
+  assert.equal(g.history()[0].total,1);
+});
+
+test('Manual Worlds hands off to a two-minute number palace and resumes the original 1-back game',async()=>{
+  const g=liveGame({...palaceConfig,n:1,stereo:false,voice:'off',guide:'off',cadence:'manual',
+    count:1,trialsPerRound:1,loci:2,duration:5},'Android');
+  await g.at(0);
+  assert.equal(g.output.length,0);
+  g.press('advance');await cycle();
+  const block=g.output.filter(x=>x.digits);
+  assert.equal(block.length,24);
+  near(block[0].startTime,.4);
+  assert.ok(block.at(-1).endTime<120);
+  await g.at(119.9);
+  assert.match(g.el('trial').innerHTML,/Imagi Loci/);
+  await g.at(120);
+  assert.match(g.el('trial').innerHTML,/Round 2/);
+  assert.match(g.el('trial').innerHTML,/Compare with trial 1/);
+  assert.equal(g.history()[0].numbers.heard,24);
+  g.press('advance');await cycle();
+  await g.at(121);
+  assert.match(g.el('palace-board').innerHTML,/Memory fill 1/);
+  await g.at(240);
+  const log=g.history()[0];
+  assert.equal(log.rounds,2);assert.equal(log.total,2);
+  assert.equal(log.numbers.heard,48);
+  assert.deepEqual(log.recent[1].earlier,log.recent[0].lines);
+  g.actions.stop();
+});
+
+test('An oversized response interval allows speech and a shortened window never adds a miss',async()=>{
+  for(const response of [300,40]){
+    const g=liveGame({...palaceConfig,n:1,trialsPerRound:1,duration:2,
+      numbers:{...palaceConfig.numbers,n:1,count:2,listening:false,response}},'Android');
+    await g.at(0);
+    const cue=g.output.find(x=>x.guide),next=g.output.filter(x=>x.trial)[1];
+    const digits=g.output.filter(x=>x.digits&&x.startTime<next.startTime);
+    assert.equal(digits.length,response===300?1:2);
+    assert.ok(digits.every(x=>x.startTime>cue.endTime&&x.endTime<=next.startTime));
+    near(next.startTime,cue.endTime+60);
+    await g.at(next.startTime+.2);
+    assert.equal(g.history()[0].numbers.score.omissions,0);
+    assert.equal(g.history()[0].numbers.heard,digits.length);
+    g.actions.stop();
   }
 });

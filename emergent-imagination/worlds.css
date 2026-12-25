@@ -228,3 +228,32 @@ body:is(.cross,.narrative){--gold:var(--accent);--mint:var(--accent);background:
 #app .logic-grid th{color:var(--ink);font-weight:550}
 #app .logic-grid .miss{color:#ffd69a;background:rgba(255,188,102,.11);font-weight:700}
 @media(max-width:420px){#comparison .sound-channels>div{font-size:15px;overflow-wrap:anywhere}}
+
+/* Optional number exercise shares the Imagi Loci clock. */
+#palace-box{border:1px solid #395662;border-radius:15px;background:#0d1d2b;padding:0 16px}
+#palace-box:has(#palaceNumbers:checked){background:linear-gradient(125deg,#0b2830,#101c30);border-color:var(--edge)}
+#app #palace-box>.check-row{border:0;padding:15px 0;gap:14px}
+#app #palace-box input[type=checkbox]{margin:0;flex:none}
+#palace-options{margin:0;padding:12px 0 16px;border:0;border-top:1px solid var(--line);min-width:0;display:grid;gap:14px}
+#palace-options legend{font-size:15px;font-weight:600;color:var(--accent);padding:0 10px 0 0}
+#palace-options p{margin:0}
+#palace-fields{align-items:start}
+#app #palace-options label{line-height:1.35}
+#app #palace-options .field select{width:100%}
+#app #palace-options .actions{align-items:center;margin:0}
+#app #pal-help.alert{color:var(--gold)}
+#palace-board{display:grid;text-align:center;width:100%;gap:12px;padding:18px clamp(10px,3vw,26px);border:1px solid var(--edge);border-radius:15px;background:linear-gradient(145deg,#102f38,#101c30);margin:14px 0}
+#palace-board p{margin:0}
+#palace-board .palace-numbers{font:500 clamp(25px,6.8vw,44px)/1.15 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);letter-spacing:.025em}
+#palace-board .palace-caption{font-weight:600;color:var(--accent);font-size:15px}
+#palace-board .palace-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#palace-board .palace-buttons button{min-height:48px;padding:8px}
+#palace-board .palace-buttons button:disabled{opacity:.5}
+#palace-board .palace-buttons button:enabled{background:#163e47;border-color:var(--accent)}
+#palace-board .palace-feedback{color:var(--gold)}
+@media(max-width:540px){
+  #palace-box{padding:0 12px}
+  #app #palace-options .check-row{padding:10px}
+  #palace-board{padding:14px 10px;gap:8px}
+}
+#pal-response-time{display:block;accent-color:var(--accent);height:7px;width:100%;border:0}
