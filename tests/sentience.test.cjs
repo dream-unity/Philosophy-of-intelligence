@@ -86,3 +86,111 @@ test('N-back comparisons and repetition limits hold across all number lengths an
     }
   }
 });
+
+// Advance only the audio clock. Page timers and "ended" handlers can all be
+// throttled together when a phone is locked.
+async function session({listening=true,n=11,minutes='open',speech=true}={}){
+  const nodes={},events={},actions={},sources=[];
+  let seconds=0,ctx;
+  const values={n,count:1,response:2,probability:35,interference:75,volume:.8,
+    rate:'ultra-fast',spacing:'ultra-fast',session:minutes,'number-seconds':1.25};
+  const document={
+    hidden:false,addEventListener:(name,fn)=>events[name]=fn,
+    getElementById:id=>nodes[id]??={value:values[id],checked:id==='speak'?speech:id==='number-listening'&&listening,
+      addEventListener(){},reportValidity:()=>true,style:{},classList:{add(){},remove(){},toggle(){}}}
+  };
+  const link={connect(){},disconnect(){}};
+  class Context{
+    constructor(){ctx=this;this.state='running'}
+    get currentTime(){return seconds}
+    createGain(){return {...link,gain:{}}}
+    createBuffer(_,size,rate){return {duration:size/rate,getChannelData:()=>({set(){}})}}
+    createBufferSource(){
+      return {...link,start(at){this.at=at;sources.push(this)},stop(){this.cancelled=true}};
+    }
+    async close(){this.state='closed'}
+  }
+  const trainer=game.createTrainer({
+    document,addEventListener(){},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},
+    Date:{now:()=>seconds*1000},Math:{random:()=>.423},AudioContext:Context,
+    navigator:{mediaSession:{setActionHandler:(key,fn)=>actions[key]=fn}},
+    __numberSpeechAudio:audio,__numberSpeechData:data
+  });
+  trainer.start();
+  await new Promise(resolve=>setImmediate(resolve));
+  return {trainer,state:trainer.state,actions,sources,nodes,get context(){return ctx},
+    visibility(hidden){document.hidden=hidden;events.visibilitychange()},
+    advance(t){seconds=t;trainer.live?.sync()}};
+}
+
+test('Screen lock keeps live speech running and preserves the exact 11-back sequence',async()=>{
+  const {trainer,state,sources,actions,advance,visibility}=await session();
+  assert.equal(state.presented,1);
+  assert.equal(state.trials.length,1);
+  assert.ok(sources.length>=96 && sources.length<=124);
+  const history=[];
+  for(let i=0;i<=56;i++){advance(i*1.25+.1);history.push(state.current.values)}
+  const locked=await session();
+  locked.visibility(true);
+  locked.advance(70.1);
+  assert.equal(locked.state.paused,false);
+  assert.equal(locked.state.presented,57);
+  assert.equal(locked.state.heard,56);
+  assert.deepEqual(locked.state.current.values,history[56]);
+  assert.deepEqual(locked.state.current.target,history[45]);
+  assert.equal(locked.state.score.shown,0);
+  locked.visibility(false);
+  locked.trainer.stop();
+  visibility(true);
+  assert.equal(actions.nexttrack,undefined);
+  actions.pause();advance(102);
+  assert.equal(state.heard,56);
+  assert.ok(sources.every(s=>s.cancelled));
+  actions.play();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(state.presented,57);
+  assert.deepEqual(state.current.values,history[56]);
+  advance(103.2);assert.equal(state.heard,57);
+  actions.stop();assert.equal(trainer.live,null);
+  assert.equal(actions.play,null);
+});
+
+test('Hidden scored responses use the active trial once and skip only hidden timeouts',async()=>{
+  const {state,actions,advance,sources,visibility,trainer}=await session({listening:false,n:1});
+  visibility(true);
+  const end=source=>source.at+source.buffer.duration+.07;
+  advance(end(sources[1]));
+  assert.equal(state.awaiting,true);
+  const press=state.current.match?actions.nexttrack:actions.previoustrack;
+  press();press();
+  assert.equal(state.score.correct,1);assert.equal(state.score.scored,1);
+  const [next,following,last]=sources.filter(x=>!x.cancelled);
+  advance(following.at+.1);
+  assert.equal(state.unanswered,1);assert.equal(state.score.omissions,0);
+  assert.ok(next.at<following.at);
+  visibility(false);
+  advance(last.at+.1);
+  assert.equal(state.score.omissions,1);assert.equal(state.score.scored,2);
+  trainer.stop();
+  assert.equal(actions.nexttrack,null);
+});
+
+test('A discarded audio context can retry, timed sessions end, and visual-only play still pauses',async()=>{
+  const run=await session({minutes:5});
+  const first=run.state.current;
+  run.context.state='closed';run.advance(.2);
+  assert.equal(run.state.paused,true);
+  run.trainer.pause();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run.context.state,'running');
+  assert.equal(run.state.current,first);
+  assert.equal(run.state.presented,1);
+  run.visibility(true);
+  for(let i=1;i<=5;i++)run.advance(60*i+.2);
+  assert.equal(run.state.heard,240);
+  assert.equal(run.state.running,false);
+  assert.equal(run.nodes.stimulus.textContent,'SESSION COMPLETE');
+  assert.equal(run.context.state,'closed');
+  const visual=await session({listening:false,speech:false});
+  visual.visibility(true);assert.equal(visual.state.paused,true);
+  assert.equal(visual.sources.length,0);
+  visual.trainer.stop();
+});

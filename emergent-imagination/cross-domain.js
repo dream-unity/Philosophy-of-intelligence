@@ -988,6 +988,7 @@ function connectNumberGame(){
     notice.textContent='Opening Sentience n-back…';
     frame=document.createElement('iframe');
     frame.id='sentience-frame';
+    frame.allow='autoplay';
     frame.title='Sentience n-back number training';
     frame.hidden=true;
     const bundled=$('sentience-source');
