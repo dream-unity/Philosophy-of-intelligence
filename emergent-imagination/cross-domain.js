@@ -9,7 +9,10 @@ const duration=n=>n===0?'Until I stop':n+' minute'+(n>1?'s':'');
 const time=ms=>{const s=Math.ceil(Math.max(ms,0)/1000);return [Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':')};
 const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
-const defaults={n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
+const voiceNames=['Warm alto','Low baritone','Bright soprano'];
+const gainIds=['gainLeft','gainCentre','gainRight'];
+const defaults={stereo:false,gainLeft:100,gainCentre:100,gainRight:100,
+  n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
 const trialCount=$('trialsPerRound');
 const trialLabel=n=>n===1?'1 trial':n+' trials';
@@ -21,6 +24,7 @@ function choose(id,values,label){
 choose('n',range(20),n=>n+'-back');
 choose('count',range(3),n=>n+' premise'+(n>1?'s':''));
 choose('rate',speech.RATES,n=>n+'×');
+for(const id of gainIds)choose(id,[50,65,80,90,100,110,120,130],n=>n+'%');
 choose('gap',[0,.1,.2,.4,.6,.8,1,1.2,1.5,2],n=>n?n+' s':'None');
 choose('digits',[0,20,40,60,80,100],n=>n?n+'%':'Muted');
 choose('loci',range(30),duration);
@@ -52,13 +56,14 @@ function settings(){
     s[id]=typeof fallback==='boolean'?el.checked:typeof fallback==='number'?
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
+  if(s.stereo)s.voice='recorded';
   s.trialsPerRound=customTrials??game.suggestedTrials(s.n);
   s.key=Object.fromEntries(core.LETTERS.map(l=>[l,$('key-'+l).value.trim()||game.letterKey[l]]));
   return s;
 }
 let warm=null,warmTimer,saveTimer;
 function planKey(s){
-  return JSON.stringify([s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
+  return JSON.stringify([s.stereo,s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
 }
 // Fetch only the first playable prompt once settings have settled. Speech
 // playback and context unlock still happen inside the user's tap.
@@ -82,6 +87,7 @@ function save(){clearTimeout(saveTimer);
   // An omitted count follows N. An explicit count stays fixed across level changes.
   const prefs=settings();
   if(customTrials===null)delete prefs.trialsPerRound;
+  prefs.voice=$('voice').value;
   try{localStorage.setItem(storeKey,JSON.stringify({settings:prefs,log,lastVolume}))}
   catch{$('toast').textContent='This browser could not save your settings or history.';$('toast').classList.add('visible')}
 }
@@ -94,6 +100,49 @@ function volume(){
   player.setPremiseVolume(v/100);
   if(run)run.config.volume=v;
 }
+const demoLines=game.stereoRows(game.headphoneDemo().trial)[0];
+$('sound-solos').innerHTML=demoLines.map((text,i)=>
+  '<button type="button" data-lane="'+i+'" aria-label="Hear '+game.positions[i].toLowerCase()+' only. '+escape(voiceNames[i])+'. '+escape(text)+'"><span>'+
+  '<svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true"><path d="M1 1L10 6L1 11Z" fill="currentColor"/></svg>'+
+  game.positions[i]+'</span><small>'+escape(voiceNames[i])+'</small><b>'+escape(text)+'</b></button>').join('');
+function resetDemo(){
+  $('sound-note').textContent='Tap a voice to hear it alone. If either side plays in both ears, turn off mono audio on your device.';
+  for(const b of document.querySelectorAll('[data-lane]'))b.classList.remove('playing');
+}
+async function demo(lane){
+  silence();
+  const token=generation,s=settings();
+  if(!s.volume){$('sound-note').textContent='Raise the premise volume to hear the example.';return}
+  previewing=true;
+  $('sound-note').textContent=lane==null?'All three positions · One premise':game.positions[lane]+' only';
+  for(const b of document.querySelectorAll('[data-lane]'))b.classList.toggle('playing',lane==null||+b.dataset.lane===lane);
+  try{
+    const entry=game.headphoneDemo(lane);
+    const ready=player.prepareTrial(entry.trial,parts(s));
+    await narrate(entry,{...s,readKey:false},token,ready);
+    if(token===generation)resetDemo();
+  }catch{
+    if(token===generation){resetDemo();$('sound-note').textContent='Audio is unavailable. Open the file in a full browser and try again.'}
+  }finally{
+    if(token===generation)previewing=false;
+  }
+}
+$('stereo-demo').onclick=()=>demo();
+$('sound-solos').onclick=e=>{
+  const b=e.target.closest('button[data-lane]');
+  if(b)demo(+b.dataset.lane);
+};
+function stereoCard(trial){
+  return game.stereoRows(trial).map((row,i)=>{
+    const digits=[trial.numberPrefixes?.[i]?'Before '+trial.numberPrefixes[i]:'',
+      trial.numberSuffixes?.[i]?'After '+trial.numberSuffixes[i]:''].filter(Boolean);
+    return '<div class="sound-group"><p>'+['Premise '+(i+1),...digits].join(' · ')+'</p>'+
+      '<div class="sound-channels">'+row.map((text,j)=>'<div><small>'+game.positions[j]+'</small>'+escape(text)+'</div>').join('')+
+      '</div></div>';
+  }).join('');
+}
+
+const normalRule=$('compare-rule').innerHTML;
 function showExamples(s) {
   $('example-count').textContent='10 examples · '+s.count+' premise'+(s.count>1?'s':'')+' · '+s.directions+' directions';
   const [first,match,different]=game.comparison(s.count,s.directions);
@@ -101,8 +150,23 @@ function showExamples(s) {
     ' B becomes R, C becomes T'+(s.count>1?' and J becomes V':'')+'. Each link reads in reverse with the opposite direction.</p>'+
     '<p><strong>Different</strong> · '+different+' No single letter mapping keeps every link.</p>'+
     (s.count===1?'<p class="small">With just one premise, you can swap the two roles. North and south share one axis, east and west another. Choose two or three premises to compare how the links join up.</p>':'');
+  $('compare-rule').innerHTML=s.stereo?
+    '<strong>Keep the three voices together.</strong> Compare left with left, centre with centre and right with right. '+
+    'Use one consistent renaming of the letters throughout the trial. Swapping both endpoints and reversing the direction preserves a link. '+
+    (s.count>1?'You can reorder whole trios. The same order must work for all three positions. ':'With one trio each position tests a compass axis. North and south share an axis, as do east and west. ')+
+    'A match requires every link. Compare optional digits separately in the order heard.':normalRule;
+  if(s.stereo){
+    const {before,same,different}=game.headphoneComparison(s.count,s.directions);
+    const centre=t=>core.renderStatement(t.tracks[1].premises[0]);
+    $('comparison').innerHTML='<div class="compare-trios"><strong>Earlier trial</strong>'+stereoCard(before)+
+      '<strong>Match</strong>'+stereoCard(same)+'</div>'+
+      '<p>The letters have changed. '+(s.count>1?'The trios have moved together in reverse order. ':'')+
+      'Each statement has its endpoints and direction reversed, so all '+3*s.count+' links still match.</p>'+
+      '<p><strong>Different</strong> · In the first trio, change only the centre from “'+escape(centre(same))+'” to “'+escape(centre(different))+
+      '”. Now '+(3*s.count-1)+' of '+(3*s.count)+' links match. The trial is different.</p>';
+  }
   $('examples').innerHTML=range(10).map(n=>{
-    const {trial,worlds,links}=game.example(n-1,s.count,s.directions);
+    const {trial,worlds,links}=game.example(n-1,s.count,s.directions,s.stereo);
     const text=Object.entries(worlds).map(([l,w])=>l+' — '+w).join(' · ');
     return '<details class="example" '+(n===1?'open':'')+'><summary><span>'+String(n).padStart(2,'0')+'</span>'+
       game.lines(trial).join('. ')+'.</summary><p class="outline">'+escape(text)+'</p>'+
@@ -124,6 +188,13 @@ function refresh(changed){
     customTrials===null?'The trial count follows 10 × N. Enter your own count to keep it across levels.':
     'Your count stays the same when you change N-back levels.';
   $('round-help').classList.toggle('alert',!valid||noComparison);
+  $('headphone-test').hidden=!s.stereo;
+  $('voice').disabled=s.stereo;
+  $('voice').hidden=s.stereo;
+  $('recorded-label').hidden=!s.stereo;
+  if(!previewing)resetDemo();
+  $('sound-count').textContent=s.count===1?'1 premise · 3 simultaneous statements · 1 trial':
+    s.count+' premises · '+s.count+' groups of three in sequence · 1 trial';
   $('quick-flow').hidden=silent||(!manual&&!s.interval);
   $('key-panel').hidden=s.mode==='free';
   $('digits-panel').hidden=!(s.prefix||s.suffix);
@@ -136,7 +207,8 @@ function refresh(changed){
   $('master').hidden=silent;
   $('rate').disabled=$('gap').disabled=$('digits').disabled=silent;
   $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
-    (s.count===1?'A single link tests the compass axis.':'Use the same letter mapping for all '+s.count+' links. A near miss changes one link.');
+    (s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
+      (s.count>1?'Reorder whole trios only. ':'')+'The match percentage applies once per trial.':s.count===1?'A single link tests the compass axis.':'Use the same letter mapping for all '+s.count+' links. A near miss changes one link.');
   $('timing').textContent=manual?'Choose Next trial when you are ready.':s.interval===0?
     (silent?'Text with zero seconds waits for you to advance.':'Flow plays trials continuously with no thinking pause.') :
     (s.cadence==='starts'?'Timing starts with each prompt. Speech always finishes before the next trial.':'The countdown begins after the last word.')+' Choose Flow for continuous speech.';
@@ -146,7 +218,7 @@ function refresh(changed){
   $('session-help').classList.toggle('alert',!!short);
   $('volume-help').textContent=s.voice==='device'?'Device speech uses up to 100% volume. Changes apply to the next phrase.':
     'Above 100% boosts recorded speech. You can adjust this during play.';
-  if(!changed||['count','directions'].includes(changed))showExamples(s);
+  if(!changed||['count','directions','stereo'].includes(changed))showExamples(s);
   for(const b of document.querySelectorAll('[data-example]'))b.disabled=silent;
   volume();
 }
@@ -161,7 +233,7 @@ function silence(){
   }
   generation++;player.cancel();
   abortUtterance?.();
-  if(previewing){previewing=false;$('preview').textContent='Test audio';$('feedback').textContent=''}
+  if(previewing){resetDemo();previewing=false;$('preview').textContent='Test audio';$('feedback').textContent=''}
 }
 function speak(text,rate,level,token){
   if(token!==generation||level<=0)return Promise.resolve();
@@ -180,7 +252,8 @@ function speak(text,rate,level,token){
     speechSynthesis.speak(utterance);
   });
 }
-const parts=s=>({rate:s.rate,gap:s.gap,premiseVolume:s.volume/100,volume:s.digits/100,listeningOnly:true});
+const parts=s=>({rate:s.rate,gap:s.gap,premiseVolume:s.volume/100,volume:s.digits/100,listeningOnly:true,
+  ...(s.stereo?{laneGains:gainIds.map(id=>s[id]/100)}:{})});
 const readWorlds=s=>s.mode!=='free'&&s.readKey;
 async function narrate(entry,s,token,ready,playing=()=>{}){
   let keyUnavailable=false;
@@ -229,7 +302,7 @@ async function preview(index){
     if(!s.volume&&(!(s.prefix||s.suffix)||!s.digits||index!=null)){
       $('feedback').textContent='Audio is muted. Raise the premise volume to hear the recording.';return;
     }
-    const entry=index==null?game.audioSample(s):game.example(index,s.count,s.directions);
+    const entry=index==null?game.audioSample(s):game.example(index,s.count,s.directions,s.stereo);
     if(index!=null)s.readKey=false;
     const ready=s.voice==='recorded'?player.prepareTrial(entry.trial,parts(s)).catch(()=>null):null;
     const keyUnavailable=await narrate(entry,s,token,ready,()=>{
@@ -259,19 +332,36 @@ function progress(){
     '<div class="progress"><progress aria-label="Trial in round" value="'+current+'" max="'+total+'"></progress>'+
     '<span class="small">'+current+' / '+total+'</span></div></div>';
 }
+function logicReview(r){
+  const verdict='<strong>'+(r.match?'Match':'Different')+'</strong>';
+  if(!r.laneMatches)return '<p>'+verdict+' · '+escape(r.renaming)+'. '+
+    (r.match?'Every link is preserved.':'Even the closest mapping leaves premise '+(r.changed+1)+(r.channel?' on the '+escape(r.channel.toLowerCase()):'')+' unmatched.')+'</p>';
+  const total=3*r.laneMatches.length;
+  const grid='<table class="logic-grid"><thead><tr><th scope="col">Now / earlier</th>'+
+    game.positions.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+
+    r.laneMatches.map((row,i)=>'<tr><th scope="row">'+(i+1)+' / '+(r.groupOrder[i]+1)+'</th>'+
+      row.map(ok=>ok?'<td>Match</td>':'<td class="miss">Differs</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  const detail=r.difference?'<p>In trio '+(r.changed+1)+', the '+escape(r.channel.toLowerCase())+' voice said “'+
+    escape(r.difference.spoken)+'”. Under this mapping the earlier link reads “'+escape(r.difference.expected)+'”.</p>':'';
+  return '<p>'+verdict+' · '+r.matchedLinks+' of '+total+' links match</p>'+grid+detail+
+    '<p class="small">'+(r.match?'Matching':'Closest')+' letter mapping · '+escape(r.renaming)+'</p>';
+}
+function reviewLines(rows,grouped){
+  return rows.map((line,i)=>(grouped&&rows.length>1?'Trio '+(i+1)+' · ':'')+escape(line)).join(grouped?'<br>':'. ');
+}
 function review(results){
-  return results.map(r=>'<div class="review-row"><strong>Trial '+r.position+' · '+r.lines.map(escape).join('. ')+'</strong>'+
+  return results.map(r=>'<div class="review-row"><strong>Trial '+r.position+' · '+reviewLines(r.lines,r.stereo)+'</strong>'+
     (r.mapping?'<p>'+escape(r.mapping)+'</p>':'')+(r.notes?'<p>'+escape(r.notes)+'</p>':'')+
-    (r.against?'<details><summary>Compare with trial '+r.against+'</summary><p>'+r.earlier.map(escape).join('. ')+'</p>'+
-    '<p><strong>'+(r.match?'Match':'Different')+'</strong> · '+escape(r.renaming)+'. '+
-    (r.match?'Every link is preserved.':'Even the closest mapping leaves premise '+(r.changed+1)+' unmatched.')+'</p>'+
+    (r.against?'<details><summary>Compare with trial '+r.against+'</summary><p>'+reviewLines(r.earlier,r.stereo)+'</p>'+
+    logicReview(r)+
     ['Before','After'].map(l=>r[l]?'<p>'+l+' · '+escape(r[l])+'</p>':'').join('')+'</details>':'<p class="small">Warm-up</p>')+'</div>').join('');
 }
 function mappingForm(entry){
   const fields=entry.trial.letters.map(l=>'<label><span>World '+l+'</span><input data-world="'+l+'" maxlength="64" value="'+escape(entry.worlds[l])+'" placeholder="Imagine a setting"></label>');
   entry.trial.premises.forEach((p,i)=>{
     const key=p.subject+' '+p.relation+' '+p.object;
-    fields.push('<label><span>'+key+'</span><input data-link="'+i+'" aria-label="'+core.renderStatement(p)+'" maxlength="120" value="'+escape(entry.notes[key])+'" placeholder="What does this link mean?"></label>');
+    const label=entry.trial.tracks?'Trio '+(1+Math.floor(i/3))+' · '+game.positions[i%3]+' · ':'';
+    fields.push('<label><span>'+label+key+'</span><input data-link="'+i+'" aria-label="'+label+core.renderStatement(p)+'" maxlength="120" value="'+escape(entry.notes[key])+'" placeholder="What does this link mean?"></label>');
   });
   return '<details><summary>My world map · optional</summary><p class="small">Use the same meaning for repeated directions. These notes appear in your palace review. The timer keeps running.</p><div class="note">'+fields.join('')+'</div></details>';
 }
@@ -296,12 +386,13 @@ function render(){
   }else{
     const hidden=s.hide&&s.voice!=='off'&&!run.revealed;
     title=thinking?'Build your world':'Listen to the premises';
-    caption=entry.target?'Compare with trial '+(position()-s.n)+'. Keep one letter mapping for the whole pattern.':
+    caption=entry.target?'Compare with trial '+(position()-s.n)+'. '+(s.stereo?
+      (s.count===1?'Compare all three positions.':'Keep each trio together and use one letter mapping.'):'Keep one letter mapping for the whole pattern.'):
       !s.carry&&size<=s.n?'Warm-up · This round ends before the first comparison.':
       'Warm-up · Hold this pattern. Your first comparison is trial '+((s.carry?0:rounds*size)+s.n+1)+'.';
     const key=Object.entries(entry.worlds).filter(([,w])=>w).map(([l,w])=>l+' — '+escape(w)).join(' · ');
     body='<div class="challenge-card">'+(hidden?'<p class="challenge-core">Imagine the connections.</p>':
-      '<p class="challenge-core">'+game.lines(entry.trial).map(line=>'<span>'+escape(line)+'</span>').join('')+'</p>'+
+      (entry.trial.tracks?stereoCard(entry.trial):'<p class="challenge-core">'+game.lines(entry.trial).map(line=>'<span>'+escape(line)+'</span>').join('')+'</p>')+
       (key?'<p class="challenge-extra" id="legend">'+key+'</p>':'<p class="small" id="legend">Give each letter a world from a different field.</p>'))+
       (s.hide&&s.voice!=='off'?button('reveal',hidden?'Reveal prompt':'Conceal prompt','small-btn'):'')+'</div>';
     if(thinking||phase==='listen'||phase==='loading'){
@@ -348,7 +439,7 @@ function record(){
 function checkpoint(){
   if(!run.results.length)return;
   const {date,config:s,rounds,results}=run;
-  const summary={date,n:s.n,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
+  const summary={date,n:s.n,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
     seconds:Math.floor(elapsed()/1000),recent:results.slice(-10)};
   log=[summary,...log.filter(l=>l.date!==date)].slice(0,20);
   save();
@@ -357,7 +448,7 @@ function historyView(){
   $('history').querySelector('summary').textContent='Training history ('+log.length+')';
   if(!$('history').open){$('recents').replaceChildren();return}
   $('recents').innerHTML=log.length?log.map(l=>'<details><summary>'+escape(new Date(l.date).toLocaleString())+' · '+l.total+' trials</summary>'+
-    '<p>'+l.n+'-back · '+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · '+l.rounds+' Imagi Loci</p>'+
+    '<p>'+l.n+'-back · '+(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · '+l.rounds+' Imagi Loci</p>'+
     review(l.recent)+'</details>').join('')+
     '<p class="small">The latest ten trials from each of your last twenty sessions are saved here.</p><div class="actions">'+
     button('export','Export history','small-btn')+button('clear','Clear history','small-btn danger')+'</div>':
@@ -647,6 +738,7 @@ function mediaState(state){
 function startPlayback(){
   const session=run;
   const controls=session.controls={
+    stereo:session.config.stereo,
     paused:()=>run!==session||session.paused,
     pause:()=>{if(run===session&&!run.paused)pause()},
     resume:()=>{if(run===session&&run.paused)pause()}

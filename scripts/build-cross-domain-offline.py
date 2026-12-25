@@ -29,6 +29,23 @@ def replace_once(text, pattern, content):
     return result
 
 
+def check_cast(script):
+    """Check every initial letter, direction and final letter for all three speakers."""
+    match = re.search(r'window\.EI_CAST\s*=\s*(\[.*\])\s*;?\s*$', script, flags=re.S)
+    if not match:
+        raise ValueError("Missing headphone cast")
+    cast = json.loads(match[1])
+    letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+    keys = {role + letter for role in 'so' for letter in letters}
+    keys.update('d' + d for d in 'N E S W NE SE SW NW NNE ENE ESE SSE SSW WSW WNW NNW'.split())
+    if len(cast) != 3 or any(set(voice) != keys for voice in cast):
+        raise ValueError("Each of the three voices needs a complete vocabulary")
+    for key in keys:
+        clips = {base64.b64decode(voice[key], validate=True) for voice in cast}
+        if len(clips) != 3 or any(len(clip) % 2 or not any(clip) for clip in clips):
+            raise ValueError(f"Invalid or duplicated headphone audio for {key}")
+
+
 def recordings():
     # Reproduce the small on-demand packs used by speech.js from the original
     # banks. Keep the data inert until the player asks for a specific recording.
@@ -38,7 +55,8 @@ def recordings():
     for bank in banks:
         data = bank.read_bytes()
         offsets = struct.unpack_from("<185I", data)
-        if offsets[0] != 0 or offsets[-1] + 740 != len(data):
+        if offsets[0] != 0 or offsets[-1] + 740 != len(data) or any(
+                end <= start for start, end in zip(offsets, offsets[1:])):
             raise ValueError(f"Invalid bank length in {bank.name}")
         clips = [data[740+a:740+b] for a, b in zip(offsets, offsets[1:])]
         if any(not clip.startswith(b"OggS") for clip in clips):
@@ -47,12 +65,17 @@ def recordings():
             path = f"speech/fast/{bank.stem}/{i//4}.bin"
             yield path, "\n".join(map(b64, clips[i:i+4]))
     digits = source("speech/small-digits.json")
-    if set(json.loads(digits)) != set("123456789"):
+    choices = json.loads(digits)
+    if set(choices) != set("123456789") or not all(
+            base64.b64decode(value, validate=True) for value in choices.values()):
         raise ValueError("Expected all nine spoken digits")
     yield "speech/small-digits.json", digits
     for voice in ["heart", "emma"]:
         path = f"audio/palace-{voice}.mp3"
-        yield path, b64((root / path).read_bytes())
+        data = (root / path).read_bytes()
+        if not data:
+            raise ValueError(f"Empty guide in {path}")
+        yield path, b64(data)
 
 
 def offline_html():
@@ -73,13 +96,22 @@ def offline_html():
     css = css.replace('stars.svg', 'data:image/svg+xml;base64,' + b64((root / 'stars.svg').read_bytes()))
     html = replace_once(html, r'<link rel="stylesheet" href="style.css[^"]*">\s*<link rel="stylesheet" href="worlds.css[^"]*">',
                         '<style>\n' + css + '\npre{white-space:pre-wrap;overflow-wrap:anywhere}</style>')
-    credits = source("speech/credits.html").split("</h1>", 1)[1].split("</html>", 1)[0]
-    html = replace_once(html, r'<a href="speech/credits.html"[^>]*>Voice credits ↗</a></p>',
+    credits = re.split(r'</(?:html|body)>', source("speech/credits.html").split("</h1>", 1)[1], 1)[0]
+    html = replace_once(html, r'<a href="speech/credits.html[^"]*"[^>]*>Voice credits ↗</a></p>',
                         '</p><details><summary>Voice credits</summary>' + credits + '</details>')
-    scripts = re.findall(r'<script defer src="([^"?]+).*?"></script>', html)
+    # The online cast may load asynchronously so the default game starts
+    # straight away. Offline, load it synchronously before the audio engine.
+    tags = r'[ \t]*<script\b[^>]*\ssrc="([^"?]+)[^"]*"[^>]*>\s*</script>\n?'
+    scripts = re.findall(tags, html)
+    if scripts.count('speech/cast.js') != 1:
+        raise ValueError("Expected one headphone cast")
+    scripts.remove('speech/cast.js')
     if scripts != ['relations.js', 'speech/samples.js', 'speech.js', 'davinci.js', 'cross-domain.js']:
         raise ValueError("Check the game script list")
-    html = re.sub(r'  <script defer src="[^"]+"></script>\n', '', html)
+    scripts.insert(scripts.index('speech.js'), 'speech/cast.js')
+    html = re.sub(tags, '', html)
+    if re.search(r'<script\s+[^>]*src=|<link[^>]*rel="stylesheet"|<img[^>]*src="(?!data:)', html):
+        raise ValueError("Offline page still requests an external asset")
     parts = [html.split('</body>', 1)[0]]
     for path, data in recordings():
         if '<' in data:
@@ -90,7 +122,11 @@ def offline_html():
         if script == 'speech/samples.js':
             continue
         js = source(script)
+        if script == 'speech/cast.js':
+            check_cast(js)
         if script == 'speech.js':
+            if 'speech/fast/' not in js:
+                raise ValueError("Check the single-voice pack format")
             js = replace_once(js, r'  function readFile\(path,.*?\n  \}', """  async function readFile(path){
     const data=document.getElementById(path);
     if(!data)throw Error('Missing offline recording');
