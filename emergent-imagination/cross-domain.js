@@ -85,16 +85,6 @@ function save(){clearTimeout(saveTimer);
   try{localStorage.setItem(storeKey,JSON.stringify({settings:prefs,log,lastVolume}))}
   catch{$('toast').textContent='This browser could not save your settings or history.';$('toast').classList.add('visible')}
 }
-function lockHelp(s){
-  const locked=window.CrossDomainTrack;
-  const issue=locked?.requirement(s);
-  $('prepare-lock').parentElement.hidden=!locked;
-  $('lock-help').textContent=issue || (s.duration?
-    'Prepare one audio track with all prompts, thinking time and Imagi Loci. You can also save it as an MP3.':
-    'Until I stop repeats a 60-minute recording from round one. Choose a duration for a single session.');
-  $('lock-help').classList.toggle('alert',!!issue);
-  $('prepare-lock').disabled=!!issue;
-}
 function volume(){
   const v=+$('volume').value;
   if(v)lastVolume=v;
@@ -103,7 +93,6 @@ function volume(){
   $('mute').textContent=v?'Mute':'Unmute';
   player.setPremiseVolume(v/100);
   if(run)run.config.volume=v;
-  else lockHelp(settings());
 }
 function showExamples(s) {
   $('example-count').textContent='10 examples · '+s.count+' premise'+(s.count>1?'s':'')+' · '+s.directions+' directions';
@@ -355,10 +344,7 @@ function checkpoint(){
   const {date,config:s,rounds,results}=run;
   const summary={date,n:s.n,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
     seconds:Math.floor(elapsed()/1000),recent:results.slice(-10)};
-  saveHistory(summary);
-}
-function saveHistory(summary){
-  log=[summary,...log.filter(l=>l.date!==summary.date)].slice(0,20);
+  log=[summary,...log.filter(l=>l.date!==date)].slice(0,20);
   save();
 }
 function historyView(){
@@ -558,15 +544,7 @@ function end(back=false){
     window.scrollTo(0,0);
   }
 }
-const screenOff=window.CrossDomainTrack?.player({$,settings,parts,saveHistory,formatTime:time});
-$('prepare-lock').onclick=()=>{
-  if(!$('options').reportValidity()||!screenOff||window.CrossDomainTrack.requirement(settings()))return;
-  save();silence();player.release();clearTimeout(warmTimer);
-  try{if(!history.state?.crossPlaying)history.pushState({crossPlaying:true},'')}catch{}
-  screenOff.open();
-};
 function setup(){
-  screenOff?.close();
   if(run)end(true);
   $('done').hidden=$('playing').hidden=true;
   $('setup').hidden=false;$('done').replaceChildren();
@@ -639,7 +617,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'){e.preventDefault();advance()}
   if(e.key.toLowerCase()==='r'&&run.config.voice!=='off'){restartAudio();present()}
 });
-window.addEventListener('popstate',()=>{if(run||!$('done').hidden||!$('lock-panel').hidden)setup()});
+window.addEventListener('popstate',()=>{if(run||!$('done').hidden)setup()});
 window.addEventListener('pagehide',()=>{if(run)setup();else silence();clearTimeout(warmTimer);save()});
 $('history').addEventListener('toggle',historyView);
 restore();setup();

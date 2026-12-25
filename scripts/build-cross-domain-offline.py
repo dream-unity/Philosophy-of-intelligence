@@ -2,7 +2,6 @@
 import argparse
 import base64
 import io
-import html as markup
 import json
 import re
 import struct
@@ -51,7 +50,6 @@ def recordings():
     if set(json.loads(digits)) != set("123456789"):
         raise ValueError("Expected all nine spoken digits")
     yield "speech/small-digits.json", digits
-    yield "mp3-encoder.wasm", b64((root / "mp3-encoder.wasm").read_bytes())
     for voice in ["heart", "emma"]:
         path = f"audio/palace-{voice}.mp3"
         yield path, b64((root / path).read_bytes())
@@ -75,14 +73,11 @@ def offline_html():
     css = css.replace('stars.svg', 'data:image/svg+xml;base64,' + b64((root / 'stars.svg').read_bytes()))
     html = replace_once(html, r'<link rel="stylesheet" href="style.css[^"]*">\s*<link rel="stylesheet" href="worlds.css[^"]*">',
                         '<style>\n' + css + '\npre{white-space:pre-wrap;overflow-wrap:anywhere}</style>')
-    html = replace_once(html, r' · <a href="encoder-credits.txt"[^>]*>MP3 credits ↗</a>', '')
-    html = html.replace('</aside>', '<details><summary>MP3 credits</summary><pre>' +
-                        markup.escape(source("encoder-credits.txt")) + '</pre></details></aside>')
     credits = source("speech/credits.html").split("</h1>", 1)[1].split("</html>", 1)[0]
     html = replace_once(html, r'<a href="speech/credits.html"[^>]*>Voice credits ↗</a></p>',
                         '</p><details><summary>Voice credits</summary>' + credits + '</details>')
     scripts = re.findall(r'<script defer src="([^"?]+).*?"></script>', html)
-    if scripts != ['relations.js', 'speech/samples.js', 'speech.js', 'davinci.js', 'lock-session.js', 'cross-domain.js']:
+    if scripts != ['relations.js', 'speech/samples.js', 'speech.js', 'davinci.js', 'cross-domain.js']:
         raise ValueError("Check the game script list")
     html = re.sub(r'  <script defer src="[^"]+"></script>\n', '', html)
     parts = [html.split('</body>', 1)[0]]
@@ -99,7 +94,7 @@ def offline_html():
             js = replace_once(js, r'  function readFile\(path,.*?\n  \}', """  async function readFile(path){
     const data=document.getElementById(path);
     if(!data)throw Error('Missing offline recording');
-    return (path.endsWith('.mp3')||path.endsWith('.wasm'))?unpack(data.textContent):new TextEncoder().encode(data.textContent).buffer;
+    return path.endsWith('.mp3')?unpack(data.textContent):new TextEncoder().encode(data.textContent).buffer;
   }""")
         if script == 'cross-domain.js':
             js = js.replace('href="./">All worlds', f'href="{worlds}">All worlds online')
