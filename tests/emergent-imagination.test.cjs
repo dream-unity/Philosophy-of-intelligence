@@ -200,7 +200,37 @@ function liveGame(settings,userAgent='',hooks={}){
       output.push(ticket);
       return ticket;
     }};
-  const env=vm.createContext({crypto:webcrypto,performance:{now:()=>time*1000},MessageChannel:hooks.MessageChannel,
+  if(hooks.media){
+    const media=hooks.media;
+    player.openMedia=(settings,onTick,onError)=>{
+      const stream={at:0,end:0,onTick,onError,closed:false,final:false,
+        time(){return this.at},buffered(){return Math.min(media.cutoff??Infinity,this.end)},
+        running:true,commit(until,last){
+          assert.ok(!this.final&&!this.closed);
+          assert.ok(until+.0001>=this.end);
+          this.end=until;this.final=last;
+        }};
+      media.push(stream);
+      player.audioTime=()=>stream.at;
+      const sampler={native:false,ready:Promise.resolve(),
+        async trial(trial){return {live:true,trial,duration:1}},
+        async guide(){return {live:true,guide:true,duration:2}},
+        numbers(values,c,kit){
+          const seq=kit.audio.buildSequence(values,c,kit.data);
+          return {live:true,duration:seq.duration,digits:Array.from(values),stereo:!!seq.right};
+        },
+        schedule(buffer,when){
+          assert.ok(when+.0001>=stream.end,'No part of an earlier trial can be overwritten');
+          const ticket={...buffer,startTime:when,endTime:when+buffer.duration};
+          output.push(ticket);
+          return ticket;
+        }};
+      return {sampler,output:stream};
+    };
+    const cancel=player.cancel;
+    player.cancel=()=>{cancel();if(media.length)media.at(-1).closed=true};
+  }
+  const env=vm.createContext({crypto:webcrypto,WorldsLive:{supported:()=>!!hooks.media},performance:{now:()=>time*1000},MessageChannel:hooks.MessageChannel,
     document:{getElementById:el,addEventListener:noop,querySelectorAll:()=>[],
       createElement:()=>({contentWindow:numberLibrary()}),body:{append:frame=>frame.onload()}},
     navigator:{userAgent,mediaSession:{setActionHandler:(k,v)=>actions[k]=v}},
@@ -736,4 +766,74 @@ test('Timed three-way palaces keep stereo separate from Worlds, score the spoken
     assert.equal(g.history()[0].total,4);
     g.actions.stop();
   }
+});
+
+test('Worlds counts only decoded time across a thirty-minute page stall, preserving triads through every palace',async()=>{
+  const media=[];
+  media.cutoff=42;
+  const g=liveGame({...palaceConfig,duration:36,numbers:{...palaceConfig.numbers,stereo:true,trios:1}},'Android',{media});
+  await g.at(0);
+  const first=media[0];
+  assert.equal(first.final,true);
+  assert.ok(first.end>=36*60);
+  await g.at(0);
+  assert.match(g.el('lock-progress').textContent,/00:42 buffered ahead/);
+  assert.ok(g.output.filter(b=>b.digits).every(b=>b.digits.length===3&&b.stereo));
+  const worlds=g.output.filter(x=>x.trial);
+  for(let i=4;i<worlds.length;i+=4)near(worlds[i].startTime-worlds[i-1].endTime,62);
+  await g.at(1800);
+  assert.ok(!g.history()?.length);
+  assert.equal(g.el('sessionTime').textContent,'36:00 left');
+  media.cutoff=Infinity;
+  first.at=worlds[112].startTime+.17;
+  first.onTick();
+  assert.match(g.el('trial').innerHTML,/Round 29/);
+  assert.match(g.el('trial').innerHTML,/Compare with trial 102/);
+  assert.equal(g.history()[0].rounds,28);
+  assert.equal(g.history()[0].total,112);
+  assert.equal(g.history()[0].numbers.heard,28*12);
+  assert.match(g.el('lock-progress').textContent,/Rest of session/);
+  g.actions.pause();
+  assert.equal(first.closed,true);
+  first.onError();first.onTick();
+  assert.equal(media.length,1);
+  g.actions.play();
+  await g.at(1801);
+  assert.equal(media.length,2);
+  const next=g.output.find(x=>!x.cancelled);
+  assert.equal(next.trial,worlds[112].trial);
+  g.actions.stop();
+});
+
+test('A mid-trio route loss makes a new player at the exact same prompt with no speculative comparisons',async()=>{
+  const media=[];
+  const g=liveGame({...palaceConfig,duration:4},'Android',{media});
+  await g.at(0);
+  const third=g.output[2];
+  media[0].at=third.startTime+.3;
+  media[0].onError();
+  await g.at(600);
+  assert.equal(media.length,2);
+  assert.equal(media[0].closed,true);
+  assert.equal(g.output.find(x=>!x.cancelled).trial,third.trial);
+  assert.match(g.el('sessionTime').textContent,/03:58 left/);
+  media[0].onTick();
+  media[1].at=1.2;
+  media[1].onTick();g.actions.stop();
+  assert.equal(g.history()[0].total,3);
+});
+
+test('The browser player includes the full duration of deliberate silent palaces and returns to Worlds',async()=>{
+  const media=[];
+  const g=liveGame({...trioConfig,trialsPerRound:3,duration:33,loci:30},'Android',{media});
+  await g.at(0);
+  const [,,last,cue,after]=g.output;
+  near(cue.startTime,last.endTime);
+  near(after.startTime,cue.endTime+1800);
+  assert.equal(media[0].final,true);
+  media[0].at=after.startTime+.1;
+  media[0].onTick();
+  assert.match(g.el('trial').innerHTML,/Round 2/);
+  assert.equal(g.history()[0].total,3);
+  g.actions.stop();
 });

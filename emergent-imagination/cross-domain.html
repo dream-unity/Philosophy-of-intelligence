@@ -8,13 +8,14 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=locklive2">
-  <script defer src="relations.js?v=locklive2"></script>
+<link rel="stylesheet" href="worlds.css?v=player3">
+  <script defer src="relations.js?v=player3"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
-  <script async src="speech/cast.js?v=locklive2" id="headphone-cast" fetchpriority="low"></script>
-  <script defer src="speech.js?v=locklive2"></script>
-  <script defer src="davinci.js?v=locklive2"></script>
-  <script defer src="cross-domain.js?v=locklive2"></script>
+  <script async src="speech/cast.js?v=player3" id="headphone-cast" fetchpriority="low"></script>
+  <script defer src="live-media.js?v=player3"></script>
+  <script defer src="speech.js?v=player3"></script>
+  <script defer src="davinci.js?v=player3"></script>
+  <script defer src="cross-domain.js?v=player3"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -62,15 +63,15 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.zip?v=locklive2" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.2 MB">
+    <a class="download-game" href="Cross-domain-Worlds.zip?v=player3" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.2 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
         <p>The ZIP includes Cross-domain Worlds, Sentience n-back and their recorded voices. Extract it and open Cross-domain-Worlds.html in your browser to play either game offline.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=locklive2" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.2 MB</span></a>
-        <a href="Cross-domain-Worlds.html?v=locklive2" download="Cross-domain-Worlds.html" target="_blank" rel="noopener">Download HTML <span>47.1 MB</span></a>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=player3" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.2 MB</span></a>
+        <a href="Cross-domain-Worlds.html?v=player3" download="Cross-domain-Worlds.html" target="_blank" rel="noopener">Download HTML <span>47.1 MB</span></a>
         <p>If your app previews the HTML or blocks the download, use the ZIP or copy its link into a browser.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
@@ -125,8 +126,8 @@
           </div>
           <small id="sound-count"></small>
           <label class="check-row" id="android-output" for="androidMedia" hidden>
-            <span><strong>Use Android’s media player</strong>
-              <small>On by default for locked-screen sessions. Switch off to use direct audio if your headphones sound distorted.</small>
+            <span><strong id="media-name">Use Android’s media player</strong>
+              <small>Keep this on for locked-screen play. Turning it off sends sound directly to your headphones and may interrupt background sessions.</small>
             </span>
             <input type="checkbox" id="androidMedia">
           </label>
@@ -234,7 +235,7 @@
       <div id="master">
         <label for="volume">Premise volume <output id="percent" for="volume"></output></label>
         <div class="slider"><input type="range" id="volume" min="0" max="200" step="1"><button type="button" class="small-btn" id="mute">Mute</button></div>
-        <small id="volume-help">Above 100% boosts recorded speech. You can adjust this during play.</small>
+        <small id="volume-help">Above 100% boosts speech. With background playback, changing the volume restarts an unfinished prompt.</small>
       </div>
       <div id="master-home"></div>
       <label class="check-row" for="hide"><span>Eyes-free imagination<small>Conceal the prompt while you think. Reveal it at any time.</small></span><input type="checkbox" id="hide"></label>
@@ -251,7 +252,7 @@
     </form>
     <aside class="panel">
       <details id="history"><summary>Training history</summary><div id="recents"></div></details>
-      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html?v=locklive2" target="_blank" rel="noopener">Voice credits ↗</a></p>
+      <p class="small">This browser saves your settings and recent sessions. <a href="speech/credits.html?v=player3" target="_blank" rel="noopener">Voice credits ↗</a></p>
     </aside>
   </section>
   <section id="playing" hidden>
@@ -262,7 +263,7 @@
   </section>
   <section id="done" hidden></section>
 </main>
-<section id="number-room" aria-label="Sentience n-back" data-page="sentience.html?v=5" hidden>
+<section id="number-room" aria-label="Sentience n-back" data-page="sentience.html?v=player3" hidden>
   <p id="number-status" role="status">Opening Sentience n-back…</p>
   <a id="number-return" href="#">‹ Back to Cross-domain Worlds</a>
 </section>

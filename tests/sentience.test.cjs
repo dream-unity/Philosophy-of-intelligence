@@ -90,7 +90,7 @@ test('N-back comparisons and repetition limits hold across all number lengths an
 
 // Advance only the audio clock. Page timers and "ended" handlers can all be
 // throttled together when a phone is locked.
-async function session({listening=true,n=11,minutes='open',speech=true,stereo=false,trios=1,rule='any',android=false}={}){
+async function session({listening=true,n=11,minutes='open',speech=true,stereo=false,trios=1,rule='any',android=false,liveMedia=false}={}){
   const nodes={},events={},actions={},sources=[];
   let seconds=0,ctx,device;
   const values={n,trios,rule,count:1,response:2,probability:35,interference:75,volume:.8,
@@ -124,7 +124,29 @@ async function session({listening=true,n=11,minutes='open',speech=true,stereo=fa
     }
     async close(){this.state='closed'}
   }
+  // Fake the media transport with a separate playhead. No page timers,
+  // Web Audio sample clock or callbacks run between calls to playTo().
+  const outlets=[];
   const trainer=game.createTrainer({
+    WorldsLive:liveMedia&&{open(options){
+      const buffer={
+        options, end:0,final:false,words:[],stopped:false,t:0,
+        push(key,pcm,hz,at,gain,lane){
+          if(this.stopped||this.final||at<this.end)throw Error('stale or overlapping');
+          this.words.push({key,pcm,hz,at,gain,lane,end:at+pcm.length/hz});
+        },
+        commit(end,final=false){
+          if(this.stopped||this.final||end<=this.end)throw Error('invalid commit');
+          this.final=final;this.end=end;
+          if(this.words.slice(-3).some(x=>x.end>end))throw Error('partial voice');
+        },
+        time(){return this.t},
+        buffered(){return this.end},
+        close(){if(this.stopped)throw Error('repeated close');this.stopped=true}
+      };
+      outlets.push(buffer);
+      return buffer;
+    }},
     document,addEventListener(){},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},
     Date:{now:()=>seconds*1000},Math:{random:()=>.423},AudioContext:Context,
     Audio:HandsetAudio,
@@ -133,7 +155,14 @@ async function session({listening=true,n=11,minutes='open',speech=true,stereo=fa
   });
   trainer.start();
   await new Promise(resolve=>setImmediate(resolve));
-  return {trainer,state:trainer.state,actions,sources,nodes,get context(){return ctx},get device(){return device},
+  return {trainer,state:trainer.state,actions,sources,nodes,outlets,
+    get outlet(){return outlets.at(-1)},
+    playTo(t){
+      const current=outlets.at(-1);
+      assert.equal(current.stopped,false);assert.ok(t<=current.end+.25);
+      current.t=t;current.options.onTick();
+    },
+    get context(){return ctx},get device(){return device},
     focus(state){audioSession.state=state;events.audioFocus?.()},
     visibility(hidden){document.hidden=hidden;events.visibilitychange()},
     advance(t){seconds=t;trainer.live?.sync()}};
@@ -412,4 +441,164 @@ test('Android focus recovery restores the response feedback and the remaining co
   assert.notEqual(run.nodes.timerbar.style.transition,'none');
   assert.ok(Math.abs(run.state.remaining-1500)<.001);
   run.trainer.stop();
+});
+
+const mediaSession=options=>session({android:true,liveMedia:true,...options});
+const settle=()=>new Promise(r=>setImmediate(r));
+
+test('A simulated 36-minute media-clock jump preserves 11-back memory with every page timer stopped',async()=>{
+  for(const stereo of [true,false]){
+    const r=await mediaSession({stereo,n:11});
+    r.visibility(true);
+    assert.equal(r.trainer.live.route,'buffered');
+    assert.equal(r.context,undefined);
+    const o=r.outlet;
+    assert.equal(o.options.channels,stereo?2:1);
+    assert.equal(o.options.volume,.8);
+    assert.equal(o.final,false);
+    assert.ok(o.end>=2400);
+    const width=stereo?3:1;
+    const values=i=>o.words.slice(i*width,(i+1)*width).map(word=>+word.key.slice(-1));
+    for(const [i,w] of o.words.entries()){
+      assert.ok(Math.abs(Math.floor(i/width)*1.25+.35-w.at)<.00001);
+      assert.equal(w.lane,stereo?i%3:1);
+      assert.equal(w.gain,stereo?[.64,.46,.64][i%3]:1);
+      const digit=+w.key.slice(-1);
+      assert.equal(w.pcm,stereo?audio.decodeLane(data,'ultra-fast',i%3,digit):audio.decodeClip(data,'ultra-fast',digit));
+    }
+    r.playTo(2200.01);
+    assert.equal(r.state.heard,1760);
+    assert.equal(r.state.presented,1761);
+    assert.deepEqual([...r.state.current.target],values(1760-11));
+    assert.deepEqual([...r.state.current.values],values(1760));
+    assert.equal(r.trainer.live.route,'buffered');
+    assert.equal(r.trainer.live.elapsed(),2200010);
+    r.advance(3600);
+    assert.equal(r.trainer.live.elapsed(),2200010);
+    assert.ok(o.end>=2200+2400);
+    r.visibility(false);
+    assert.ok(r.nodes['number-background'].textContent.includes('buffered'));
+    assert.equal(r.nodes['number-background'].hidden,false);
+    r.trainer.stop();
+    assert.equal(o.stopped,true);
+    assert.equal(r.actions.seekto,null);
+    assert.equal(r.nodes['number-background'].hidden,true);
+  }
+});
+
+test('A six-trio, one-index trial preserves exact onsets and replays the unfinished prompt after Pause',async()=>{
+  const r=await mediaSession({stereo:true,trios:6});
+  const o=r.outlet;
+  const trial=r.state.current;
+  const seq=audio.buildSequence(trial.values,r.state.settings,data);
+  for(const [i,s] of seq.segments.entries()){
+    assert.equal(o.words[i].lane,s.lane);
+    assert.equal(o.words[i].at,s.start/seq.sampleRate);
+    assert.ok(Math.abs(o.words[i].end-s.end/seq.sampleRate)<.00001);
+  }
+  r.playTo(.8);
+  r.actions.pause();
+  assert.equal(o.stopped,true);
+  assert.equal(r.state.paused,true);
+  o.options.onPause();
+  o.options.onError();
+  o.options.onTick();
+  assert.equal(r.state.paused,true);
+  assert.equal(r.state.presented,1);
+  r.actions.play();await settle();
+  assert.equal(r.state.paused,false);
+  assert.equal(r.state.current,trial);
+  assert.deepEqual(r.outlet.words.slice(0,18),o.words.slice(0,18));
+  r.playTo(seq.duration+.08);
+  assert.equal(r.state.heard,1);
+  assert.equal(r.state.presented,2);
+  r.trainer.stop();
+});
+
+test('Scored audio retains partial answers, shortens response waits and never scores the same trio twice',async()=>{
+  const r=await mediaSession({stereo:true,rule:'individual',n:1,listening:false});
+  const o=r.outlet;
+  const last=idx=>Math.max(...o.words.slice(idx*3,idx*3+3).map(w=>w.end));
+  const expected=o.words.slice(6,9).map(w=>w.key);
+  r.playTo(last(1)+.25);
+  const trial=r.state.current;
+  const press=idx=>(trial.laneMatches[idx]?r.actions.nexttrack:r.actions.previoustrack)();
+  assert.equal(r.state.awaiting,true);
+  press(0);
+  assert.equal(r.outlet,o);
+  r.actions.pause();r.actions.play();await settle();
+  assert.equal(r.state.awaiting,true);
+  assert.equal(r.state.current,trial);
+  r.playTo(.08);
+  press(1);press(2);press(2);await settle();
+  assert.equal(r.state.awaiting,false);
+  assert.equal(r.state.score.correct,3);
+  assert.equal(r.state.score.shown,2);
+  assert.equal(r.state.score.scored,3);
+  assert.ok(r.outlet.end<25);
+  assert.ok(Math.abs(r.outlet.words[0].at-.8)<.00001);
+  assert.deepEqual(r.outlet.words.slice(0,3).map(w=>w.key),expected);
+  r.playTo(.46);
+  assert.equal(r.state.score.shown,3);
+  assert.deepEqual([...r.state.current.target],[...trial.values]);
+  r.trainer.stop();
+});
+
+test('Live transport error rejoins Web Audio at the unfinished trial and ignores stale callbacks',async()=>{
+  const r=await mediaSession({stereo:true});
+  const o=r.outlet;
+  // The first callback after the player advanced was a decoder error.
+  o.t=4.05;
+  const expected=o.words.slice(9,12).map(word=>+word.key.slice(-1));
+  o.options.onError();await settle();
+  assert.equal(r.trainer.live.route,'buffered');
+  assert.equal(r.outlets.length,2);
+  assert.deepEqual([...r.state.current.values],expected);
+  assert.equal(r.state.presented,4);
+  // A second failure at startup falls back instead of looping forever.
+  r.outlet.options.onError();await settle();
+  assert.equal(r.trainer.live.route,'media');
+  assert.equal(r.outlets.length,2);
+  assert.equal(r.state.presented,4);
+  assert.equal(r.state.paused,false);
+  assert.deepEqual([...r.state.current.values],expected);
+  assert.equal(o.stopped,true);
+  o.options.onError();o.options.onPause();
+  assert.equal(r.state.paused,false);
+  assert.ok(r.sources.length>2);
+  r.advance(1.22);
+  assert.equal(r.state.heard,4);
+  assert.equal(r.state.presented,4);
+  r.trainer.stop();
+});
+
+test('The final trio rings out before session teardown, even after deferred callbacks', async()=>{
+  const r=await mediaSession({minutes:5,stereo:true,trios:6});
+  r.visibility(true);
+  const o=r.outlet;
+  assert.equal(o.final,true);
+  assert.ok(o.end>=300);
+  assert.ok(o.words.at(-1).end<=o.end);
+  r.playTo(o.end+.06);
+  assert.equal(r.state.heard,o.words.length/18);
+  assert.equal(r.state.running,false);
+  assert.equal(r.trainer.live,null);
+  assert.equal(o.stopped,true);
+});
+
+test('A running but frozen fallback clock reopens the device without timing out a hidden 11-back trial',async()=>{
+  const r=await session({stereo:true,android:true});
+  r.visibility(true);
+  r.advance(310.1);
+  const previous=r.context;
+  const current=r.state.current,heard=r.state.heard;
+  Object.defineProperty(previous,'currentTime',{get:()=>310.1});
+  r.advance(625);
+  await settle();
+  assert.notEqual(previous,r.context);
+  assert.equal(previous.state,'closed');
+  assert.equal(r.state.current,current);
+  assert.equal(r.state.heard,heard);
+  assert.equal(r.state.paused,false);
+  r.trainer.stop();
 });

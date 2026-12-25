@@ -604,13 +604,13 @@
     return samplerModules.get(ctx);
   }
 
-  function liveVoices(env,ctx,main,aux,settings,onTick,onError,nativeOnly){
+  function liveVoices(env,ctx,main,aux,settings,onTick,onError,nativeOnly,stream=null){
     const cfg=normaliseSettings(settings),hz=ctx.sampleRate;
     const words=new Map(),nativeSources=new Set(),nativeGain=new Map();
     let node=null,closed=false,started=false,serial=0,timeout,fallbackPending;
     let decoder=ctx;
     const Offline=env.OfflineAudioContext||env.webkitOfflineAudioContext;
-    if(Offline)try{
+    if(Offline&&!stream)try{
       const offline=new Offline(1,1,SAMPLE_RATE);
       if(offline.sampleRate===SAMPLE_RATE&&offline.decodeAudioData)decoder=offline;
     }catch{}
@@ -679,9 +679,17 @@
     }
     function schedule(prepared,when){
       ensureOpen();
-      const startTime=Math.max(ctx.currentTime,when),endTime=startTime+prepared.duration;
+      const startTime=Math.max(stream?stream.time():ctx.currentTime,when),endTime=startTime+prepared.duration;
       started=true;
-      if(!node){
+      if(stream){
+        const v=cfg.premiseVolume;
+        const gain=settings.stereo?(v<=1?v:1+.36*(v-1)):premiseBoostGain(v);
+        for(const p of prepared.parts){
+          const {word,aux}=p;
+          stream.push(word.once?null:word.id,word.pcm,word.hz,startTime+p.at,
+            aux?p.gain:p.gain*gain,p.lane,aux===2||!aux&&!settings.stereo);
+        }
+      }else if(!node){
         for(const p of prepared.parts)nativePart(p,startTime);
       }else{
         const parts=prepared.parts.map(({word,at,gain,lane,aux})=>{
@@ -798,12 +806,19 @@
       }
       return {live:true,parts,duration:(frame+Math.ceil(audio.TAIL_SECONDS*rate))/rate};
     }
-    return {ready,trial,numbers,schedule,close:forget,get native(){return !node},get started(){return started},
+    async function guide(voice,rate){
+      const bytes=await readFile(voice==='emma'?'audio/palace-emma.mp3':'audio/palace-heart.mp3');
+      const decoded=await decoder.decodeAudioData(bytes.slice(0));
+      const pcm=await stretch(monoSamples(decoded),decoded.sampleRate,rate);
+      const word=cache('guide',pcm,decoded.sampleRate);
+      return {live:true,parts:[{word,at:0,gain:premiseBoostGain(cfg.premiseVolume),lane:1,aux:2}],duration:pcm.length/word.hz};
+    }
+    return {ready,trial,numbers,schedule,guide,close:forget,get native(){return !node&&!stream},get started(){return started},
       get active(){return nativeSources.size}};
   }
 
   function createPlayer(environment = typeof window !== 'undefined' ? window : globalThis) {
-    let digitDecoder = null;
+    let digitDecoder = null, mediaDecoder = null, mediaPlayer = null;
     let context = null, preparation = null, disposed = false, generation = 0, preparationGeneration = 0;
     let nextId = 0, abortPreparation = null, contextListener = null;
     let stereoGain=null, premiseGain = null, premisePeakControl = null, premiseVolume = .8, explicitPremiseVolume = false;
@@ -813,7 +828,7 @@
     const later = (callback, delay) => environment.setTimeout(callback, delay);
     const clear = handle => { if (handle !== null && handle !== undefined) environment.clearTimeout(handle); };
     const available = () => !disposed && !!(environment.AudioContext || environment.webkitAudioContext);
-    const audioTime = () => context ? context.currentTime : 0;
+    const audioTime = () => mediaPlayer ? mediaPlayer.time() : context ? context.currentTime : 0;
     const aborted = () => { const error = new Error('Audio preparation cancelled.'); error.name = 'AbortError'; return error; };
 
     function applyPremiseVolume(smooth = true) {
@@ -854,6 +869,22 @@
     let session=null, priorType, streamOutput=null, element=null, bus=null, startingOutput=null;
     let mediaTrack=null, watchTimer=null, lastClock=null, lastMedia=null, interruptedOutput=false;
     let audioSession,resuming=null,lastTransportLoss=-Infinity;
+    let producerTime=null,producerSample=0;
+    function checkProducer(){
+      if(!context||!session||session.streaming||session.paused()||context.state!=='running'||
+          audioSession?.state==='interrupted'||!environment.performance){
+        producerTime=null;return;
+      }
+      const stamp=environment.performance.now();
+      if(producerTime!==context.currentTime){
+        producerSample=stamp;producerTime=context.currentTime;
+      }else if(stamp-producerSample>8000){
+        // A running state can be stale even when both reported clocks
+        // stand still. Only elapsed samples count for the game. Wall time
+        // tells us to reopen the stalled hardware, never to skip a prompt.
+        producerTime=null;session.rejoin?.(true);
+      }
+    }
     const android=environment.navigator?.userAgentData?.platform==='Android' ||
       /Android/i.test(environment.navigator?.userAgent||'');
     const useMediaOutput=()=>android && session && (!session.stereo || session.androidMedia===true);
@@ -933,7 +964,7 @@
       try {node.channelCount=2;node.channelCountMode='explicit';node.channelInterpretation='speakers'} catch {}
     }
     function attachOutput() {
-      if (!context || !session || element) return;
+      if (!context || !session || element || session.streaming) return;
       // Android's media element consumes this live stereo graph. Keep exactly
       // one output connected, even when the selected device changes.
       if (!useMediaOutput() || !context.createMediaStreamDestination || !environment.Audio) return;
@@ -978,6 +1009,7 @@
       } catch {directOutput()}
     }
     function beginPlayback(controls) {
+      if(controls.streaming&&context)release();
       session=controls;lastTransportLoss=-Infinity;
       try {
         audioSession=environment.navigator?.audioSession;
@@ -997,6 +1029,7 @@
     }
     function resumePlayback() {
       if (!session || session.paused()) return;
+      if (session.streaming){mediaPlayer?.check();return}
       if(audioSession?.state!=='interrupted'){
         if (context && !resuming && ['suspended','interrupted'].includes(context.state)) {
           try {
@@ -1271,6 +1304,29 @@
       return ticket;
     }
     let sampler=null;
+    // No running Web Audio graph competes with the phone's media player.
+    // The offline context here only decodes the original vocabulary.
+    function openMedia(settings,onTick,onError){
+      const Offline=environment.OfflineAudioContext||environment.webkitOfflineAudioContext;
+      if(!session||!Offline||!environment.WorldsLive?.supported())return null;
+      try{
+        if(!mediaDecoder)mediaDecoder=new Offline(1,1,SAMPLE_RATE);
+        const output=environment.WorldsLive.open({
+          channels:session.requiresStereo?2:1,onTick,onError,onPause:session.pause,canRecoverPause:()=>!!session?.mediaPause
+        });
+        if(!output)return null;
+        mediaPlayer=output;
+        sampler=liveVoices(environment,mediaDecoder,null,null,settings,onTick,onError,true,output);
+        return {sampler,output};
+      }catch{
+        mediaPlayer?.close();mediaPlayer=null;
+        return null;
+      }
+    }
+    function legacyPlayback(){
+      if(session)session.streaming=false;
+      if(context&&!element)attachOutput();
+    }
     function openSampler(stereo,settings,onTick,onError,nativeOnly){
       if(!context||!session||!context.sampleRate||!environment.document)return null;
       sampler?.close();
@@ -1279,7 +1335,8 @@
     }
     function cancel() {
       sampler?.close();sampler=null;
-      generation++; preparationGeneration++;
+      mediaPlayer?.close();mediaPlayer=null;
+      producerTime=null;generation++; preparationGeneration++;
       if (abortPreparation) { abortPreparation(); abortPreparation = null; }
       preparation = null;
       for (const item of [...active]) item.finish(false);
@@ -1363,7 +1420,7 @@
           environment.navigator.audioSession.type=priorType;
       } catch {}
       session=null;priorType=undefined;audioSession=undefined;resuming=null;
-      const retiring = context; context = null; digitDecoder = null;
+      const retiring = context; context = null; digitDecoder = null; mediaDecoder=null;
       try { stereoGain?.disconnect(); } catch (_) {}
       stereoGain=null;
       try { premiseGain?.disconnect(); } catch (_) {}
@@ -1377,13 +1434,13 @@
     function dispose() { disposed = true; release(); }
     function getState() { return { ...diagnostics, contextState: context?.state || 'closed',
       audioTime: audioTime(), sampleRate: context?.sampleRate || null,
-      output:!context?'closed':element?'media':'direct', startingOutput:!!startingOutput,
+      output:mediaPlayer?'buffered':!context?'closed':element?'media':'direct', startingOutput:!!startingOutput,
       premiseVolume, premiseBoostGain: premiseBoostGain(premiseVolume),
       effectivePremiseGain: premiseGain ? premiseGain.gain.value * MAX_PREMISE_GAIN : null,
       premisePeakControl: !!premisePeakControl,
       baseLatency: Number(context?.baseLatency) || 0, outputLatency: Number(context?.outputLatency) || 0,
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
-    return { openSampler, beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, prepareNumbers, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
+    return { checkProducer, openMedia, legacyPlayback, openSampler, beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, prepareNumbers, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
   }
   return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });

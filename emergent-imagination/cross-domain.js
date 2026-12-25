@@ -241,7 +241,12 @@ function volume(){
   $('volume').setAttribute('aria-valuetext',$('percent').textContent);
   $('mute').textContent=v?'Mute':'Unmute';
   player.setPremiseVolume(v/100);
-  if(run)run.config.volume=v;
+  if(run){
+    run.config.volume=v;
+    // Give immediate feedback while dragging. Rebuild with independent
+    // premise, prefix and palace levels only on the committed change.
+    if(run.live?.output&&run.phase==='listen')run.live.output.setLevel(v/Math.max(1,run.live.level));
+  }
 }
 const demoLines=game.stereoRows(game.headphoneDemo().trial)[0];
 $('sound-solos').innerHTML=demoLines.map((text,i)=>
@@ -333,8 +338,11 @@ function refresh(changed){
     'Your count stays the same when you change N-back levels.';
   $('round-help').classList.toggle('alert',!valid||noComparison);
   $('headphone-test').hidden=!s.stereo;
-  $('android-output').hidden=!(navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||''));
+  const android=navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
+  $('android-output').hidden=!android&&!window.WorldsLive?.supported();
+  $('media-name').textContent=android?'Use Android’s media player':'Use the browser’s media player';
   const changes=[];
+  if(s.stereo&&!s.androidMedia&&window.WorldsLive?.supported())changes.push('enable the media player');
   if(s.voice!=='recorded')changes.push('use the built-in premise voice');
   if(readWorlds(s))changes.push('show your letter key without device speech');
   if(s.guide==='device')changes.push('use the built-in Heart palace cue');
@@ -343,7 +351,9 @@ function refresh(changed){
   $('lock-adapt').hidden=!changes.length;
   $('lock-help').textContent=changes.length?
     'For locked play, '+changes.join(', ').replace(/, ([^,]+)$/,' and $1')+'.':
-    'Start normally. For locked play, wait for the background audio indicator before locking your screen. Use a full browser.';
+    window.WorldsLive?.supported()&&(!s.stereo||s.androidMedia)?
+    'Start normally. Before locking, let the background player buffer several minutes or the rest of your session.':
+    'Standard audio can pause when locked. For background playback, use a full browser with the media player enabled.';
   $('voice').disabled=s.stereo;
   $('voice').hidden=s.stereo;
   $('recorded-label').hidden=!s.stereo;
@@ -674,7 +684,14 @@ function updateTime(){
   const automatic=canQueue(run.config)&&run.config.guide!=='device'&&(!run.config.numbers||run.config.numbers.speak);
   const reserve=run.live?.protectedUntil?.()||0;
   const ready=reserve>0&&((run.limit&&reserve>=run.limit-1)||reserve-elapsed()>=600000);
-  const message=run.paused||!automatic?'':ready?'Background audio ready':'Preparing background audio…';
+  const lead=Math.max(0,reserve-elapsed()),output=run.live?.output;
+  const message=run.paused||!automatic?'':output?
+    !output.running?'Starting background audio…':
+    run.limit&&reserve>=run.limit-1?'Background audio · Rest of session buffered':
+    'Background audio · '+time(Math.floor(lead/1000)*1000)+' buffered ahead':
+    run.controls?.streaming?'Starting background audio…':
+    run.controls?.fallback?'Standard audio · Background player unavailable':
+    ready?'Standard audio · Prompts scheduled':'Preparing standard audio…';
   if(status.textContent!==message)status.textContent=message;
   status.hidden=!message;
   const ms=Math.max(0,(run.phase==='loci'&&run.palace?run.palace.end:run.until)-elapsed());
@@ -690,7 +707,12 @@ function updateTime(){
 }
 function tick(){
   if(!run||run.paused)return;
-  if(run.live){run.live.sync();if(run&&!run.paused)updateTime();return}
+  if(run.live){
+    run.live.sync();
+    if(run?.live&&!run.paused&&run.live.ready()&&!run.live.output)player.checkProducer?.();
+    if(run&&!run.paused)updateTime();
+    return;
+  }
   updateTime();
   if(!left()&&run.phase!=='listen'){end();return}
   if(run.span&&elapsed()>=run.until){
@@ -795,8 +817,8 @@ function startQueue(){
   const onlyPalace=!!s.numbers&&!canQueue(s);
   const visualPalace=onlyPalace&&!s.numbers.speak;
   let prefetched=null,sampler=null,armed=false,lastYield=now();
-  let cachedCue=null;
-  const sampleAhead=()=>armed&&(sampler.started||when-elapsed()>=8000);
+  let cachedCue=null,output=null;
+  const sampleAhead=()=>armed&&(output||sampler.started||when-elapsed()>=8000);
   async function openSampler(){
     if(!player.openSampler||visualPalace||!valid())return;
     sampler=player.openSampler(s.stereo,parts(s),()=>sync(),()=>{
@@ -812,9 +834,10 @@ function startQueue(){
     }
   }
   let plan=owner.plan,i=owner.i,round=owner.rounds,when=elapsed();
-  let pending=0,busy=false,closed=false,retryAfter=0,primed=false;
+  let pending=0,busy=false,closed=false,retryAfter=0,retryWall=0,primed=false;
   const queue=owner.live={sync,time:null,completed:false,
-    protectedUntil:()=>Math.min(when,owner.limit||Infinity),ready:()=>armed};
+    protectedUntil:()=>Math.min(output?offset+output.buffered()*1000:when,owner.limit||Infinity),
+    level:s.volume,ready:()=>armed};
   // Downloading or decoding the first voices is not training time. Start
   // the session clock once that complete prompt can actually be scheduled.
   const coldStart=!owner.startedAudio&&!owner.results.length&&owner.phase==='loading';
@@ -831,13 +854,17 @@ function startQueue(){
   // positions. Bound both the time horizon and outstanding game objects.
   function needsAudio(){
     if(armed){
+      if(output&&when>=limit)return true;
       const native=sampler.native,ahead=when-elapsed();
       if(native&&sampler.active>12500)return false;
       // A response can change the remaining palace schedule. Don't keep
       // building an hour of speculative trials on each rapid key press.
       const interactive=s.numbers&&!s.numbers.listening&&owner.palace&&
         !document.hidden&&owner.lastAnswer!=null&&now()-owner.lastAnswer<3500;
-      const minutes=interactive?1:native?12:s.stereo?90:18;
+      // Single-use sentence PCM is released as it is encoded. Cap it
+      // independently of the lightweight reusable headphone vocabulary.
+      if(output&&!s.stereo&&when-offset-output.buffered()*1000>100000)return false;
+      const minutes=interactive?(output?0.3:1):output?40:native?12:s.stereo?90:18;
       const needNext=digits?digits.p.rows.length<2:pending<2;
       return (ahead<minutes*60000||needNext)&&pending<6500&&(!digits||digits.p.rows.length<1900);
     }
@@ -850,10 +877,15 @@ function startQueue(){
     offset=elapsed()-player.audioTime()*1000;
     queue.time=()=>offset+player.audioTime()*1000;
   }
+  function commit(until=when,final=false){
+    if(output&&offset!==undefined)output.commit(Math.max(0,(until-offset)/1000),final);
+  }
   function finishAtLimit(){
     closed=true;
     const drain=Math.max(100,player.outputDrainMs?.()||0);
-    add(Math.max(limit,tail+drain),'end');
+    const end=Math.max(limit,tail+drain);
+    commit(end,true);
+    add(end,'end');
   }
 
   function nextRound(){
@@ -892,6 +924,7 @@ function startQueue(){
     const required=spoken+(!c.listening&&trial.scored?1000:0);
     if(at+required+5>p.end){
       when=p.end;digits=null;
+      commit(Math.min(when,limit));
       if(when<limit){
         if(onlyPalace){add(when,'return');closed=true}
         else nextRound();
@@ -908,6 +941,7 @@ function startQueue(){
     p.rows.push({trial,at,end,deadline,until});
     addDigitHistory(history,trial,c.n);
     when=until;
+    commit();
   }
 
   // Resume a user-paused countdown without repeating its previous speech.
@@ -973,7 +1007,7 @@ function startQueue(){
       render();
       if(window.scrollY>0)window.scrollTo(0,0);
     }
-    if(!busy&&!closed&&time>=retryAfter&&needsAudio())fill();
+    if(!busy&&!closed&&time>=retryAfter&&now()>=retryWall&&needsAudio())fill();
   }
 
   function schedule(buffer){
@@ -1003,7 +1037,7 @@ function startQueue(){
     if(s.guide!=='off'){
       let cue;
       try{
-        cue=cachedCue||await player.prepareGuide(s.guide,s.rate);
+        cue=cachedCue||await (output?sampler.guide(s.guide,s.rate):player.prepareGuide(s.guide,s.rate));
         if(armed&&cue)cachedCue=cue;
       }catch{}
       if(!valid())return;
@@ -1018,12 +1052,34 @@ function startQueue(){
     add(when,'loci',{span,missed,palace:block});
     if(block)planDigits(block);
     else{when+=span;if(when<limit)nextRound()}
+    commit(Math.min(when,limit));
   }
 
   async function fill(){
     busy=true;
     try{
       if(visualPalace)offset=0;
+      if(offset===undefined&&owner.controls?.streaming){
+        const recover=()=>{
+          if(!valid())return;
+          // Retry the independent player after a mid-session route loss.
+          // A failure before playback or two close together use Web Audio.
+          if(output?.time()>1&&now()-(owner.lastRebuild??-Infinity)>60000)owner.lastRebuild=now();
+          else{owner.controls.streaming=false;owner.controls.fallback=true}
+          // Fix the game position to the last actually played frame before
+          // cancelling. Do not count any unplayed part of a buffered round.
+          owner.controls.rejoin();
+        };
+        const opened=player.openMedia({...parts(s),stereo:s.stereo},()=>sync(),recover);
+        if(opened){
+          sampler=opened.sampler;
+          queue.output=output=opened.output;
+          armed=true;startClock();
+          commit(Math.min(when,limit));
+        }else{
+          owner.controls.fallback=true;player.legacyPlayback();
+        }
+      }
       if(offset===undefined){
         const ready=await player.prepare();
         if(!valid())return;
@@ -1066,6 +1122,13 @@ function startQueue(){
           await palace();continue;
         }
         const entry=plan.ensure(i);
+        // The online single-voice library is split into small packs.
+        // Overlap a bounded number of requests instead of a sequential
+        // round trip per sentence. No device voices are involved.
+        if(output&&!s.stereo&&!$('sentience-source')){
+          const windowSize=Math.max(2,Math.floor(8/s.count));
+          for(let k=i+1;k<Math.min(i+windowSize,plan.size);k++)speech.preload(plan.ensure(k).trial);
+        }
         const buffer=await (prefetched||(sampleAhead()?sampler.trial(entry.trial):player.prepareTrial(entry.trial,parts(s))));
         prefetched=null;
         if(!valid())return;
@@ -1092,15 +1155,19 @@ function startQueue(){
           // Let the last spoken phrase reach the device before releasing it.
           finishAtLimit();break;
         }
+        commit();
         i++;
         if(i===plan.size)speech.preloadGuide(s.guide);
-        else if(!s.stereo&&i+1<plan.size)speech.preload(plan.ensure(i+1).trial);
+        else if(!output&&!s.stereo&&i+1<plan.size)speech.preload(plan.ensure(i+1).trial);
       }
     }catch(error){
       if(!valid())return;
       // A slow fetch for a future prompt must not interrupt the current one.
-      if(when>elapsed()){
-        retryAfter=Math.min(when,elapsed()+1000);
+      if(when>elapsed()&&(!output||output.buffered()>output.time()+.08)){
+        // Media time stops at the last playable sample, so retry network
+        // work on a wall-clock deadline rather than an unreachable cue.
+        retryAfter=output?0:Math.min(when,elapsed()+1000);
+        if(output)retryWall=now()+1000;
       }else{
         sync();
         if(!valid())return;
@@ -1149,7 +1216,12 @@ function advance(){
   if(run.live||run.phase!=='think')restartAudio();
   record();
   if(!left()){end();return}
-  if(run.i+1===run.plan.size){checkpoint();guide();return}
+  if(run.i+1===run.plan.size){
+    checkpoint();
+    if(run.controls?.streaming){stage('guide');render();startQueue()}
+    else guide();
+    return;
+  }
   run.audio.delete(run.i);run.i++;
   run.plan.ensure(run.i);
   if(window.scrollY>0)window.scrollTo(0,0);
@@ -1195,7 +1267,7 @@ function pause(){
   if(run.paused){
     run.paused=false;run.since=now();run.error='';
     player.resumePlayback();mediaState('playing');
-    if(run.palace||canQueue(run.config)&&['think','loci'].includes(run.phase)){render();startQueue();return}
+    if(run.palace||canQueue(run.config)&&['think','loci','guide'].includes(run.phase)){render();startQueue();return}
     if(run.phase==='guide')guide();
     else if(['loading','listen'].includes(run.phase))present();
     else render();
@@ -1216,12 +1288,17 @@ function startPlayback(){
     stereo:session.config.stereo,
     requiresStereo:session.config.stereo||!!session.config.numbers?.stereo,
     androidMedia:session.config.androidMedia,
-    rejoin:()=>{
+    streaming:!!(player.openMedia&&canQueue(session.config)&&session.config.guide!=='device'&&
+      (!session.config.stereo||session.config.androidMedia)&&window.WorldsLive?.supported()),
+    rejoin:(replaceDevice=false)=>{
       if(run!==session||session.paused)return;
       // Keep the original trial, including any partially answered trio.
       // A fresh schedule cannot overlap the generation it replaces.
       pause();
-      if(run===session&&session.paused&&!session.error)pause();
+      if(run===session&&session.paused&&!session.error){
+        if(replaceDevice){player.release();player.beginPlayback(controls)}
+        pause();
+      }
     },
     paused:()=>run!==session||session.paused,
     pause:()=>{if(run===session&&!run.paused)pause()},
@@ -1238,6 +1315,10 @@ function startPlayback(){
     nexttrack:()=>{if(run===session){if(run.palace)respondNumber(true);else advance()}},
     previoustrack:()=>{if(run===session&&run.palace){respondNumber(false);return}if(run===session&&!run.paused&&['think','listen'].includes(run.phase)){restartAudio();present()}}
   };
+  // MediaSource is seekable, but jumping past an unheard stimulus would
+  // silently corrupt comparisons. The headset track buttons retain their
+  // existing game actions.
+  if(controls.streaming)actions.seekto=actions.seekforward=actions.seekbackward=()=>{};
   for(const [action,handler] of Object.entries(actions)){
     try{
       media.setActionHandler(action,()=>{
@@ -1271,7 +1352,7 @@ function start(flowOnly=false){
   if(s.numbers)run.numbers={listening:s.numbers.listening,score:numberKit.game.emptyScore(),heard:0,skipped:0};
   if(s.voice!=='off'||s.numbers){
     startPlayback();
-    if(s.numbers?.speak||s.voice==='recorded'||['heart','emma'].includes(s.guide))player.prepare();
+    if(!run.controls.streaming&&(s.numbers?.speak||s.voice==='recorded'||['heart','emma'].includes(s.guide)))player.prepare();
   }
   $('live').append($('master'));
   $('master').hidden=s.voice==='off';
@@ -1327,11 +1408,16 @@ $('app').addEventListener('input',e=>{
   }
 });
 $('options').addEventListener('change',save);
-$('mute').onclick=()=>{$('volume').value=+$('volume').value?0:lastVolume;volume();save()};
+function commitVolume(){
+  if(run?.live?.output&&run.config.volume!==run.live.level)run.controls.rejoin();
+}
+$('volume').addEventListener('change',commitVolume);
+$('mute').onclick=()=>{$('volume').value=+$('volume').value?0:lastVolume;volume();commitVolume();save()};
 $('preview').onclick=()=>preview();
 $('lock-adapt').onclick=()=>{
   silence();
   $('voice').value='recorded';
+  if($('stereo').checked&&window.WorldsLive?.supported())$('androidMedia').checked=true;
   if($('mode').value!=='free')$('readKey').checked=false;
   if($('guide').value==='device')$('guide').value='heart';
   if($('cadence').value==='manual')$('cadence').value='after';
