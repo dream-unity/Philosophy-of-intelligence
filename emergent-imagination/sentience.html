@@ -95,12 +95,40 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 #test-status{color:var(--muted);font-size:.9rem;align-self:center}
 #test-status:empty,.in-session #test-status{display:none}
 @media(max-width:530px){#test-status{flex-basis:100%;text-align:center}}
+:root{--edge-trio:#bbd5ec;--tone-trio:#11568b;--paper-trio:#eff7ff;--muted-trio:#425e77;--control-trio:white;--ink-trio:#193752;--yes-trio:#09724b;--no-trio:#ae351f}
+.trio-setup{margin:0 0 18px;padding:14px;background:var(--paper-trio);border:1px solid var(--edge-trio);border-radius:14px}
+.trio-setup .trio-switch{display:flex;gap:12px;align-items:center;font-size:1rem;font-weight:680;color:var(--tone-trio);cursor:pointer;min-height:46px;margin:0}
+.trio-switch input{width:21px;height:21px;flex:none;margin:0}
+.trio-switch small,.trio-setup .trio-help{display:block;font-size:14px;font-weight:400;line-height:1.45;color:var(--muted-trio);margin:5px 0 0}
+.trio-setup .trio-help{margin-top:12px}
+.trio-fields,.trio-levels,.trio-display,.lane-answers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;align-items:end;text-align:center}
+.trio-fields{grid-template-columns:1fr 1.6fr;text-align:left}
+.trio-fields,.trio-levels{margin-top:14px}
+.trio-setup .trio-levels label,.trio-setup .trio-fields label{display:block;color:var(--ink-trio);font-size:14px;line-height:1.2;margin-bottom:7px}
+.trio-setup .trio-levels select,.trio-setup .trio-fields select{width:100%;padding:8px 5px;min-height:44px;font-size:16px;min-width:0}
+.trio-levels>div,.trio-fields>div{min-width:0}
+.trio-setup .trio-levels button,.lane-answers button{display:block;width:100%;background:var(--control-trio);margin-top:7px;color:var(--tone-trio);font:600 14px/1.25 system-ui;border:1px solid var(--edge-trio);padding:7px 3px;min-height:44px;border-radius:10px;overflow-wrap:anywhere}
+.trio-display{align-items:start;font-variant-numeric:tabular-nums;letter-spacing:0;line-height:1.22;font-size:clamp(22px,6vw,36px);margin:5px 0}
+.trio-display small,.lane-answers strong{display:block;font:600 14px/1.4 system-ui;letter-spacing:0;margin-bottom:3px;color:var(--tone-trio)}
+.lane-answers{margin-top:10px;align-items:start}
+.lane-answers button[data-choice="0"]{color:var(--yes-trio)}
+.lane-answers button[data-choice="1"]{color:var(--no-trio)}
+.lane-answers button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 2px currentColor}
+@media(max-width:470px){.trio-fields{grid-template-columns:1fr}.trio-setup{padding:10px}.trio-levels,.lane-answers{gap:5px}.trio-setup .trio-levels button,.lane-answers button{font-size:13px}.trio-setup .trio-levels label{font-size:13px}}
+.trio-setup .trio-fields select,.trio-setup .trio-levels select{background:var(--control-trio);color:var(--ink-trio);border:1px solid var(--edge-trio);border-radius:10px}
+.trio-setup .trio-levels label{display:flex;align-items:flex-end;justify-content:center;min-height:2.45em;font-weight:600}
+.trio-setup .trio-together{width:100%;display:block;min-height:44px;font:650 15px/1.35 system-ui;padding:8px;border:1px solid var(--tone-trio);background:var(--control-trio);color:var(--tone-trio);border-radius:10px;margin:10px 0 0}
+.trio-setup .trio-help{margin-top:12px}
+.trio-setup .trio-help,.trio-switch small{text-align:left}
+@media(max-width:470px){.trio-levels button{height:50px}.trio-levels>div{align-self:stretch;display:flex;flex-direction:column;justify-content:end}}
+
+.stimulus:has(.trio-display){min-height:0}
 </style>
 </head>
 <body>
 <main id="trainer" class="container">
 <header>
-  <a id="back-to-menu" class="back" href="cross-domain.html?v=palace3" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
+  <a id="back-to-menu" class="back" href="cross-domain.html?v=triodigits1" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
   <span class="brand">Dream Unity</span>
 </header>
 <div class="heading">
@@ -109,25 +137,40 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 </div>
 <section class="controls" aria-label="Number training">
 <div id="settings">
-<p class="rule">Choose <strong>Match</strong> if any digit is in the same position as it was N trials ago. Choose <strong>No Match</strong> if every position is different.</p>
+<div class="trio-setup">
+<label class="trio-switch" for="stereo"><input type="checkbox" id="stereo" aria-controls="trio-options"><span>Three-way headphone mode<small>Three voices at once, one digit each on the left, in the centre and on the right.</small></span></label>
+<div id="trio-options" hidden>
+<div class="trio-fields">
+<div><label for="trios">Trios per trial</label><select id="trios"><option value="1">1 trio</option><option value="2">2 trios</option><option value="3">3 trios</option><option value="4">4 trios</option><option value="5">5 trios</option><option value="6">6 trios</option></select></div>
+<div><label for="rule">Matching rule</label><select id="rule"><option value="any">Any channel</option><option value="all">All three channels</option><option value="individual">Score each channel</option></select></div>
+</div>
+<p class="trio-help" id="trio-rule"></p>
+<div class="trio-levels"><div><label for="leftLevel">Left volume</label><select id="leftLevel"><option value="50">50%</option><option value="65">65%</option><option value="80">80%</option><option value="90">90%</option><option value="100" selected>100%</option><option value="110">110%</option></select><button type="button" id="solo0" aria-label="Hear left alone">Hear left</button></div><div><label for="centreLevel">Centre volume</label><select id="centreLevel"><option value="50">50%</option><option value="65">65%</option><option value="80">80%</option><option value="90">90%</option><option value="100" selected>100%</option><option value="110">110%</option></select><button type="button" id="solo1" aria-label="Hear centre alone">Hear centre</button></div><div><label for="rightLevel">Right volume</label><select id="rightLevel"><option value="50">50%</option><option value="65">65%</option><option value="80">80%</option><option value="90">90%</option><option value="100" selected>100%</option><option value="110">110%</option></select><button type="button" id="solo2" aria-label="Hear right alone">Hear right</button></div></div>
+<button type="button" class="trio-together" id="together">Hear all three · 7 / 3 / 9</button>
+<p class="trio-help">Warm alto on the left, low baritone in the centre and bright soprano on the right. Turn off mono audio on your device if either side plays in both ears.</p>
+</div>
+<p class="trio-help" id="trio-error" role="status" hidden>Couldn’t load the three voices. Reload the game or open the latest download.</p>
+</div>
+<p id="mono-rule" class="rule">Choose <strong>Match</strong> if any digit is in the same position as it was N trials ago. Choose <strong>No Match</strong> if every position is different.</p>
 <p id="repetition-rule" class="help">Digits run from 1 to 9. Each digit can appear twice per sequence. A digit cannot repeat three times in a row, even across sequences or in the same position. This rule takes priority over the match probability.</p>
 <details id="how" class="guide">
 <summary>How to play</summary>
-<p>Remember each ordered sequence of 1–6 digits. Select <strong>Match</strong> when <strong>at least one digit</strong> is the same in the <strong>same position</strong> as it was exactly N trials earlier. Otherwise select <strong>No Match</strong>. A digit repeated in a different position is not a match.</p>
+<div id="mono-tips"><p>Remember each ordered sequence of 1–6 digits. Select <strong>Match</strong> when <strong>at least one digit</strong> is the same in the <strong>same position</strong> as it was exactly N trials earlier. Otherwise select <strong>No Match</strong>. A digit repeated in a different position is not a match.</p>
 <p>For example, if the N-back target is <strong>1, 2, 3</strong>, then the sequence <strong>8, 2, 7</strong> is a match in position two. <strong>2, 3, 1</strong> is not a match.</p>
+</div><div id="trio-tips" hidden><p>Read each row as one simultaneous trio. For 2-back, compare with two trials ago, even if each trial contains six trios. For example, 7 · 3 · 9 becomes 7 · 6 · 9. Left and right match, so Any channel passes and All three channels fails. A digit moving to another channel or row never counts.</p><p>Each voice uses a digit at most twice per trial. Three repeats in a row or in the same slot are excluded. This can limit the requested match rate. With one trio at 1-back, an all-channel match forces a different trio next.</p></div>
 <p>The first N trials fill your memory and are not scored. When speech is enabled, the complete sequence plays before the response timer starts. A missed response counts against accuracy only when the game is visible throughout the response window. For hands-free practice, enable <strong>Listening mode — no response input</strong> and choose 1–300 seconds (up to 5 minutes) per trial. Listening mode advances automatically after the interval and complete audio, with no score or penalty.</p>
 <p><strong>Keyboard:</strong> F or J = Match; D or K = No Match; Escape = Stop. Use the Pause/Resume button to pause. Returning to Cross-domain Worlds stops an active session.</p>
-<p class="help">Haptics operate only on devices and browsers that support vibration. The same-position matching rule, options, scoring and recorded voice are preserved. Each digit appears at most twice per string. No digit repeats three times consecutively in the number stream or in the same position across trials. These limits take priority over the requested match rate.</p>
+<p class="help">Haptics operate only on devices and browsers that support vibration. Headset answers in Score each channel mode go from left to centre to right. Each digit appears at most twice per string. No digit repeats three times consecutively in the number stream or in the same position across trials. These limits take priority over the requested match rate.</p>
 </details>
 <div class="grid">
 <div><label for="n">N-back level</label><select id="n"></select></div>
-<div><label for="count">Numbers per trial</label><select id="count"><option value="1">1 number</option><option value="2">2 numbers</option><option value="3" selected>3 numbers</option><option value="4">4 numbers</option><option value="5">5 numbers</option><option value="6">6 numbers</option></select></div>
+<div id="mono-count"><label for="count">Numbers per trial</label><select id="count"><option value="1">1 number</option><option value="2">2 numbers</option><option value="3" selected>3 numbers</option><option value="4">4 numbers</option><option value="5">5 numbers</option><option value="6">6 numbers</option></select></div>
 <div><label for="response">Trial response time</label><select id="response"><option value="1">1 second</option><option value="2">2 seconds</option><option value="3" selected>3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option><option value="240">4 minutes</option><option value="300">5 minutes</option></select></div>
 <div><label for="session">Session length</label><select id="session"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="300">5 hours</option><option value="360">6 hours</option><option value="open">Open-ended session</option></select></div>
 <div><label for="probability">Match probability</label><select id="probability"><option value="20">20%</option><option value="30">30%</option><option value="35" selected>35%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option></select></div>
 <div><label for="interference">Cognitive interference</label><select id="interference"><option value="0">None</option><option value="25">Low</option><option value="50">Moderate</option><option value="75" selected>High</option><option value="100">Maximum</option></select><p class="help">Higher stages reuse recent digits, transpose remembered digits and create near-matches with misleading slot order.</p></div>
 <div><label for="rate">Number speech speed</label><select id="rate"><option value="average">Average</option><option value="moderately-fast">Moderately fast</option><option value="fast">Fast</option><option value="very-fast">Very fast</option><option value="extremely-fast">Extremely fast</option><option value="incredibly-fast">Incredibly fast</option><option value="ultra-fast">Ultra fast</option></select></div>
-<div><label for="spacing">Time between spoken numbers</label><select id="spacing"><option value="average">Average</option><option value="moderately-fast">Moderately fast</option><option value="fast">Fast</option><option value="very-fast">Very fast</option><option value="extremely-fast">Extremely fast</option><option value="incredibly-fast">Incredibly fast</option><option value="ultra-fast">Ultra fast (no gap)</option></select></div>
+<div><label id="spacing-label" for="spacing">Time between spoken numbers</label><select id="spacing"><option value="average">Average</option><option value="moderately-fast">Moderately fast</option><option value="fast">Fast</option><option value="very-fast">Very fast</option><option value="extremely-fast">Extremely fast</option><option value="incredibly-fast">Incredibly fast</option><option value="ultra-fast">Ultra fast (no gap)</option></select></div>
 <div><label for="volume">Speech volume</label><select id="volume"><option value="0.4">40%</option><option value="0.6">60%</option><option value="0.8" selected>80%</option><option value="1">100%</option></select></div>
 </div>
 <div class="toggles number-listening-option"><label><input id="number-listening" type="checkbox" aria-describedby="number-listening-help"> Listening mode — no response input</label></div>
@@ -144,16 +187,16 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 </section>
 <section class="game" aria-label="Number sequence">
 <div id="stimulus" class="stimulus">READY</div><div id="feedback" role="status"></div><div id="explanation"></div>
-<div id="number-responses" class="responses"><button id="match" disabled>Match</button><button id="no-match" disabled>No Match</button></div>
+<div id="lane-answers" class="lane-answers" hidden></div><div id="number-responses" class="responses"><button id="match" disabled>Match</button><button id="no-match" disabled>No Match</button></div>
 <p id="number-key-guide" class="help key-guide">F or J for Match · D or K for No Match · Escape to stop</p>
 <p id="number-listening-summary" class="help" style="text-align:center" hidden>Listening mode · Not scored · Only fully played trials count as heard.</p>
 <div id="number-listening-stats" class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))" hidden><div class="stat"><small>Trials heard</small><strong id="number-heard">0</strong></div><div class="stat"><small>Scoring</small><strong>Not scored</strong></div></div>
-<p class="help" id="number-skipped" hidden></p>
+<p id="lane-total" class="help" hidden></p><p class="help" id="number-skipped" hidden></p>
 <div class="timer"><div id="timerbar"></div></div><div class="sessionbar"><div id="sessionprogress"></div></div>
 <div id="number-scored-stats" class="stats"><div class="stat"><small>Trials</small><strong id="trials">0</strong></div><div class="stat"><small>Hits</small><strong id="hits">0</strong></div><div class="stat"><small>Accuracy</small><strong id="accuracy">0%</strong></div><div class="stat" title="Signal sensitivity uses corrected hit and false-alarm rates. Timeouts count against accuracy and are excluded from d′. Both match and non-match responses are needed."><small>d′</small><strong id="dprime">—</strong></div></div>
 </section>
 </main>
-<footer class="container help offline-credits"><details><summary>Recorded voice credits and licence</summary><p>Australian English voice: Cameron, recorded by CAMSOWN. Adapted from Asterisk Core Sounds 1.6.1. CC BY 3.0. No endorsement is claimed.</p><p>The complete attribution, modifications and original license are reproduced below.</p><pre>core-sounds-en_AU v1.0
+<footer class="container help offline-credits"><details><summary>Recorded voice credits and licence</summary><p>Three-way headphone mode uses three AI voices generated with OpenAI Sound. The single Australian English voice is Cameron, recorded by CAMSOWN. Adapted from Asterisk Core Sounds 1.6.1. CC BY 3.0. No endorsement is claimed.</p><p>The complete attribution, modifications and original license are reproduced below.</p><pre>core-sounds-en_AU v1.0
 
 Voice - Cameron
 
@@ -589,6 +632,10 @@ Creative Commons Notice
      Creative Commons may be contacted at http://creativecommons.org/
 </pre></details></footer>
 <script src="speech/sentience-numbers.js?v=1"></script>
+<script src="speech/trio-left.js?v=1"></script>
+<script src="speech/trio-centre.js?v=1"></script>
+<script src="speech/trio-right.js?v=1"></script>
+
 <script data-bundled-file="number-speech.js">
 'use strict';
 
@@ -623,7 +670,7 @@ Creative Commons Notice
       const value = binary.charCodeAt(i * 2) | (binary.charCodeAt(i * 2 + 1) << 8);
       samples[i] = (value >= 32768 ? value - 65536 : value) / 32768;
     }
-    if (String(digit) === '4') {
+    if (!data.channel && String(digit) === '4') {
       let peak = 0;
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
       // Use one scalar for the whole word, never clipping or compressing its
@@ -636,7 +683,63 @@ Creative Commons Notice
     return samples;
   }
 
+  // The 27 isolated readings are rendered at each tempo before release.
+  // Cache the playable PCM once per voice, speed and digit. Every trio
+  // shares an onset and waits for its longest word before the next gap.
+  function decodeLane(data,rate,lane,digit){
+    const bank=data.trios?.[lane];
+    if(!bank?.clips?.[rate]?.[digit])throw Error('The three headphone voices are unavailable.');
+    return decodeClip(bank,rate,digit);
+  }
+  function trioAvailable(data){
+    return [0,1,2].every(i=>Object.keys(RATES).every(rate=>{
+      const clips=data?.trios?.[i]?.clips?.[rate];
+      return clips&&[1,2,3,4,5,6,7,8,9].every(d=>typeof clips[d]==='string'&&clips[d].length>0);
+    }));
+  }
+  function mixTrios(values,s,data){
+    if(!Array.isArray(values)||!values.length||values.length%3||values.length>18||
+        values.some(v=>!Number.isInteger(v)||v<1||v>9))throw Error('Expected one to six complete trios.');
+    const rate=Object.hasOwn(RATES,s.rate)?s.rate:'average';
+    const spacing=Object.hasOwn(GAPS,s.spacing)?s.spacing:'average';
+    const sampleRate=data.sampleRate,gap=Math.round(GAPS[spacing]*sampleRate/1000);
+    const segments=[],clips=values.map((d,i)=>decodeLane(data,rate,i%3,d));
+    let frame=Math.ceil(LEAD_SECONDS*sampleRate);
+    for(let i=0;i<values.length;i+=3){
+      if(i)frame+=gap;
+      let end=frame;
+      for(let lane=0;lane<3;lane++){
+        const stop=frame+clips[i+lane].length;
+        segments.push({start:frame,end:stop,index:i/3,lane,digit:values[i+lane]});
+        end=Math.max(end,stop);
+      }
+      frame=end;
+    }
+    const length=frame+Math.ceil(TAIL_SECONDS*sampleRate);
+    const samples=new Float32Array(length),right=new Float32Array(length);
+    const gains=s.gains||[.64,.46,.64];
+    segments.forEach(({start,lane},i)=>{
+      if(s.solo!=null&&s.solo!==lane)return;
+      const part=clips[i],gain=gains[lane];
+      for(let j=0;j<part.length;j++){
+        const v=gain*part[j];
+        if(lane!==2)samples[start+j]+=v;
+        if(lane!==0)right[start+j]+=v;
+      }
+    });
+    return {samples,right,sampleRate,segments,rate,spacing,duration:length/sampleRate};
+  }
+  function sampleDigits(s){
+    return s.stereo?[7,3,9,2,8,4,5,1,6,3,9,7,4,2,8,1,6,5].slice(0,3*s.count):[6,8,9,2,4,1].slice(0,s.count);
+  }
+  function audioBuffer(context,sequence){
+    const buffer=context.createBuffer(sequence.right?2:1,sequence.samples.length,sequence.sampleRate);
+    buffer.getChannelData(0).set(sequence.samples);
+    if(sequence.right)buffer.getChannelData(1).set(sequence.right);
+    return buffer;
+  }
   function buildSequence(values, settings, data) {
+    if(settings.stereo)return mixTrios(values,settings,data);
     if (!Array.isArray(values) || !values.length || values.length > 6 ||
         !Array.from(values).every(value => Number.isInteger(value) && value >= 1 && value <= 9)) {
       throw new Error('A sequence must contain one to six digits from 1 to 9.');
@@ -720,8 +823,7 @@ Creative Commons Notice
           if (!ready) { item.finish(false); return; }
           try {
             const sequence = buildSequence(values, settings, data);
-            const buffer = context.createBuffer(1, sequence.samples.length, sequence.sampleRate);
-            buffer.getChannelData(0).set(sequence.samples);
+            const buffer = audioBuffer(context,sequence);
             source = context.createBufferSource();
             source.buffer = buffer;
             source.playbackRate.value = 1; // Tempo is rendered; never speed up the protective lead-in or raise voice pitch.
@@ -755,7 +857,7 @@ Creative Commons Notice
     return { play, cancel, prepare, available, release, dispose };
   }
 
-  return Object.freeze({ createPlayer, buildSequence, decodeClip, RATES, GAPS, LEAD_SECONDS, TAIL_SECONDS });
+  return Object.freeze({ createPlayer, buildSequence, decodeClip, decodeLane, trioAvailable, sampleDigits, audioBuffer, RATES, GAPS, LEAD_SECONDS, TAIL_SECONDS });
 });
 
 </script>
@@ -772,17 +874,20 @@ Creative Commons Notice
   const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const RATES = { average: 1, 'moderately-fast': 1.12, fast: 1.25, 'very-fast': 1.4, 'extremely-fast': 1.55, 'incredibly-fast': 1.7, 'ultra-fast': 1.85 };
   const GAPS = { average: 300, 'moderately-fast': 200, fast: 120, 'very-fast': 80, 'extremely-fast': 40, 'incredibly-fast': 15, 'ultra-fast': 0 };
-  const CONTROL_IDS = ['n', 'count', 'response', 'session', 'probability', 'interference', 'rate', 'spacing', 'volume', 'speak', 'audio-only', 'keyboard', 'haptic', 'test', 'number-listening', 'number-seconds'];
+  const trioOptions=['stereo','trios','rule','leftLevel','centreLevel','rightLevel','solo0','solo1','solo2','together'];
+  const CONTROL_IDS = ['n', 'count', 'response', 'session', 'probability', 'interference', 'rate', 'spacing', 'volume', 'speak', 'audio-only', 'keyboard', 'haptic', 'test', 'number-listening', 'number-seconds', ...trioOptions];
   const emptyScore = () => ({ shown: 0, scored: 0, correct: 0, hits: 0, misses: 0, falseAlarms: 0, correctRejects: 0, omissions: 0 });
   const bounded = (value, minimum, maximum, fallback) => Number.isFinite(Number(value)) && value !== '' ? Math.max(minimum, Math.min(maximum, Number(value))) : fallback;
 
   function normaliseSettings(raw) {
     return {
-      n: Math.floor(bounded(raw.n, 1, 20, 2)), count: Math.floor(bounded(raw.count, 1, 6, 3)),
+      n: Math.floor(bounded(raw.n, 1, 20, 2)), count: Math.floor(bounded(raw.stereo?(raw.trios??raw.count):raw.count,1,6,raw.stereo?1:3)),
+      stereo:!!raw.stereo,rule:raw.stereo&&['all','individual'].includes(raw.rule)?raw.rule:'any',
+      gains:['leftLevel','centreLevel','rightLevel'].map((id,i)=>bounded(raw[id],50,110,100)/100*(i===1?.46:.64)),
       response: bounded(raw.response, 1, 300, 3), session: raw.session === 'open' ? 'open' : bounded(raw.session, 5, 360, 15),
       prob: bounded(raw.probability, 0, 100, 35) / 100, interference: bounded(raw.interference, 0, 100, 75),
       rate: Object.hasOwn(RATES, raw.rate) ? raw.rate : 'average', spacing: Object.hasOwn(GAPS, raw.spacing) ? raw.spacing : 'average',
-      volume: bounded(raw.volume, raw.listening ? .01 : 0, 1, .8), speak: !!raw.speak || !!raw.listening, audioOnly: !!raw.audioOnly,
+      volume: bounded(raw.volume, raw.listening ? .01 : 0, 1, .8), speak: !!raw.speak || !!raw.listening || !!raw.stereo, audioOnly: !!raw.audioOnly,
       listening: !!raw.listening, seconds: bounded(raw.seconds, 1, 300, 5),
       keyboard: !!raw.keyboard, haptic: !!raw.haptic
     };
@@ -805,7 +910,157 @@ Creative Commons Notice
     return result;
   }
 
+  // Values are interleaved in presentation order: L1, C1, R1, L2, C2, R2…
+  // Exactly one history entry represents the entire trial, whatever its width.
+  function makeSpatialTrial(history,settings,random=Math.random){
+    const {n,count,prob,interference}=settings;
+    const rule=settings.rule==='all'||settings.rule==='individual'?settings.rule:'any';
+    const target=history[history.length-n]?.values;
+    const last=history[history.length-1]?.values||[],prev=history[history.length-2]?.values||[];
+    const lanes=[0,1,2],length=count*3,values=new Array(length);
+    const tail=prev.concat(last).slice(-6);
+    const at=i=>i<0?tail[tail.length+i]:values[i];
+    const repeats=(i,d)=>(last[i]===d&&prev[i]===d)||(at(i-3)===d&&at(i-6)===d);
+    const reserved=[-1,-1,-1],pick=list=>list[Math.floor(random()*list.length)];
+    let limited=false;
+    if(target){
+      const slots=[[],[],[]];
+      for(let i=0;i<length;i++)if(!repeats(i,target[i]))slots[i%3].push(i);
+      const eligible=lanes.filter(lane=>slots[lane].length);
+      function reserve(lane){
+        if(!slots[lane].length){limited=true;return}
+        const i=reserved[lane]=pick(slots[lane]);
+        values[i]=target[i];
+      }
+      // In 1-back with one trio, a matched lane must rest for one
+      // trial. All-channel play also needs a rest after a partial lure.
+      // If q is the lure chance on a negative draw, one eligible draw
+      // takes 1+r+(1-r)q trials on average. Solve r / that length = p.
+      const single=n===1&&count===1;
+      const partialChance=.25+.45*interference/100;
+      const p=Math.min(.5,prob),q=rule==='all'?partialChance:0;
+      const chance=single&&rule!=='any'?p*(1+q)/(1-p+p*q):prob;
+      if(rule==='individual'){
+        for(const lane of lanes)if(random()<chance)reserve(lane);
+      }else if(random()<chance){
+        // Draw the match probability once per trial, never once per digit.
+        if(rule==='all'){
+          if(eligible.length===3)lanes.forEach(reserve);
+          else limited=true;
+        }else if(eligible.length){
+          const options=shuffled(eligible,random);
+          reserve(options[0]);
+          // Keep one lane free for the next Any trial.
+          if(options.length>1&&random()<.30)reserve(options[1]);
+        }else limited=true;
+      }else if(rule==='all'&&eligible.length&&(!single||eligible.length===3)&&random()<partialChance){
+        // A partial match is a lure under the all-channels rule.
+        const partial=shuffled(eligible,random);
+        reserve(partial[0]);
+        if(partial.length>1&&random()<interference/100)reserve(partial[1]);
+      }
+    }
+    const counts=new Uint8Array(30);
+    for(let base=0;base<length;base+=3){
+      for(const lane of shuffled(lanes,random)){
+        const i=base+lane,forced=reserved[lane];
+        if(i!==forced){
+          // Before a mandatory match, keep its digit free in this lane.
+          // At most eight digits are excluded: two siblings, two exhausted
+          // digits, two repetition checks, a forbidden match and a reservation.
+          const a=values[base+(lane+1)%3],b=values[base+(lane+2)%3];
+          const pool=[],lures=[];
+          const lure=target&&random()<interference/100;
+          for(const d of DIGITS){
+            if(d===a||d===b||counts[lane*10+d]>=MAX_DIGIT_OCCURRENCES||repeats(i,d))continue;
+            if(forced<0?target?.[i]===d:forced>i&&target[forced]===d)continue;
+            // Don't accidentally invalidate the next one-trio target by
+            // doubling it immediately beforehand (particularly at 2-back).
+            if(count===1&&n>1&&last[i]===d&&history[history.length-n+1]?.values[i]===d)continue;
+            pool.push(d);
+            if(lure&&target[i]!==d&&(target[base+(lane+1)%3]===d||target[base+(lane+2)%3]===d||
+              target[(i+3)%length]===d||last[i]===d))lures.push(d);
+          }
+          values[i]=pick(lures.length?lures:pool);
+        }
+        counts[lane*10+values[i]]++;
+      }
+    }
+    const positions=sameSlots(values,target);
+    const laneMatches=lanes.map(lane=>positions.some(i=>i%3===lane));
+    return {values,target:target?[...target]:null,positions,laneMatches,rule,
+      match:rule==='all'?laneMatches.every(Boolean):positions.length>0,
+      scored:!!target,repetitionLimitedMatch:limited};
+  }
+
+  // Both games use the same counters. An explicit “no” is distinct from
+  // omission. Hidden response windows preserve answers actually received.
+  function spatialScore(score,trial,answers,skipMissing=false){
+    if(!trial.scored)return false;
+    if(trial.rule!=='individual'){
+      if(typeof answers!=='boolean'&&skipMissing)return false;
+      return scoreAnswer(score,trial,typeof answers==='boolean'?answers:null);
+    }
+    if(!score.lanes)score.lanes=[emptyScore(),emptyScore(),emptyScore()];
+    let correct=0;
+    for(let i=0;i<3;i++){
+      const answer=typeof answers?.[i]==='boolean'?answers[i]:null;
+      if(answer===null&&skipMissing)continue;
+      const expected={match:trial.laneMatches[i]};
+      score.lanes[i].shown++;
+      scoreAnswer(score.lanes[i],expected,answer);
+      if(scoreAnswer(score,expected,answer))correct++;
+    }
+    return correct===3;
+  }
+
+  const channelNames=['Left','Centre','Right'];
+  function channelRule(rule,listening=false){
+    const prefix='Compare each digit with the same channel and trio number N trials ago. ';
+    if(listening){
+      if(rule==='individual')return prefix+'Decide in your head for each channel separately. One digit in place counts as a match for that channel.';
+      return prefix+(rule==='all'?'Look for at least one match in each of the three channels.':'Look for a match in any one of the three channels.');
+    }
+    if(rule==='individual')return prefix+'Answer once per channel. A channel matches if any of its digits matches in place. Accuracy counts each answer separately.';
+    if(rule==='all')return prefix+'Choose Match only if all three channels have a match. These can be in different trios.';
+    return prefix+'Choose Match if at least one digit matches in place in any channel.';
+  }
+  function trioDisplay(values){
+    return '<div class="trio-display">'+channelNames.map((name,lane)=>
+      '<div><small>'+name+'</small><strong>'+values.filter((_,i)=>i%3===lane).join('<br>')+'</strong></div>').join('')+'</div>';
+  }
+  function trioLabel(values){
+    const groups=[];
+    for(let i=0;i<values.length;i+=3)groups.push(values.slice(i,i+3).join(' · '));
+    return groups.join(' / ');
+  }
+  function trioFeedback(trial){
+    return channelNames.map((name,i)=>name+' '+(trial.laneMatches[i]?'✓':'–')).join('  ·  ');
+  }
+  function laneSummary(score){
+    return score.lanes?.map((lane,i)=>channelNames[i]+' '+(lane.scored?lane.correct+'/'+lane.scored:'–')).join(' · ')||'';
+  }
+  function laneControls(trial,active){
+    return channelNames.map((name,lane)=>{
+      const selected=trial?.answers?.[lane];
+      return '<div><strong>'+name+'</strong>'+['Match','No match'].map((label,j)=>
+        '<button type="button" data-answer="'+lane+'" data-choice="'+j+'" aria-label="'+name+' '+label+
+        '" aria-pressed="'+(selected===(j===0))+'"'+(!active||selected!=null?' disabled':'')+'>'+label+'</button>').join('')+'</div>';
+    }).join('');
+  }
+  // Headset and keyboard answers advance to the first unanswered position.
+  // An explicit button addresses its own channel and cannot double-score it.
+  function addAnswer(trial,value,lane){
+    if(trial.rule!=='individual')return true;
+    const answers=trial.answers||(trial.answers=[null,null,null]);
+    const i=lane??answers.indexOf(null);
+    if(i<0||i>2||answers[i]!==null)return false;
+    answers[i]=value;
+    return !answers.includes(null);
+  }
+
   function makeTrial(history, settings, random = Math.random) {
+    if(settings.stereo)return makeSpatialTrial(history,settings,random);
     const target = history[history.length - settings.n]?.values;
     const wantMatch = !!target && random() < settings.prob;
     const previous = history[history.length - 1]?.values || [];
@@ -980,9 +1235,14 @@ Creative Commons Notice
           try{if(nav.audioSession){originalType=nav.audioSession.type;nav.audioSession.type='playback'}}catch{}
           try{ctx=new AC({latencyHint:android?'interactive':'playback'})}catch{ctx=new AC()}
           bus=ctx.createGain();bus.gain.value=s.volume;
+          if(s.stereo)try{bus.channelCount=2;bus.channelCountMode='explicit';bus.channelInterpretation='speakers'}catch{}
           if(android&&ctx.createMediaStreamDestination&&env.Audio){
             try{
               stream=ctx.createMediaStreamDestination();
+              if(s.stereo){
+                try{stream.channelCount=2;stream.channelCountMode='explicit'}catch{}
+                if(stream.stream?.getAudioTracks?.()[0]?.getSettings?.()?.channelCount===1)throw Error('Mono media output');
+              }
               element=new env.Audio();
               element.playsInline=true;
               element.srcObject=stream.stream;
@@ -1008,8 +1268,7 @@ Creative Commons Notice
       finally{env.clearTimeout(timer)}
     }
     function schedule(sequence,when){
-      const buffer=ctx.createBuffer(1,sequence.samples.length,sequence.sampleRate);
-      buffer.getChannelData(0).set(sequence.samples);
+      const buffer=env.__numberSpeechAudio.audioBuffer(ctx,sequence);
       const source=ctx.createBufferSource();
       source.buffer=buffer;source.connect(bus);
       sources.add(source);
@@ -1050,6 +1309,9 @@ Creative Commons Notice
 
   // A reproducible cursor separates scheduled speech from the player's N-back
   // history. Only a prompt that actually starts can become a later target.
+  function groupFrames(values,i,width,lengths){
+    return width===1?lengths[values[i]]:Math.max(lengths[values[i]],lengths[9+values[i+1]],lengths[18+values[i+2]]);
+  }
   function planNumber(cursor) {
     const {settings:s,history,lengths}=cursor;
     const random=()=>{
@@ -1061,7 +1323,9 @@ Creative Commons Notice
     const trial=makeTrial(history,s,random);
     history.push({values:trial.values});
     if(history.length>Math.max(8,s.n))history.shift();
-    const frames=trial.values.reduce((total,d)=>total+lengths[d],cursor.padding);
+    const width=s.stereo?3:1;
+    let frames=cursor.padding;
+    for(let i=0;i<trial.values.length;i+=width)frames+=groupFrames(trial.values,i,width,lengths);
     const at=cursor.next;
     const end=at+frames/cursor.rate+cursor.drain;
     const deadline=s.listening?end:end+s.response;
@@ -1087,26 +1351,38 @@ Creative Commons Notice
       }
       process(inputs,outputs){
         if(this.closed)return false;
-        const plan=this.plan,output=outputs[0][0];
-        if(!plan||!output)return true;
-        const end=currentFrame+output.length;
+        const plan=this.plan,channels=outputs[0];
+        if(!plan||!channels[0])return true;
+        const end=currentFrame+channels[0].length;
         if(!this.parts&&plan.next<plan.limit&&Math.round((plan.origin+plan.next)*sampleRate)<end){
-          const row=planNumber(plan);
+          const row=planNumber(plan),width=plan.settings.stereo?3:1;
+          const values=row.trial.values;
           let start=row.at+plan.origin+this.audio.lead;
-          this.parts=row.trial.values.map(digit=>{
-            const part={frame:Math.round(start*sampleRate),clip:this.audio.clips[digit]};
-            start+=plan.lengths[digit]/plan.rate+this.audio.gap;
-            return part;
-          });
+          this.parts=[];
+          this.last=0;
+          for(let i=0;i<values.length;i+=width){
+            const frame=Math.round(start*sampleRate);
+            for(let lane=0;lane<width;lane++){
+              const clip=this.audio.clips[9*lane+values[i+lane]];
+              this.parts.push({frame,clip,lane});
+              this.last=Math.max(this.last,frame+clip.length);
+            }
+            start+=groupFrames(values,i,width,plan.lengths)/plan.rate+this.audio.gap;
+          }
         }
         if(this.parts){
-          for(const {frame,clip} of this.parts){
+          const stereo=plan.settings.stereo;
+          for(const {frame,clip,lane} of this.parts){
             if(frame>=end)break;
-            const a=Math.max(0,frame-currentFrame),b=Math.min(output.length,frame+clip.length-currentFrame);
-            for(let j=a;j<b;j++)output[j]=clip[currentFrame+j-frame];
+            const a=Math.max(0,frame-currentFrame),b=Math.min(channels[0].length,frame+clip.length-currentFrame);
+            const gain=stereo?plan.settings.gains[lane]:1;
+            for(let j=a;j<b;j++){
+              const value=clip[currentFrame+j-frame]*gain;
+              if(lane!==2)channels[0][j]+=value;
+              if(stereo&&lane!==0)channels[1][j]+=value;
+            }
           }
-          const last=this.parts[this.parts.length-1];
-          if(last.frame+last.clip.length<=end)this.parts=null;
+          if(this.last<=end)this.parts=null;
         }
         return true;
       }
@@ -1120,7 +1396,7 @@ Creative Commons Notice
     let url,node;
     try{
       const code="'use strict';const DIGITS="+JSON.stringify(DIGITS)+",MAX_DIGIT_OCCURRENCES="+MAX_DIGIT_OCCURRENCES+";\n"+
-        [sameSlots,shuffled,makeTrial,planNumber,continuationProcessor].map(fn=>fn.toString()).join('\n')+
+        [sameSlots,shuffled,makeSpatialTrial,makeTrial,groupFrames,planNumber,continuationProcessor].map(fn=>fn.toString()).join('\n')+
         '\ncontinuationProcessor();';
       try{
         url=env.URL.createObjectURL(new env.Blob([code],{type:'text/javascript'}));
@@ -1132,11 +1408,12 @@ Creative Commons Notice
         await ctx.audioWorklet.addModule('data:application/javascript,'+encodeURIComponent(code));
       }
       if(disposed())return;
-      // Convert the nine existing spoken digits once at the hardware rate.
+      // Convert each spoken digit once at the hardware rate.
       // Leave silence between clips to isolate the resampler's filter tails.
       const starts=[],clips=[];
       let offset=0;
-      const pieces=DIGITS.map(d=>api.decodeClip(data,s.rate,d));
+      const pieces=s.stereo?[0,1,2].flatMap(i=>DIGITS.map(d=>api.decodeLane(data,s.rate,i,d))):
+        DIGITS.map(d=>api.decodeClip(data,s.rate,d));
       const length=pieces.reduce((n,x)=>n+x.length+640,0);
       const dest=new Offline(1,Math.ceil(length*ctx.sampleRate/data.sampleRate),ctx.sampleRate);
       const buf=dest.createBuffer(1,length,data.sampleRate);
@@ -1150,7 +1427,7 @@ Creative Commons Notice
       if(disposed())return;
       for(const [i,x] of pieces.entries())clips[i+1]=rendered.slice(starts[i],starts[i]+Math.round(x.length*ctx.sampleRate/data.sampleRate));
       node=new env.AudioWorkletNode(ctx,'sentience-live',{numberOfInputs:0,numberOfOutputs:1,
-        outputChannelCount:[1],processorOptions:{clips,lead:api.LEAD_SECONDS,gap:api.GAPS[s.spacing]/1000}});
+        outputChannelCount:[s.stereo?2:1],processorOptions:{clips,lead:api.LEAD_SECONDS,gap:api.GAPS[s.spacing]/1000}});
       node.onprocessorerror=()=>{node.disconnect();if(!disposed())onError(node)};
       node.port.onmessage=event=>{
         if(disposed()){node.port.postMessage(false);node.disconnect();return}
@@ -1173,8 +1450,8 @@ Creative Commons Notice
     $('n').innerHTML = Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1}-back</option>`).join('');
 
     function readSettings() {
-      const values = Object.fromEntries(CONTROL_IDS.slice(0, 9).map(id => [id, $(id).value]));
-      return normaliseSettings({ ...values, speak: $('speak').checked, audioOnly: $('audio-only').checked, keyboard: $('keyboard').checked, haptic: $('haptic').checked, listening: $('number-listening').checked, seconds: $('number-seconds').value });
+      const values = Object.fromEntries(CONTROL_IDS.slice(0, 9).concat(trioOptions.slice(1,6)).map(id => [id, $(id).value]));
+      return normaliseSettings({ ...values, stereo:$('stereo').checked, speak: $('speak').checked, audioOnly: $('audio-only').checked, keyboard: $('keyboard').checked, haptic: $('haptic').checked, listening: $('number-listening').checked, seconds: $('number-seconds').value });
     }
     // One complete PCM sequence replaces per-digit native synthesis. In
     // particular, there is no shared speechSynthesis.cancel() call that can
@@ -1194,7 +1471,8 @@ Creative Commons Notice
       let origin=null,frozen=0,paused=false,closed=false,starting=false,generation=0;
       let cursor,backup=null,preparingBackup=false,extended=false,armed=false;
       let hidden=!!document.hidden,wake=null,pausing=false;
-      const lengths=[0,...DIGITS.map(d=>speechApi.decodeClip(data,s.rate,d).length)];
+      const lengths=[0,...(s.stereo?[0,1,2].flatMap(i=>DIGITS.map(d=>speechApi.decodeLane(data,s.rate,i,d).length)):
+        DIGITS.map(d=>speechApi.decodeClip(data,s.rate,d).length))];
       const padding=Math.ceil(speechApi.LEAD_SECONDS*data.sampleRate)+Math.ceil(speechApi.TAIL_SECONDS*data.sampleRate)+
         (s.count-1)*Math.round(data.sampleRate*speechApi.GAPS[s.spacing]/1000);
       const createOutput=()=>numberOutput(environment,{
@@ -1241,7 +1519,7 @@ Creative Commons Notice
       }
       function refill(t){
         if(armed&&cursor.next-t<3&&cursor.next<limit)extended=true;
-        let changed=false;
+        let changed=false,prepared=0;
         // 120 seconds covers long mobile timer throttling without building a
         // recording of the session. Keep bounded memory even in open play.
         while(cursor.next<limit&&rows.length<124&&cursor.next-t<120){
@@ -1254,6 +1532,9 @@ Creative Commons Notice
           const row=planNumber(cursor);
           if(!extended)schedule(row);
           rows.push(row);changed=true;
+          // Batch the initial lookahead so preparation cannot starve the
+          // current trio on slower phones. A hidden page can still refill.
+          if(s.stereo&&!extended&&++prepared>=4&&cursor.next-t>5)break;
         }
         if(changed)arm();
       }
@@ -1266,7 +1547,8 @@ Creative Commons Notice
         if(!s.listening)state.score.shown++;
         state.trialStarted=row.at*1000;
         state.phase='speaking';state.awaiting=false;
-        $('stimulus').textContent=trial.values.join(', ');
+        if(s.stereo)$('stimulus').innerHTML=trioDisplay(trial.values);
+        else $('stimulus').textContent=trial.values.join(', ');
         $('stimulus').classList.toggle('hidden',s.audioOnly);
         $('feedback').style.color='';
         $('feedback').textContent=s.listening?'LISTENING · NOT SCORED':
@@ -1293,9 +1575,10 @@ Creative Commons Notice
         state.phase='feedback';state.awaiting=false;
         if(row.trial.scored){
           if(response===null&&row.hidden){
+            if(row.trial.answers)spatialScore(state.score,row.trial,row.trial.answers,true);
             state.unanswered++;
             $('feedback').textContent='NO RESPONSE · UNSCORED';
-            $('explanation').textContent='The screen was hidden. Accuracy is unchanged.';
+            $('explanation').textContent='The screen was hidden. Only submitted answers count.';
             $('number-skipped').hidden=false;
             $('number-skipped').textContent='Unanswered while hidden · '+state.unanswered;
           }else scoreResponse(row.trial,response);
@@ -1321,6 +1604,10 @@ Creative Commons Notice
             if(!s.listening&&!row.resolved){
               if(hidden||document.hidden)row.hidden=true;
               if(t>=row.deadline&&row.deadline<=limit)resolve(row,null);
+              else if(t>=limit&&row.trial.answers){
+                spatialScore(state.score,row.trial,row.trial.answers,true);
+                row.resolved=true;updateStats();
+              }
             }
             if(t<row.until)break;
             rows.shift();
@@ -1332,15 +1619,17 @@ Creative Commons Notice
           }
           const next=!row?limit:!row.started?row.at:!row.finished?row.end:
             !s.listening&&!row.resolved?row.deadline:row.until;
-          const due=t<limit?Math.min(next,limit):next;
+          const toppingUp=s.stereo&&!extended&&cursor.next<limit&&cursor.next-t<95&&rows.length<124;
+          const due=Math.min(t<limit?Math.min(next,limit):next,toppingUp?t+.045:Infinity);
           if(Number.isFinite(due))wake=later(sync,Math.max(12,Math.ceil((due-t)*1000)));
         }catch{fail()}
       }
-      function respond(value){
+      function respond(value,lane){
         if(s.listening||typeof value!=='boolean'||paused||starting||closed)return;
         sync();
         const row=rows[0];
         if(!row||!state.awaiting||row.resolved||closed||time()>=row.deadline)return;
+        if(!addAnswer(row.trial,value,lane)){buttons();return}
         resolve(row,value);
         // A real answer shortens the response window. Rebuild only UNPLAYED
         // entries from the same seed so future targets stay exactly the same.
@@ -1425,14 +1714,29 @@ Creative Commons Notice
 
     function syncListeningUI() {
       const listening = state.running ? state.settings.listening : $('number-listening').checked;
+      const available=!!speechApi?.trioAvailable?.(environment.__numberSpeechData);
+      if(!available)$('stereo').checked=false;
+      $('stereo').disabled=state.running||!available;
+      $('trio-error').hidden=available;
+      const stereo=$('stereo').checked,individual=stereo&&$('rule').value==='individual';
+      for(const id of ['mono-count','mono-rule','mono-tips','repetition-rule'])$(id).hidden=stereo;
+      $('trio-options').hidden=$('trio-tips').hidden=!stereo;
+      $('trio-rule').textContent=channelRule($('rule').value,listening)+
+        (+$('n').value===1&&+$('trios').value===1&&$('rule').value!=='any'?' The match rate is capped at 50% here to prevent a third repetition.':'');
+      $('spacing-label').textContent=stereo?'Time between trios':'Time between spoken numbers';
+      $('number-key-guide').textContent=(individual?'Answer left, centre, right in order with keys or headset controls. ':'')+
+        'F or J for Match · D or K for No Match · Escape to stop';
       $('number-listening-settings').hidden = !listening;
       $('number-seconds').disabled = state.running || !listening;
       $('response').disabled = state.running || listening;
-      $('speak').disabled = state.running || listening;
+      $('speak').disabled = state.running || listening || stereo;
       $('keyboard').disabled = state.running || listening;
       $('haptic').disabled = state.running || listening;
-      if (listening) $('speak').checked = true;
-      $('number-responses').hidden = listening;
+      if (listening||stereo) $('speak').checked = true;
+      $('number-responses').hidden = listening||individual;
+      $('lane-answers').hidden = listening||!individual;
+      if(!state.running&&individual)$('lane-answers').innerHTML=laneControls(null,false);
+      $('lane-total').hidden=listening||!individual||!state.score.lanes;
       $('number-key-guide').hidden = listening;
       $('number-scored-stats').hidden = listening;
       $('number-listening-stats').hidden = !listening;
@@ -1440,8 +1744,14 @@ Creative Commons Notice
       $('screen-help').hidden = !listening&&!$('speak').checked;
       $('screen-controls').hidden = listening;
     }
-    function buttons() { $('match').disabled = $('no-match').disabled = !state.running || state.paused || !state.awaiting || !!state.settings?.listening; }
+    function buttons() {
+      const active=state.running&&!state.paused&&state.awaiting&&!state.settings.listening;
+      $('match').disabled=$('no-match').disabled=!active||state.settings?.rule==='individual';
+      if(!$('lane-answers').hidden)$('lane-answers').innerHTML=laneControls(state.current,active);
+    }
     function updateStats() {
+      $('lane-total').textContent=laneSummary(state.score);
+      $('lane-total').hidden=!state.score.lanes||!!state.settings?.listening;
       $('number-heard').textContent = state.heard;
       $('trials').textContent = state.score.shown;
       $('hits').textContent = state.score.hits;
@@ -1514,18 +1824,23 @@ Creative Commons Notice
       updateStats(); armTimer(450);
     }
     function scoreResponse(trial,response){
-        const correct=scoreAnswer(state.score,trial,response);
+        const correct=trial.rule?spatialScore(state.score,trial,trial.rule==='individual'?trial.answers:response):
+          scoreAnswer(state.score,trial,response);
         $('feedback').textContent = response === null ? 'TIMEOUT' : correct ? 'CORRECT' : 'INCORRECT';
         $('feedback').style.color = correct ? '#086b3a' : '#b42318';
         if (state.settings.haptic && environment.navigator?.vibrate) {
           try { environment.navigator.vibrate(correct ? 45 : [70, 40, 70]); } catch (_) {}
         }
+        if(trial.rule){
+          $('explanation').textContent='Matches · '+trioFeedback(trial)+' · '+state.settings.n+'-back target '+trioLabel(trial.target);
+          return;
+        }
         const slots = trial.positions.map(i => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][i]).join(', ');
         const result = trial.match ? `MATCH at the ${slots} position${trial.positions.length > 1 ? 's' : ''}.` : 'NO MATCH. Repeated digits in different positions do not count.';
         $('explanation').textContent = `${result} Current ${trial.values.join(', ')}; ${state.settings.n}-back target ${trial.target.join(', ')}.`;
     }
-    function answer(response) {
-      if(live){live.respond(response);return}
+    function answer(response,lane) {
+      if(live){live.respond(response,lane);return}
       if (!state.running || state.paused || state.settings.listening || !state.awaiting || typeof response !== 'boolean') return;
       finishTrial(now() >= state.deadline ? null : response);
     }
@@ -1592,17 +1907,31 @@ Creative Commons Notice
         updateClock();
       }
     }
+    $('stereo').addEventListener('change',syncListeningUI);
+    for(const id of ['rule','trios','n'])$(id).addEventListener('change',syncListeningUI);
+    $('lane-answers').onclick=event=>{
+      const button=event.target.closest('button[data-answer]');
+      if(button&&!button.disabled)answer(button.dataset.choice==='0',Number(button.dataset.answer));
+    };
     $('number-listening').addEventListener('change', syncListeningUI);
     $('speak').addEventListener('change',syncListeningUI);
     syncListeningUI();
     $('start').onclick = start; $('stop').onclick = () => stop(); $('pause').onclick = pause;
     $('match').onclick = () => answer(true); $('no-match').onclick = () => answer(false);
-    $('test').onclick = () => {
+    $('test').onclick=()=>testSpeech();
+    channelNames.forEach((_,lane)=>{$('solo'+lane).onclick=()=>testSpeech(lane)});
+    $('together').onclick=()=>testSpeech(undefined,true);
+    function testSpeech(solo,single=false){
       if (state.running) return;
       const generation = ++state.generation;
       $('feedback').textContent = 'TESTING AUDIO';
       const settings = { ...readSettings(), speak: true };
-      return speak([6, 8, 9, 2, 4, 1].slice(0, settings.count), settings).then(ok => {
+      settings.solo=solo;
+      if(single)settings.count=1;
+      const values=speechApi.sampleDigits(settings);
+      $('explanation').textContent=settings.stereo?(solo==null?'Left · Centre · Right — '+trioLabel(values):
+        channelNames[solo]+' — '+values.filter((_,i)=>i%3===solo).join(', ')):'';
+      return speak(values, settings).then(ok => {
         if (!state.running && state.generation === generation) {
           speechPlayer?.release?.();
           $('feedback').textContent = ok ? 'AUDIO READY' : 'Audio unavailable. Check the volume and try again.';
@@ -1627,7 +1956,7 @@ Creative Commons Notice
     environment.addEventListener('pagehide', () => stop());
     return { state, start, stop, pause, answer, player: speechPlayer, get live(){return live} };
   }
-  return { createTrainer, makeTrial, emptyScore, scoreAnswer, sameSlots, normaliseSettings, dPrime, normalQuantile };
+  return { createTrainer, makeTrial, emptyScore, scoreAnswer, spatialScore, channelRule, trioDisplay, trioLabel, trioFeedback, laneControls, addAnswer, laneSummary, sameSlots, normaliseSettings, dPrime, normalQuantile };
 });
 </script>
 <script>

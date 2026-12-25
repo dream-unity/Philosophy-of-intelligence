@@ -171,7 +171,8 @@ function numberLibrary(){
     return env.module.exports;
   };
   return {__numberSpeechAudio:read('number-speech.js'),__sentienceRules:read('extra-training-runtime.js'),
-    __numberSpeechData:require(path.join(root,'speech/sentience-numbers.js')),
+    __numberSpeechData:{...require(path.join(root,'speech/sentience-numbers.js')),
+      trios:['left','centre','right'].map(lane=>require(path.join(root,'speech/trio-'+lane+'.js')))},
     document:{getElementById:()=>({})}};
 }
 // Run the normal Start handler with a deterministic audio clock. No interval,
@@ -189,7 +190,7 @@ function liveGame(settings,userAgent='',hooks={}){
   const player={prepare:async()=>true,beginPlayback:value=>{controls=value},resumePlayback:noop,pausePlayback:noop,
     release:noop,setPremiseVolume:noop,audioTime:()=>time,startLead:()=>.025,
     prepareTrial:hooks.prepareTrial|| (async trial=>({duration:1,trial})),prepareGuide:hooks.prepareGuide|| (async()=>({duration:2,guide:true})),
-    prepareNumbers:(sequence,volume)=>({duration:sequence.duration,digits:Array.from(sequence.segments,o=>o.digit),volume}),
+    prepareNumbers:(sequence,volume)=>({duration:sequence.duration,stereo:!!sequence.right,digits:Array.from(sequence.segments,o=>o.digit),volume}),
     outputDrainMs:hooks.outputDrainMs,
     cancel:()=>{for(const item of output)item.cancelled=true},
     schedulePrepared(buffer,{when}){
@@ -700,6 +701,36 @@ test('An oversized response interval allows speech and a shortened window never 
     await g.at(next.startTime+.2);
     assert.equal(g.history()[0].numbers.score.omissions,0);
     assert.equal(g.history()[0].numbers.heard,digits.length);
+    g.actions.stop();
+  }
+});
+
+
+test('Timed three-way palaces keep stereo separate from Worlds, score the spoken channels and return on the audio clock',async()=>{
+  for(const rule of ['any','all','individual']){
+    const numbers={...palaceConfig.numbers,stereo:true,trios:2,n:1,rule,listening:false};
+    const g=liveGame({...palaceConfig,n:1,stereo:false,count:1,carry:true,numbers},'Android');
+    await g.at(0);
+    assert.equal(g.controls.requiresStereo,true);
+    assert.equal(g.controls.stereo,false);
+    const cue=g.output.find(x=>x.guide);
+    const [one,two]=g.output.filter(x=>x.digits);
+    near(one.startTime,cue.endTime+.4);
+    assert.equal(one.stereo,true);
+    assert.equal(one.digits.length,6);
+    await g.at(two.endTime+.2);
+    const hit=[0,1,2].map(i=>two.digits.some((x,k)=>k%3===i&&x===one.digits[k]));
+    const answer=match=>(match?g.actions.nexttrack:g.actions.previoustrack)();
+    if(rule==='individual')hit.forEach(answer);
+    else answer(rule==='any'?hit.some(Boolean):hit.every(Boolean));
+    await cycle();
+    assert.match(g.el('palace-board').innerHTML,rule==='individual'?/3 \/ 3 correct/:/1 \/ 1 correct/);
+    const next=g.output.find(x=>!x.cancelled&&x.trial);
+    near(next.startTime,cue.endTime+60);
+    await g.at(next.startTime+.15);
+    assert.match(g.el('trial').innerHTML,/Round 2/);
+    assert.match(g.el('trial').innerHTML,/Compare with trial 4/);
+    assert.equal(g.history()[0].total,4);
     g.actions.stop();
   }
 });

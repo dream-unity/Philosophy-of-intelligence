@@ -33,8 +33,9 @@ $('presets').innerHTML=[0,10,30,45,60,120].map(n=>'<button type="button" data-se
 $('key').innerHTML=core.LETTERS.map(l=>'<label>'+l+'<input id="key-'+l+'" maxlength="64" autocomplete="off" type="text"></label>').join('');
 // Import the same generator, digit recordings and option lists as the
 // standalone game, only on opt-in. Its own session and player stay idle.
-const numberFields=['n','count','response','probability','interference','rate','spacing','volume','seconds'];
-const numberChecks=['listening','speak','audioOnly','keyboard','haptic'];
+const trioDefaults={trios:'1',rule:'any',leftLevel:'100',centreLevel:'100',rightLevel:'100'};
+const numberFields=['n','count','response','probability','interference','rate','spacing','volume','seconds',...Object.keys(trioDefaults)];
+const numberChecks=['listening','speak','audioOnly','keyboard','haptic','stereo'];
 let numberKit=null,kitFrame=null,palacePrefs=null;
 function readNumbers(){
   return Object.fromEntries([...numberFields,...numberChecks].map(k=>{
@@ -69,11 +70,12 @@ function loadNumbers(){
       for(const key of [...numberFields,...numberChecks]){
         const id=lookup[key]||key,original=w.document.getElementById(id),el=$('pal-'+key);
         if(numberChecks.includes(key)){
-          el.checked=palacePrefs?.[key]??(key==='listening'&&!(id in standalone)?true:original.checked);
+          el.checked=palacePrefs?.[key]??(key==='stereo'?false:key==='listening'&&!(id in standalone)?true:original.checked);
         }else{
           if(original.options)el.replaceChildren(...Array.from(original.options,o=>new Option(o.text,o.value)));
-          el.value=palacePrefs?.[key]??original.value;
-          if(!el.value||!el.validity.valid)el.value=original.value;
+          const fallback=trioDefaults[key]??original.value;
+          el.value=palacePrefs?.[key]??fallback;
+          if(!el.value||!el.validity.valid)el.value=fallback;
         }
       }
       numberKit=kit;
@@ -95,36 +97,63 @@ function refreshNumbers(){
     if(enabled)loadNumbers();
     return;
   }
-  const listening=$('pal-listening').checked;
-  if(listening)$('pal-speak').checked=true;
+  const listening=$('pal-listening').checked,stereo=$('pal-stereo').checked;
+  const audio=numberKit.audio,missing=stereo&&!audio.trioAvailable(numberKit.data);
+  $('pal-trio-options').hidden=!stereo;
+  $('pal-trio-error').hidden=!missing;
+  $('pal-mono-count').hidden=$('pal-count').disabled=stereo;
+  $('pal-spacing-label').textContent=stereo?'Time between trios':'Time between numbers';
+  $('pal-speak').disabled=listening||stereo;
+  if(listening||stereo)$('pal-speak').checked=true;
   const spoken=$('pal-speak').checked;
   $('pal-pace').hidden=$('pal-seconds').disabled=!listening;
   $('pal-window').hidden=$('pal-response').disabled=listening;
-  for(const k of ['keyboard','haptic','speak'])$('pal-'+k).disabled=listening;
-  for(const k of ['volume','spacing','rate','audioOnly','test'])$('pal-'+k).disabled=!spoken;
+  for(const k of ['keyboard','haptic'])$('pal-'+k).disabled=listening;
+  for(const k of ['volume','spacing','rate','audioOnly'])$('pal-'+k).disabled=!spoken;
+  for(const k of ['solo0','solo1','solo2','together'])$('pal-'+k).disabled=missing||!stereo;
+  $('pal-test').disabled=missing||!spoken;
+  setPalaceReady(!missing);
   const s=numberKit.game.normaliseSettings(readNumbers()),minutes=+$('loci').value;
   $('palace-summary').textContent='Each palace lasts '+duration(minutes)+'. A fresh '+s.n+'-back begins after the cue. Number trials never change your Worlds comparisons.';
-  const audio=numberKit.audio;
-  const minClip=Math.min(...range(9).map(d=>audio.decodeClip(numberKit.data,s.rate,d).length))/numberKit.data.sampleRate;
+  $('pal-trio-rule').textContent=stereo?numberKit.game.channelRule(s.rule,listening)+
+    (s.n===1&&s.count===1&&s.rule!=='any'?' The match rate is capped at 50% here to prevent a third repetition.':''):'';
+  if(missing){$('pal-help').textContent='';return}
+  // Every trio waits for its longest digit. Find a lower bound among legal
+  // (distinct) triples so the short-palace warning never adds all three times.
+  let minClip;
+  if(stereo){
+    const lengths=[0,1,2].map(lane=>range(9).map(d=>audio.decodeLane(numberKit.data,s.rate,lane,d).length));
+    let frames=Infinity;
+    for(let i=0;i<9;i++)for(let j=0;j<9;j++)if(i!==j)
+      for(let k=0;k<9;k++)if(i!==k&&j!==k)
+        frames=Math.min(frames,Math.max(lengths[0][i],lengths[1][j],lengths[2][k]));
+    minClip=frames/numberKit.data.sampleRate;
+  }else minClip=Math.min(...range(9).map(d=>audio.decodeClip(numberKit.data,s.rate,d).length))/numberKit.data.sampleRate;
   const phrase=s.speak?minClip*s.count+audio.LEAD_SECONDS+audio.TAIL_SECONDS+.08+(s.count-1)*audio.GAPS[s.spacing]/1000:0;
   const pace=s.listening?Math.max(s.seconds,phrase):phrase+s.response+.45;
   const short=pace*s.n+phrase>=minutes*60-.4;
   $('pal-help').classList.toggle('alert',short);
   $('pal-help').textContent=(short?'This pace leaves time for memory fill only. Increase the palace duration or shorten each trial. ':'')+
-    'A match needs at least one digit in the same position as '+trialLabel(s.n)+' ago. '+
+    (stereo?(s.count===1?'One trio counts as one trial. ':'Treat all '+s.count+' trios as one trial. '):'A match needs at least one digit in the same position as '+trialLabel(s.n)+' ago. ')+
     (listening?'Place each new sequence at the next stop on your route.':
      'Use the buttons after the sequence.'+(s.keyboard?' F or J for Match, D or K for No Match.':'')+
-     ' On supported headsets, use Next for Match or Previous for No Match. Hidden timeouts are unscored.');
+     ' On supported headsets, use Next for Match or Previous for No Match.'+
+     (s.rule==='individual'?' Key and headset answers go to the next unanswered channel, left to right.':'')+
+     ' Hidden timeouts are unscored.');
 }
-async function previewNumbers(){
-  const stop=previewing&&$('pal-test').textContent==='Stop test';
+let previewLane;
+async function previewNumbers(solo,single=false){
+  const stop=previewing&&$('pal-test').textContent==='Stop test'&&!single&&(solo==null||previewLane===solo);
   silence();
   if(stop||!numberKit||run)return;
   const token=generation,s=numberKit.game.normaliseSettings(readNumbers());
   previewing=true;$('pal-test').textContent='Stop test';
   const status=$('pal-test-status');
-  const digits=[6,8,9,2,4,1].slice(0,s.count);
-  status.textContent=digits.join(' · ');
+  previewLane=s.solo=solo;
+  if(single)s.count=1;
+  const digits=numberKit.audio.sampleDigits(s);
+  status.textContent=!s.stereo?digits.join(' · '):solo==null?'Left · Centre · Right — '+numberKit.game.trioLabel(digits):
+    ['Left','Centre','Right'][solo]+' · '+digits.filter((_,i)=>i%3===solo).join(' · ');
   try{
     if(!await player.prepare())throw Error();
     if(token!==generation)return;
@@ -133,7 +162,9 @@ async function previewNumbers(){
   }catch{if(token===generation)status.textContent='Could not play the example. Check your sound output.'}
   finally{if(token===generation){previewing=false;$('pal-test').textContent='Test number speech'}}
 }
-$('pal-test').onclick=previewNumbers;
+$('pal-test').onclick=()=>previewNumbers();
+$('pal-together').onclick=()=>previewNumbers(undefined,true);
+for(const lane of [0,1,2])$('pal-solo'+lane).onclick=()=>previewNumbers(lane);
 
 function restore(){
   let stored={};
@@ -488,8 +519,9 @@ function addDigitHistory(history,trial,n){
 }
 function numberResult(score){
   const d=numberKit?numberKit.game.dPrime(score):null;
+  const lanes=score.lanes&&numberKit?numberKit.game.laneSummary(score):'';
   return score.scored?score.correct+' / '+score.scored+' correct · '+Math.round(100*score.correct/score.scored)+'%'+
-    (d===null?'':' · d′ '+d.toFixed(2)):'No scored answers yet';
+    (d===null?'':' · d′ '+d.toFixed(2))+(lanes?'<br>'+escape(lanes):''):'No scored answers yet';
 }
 function numberSummary(stats){
   if(!stats?.heard)return '';
@@ -498,15 +530,18 @@ function numberSummary(stats){
 }
 function resolveNumber(p,row,answer){
   row.resolved=true;
-  if(answer===null&&row.hidden){
-    p.skipped++;run.numbers.skipped++;
-    row.feedback='Unanswered while hidden · unscored';
-    return;
+  const rules=numberKit.game,trial=row.trial,individual=trial.rule==='individual';
+  const skip=answer===null&&(row.hidden||row.deadline>p.end);
+  const responses=individual?trial.answers:answer;
+  if(skip){
+    const missing=individual?3-(responses?.filter(v=>typeof v==='boolean').length||0):1;
+    p.skipped+=missing;run.numbers.skipped+=missing;
+    if(!individual||missing===3){row.feedback='No response · unscored';return}
   }
-  const correct=numberKit.game.scoreAnswer(p.score,row.trial,answer);
-  numberKit.game.scoreAnswer(run.numbers.score,row.trial,answer);
-  row.feedback=(answer===null?'Time up':correct?'Correct':'Incorrect')+' · '+
-    (row.trial.match?'Match at '+row.trial.positions.map(k=>k+1).join(', '):'No match');
+  const correct=rules.spatialScore(p.score,trial,responses,skip);
+  rules.spatialScore(run.numbers.score,trial,responses,skip);
+  row.feedback=(skip?'Partial response':answer===null?'Time up':correct?'Correct':'Incorrect')+' · '+
+    (trial.laneMatches?rules.trioFeedback(trial):trial.match?'Match at '+trial.positions.map(k=>k+1).join(', '):'No match');
   if(run.config.numbers.haptic&&answer!==null){
     try{navigator.vibrate?.(correct?45:[70,40,70])}catch{}
   }
@@ -515,16 +550,18 @@ function paintNumbers(){
   const box=$('palace-board'),p=run.palace,s=run.config.numbers;
   if(!box||!p||run.paused)return;
   const row=p.rows[0],active=row?.started,awaiting=active&&row.finished&&row.trial.scored&&!row.resolved&&!s.listening;
+  const individual=s.stereo&&s.rule==='individual',rules=numberKit.game;
   const status=!active?(p.heard?'Finish placing the last scene.':'Follow your familiar route.'):
     row.feedback||(!row.trial.scored?'Memory fill '+row.index+' / '+s.n:
       !row.finished?'Listen to the sequence':s.listening?'Compare with number trial '+(row.index-s.n):
-      'Does a digit match in the same position?');
+      individual?'Answer each channel · '+(row.trial.answers?.filter(v=>v!==null).length||0)+' / 3':
+      s.stereo&&s.rule==='all'?'Do all three channels have a match?':'Does a digit match in the same position?');
   box.innerHTML='<p class="palace-caption">Sentience · '+s.n+'-back · '+(s.listening?'Listening':'Scored')+'</p>'+
-    (active&&(!s.speak||!s.audioOnly)?'<p class="palace-numbers">'+row.trial.values.join('  ·  ')+'</p>':'')+
+    (active&&(!s.speak||!s.audioOnly)?s.stereo?rules.trioDisplay(row.trial.values):'<p class="palace-numbers">'+row.trial.values.join('  ·  ')+'</p>':'')+
     '<p class="palace-feedback" role="status">'+status+'</p>'+
     (awaiting?'<progress aria-label="Time to answer" id="pal-response-time" max="'+s.response+'" value="'+
       Math.max(0,(Math.min(p.end,row.deadline)-elapsed())/1000)+'"></progress>':'')+
-    (s.listening?'':'<div class="palace-buttons">'+['Match','No Match'].map((label,i)=>
+    (s.listening?'':individual?'<div class="lane-answers">'+rules.laneControls(row?.trial,awaiting)+'</div>':'<div class="palace-buttons">'+['Match','No Match'].map((label,i)=>
       '<button type="button" data-do="'+(i?'pal-no':'pal-yes')+'"'+(awaiting?'':' disabled')+'>'+label+'</button>').join('')+'</div>')+
     '<p class="small">'+trialLabel(p.heard)+' complete'+(s.listening?' · Pair the digits with a place and a connection.':
       ' · '+numberResult(p.score)+(p.skipped?' · '+p.skipped+' skipped':''))+'</p>';
@@ -546,19 +583,20 @@ function syncNumbers(t){
     }
     if(!s.listening&&row.trial.scored&&!row.resolved){
       if(run.wasHidden||document.hidden)row.hidden=true;
-      if(row.deadline<=p.end&&t>=row.deadline){resolveNumber(p,row,null);changed=true}
+      if(t>=Math.min(row.deadline,p.end)){resolveNumber(p,row,null);changed=true}
     }
     if(t<row.until)break;
     p.rows.shift();changed=true;
   }
   if(changed)paintNumbers();
 }
-function respondNumber(answer){
+function respondNumber(answer,lane){
   if(!run||run.paused)return;
   run.live?.sync();
   const p=run?.palace,row=p?.rows[0];
   if(!p||run.phase!=='loci'||run.config.numbers.listening||!row?.finished||
-     !row.trial.scored||row.resolved||elapsed()>=row.deadline)return;
+     !row.trial.scored||row.resolved||elapsed()>=Math.min(p.end,row.deadline))return;
+  if(!numberKit.game.addAnswer(row.trial,answer,lane)){paintNumbers();return}
   resolveNumber(p,row,answer);
   // The normal Sentience feedback period follows an early answer. Reschedule
   // only future audio. The palace end remains fixed to its original deadline.
@@ -939,7 +977,10 @@ function startQueue(){
       while(valid()&&!closed&&needsAudio()){
         if(digits){
           if(when>=limit||elapsed()>=limit){finishAtLimit();break}
-          if(digits.p.rows.length&&digits.p.rows.length%8===0){
+          // Stereo rows carry up to 18 full words. Yield more often while
+          // preparing them so the current spoken trial has room to render.
+          const batch=s.numbers.stereo?Math.max(1,Math.floor(6/s.numbers.count)):8;
+          if(digits.p.rows.length&&digits.p.rows.length%batch===0){
             await paceRefill(when-elapsed()>10000?40:0);
             if(!valid())return;
           }
@@ -1105,6 +1146,7 @@ function startPlayback(){
   const session=run;
   const controls=session.controls={
     stereo:session.config.stereo,
+    requiresStereo:session.config.stereo||!!session.config.numbers?.stereo,
     androidMedia:session.config.androidMedia,
     paused:()=>run!==session||session.paused,
     pause:()=>{if(run===session&&!run.paused)pause()},
@@ -1142,7 +1184,7 @@ function start(flowOnly=false){
   silence();
   quickFlow=flowOnly;
   const s=settings();
-  if(s.palaceNumbers&&!s.numbers){refreshNumbers();return}
+  if(s.palaceNumbers&&(!s.numbers||s.numbers.stereo&&!numberKit.audio.trioAvailable(numberKit.data))){refreshNumbers();return}
   if(flowOnly){s.interval=0;s.cadence='starts'}
   // A local file viewer may refuse History API writes. In-game navigation still works.
   try{if(!history.state?.crossPlaying)history.pushState({crossPlaying:true},'')}catch{}
@@ -1226,6 +1268,7 @@ $('app').addEventListener('click',e=>{
   if(!b||b.disabled)return;
   if(b.dataset.seconds!==undefined){$('interval').value=b.dataset.seconds;change({target:$('interval')});return}
   if(b.dataset.example!==undefined){preview(+b.dataset.example);return}
+  if(b.dataset.answer!==undefined){respondNumber(b.dataset.choice==='0',+b.dataset.answer);return}
   // Touch controls may arrive before the first timer after a screen lock.
   if(run?.live && ['advance','replay','end','back','beginLoci','reveal','pal-yes','pal-no'].includes(b.dataset.do)){
     run.live.sync();
