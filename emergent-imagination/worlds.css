@@ -172,3 +172,16 @@ body:is(.cross,.narrative){--gold:var(--accent);--mint:var(--accent);background:
 }
 
 #app .timer-track span{will-change:transform;transform-origin:left;transition:none}
+.lock-option{display:flex;align-items:center;gap:16px}
+#app #prepare-lock{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;color:var(--accent);background:#102930;border-color:var(--edge)}
+#app #prepare-lock:hover{background:#1b3e46}
+#app #lock-help.alert{color:#ffcc99}
+#lock-audio,#lock-build{display:block;width:100%;accent-color:var(--accent);color-scheme:dark}
+#lock-status,#lock-stage .challenge-card{margin:0}
+#lock-stage .challenge-card{margin-top:12px;overflow-wrap:anywhere}
+#lock-lines{white-space:pre-line}
+#lock-remaining{font-variant-numeric:tabular-nums}
+.lock-export{padding-top:12px;border-top:1px solid var(--line)}
+#save-lock{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:600}
+@media(max-width:600px){.lock-option{display:grid;gap:8px}.lock-option small{text-align:center}#app #prepare-lock{white-space:normal;font-size:15px}}
+#app #share-lock{margin-inline-start:12px}
