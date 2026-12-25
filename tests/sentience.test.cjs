@@ -192,7 +192,7 @@ async function session({listening=true,n=11,minutes='open',speech=true,stereo=fa
     },
     get context(){return ctx},get device(){return device},
     focus(state){audioSession.state=state;events.audioFocus?.()},
-    visibility(hidden){document.hidden=hidden;events.visibilitychange()},
+    visibility(hidden,t=seconds){seconds=t;document.hidden=hidden;events.visibilitychange()},
     advance(t){seconds=t;trainer.live?.sync()}};
 }
 
@@ -396,6 +396,53 @@ test('Android output interruption replays an incomplete trio without changing th
   assert.equal(run.state.score.shown,2);
   run.trainer.stop();
   assert.equal(run.actions.play,null);
+});
+
+test('An unreported Android pause freezes both the heard count and the clock until the same trial resumes',async()=>{
+  for(const stereo of [false,true]){
+    const run=await session({stereo,android:true,minutes:5});
+    run.visibility(true);
+    run.advance(5.1);
+    const trial=run.state.current,heard=run.state.heard,device=run.device;
+    device.paused=true; // No onpause, even though the Web Audio clock advances.
+    run.advance(355);
+    await settle();
+    assert.equal(run.state.paused,false);
+    assert.equal(device.paused,false);
+    assert.equal(run.state.current,trial);
+    assert.equal(run.state.heard,heard);
+    assert.ok(Math.abs(run.trainer.live.elapsed()-5100)<.01);
+    assert.equal(run.sources.find(src=>!src.cancelled).at,355);
+    device.onpause(); // A deferred event must not rejoin a healthy output.
+    assert.equal(run.trainer.live.route,'media');
+    device.paused=true;
+    run.advance(356);
+    await settle();
+    assert.equal(run.trainer.live.route,'direct');
+    assert.equal(run.state.current,trial);
+    assert.equal(run.state.heard,heard);
+    run.trainer.stop();
+  }
+});
+
+test('Unlock can be the first callback after a lost native pause without losing a partially answered trio',async()=>{
+  const run=await session({android:true,stereo:true,n:1,listening:false,rule:'individual'});
+  run.visibility(true);
+  run.advance(run.sources[1].at+run.sources[1].buffer.duration+.56);
+  const trial=run.state.current;
+  run.trainer.answer(trial.laneMatches[0],0);
+  const when=run.trainer.live.elapsed();
+  run.device.paused=true;
+  run.visibility(false,660);
+  await settle();
+  assert.equal(run.state.current,trial);
+  assert.equal(run.state.awaiting,true);
+  assert.ok(Math.abs(run.trainer.live.elapsed()-when)<.01);
+  assert.deepEqual(Array.from(trial.answers),[trial.laneMatches[0],null,null]);
+  for(const lane of [1,2])run.trainer.answer(trial.laneMatches[lane],lane);
+  assert.equal(run.state.score.correct,3);
+  assert.equal(run.state.score.shown,2);
+  run.trainer.stop();
 });
 
 test('A repeatedly interrupted Android stream moves to direct output only once',async()=>{

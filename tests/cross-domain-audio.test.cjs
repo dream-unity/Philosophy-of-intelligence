@@ -101,7 +101,8 @@ function phone({channels=2,throws=false}={}){
       assert.ok(media.every(el=>!el.srcObject),'Detach every bypassed media element');
     }
   }
-  return {player,begin,advance,route,contexts,media,tracks,starts,environment};
+  return {player,begin,advance,route,contexts,media,tracks,starts,environment,
+    defer(amount){ms+=amount;for(const timer of timers.values())timer.at=Math.max(timer.at,ms)}};
 }
 
 test('Android headphone sessions can select single-clock direct playback',async t=>{
@@ -264,6 +265,96 @@ test('A phone interruption during an audio-thread session recovers after five mi
   assert.equal(session.type,'auto');
   assert.equal(p.tracks[0].onended,null);
   assert.equal(output.onended,null);
+});
+
+test('A lost hidden pause event rejoins at the last playing sample and a repeated loss uses direct output',async t=>{
+  for(const stereo of [false,true]){
+    const p=phone();
+    t.after(()=>p.player.release());
+    p.environment.document={hidden:true};
+    const positions=[];
+    let paused=false;
+    const controls={stereo,androidMedia:true,mediaPause:true,paused:()=>paused,
+      pause(){paused=true;p.player.pausePlayback()},
+      resume(){paused=false;p.player.resumePlayback()},
+      rejoin(){
+        positions.push(p.player.audioTime());
+        p.player.cancel();controls.pause();controls.resume();
+      }};
+    p.player.beginPlayback(controls);
+    const ready=p.player.prepare(),output=p.media[0];
+    output.allow();await ready;
+    await p.advance(300500);
+    assert.equal(p.player.audioTime(),300.5);
+    output.paused=true; // Simulate a pause with no DOM event.
+    await p.advance(1000);
+    assert.equal(p.player.audioTime(),300.5);
+    await p.advance(500);
+    assert.deepEqual(positions,[300.5]);
+    assert.equal(output.playCalls,2);
+    output.allow();await p.advance(50);
+    output.onpause(); // Delayed delivery from the previous interruption.
+    assert.equal(p.player.audioTime(),302.05);
+    p.route('media');
+    output.paused=true;
+    await p.advance(1950);
+    assert.deepEqual(positions,[300.5,302.05]);
+    p.route('direct');
+    assert.equal(p.player.audioTime(),304);
+    await p.advance(300000);
+    assert.equal(positions.length,2);
+    assert.equal(output.playCalls,2);
+  }
+});
+
+test('Hidden fallback polling respects focus loss and an explicit headset pause',async t=>{
+  const p=phone();
+  t.after(()=>p.player.release());
+  p.environment.document={hidden:true};
+  let paused=false;
+  const controls={stereo:true,androidMedia:true,mediaPause:true,paused:()=>paused,
+    pause(){paused=true;p.player.pausePlayback()},rejoin:()=>assert.fail('No hidden recovery during pause')};
+  p.player.beginPlayback(controls);
+  const ready=p.player.prepare(),output=p.media[0];
+  output.allow();await ready;
+  const session=p.environment.navigator.audioSession;
+  session.state='interrupted';
+  output.paused=true;
+  await p.advance(180000);
+  assert.equal(output.playCalls,1);
+  controls.pause();
+  session.state='active';session.listener();
+  await p.advance(180000);
+  assert.equal(output.playCalls,1);
+  assert.equal(output.paused,true);
+});
+
+test('Worlds reconciles a paused Android fallback before resuming on unlock with every window timer deferred',async t=>{
+  const p=phone();
+  t.after(()=>p.player.release());
+  p.environment.document={hidden:true};
+  const positions=[];
+  let paused=false;
+  const controls={stereo:true,androidMedia:true,mediaPause:true,paused:()=>paused,
+    rejoin(){
+      positions.push(p.player.audioTime());
+      paused=true;p.player.cancel();p.player.pausePlayback();
+      paused=false;p.player.resumePlayback();
+    }};
+  p.player.beginPlayback(controls);
+  const ready=p.player.prepare(),output=p.media[0];
+  output.allow();await ready;
+  await p.advance(5500);
+  assert.equal(p.player.audioTime(),5.5);
+  output.paused=true;
+  p.defer(600000);
+  p.environment.document.hidden=false;
+  p.player.resumePlayback();
+  assert.deepEqual(positions,[5.5]);
+  assert.equal(output.playCalls,2);
+  output.allow();await p.advance(2000);
+  p.route('media');
+  assert.equal(positions.length,1);
 });
 
 test('An interrupted direct stereo clock recovers without waiting for screen unlock or native tickets',async t=>{

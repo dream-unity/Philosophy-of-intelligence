@@ -828,7 +828,19 @@
     const later = (callback, delay) => environment.setTimeout(callback, delay);
     const clear = handle => { if (handle !== null && handle !== undefined) environment.clearTimeout(handle); };
     const available = () => !disposed && !!(environment.AudioContext || environment.webkitAudioContext);
-    const audioTime = () => mediaPlayer ? mediaPlayer.time() : context ? context.currentTime : 0;
+    let lastPlaying=null,lastPlayingHidden=false,holdingOutput=false;
+    function audioTime() {
+      if(mediaPlayer)return mediaPlayer.time();
+      const t=context?.currentTime||0;
+      // A paused Android sink can leave the producer running. Keep the
+      // game at the last confirmed sample until the old schedule is gone.
+      if(holdingOutput||element?.paused&&session?.mediaPause&&!startingOutput)return lastPlaying??t;
+      if(element&&!startingOutput){
+        lastPlaying=t;
+        lastPlayingHidden=!!environment.document?.hidden;
+      }
+      return t;
+    }
     const aborted = () => { const error = new Error('Audio preparation cancelled.'); error.name = 'AbortError'; return error; };
 
     function applyPremiseVolume(smooth = true) {
@@ -904,6 +916,10 @@
         if(observed.state!=='running'||interruptedOutput){
           lastClock=lastMedia=null;
           resumePlayback();
+        }else if(output&&output===element&&output.paused&&!startingOutput){
+          // A hidden page may miss the native pause event. Use the same
+          // recovery as the event handler only with separate Pause controls.
+          if(owner.mediaPause&&environment.document?.hidden&&owner.rejoin)output.onpause?.();
         }else if(output&&output===element&&!output.paused&&!startingOutput){
           const now=observed.currentTime,position=output.currentTime;
           // Some live streams never expose a media time. Use this check only
@@ -992,11 +1008,14 @@
           }
           // Distinguish an explicit headset action from an interruption
           // of the hidden media transport. Avoid an endless reconnect loop.
-          if(session.mediaPause&&environment.document?.hidden&&session.rejoin){
+          if(session.mediaPause&&(environment.document?.hidden||lastPlayingHidden)&&session.rejoin){
             const t=context.currentTime;
-            if(t-lastTransportLoss<4)directOutput();
-            lastTransportLoss=t;
-            session.rejoin();
+            holdingOutput=true;
+            try{
+              if(t-lastTransportLoss<4)directOutput();
+              lastTransportLoss=t;
+              session.rejoin();
+            }finally{holdingOutput=false}
           }else session.pause();
         };
         output.onplay=()=>{
@@ -1022,6 +1041,7 @@
       attachOutput();
     }
     function pausePlayback() {
+      lastPlayingHidden=false;
       interruptedOutput=false;resuming=null;stopWatch();startingOutput?.finish();element?.pause();
     }
     function recoverFocus(){
@@ -1031,6 +1051,13 @@
       if (!session || session.paused()) return;
       if (session.streaming){mediaPlayer?.check();return}
       if(audioSession?.state!=='interrupted'){
+        // Unlock may be the first window callback in several minutes.
+        // Reconcile the interrupted prompt before restarting the sink.
+        if(element?.paused&&lastPlayingHidden&&!interruptedOutput&&!holdingOutput&&!startingOutput&&
+            context?.state==='running'&&session.mediaPause&&session.rejoin){
+          element.onpause?.();
+          return;
+        }
         if (context && !resuming && ['suspended','interrupted'].includes(context.state)) {
           try {
             const pending=resuming=Promise.resolve(context.resume()).catch(()=>{}).finally(()=>{
@@ -1336,6 +1363,7 @@
     function cancel() {
       sampler?.close();sampler=null;
       mediaPlayer?.close();mediaPlayer=null;
+      lastPlaying=null;lastPlayingHidden=false;holdingOutput=false;
       producerTime=null;generation++; preparationGeneration++;
       if (abortPreparation) { abortPreparation(); abortPreparation = null; }
       preparation = null;

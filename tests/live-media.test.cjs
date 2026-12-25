@@ -118,11 +118,13 @@ test('A single sample clock mixes true L/C/R, gaps and single-use mono clips wit
   assert.ok(pcm[0].length>=7680+11000);
 });
 
-function mediaRig(){
+function mediaRig(canRecover=false){
   let ms=100,element,worker,checks=0,paused=0,failure=null;
   const env={performance:{now:()=>ms},queueMicrotask,Blob,URL,
-    navigator:{mediaSession:{},audioSession:{state:'active',type:'auto'}},
-    document:{hidden:false},setInterval:()=>1,clearInterval:()=>{},AudioEncoder:class{},AudioData:class{},
+    navigator:{mediaSession:{},audioSession:{state:'active',type:'auto',
+      addEventListener(name,fn){this[name]=fn},removeEventListener(name){delete this[name]}}},
+    document:{hidden:false,addEventListener(name,fn){this[name]=fn},removeEventListener(name){delete this[name]}},
+    setInterval:()=>1,clearInterval:()=>{},AudioEncoder:class{},AudioData:class{},
     Audio:class{
       constructor(){element=this;this.srcObject=null;this.currentTime=0;this.calls=0;
         this.buffered={length:2,start:i=>i?905:0,end:i=>i?1400:900}}
@@ -135,7 +137,7 @@ function mediaRig(){
     Worker:class{constructor(){worker=this;this.output=[]}postMessage(m){this.output.push(m)}terminate(){this.terminated=true}}
   };
   vm.runInNewContext(source,env);
-  const api=env.WorldsLive.open({onTick:()=>checks++,onError:e=>failure=e,onPause:()=>paused++});
+  const api=env.WorldsLive.open({onTick:()=>checks++,onError:e=>failure=e,onPause:()=>paused++,canRecoverPause:()=>canRecover});
   worker.onmessage({data:{handle:{}}});
   api.push('once',new Float32Array(1),48000,.25);api.commit(1800);
   element.onplaying();
@@ -169,4 +171,80 @@ test('Audio focus loss and deliberate pause cannot trigger a watchdog restart',(
   p.element.pause();p.element.onpause();p.api.close();
   p.advance(0,600);
   assert.equal(p.paused,1);assert.equal(p.element.calls,1);
+});
+
+test('After an interruption an inactive player can reclaim focus even if a state event was lost',()=>{
+  for(const notify of [true,false]){
+    const r=mediaRig(true),session=r.env.navigator.audioSession;
+    r.env.document.hidden=true;
+    r.advance(300,300);
+    session.state='interrupted';
+    r.element.pause();
+    if(notify){session.statechange();r.element.onpause()}
+    r.advance(300,1200);
+    assert.equal(r.element.calls,1);
+    session.state='inactive';
+    if(notify)session.statechange();
+    r.advance(300,2);
+    assert.equal(r.element.calls,2);
+    assert.equal(r.api.time(),300);
+    assert.equal(r.element.paused,false);
+    session.state='active';session.statechange();
+    r.advance(304,4);
+    assert.equal(r.element.calls,2);
+    assert.equal(r.paused,0);assert.equal(r.failure,null);
+    r.api.close();
+    assert.equal(session.statechange,undefined);
+  }
+});
+
+test('Hidden native pauses without events recover once, then hand a broken route back to the game',async()=>{
+  const r=mediaRig(true);
+  r.env.document.hidden=true;
+  r.advance(315,315);
+  r.element.pause();
+  r.advance(315,600);
+  assert.equal(r.element.calls,2);
+  assert.equal(r.api.time(),315);
+  r.element.onpause(); // late delivery after play() has already succeeded
+  r.advance(320,5);
+  r.element.pause();r.element.onpause();
+  await Promise.resolve();
+  assert.match(r.failure.message,/repeatedly paused/);
+  assert.equal(r.api.time(),320);
+  assert.equal(r.paused,0);
+  r.advance(320,30);assert.equal(r.element.calls,2);
+  r.api.close();
+});
+
+test('A hidden pause without separate hardware controls and an explicit stop stay paused',()=>{
+  const r=mediaRig();
+  r.env.document.hidden=true;
+  r.element.pause();r.element.onpause();
+  r.advance(0,300);
+  assert.equal(r.paused,1);assert.equal(r.element.calls,1);
+  r.api.close();
+  const p=mediaRig(true);
+  p.env.document.hidden=true;
+  const stalePause=p.element.onpause,staleFocus=p.env.navigator.audioSession.statechange;
+  p.env.navigator.audioSession.state='interrupted';staleFocus();
+  p.api.close();
+  p.env.navigator.audioSession.state='inactive';staleFocus();stalePause();
+  p.advance(0,300);
+  assert.equal(p.element.calls,1);assert.equal(p.failure,null);
+});
+
+test('Unlock can be the first callback after a hidden pause without converting a visible pause into play',()=>{
+  const r=mediaRig(true),doc=r.env.document;
+  r.advance(305,305);
+  doc.hidden=true;doc.visibilitychange();
+  r.element.pause();
+  doc.hidden=false;doc.visibilitychange();
+  assert.equal(r.element.paused,false);
+  assert.equal(r.element.calls,2);
+  assert.equal(r.api.time(),305);
+  r.element.pause();r.element.onpause();
+  assert.equal(r.paused,1);assert.equal(r.element.calls,2);
+  r.api.close();
+  assert.equal(doc.visibilitychange,undefined);
 });
