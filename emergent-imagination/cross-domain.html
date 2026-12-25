@@ -14,7 +14,7 @@
   <script async src="speech/cast.js?v=trios1" id="headphone-cast" fetchpriority="low"></script>
   <script defer src="speech.js?v=clear3"></script>
   <script defer src="davinci.js?v=trios1"></script>
-  <script defer src="cross-domain.js?v=clear3"></script>
+  <script defer src="cross-domain.js?v=sentience1"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -26,6 +26,18 @@
     @media(min-width:720px){.cross .site-header{padding-inline:max(4vw,env(safe-area-inset-left)) max(4vw,env(safe-area-inset-right))}}
     @media(max-width:440px){.cross .brand{font-size:18px;gap:6px}}
     @media(max-width:350px){.cross .brand img{display:none}}
+    #open-training{display:flex;align-items:center;gap:15px;margin:0 0 22px;padding:15px 20px;border:1px solid #4385b9;border-radius:16px;color:white;background:linear-gradient(110deg,#103e6a,#155c92 62%,#1876b0);box-shadow:inset 0 1px #ffffff14}
+    #open-training:hover{border-color:#92d8ff;text-decoration:none;filter:brightness(1.09)}
+    #open-training strong{display:block;font-size:clamp(17px,3vw,21px);line-height:1.35;letter-spacing:-.02em}
+    #open-training small{color:#def2ff;margin-top:3px;line-height:1.4}
+    #open-training svg{flex:none;width:42px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+    #open-training .next{margin-left:auto;width:22px}
+    @media(max-width:520px){#open-training{padding:14px;gap:6px}#open-training .number-icon{display:none}}
+    .in-sentience{overflow:hidden}
+    .in-sentience .site-header,.in-sentience #app,.in-sentience #toast{display:none}
+    #number-room,#number-room iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f5f9fd;color:#124f8c}
+    #number-room{display:grid;align-content:center;justify-items:center;gap:16px;padding:20px;text-align:center}
+    #number-room a{color:#124f8c;text-decoration:underline;padding:12px}
   </style>
   <style id="download-styles">
     .downloads{display:flex;align-items:stretch;position:relative;flex:none;font-size:14px;color:var(--accent)}
@@ -50,15 +62,15 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.zip?v=clear3" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 29.9 MB">
+    <a class="download-game" href="Cross-domain-Worlds.zip?v=sentience1" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 30.8 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
-        <p>Download saves a ZIP with the game and all three voices. Extract it, then open Cross-domain-Worlds.html in your browser to play offline.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=clear3" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>29.9 MB</span></a>
-        <a href="Cross-domain-Worlds.html?v=clear3" download="Cross-domain-Worlds.html" target="_blank" rel="noopener">Download HTML <span>42.1 MB</span></a>
+        <p>The ZIP includes Cross-domain Worlds, Sentience n-back and their recorded voices. Extract it and open Cross-domain-Worlds.html in your browser to play either game offline.</p>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=sentience1" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>30.8 MB</span></a>
+        <a href="Cross-domain-Worlds.html?v=sentience1" download="Cross-domain-Worlds.html" target="_blank" rel="noopener">Download HTML <span>43.6 MB</span></a>
         <p>If your app previews the HTML or blocks the download, use the ZIP or copy its link into a browser.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
@@ -75,6 +87,15 @@
     <nav class="session-nav"><a class="back-link" href="./">‹ Back to worlds</a><span class="overline">Da Vinci method</span></nav>
     <h1>Cross-domain <em>Worlds</em></h1>
     <p class="lead">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
+    <a id="open-training" href="#sentience" aria-labelledby="sentience-label" aria-describedby="sentience-description">
+      <svg class="number-icon" viewBox="0 0 42 42" stroke-width="1.8" aria-hidden="true">
+        <rect x="1" y="1" width="40" height="40" rx="11" fill="#ffffff12" stroke="#99d9ff80"/>
+        <path d="M8 18l3-3v12m6-9a3 3 0 0 1 6 0c0 3-6 6-6 9h6m5-12h6l-4 5c6-1 6 8 0 7l-2-1"/>
+      </svg>
+      <span><strong id="sentience-label">Open Sentience n-back</strong>
+        <small id="sentience-description">1–6 digits · Scored or listening mode</small></span>
+      <svg class="next" viewBox="0 0 24 24" stroke-width="2.4" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </a>
     <form id="options" class="panel stack">
       <div class="quick-start"><span id="short" class="small"></span><button class="primary" type="submit">Start session</button></div>
       <button id="quick-flow" type="button" hidden>Play continuously · skip the thinking pause</button>
@@ -191,6 +212,10 @@
   </section>
   <section id="done" hidden></section>
 </main>
+<section id="number-room" aria-label="Sentience n-back" data-page="sentience.html?v=1" hidden>
+  <p id="number-status" role="status">Opening Sentience n-back…</p>
+  <a id="number-return" href="#">‹ Back to Cross-domain Worlds</a>
+</section>
 <div id="toast" role="status"></div>
 
 

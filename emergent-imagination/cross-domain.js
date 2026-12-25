@@ -960,4 +960,69 @@ window.addEventListener('popstate',()=>{if(run||!$('done').hidden)setup()});
 window.addEventListener('pagehide',()=>{if(run)setup();else silence();clearTimeout(warmTimer);save()});
 $('history').addEventListener('toggle',historyView);
 restore();setup();
+
+// Sentience owns a separate document, audio player, keyboard handlers and
+// score. Create it only on entry and tear it down on every route out.
+function connectNumberGame(){
+  const room=$('number-room'),open=$('open-training'),back=$('number-return');
+  const title=document.title,notice=$('number-status');
+  let frame,timeout;
+  function route(){
+    const show=location.hash==='#sentience';
+    if(show===!!frame)return;
+    clearTimeout(timeout);
+    document.body.classList.toggle('in-sentience',show);
+    room.hidden=!show;
+    document.title=show?'Sentience n-back · Number memory':title;
+    if(!show){
+      try{frame.contentWindow.__numberTrainer?.stop()}catch{}
+      frame.remove();frame=null;
+      open.focus({preventScroll:true});
+      warmFirst();
+      return;
+    }
+    if(run||!$('done').hidden)setup();
+    clearTimeout(warmTimer);
+    silence();player.release();save();
+    back.hidden=notice.hidden=false;
+    notice.textContent='Opening Sentience n-back…';
+    frame=document.createElement('iframe');
+    frame.id='sentience-frame';
+    frame.title='Sentience n-back number training';
+    frame.hidden=true;
+    const bundled=$('sentience-source');
+    if(bundled)frame.srcdoc=JSON.parse(bundled.textContent);
+    else frame.src=room.dataset.page;
+    room.append(frame);
+    timeout=setTimeout(()=>{
+      notice.textContent='Sentience is taking longer to load. You can go back and try again.';
+    },12000);
+  }
+  function exit(){
+    if(history.state?.fromWorlds){history.back();return}
+    // The page can also be opened directly with #sentience.
+    try{history.replaceState(null,'',location.href.split('#')[0]);route()}
+    catch{location.replace('#')}
+  }
+  open.addEventListener('click',event=>{
+    if(event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    try{history.pushState({fromWorlds:true},'','#sentience')}catch{return}
+    event.preventDefault();route();
+  });
+  back.addEventListener('click',event=>{event.preventDefault();exit()});
+  window.addEventListener('message',event=>{
+    if(!frame||event.source!==frame.contentWindow)return;
+    if(event.data==='sentience:back')exit();
+    if(event.data==='sentience:ready'){
+      clearTimeout(timeout);
+      notice.hidden=back.hidden=true;
+      frame.hidden=false;
+      frame.focus({preventScroll:true});
+    }
+  });
+  window.addEventListener('popstate',route);
+  window.addEventListener('hashchange',route);
+  route();
+}
+if(window.location&&$('number-room'))connectNumberGame();
 })();
