@@ -19,7 +19,8 @@ function bundled(name) {
 }
 const game = bundled('extra-training-runtime.js');
 const audio = bundled('number-speech.js');
-const data = load(source('speech/sentience-numbers.js'));
+const data = {...load(source('speech/sentience-numbers.js')),
+  trios:['left','centre','right'].map(lane=>load(source('speech/trio-'+lane+'.js')))};
 
 test('Sentience is a separate optional document with all number settings',()=>{
   assert.match(host,/id="open-training" href="#sentience"/);
@@ -89,14 +90,14 @@ test('N-back comparisons and repetition limits hold across all number lengths an
 
 // Advance only the audio clock. Page timers and "ended" handlers can all be
 // throttled together when a phone is locked.
-async function session({listening=true,n=11,minutes='open',speech=true}={}){
+async function session({listening=true,n=11,minutes='open',speech=true,stereo=false,trios=1,rule='any'}={}){
   const nodes={},events={},actions={},sources=[];
   let seconds=0,ctx;
-  const values={n,count:1,response:2,probability:35,interference:75,volume:.8,
+  const values={n,trios,rule,count:1,response:2,probability:35,interference:75,volume:.8,
     rate:'ultra-fast',spacing:'ultra-fast',session:minutes,'number-seconds':1.25};
   const document={
     hidden:false,addEventListener:(name,fn)=>events[name]=fn,
-    getElementById:id=>nodes[id]??={value:values[id],checked:id==='speak'?speech:id==='number-listening'&&listening,
+    getElementById:id=>nodes[id]??={value:values[id],checked:id==='stereo'?stereo:id==='speak'?speech:id==='number-listening'&&listening,
       addEventListener(){},reportValidity:()=>true,style:{},classList:{add(){},remove(){},toggle(){}}}
   };
   const link={connect(){},disconnect(){}};
@@ -104,7 +105,7 @@ async function session({listening=true,n=11,minutes='open',speech=true}={}){
     constructor(){ctx=this;this.state='running'}
     get currentTime(){return seconds}
     createGain(){return {...link,gain:{}}}
-    createBuffer(_,size,rate){return {duration:size/rate,getChannelData:()=>({set(){}})}}
+    createBuffer(channels,size,rate){return {channels,duration:size/rate,getChannelData:()=>({set(){}})}}
     createBufferSource(){
       return {...link,start(at){this.at=at;sources.push(this)},stop(){this.cancelled=true}};
     }
@@ -193,4 +194,69 @@ test('A discarded audio context can retry, timed sessions end, and visual-only p
   visual.visibility(true);assert.equal(visual.state.paused,true);
   assert.equal(visual.sources.length,0);
   visual.trainer.stop();
+});
+
+
+test('Three-way speech preserves all 189 readings, shared onsets, side isolation, centre balance and headroom',()=>{
+  assert.equal(audio.trioAvailable(data),true);
+  for(const rate of Object.keys(audio.RATES)){
+    const s=game.normaliseSettings({rate,stereo:true,trios:3,spacing:'fast',leftLevel:110,centreLevel:110,rightLevel:110});
+    for(let k=0;k<9;k+=3){
+      const values=Array.from({length:9},(_,i)=>1+(k+Math.floor(i/3)+i%3)%9);
+      const seq=audio.buildSequence(values,s,data);
+      const solos=[0,1,2].map(solo=>audio.buildSequence(values,{...s,solo},data));
+      let cursor=5600;
+      for(let j=0;j<9;j+=3){
+        let last=cursor;
+        for(let lane=0;lane<3;lane++){
+          const {start,end}=seq.segments[j+lane];
+          assert.equal(start,cursor);
+          const raw=audio.decodeLane(data,rate,lane,values[j+lane]);
+          assert.equal(end-start,raw.length);
+          assert.ok(raw.some(x=>Math.abs(x)>.1));
+          assert.ok(Math.abs(raw[0])<.001&&Math.abs(raw.at(-1))<.001);
+          last=Math.max(last,end);
+        }
+        cursor=last+1920;
+      }
+      assert.equal(seq.samples.length,cursor-1920+1600);
+      for(let i=0;i<seq.samples.length;i++){
+        if(solos[0].right[i]!==0||solos[2].samples[i]!==0||
+           solos[1].right[i]!==solos[1].samples[i]||
+           Math.abs(seq.samples[i]-solos[0].samples[i]-solos[1].samples[i])>1e-6||
+           Math.abs(seq.right[i]-solos[2].right[i]-solos[1].right[i])>1e-6||
+           !(Math.abs(seq.samples[i])<.98&&Math.abs(seq.right[i])<.98))assert.fail(rate+' at frame '+i);
+      }
+    }
+  }
+});
+
+test('Standalone trio trials keep one N-back index, accept each ear once and protect partial headset answers',async()=>{
+  const {trainer,state,sources,advance,actions,visibility}=await session({n:1,listening:false,stereo:true,trios:2,rule:'individual'});
+  assert.equal(state.current.values.length,6);
+  assert.equal(state.current.scored,false);
+  assert.ok(sources.length>2&&sources.every(o=>o.buffer.channels===2));
+  const end=src=>src.at+src.buffer.duration+.07;
+  advance(end(sources[1]));
+  const current=state.current;
+  assert.deepEqual([...current.target],[...state.trials[0].values]);
+  assert.equal(state.score.shown,2);
+  trainer.answer(current.laneMatches[1],1);
+  trainer.answer(!current.laneMatches[1],1);
+  const press=lane=>(state.current.laneMatches[lane]?actions.nexttrack:actions.previoustrack)();
+  press(0);
+  assert.equal(state.awaiting,true);
+  press(2);
+  assert.equal(state.score.correct,3);
+  assert.equal(state.awaiting,false);
+  const follow=sources.filter(o=>!o.cancelled);
+  visibility(true);
+  advance(end(follow[0]));
+  assert.deepEqual([...state.current.target],[...current.values]);
+  press(0);
+  advance(follow[1].at+.1);
+  assert.equal(state.score.correct,4);
+  assert.equal(state.score.scored,4);
+  assert.equal(state.score.omissions,0);
+  trainer.stop();
 });

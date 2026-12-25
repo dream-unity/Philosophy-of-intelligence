@@ -621,7 +621,7 @@
         const output=element=new environment.Audio();
         streamOutput=context.createMediaStreamDestination();
         stereoChannels(streamOutput);
-        if(session.stereo&&streamOutput.stream?.getAudioTracks?.()[0]?.getSettings?.()?.channelCount===1){
+        if((session.stereo||session.requiresStereo)&&streamOutput.stream?.getAudioTracks?.()[0]?.getSettings?.()?.channelCount===1){
           directOutput();return;
         }
         output.playsInline=true;
@@ -812,9 +812,13 @@
       if(!context||context.state==='closed'||disposed)throw Error('Audio is not ready.');
       if(!sequence?.samples?.length||!Number.isFinite(sequence.sampleRate))throw Error('Invalid number audio.');
       const gain=bound(volume,0,1,.8);
-      const buffer=context.createBuffer(1,sequence.samples.length,sequence.sampleRate);
-      const channel=buffer.getChannelData(0);
-      for(let i=0;i<channel.length;i++)channel[i]=gain*sequence.samples[i];
+      const channels=sequence.right?[sequence.samples,sequence.right]:[sequence.samples];
+      const buffer=context.createBuffer(channels.length,sequence.samples.length,sequence.sampleRate);
+      channels.forEach((samples,index)=>{
+        if(samples.length!==sequence.samples.length)throw Error('Incomplete number audio.');
+        const channel=buffer.getChannelData(index);
+        for(let i=0;i<channel.length;i++)channel[i]=gain*samples[i];
+      });
       return {palace:true,buffer,duration:buffer.duration,sampleRate:buffer.sampleRate,generation,markers:[]};
     }
     function schedulePrepared(prepared, options = {}) {

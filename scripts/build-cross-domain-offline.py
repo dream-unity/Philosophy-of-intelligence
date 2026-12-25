@@ -87,6 +87,12 @@ def number_game():
         raise ValueError("Missing or invalid number speech")
     page = replace_once(page, r'<script src="speech/sentience-numbers\.js[^"]*"></script>',
                         "<script>" + numbers + "</script>")
+    for lane in ("left", "centre", "right"):
+        script = source("speech/trio-" + lane + ".js")
+        if "__numberSpeechData" not in script or "</script" in script.lower():
+            raise ValueError("Missing or invalid headphone voice " + lane)
+        page = replace_once(page, rf'<script src="speech/trio-{lane}\.js[^"]*"></script>',
+                            "<script>" + script + "</script>")
     if re.search(r'<(?:script|img|audio|link)\b[^>]*\s(?:src|href)=', page, re.I) or "fetch(" in page:
         raise ValueError("Sentience still requests an external asset")
     if "__numberTrainer" not in page or "sentience:ready" not in page:
