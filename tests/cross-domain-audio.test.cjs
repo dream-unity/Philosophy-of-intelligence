@@ -327,3 +327,23 @@ test('Transition to a live Android session waits for media even if preview prepa
   assert.equal(started,true);
   p.route('media');
 });
+
+test('Two simultaneously stalled clocks trigger a hardware rejoin without advancing 11-back time', async t=>{
+  const p=phone();
+  t.after(()=>p.player.release());
+  let wall=0,paused=false,repairs=0;
+  p.environment.performance={now:()=>wall};
+  p.player.beginPlayback({stereo:true,androidMedia:true,paused:()=>paused,
+    rejoin:replace=>{assert.equal(replace,true);repairs++}});
+  const ready=p.player.prepare();
+  p.media[0].allow();await ready;
+  await p.advance(300000);wall=300000;p.player.checkProducer();
+  // Even a very late page callback is harmless if samples have advanced.
+  await p.advance(320000);wall+=320000;p.player.checkProducer();
+  assert.equal(repairs,0);
+  wall+=12000;p.player.checkProducer();
+  assert.equal(repairs,1);
+  assert.equal(p.player.audioTime(),620);
+  paused=true;wall+=300000;p.player.checkProducer();
+  assert.equal(repairs,1);
+});
