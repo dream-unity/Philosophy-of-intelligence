@@ -510,7 +510,11 @@ function startQueue(){
   const events=[];
   let plan=owner.plan,i=owner.i,round=owner.rounds,when=elapsed();
   let pending=0,busy=false,closed=false,retryAfter=0,primed=false;
-  const queue=owner.live={sync,time:null};
+  const queue=owner.live={sync,time:null,completed:false};
+  // Downloading or decoding the first voices is not training time. Start
+  // the session clock once that complete prompt can actually be scheduled.
+  const coldStart=!owner.startedAudio&&!owner.results.length&&owner.phase==='loading';
+  if(coldStart){when=0;queue.time=()=>0}
   const valid=()=>owner===run&&owner.live===queue&&token===generation&&!owner.paused;
   const add=(at,kind,extra)=>events.push({at,kind,...extra});
   const limit=owner.limit||Infinity;
@@ -522,7 +526,16 @@ function startQueue(){
     const background=mobile||document.hidden;
     return pending<3||(pending<(background?112:12)&&when-elapsed()<(background?75000:12000));
   }
-  let offset;
+  let offset,tail=0;
+  function startClock(){
+    offset=elapsed()-player.audioTime()*1000;
+    queue.time=()=>offset+player.audioTime()*1000;
+  }
+  function finishAtLimit(){
+    closed=true;
+    const drain=Math.max(100,player.outputDrainMs?.()||0);
+    add(Math.max(limit,tail+drain),'end');
+  }
 
   function nextRound(){
     plan=game.planRound(s,plan.history());
@@ -549,6 +562,10 @@ function startQueue(){
     while(events.length&&events[0].at<=time+.1){
       const e=events.shift();
       if(e.kind==='end'){
+        // A background callback may wake much later than the final sound.
+        if(owner.phase==='loci'&&owner.until<=e.at+.1)owner.rounds++;
+        queue.time=()=>e.at;
+        owner.since=null;
         end();return;
       }
       if(e.kind==='device'){
@@ -556,6 +573,7 @@ function startQueue(){
       }
       if(e.kind==='listen'){
         pending--;
+        queue.completed=false;
         if(e.round!==owner.rounds){
           owner.rounds=e.round;
           checkpoint();
@@ -566,6 +584,7 @@ function startQueue(){
         if(owner.phase!=='guide')checkpoint();
         owner.cueMissed=!!e.missed;
       }else if(e.kind==='complete'){
+        queue.completed=true;
         record();continue;
       }
       stage(e.kind,e.span||0);
@@ -584,6 +603,8 @@ function startQueue(){
     const ticket=player.schedulePrepared(buffer,{when:Math.max(player.audioTime()+lead,(when-offset)/1000)});
     primed=true;
     const start=offset+ticket.startTime*1000;
+    tail=start+buffer.duration*1000;
+    owner.startedAudio=true;
     function interrupted(){
       if(!valid())return; // A deliberate cancellation invalidates the queue first.
       // A delayed timer may still be showing an earlier prompt. Commit only
@@ -619,12 +640,11 @@ function startQueue(){
   async function fill(){
     busy=true;
     try{
-      if(!queue.time){
+      if(offset===undefined){
         const ready=await player.prepare();
         if(!valid())return;
         if(!ready)throw Error('Audio unavailable');
-        offset=elapsed()-player.audioTime()*1000;
-        queue.time=()=>offset+player.audioTime()*1000;
+        if(!coldStart)startClock();
       }
       // Limit work and memory independently of N, round length and session
       // length. Enqueue real speech on both sides of long silent intervals.
@@ -634,7 +654,7 @@ function startQueue(){
           if(!valid())return;
         }
         if(when>=limit||elapsed()>=limit){
-          closed=true;add(limit,'end');break;
+          finishAtLimit();break;
         }
         if(i===plan.size){
           await palace();continue;
@@ -642,7 +662,8 @@ function startQueue(){
         const entry=plan.ensure(i);
         const buffer=await player.prepareTrial(entry.trial,parts(s));
         if(!valid())return;
-        if(elapsed()+(primed?25:player.startLead()*1000)>=limit){closed=true;add(limit,'end');break}
+        if(offset===undefined)startClock();
+        if(elapsed()+(primed?25:player.startLead()*1000)>=limit){finishAtLimit();break}
         const start=schedule(buffer),finish=start+buffer.duration*1000;
         add(start,'listen',{round,plan,i});pending++;
         const gap=s.interval*1000;
@@ -651,7 +672,7 @@ function startQueue(){
         add(Math.max(finish,Math.min(when,limit)),'complete');
         if(when>=limit){
           // Let the last spoken phrase reach the device before releasing it.
-          closed=true;add(Math.max(finish+100,limit),'end');break;
+          finishAtLimit();break;
         }
         i++;
         if(i===plan.size)speech.preloadGuide(s.guide);
@@ -758,6 +779,9 @@ function pause(){
     else if(['loading','listen'].includes(run.phase))present();
     else render();
   }else{
+    // In Flow, a delayed next prompt or palace cue can leave the previous
+    // trial on screen after its final sample. Resume at the next boundary.
+    if(run.live?.completed&&run.phase==='listen')stage('think');
     restartAudio();freeze();run.paused=true;player.pausePlayback();mediaState('paused');render();
   }
 }

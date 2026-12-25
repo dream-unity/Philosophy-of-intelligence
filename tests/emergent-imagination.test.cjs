@@ -170,7 +170,8 @@ function liveGame(settings,userAgent='',hooks={}){
   }
   const player={prepare:async()=>true,beginPlayback:value=>{controls=value},resumePlayback:noop,pausePlayback:noop,
     release:noop,setPremiseVolume:noop,audioTime:()=>time,startLead:()=>.025,
-    prepareTrial:hooks.prepareTrial|| (async trial=>({duration:1,trial})),prepareGuide:async()=>({duration:2,guide:true}),
+    prepareTrial:hooks.prepareTrial|| (async trial=>({duration:1,trial})),prepareGuide:hooks.prepareGuide|| (async()=>({duration:2,guide:true})),
+    outputDrainMs:hooks.outputDrainMs,
     cancel:()=>{for(const item of output)item.cancelled=true},
     schedulePrepared(buffer,{when}){
       let fail,finish;
@@ -463,4 +464,74 @@ test('Mobile stereo yields after each prompt, keeps the audio contiguous and can
   const h=g.history()[0];
   assert.equal(h.total,65);
   assert.deepEqual(h.recent.at(-1).earlier,Array.from(game.lines(g.output[54].trial)));
+});
+
+test('A cold start waits for all voices before running down the session clock',async()=>{
+  let unblock;
+  const g=liveGame({...trioConfig,duration:1,trialsPerRound:110},'Android',{
+    prepareTrial:async trial=>{
+      if(!unblock)await new Promise(resolve=>{unblock=resolve});
+      return {trial,duration:1};
+    }
+  });
+  await g.at(0);
+  await g.at(70);
+  assert.equal(g.output.length,0);
+  unblock();await cycle();
+  assert.ok(Math.abs(g.output[0].startTime-70.025)<1e-5);
+  await g.at(70.5);
+  assert.match(g.el('trial').innerHTML,/Trial 1</);
+  await g.at(140);
+  assert.equal(g.history()[0].total,60);
+  assert.equal(g.history()[0].seconds,60);
+});
+
+for(const cue of [false,true]){
+  test('Flow pause after the last sample resumes at the delayed '+(cue?'palace cue':'next trial'),async()=>{
+    let calls=0,blocked,release;
+    const stall=()=>new Promise(resolve=>{release=resolve});
+    const g=liveGame({...trioConfig,trialsPerRound:cue?2:110},'Android',{
+      prepareTrial:async trial=>{
+        if(!cue&&++calls===3){blocked=trial;await stall()}
+        return {trial,duration:1};
+      },
+      prepareGuide:async()=>{
+        if(!release)await stall();
+        return {guide:true,duration:2};
+      }
+    });
+    await g.at(0);
+    assert.equal(g.output.length,2);
+    g.jump(g.output[1].endTime+.4);
+    g.press('pause');g.press('pause');await cycle();
+    if(cue)assert.equal(g.output[2].guide,true);
+    else assert.equal(g.output[2].trial===blocked,true);
+    const count=g.output.length;
+    release();await cycle();
+    assert.equal(g.output.length,count,'Stale preparation must stay cancelled');
+    await g.at(g.output[2].startTime+.1);
+    g.actions.stop();
+    assert.deepEqual(g.history()[0].recent.map(r=>r.position),[1,2]);
+  });
+}
+
+test('A deferred timer past session expiry preserves actual play time and the final Bluetooth output',async()=>{
+  const g=liveGame({...trioConfig,duration:1,trialsPerRound:110},'Android',{outputDrainMs:()=>330});
+  await g.at(0);
+  assert.equal(g.output.length,60);
+  assert.ok(Math.abs(g.output.at(-1).startTime-g.output.at(-2).endTime)<1e-6);
+  await g.at(g.output.at(-1).endTime+.2);
+  assert.equal(g.output.at(-1).cancelled,undefined);
+  await g.at(100);
+  assert.equal(g.history()[0].total,60);
+  assert.equal(g.history()[0].seconds,60);
+});
+
+test('A complete Imagi Loci interval ending exactly at the session limit counts once',async()=>{
+  for(const delta of [0,1]){
+    const g=liveGame({...trioConfig,trialsPerRound:1,interval:58.975+delta,loci:1,duration:2,guide:'off'},'Android');
+    await g.at(0);await g.at(125);
+    assert.equal(g.history()[0].rounds,delta?0:1);
+    assert.equal(g.history()[0].seconds,120);
+  }
 });
