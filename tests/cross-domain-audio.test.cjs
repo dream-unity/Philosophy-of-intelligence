@@ -6,7 +6,11 @@ const path=require('node:path');
 const vm=require('node:vm');
 
 const root=path.resolve(__dirname,'../emergent-imagination');
-const game=vm.createContext({atob,TextDecoder,Math,Float32Array});
+const game=vm.createContext({atob,TextDecoder,Math,Float32Array,AbortController,setTimeout,clearTimeout,
+  fetch:async resource=>{
+    assert.equal(resource,'speech/small-digits.json');
+    return new Response(fs.readFileSync(path.join(root,resource)));
+  }});
 game.window=game;
 for(const file of ['relations.js','davinci.js','speech/cast.js','speech.js']){
   vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),game,{filename:file});
@@ -92,7 +96,7 @@ function phone({channels=2,throws=false}={}){
       assert.ok(media.every(el=>!el.srcObject),'Detach every bypassed media element');
     }
   }
-  return {player,begin,advance,route,contexts,media,tracks,starts};
+  return {player,begin,advance,route,contexts,media,tracks,starts,environment};
 }
 
 test('Android headphone sessions use native-rate direct playback by default',async t=>{
@@ -166,5 +170,48 @@ for(const failure of ['rejection','exception','timeout','mono stream']){
     p.route('direct');
     assert.equal(await p.player.prepare(),true);
     assert.equal(p.media.length,1,'A failed stream must not restart before every trial');
+  });
+}
+
+for(const pathType of ['normal','webkit','unsupported','decode failure']){
+  test('Numbered headphone playback uses aligned voices and cues with '+pathType+' decoder',async t=>{
+    const p=phone();t.after(()=>p.player.release());
+    const {environment}=p;
+    let offline=0;
+    function decodeAudioData(){
+      const b=this.createBuffer(1,Math.round(this.sampleRate*.1),this.sampleRate);
+      b.getChannelData(0).fill(.3);
+      return Promise.resolve(b);
+    }
+    environment.AudioContext.prototype.decodeAudioData=decodeAudioData;
+    if(pathType!=='unsupported'){
+      const key=pathType==='webkit'?'webkitOfflineAudioContext':'OfflineAudioContext';
+      environment[key]=class {
+        constructor(channels,length,rate){offline++;this.sampleRate=rate;}
+        createBuffer(...args){return environment.AudioContext.prototype.createBuffer.apply(this,args);}
+        decodeAudioData(){
+          if(pathType==='decode failure')throw Error('Offline decode unavailable');
+          return decodeAudioData.call(this);
+        }
+      };
+    }
+    p.begin();
+    const expected=['normal','webkit'].includes(pathType)?22050:48000;
+    for(const numbers of [{numberPrefixes:[1,2,3]},{numberSuffixes:[4,5,6]},{numberPrefixes:[1,2,3],numberSuffixes:[4,5,6]}]){
+      const ready=await p.player.prepareTrial({...trial,...numbers},{rate:1.8});
+      assert.equal(ready.premiseBuffer.sampleRate,expected);
+      assert.equal(ready.numberBuffer.sampleRate,expected);
+      assert.equal(ready.numberBuffer.length,ready.premiseBuffer.length);
+      assert.equal(ready.markers.length,3);
+      const cues=ready.segments.filter(s=>s.type==='number');
+      assert.equal(cues.length,Object.keys(numbers).length*3);
+      for(const cue of cues)assert.ok(Math.abs(cue.end-cue.start-.1/1.8)<1/expected,'Digit timing must survive conversion');
+      p.player.schedulePrepared(ready,{when:1});
+      assert.equal(p.starts.at(-2).when,p.starts.at(-1).when);
+      p.player.cancel();
+    }
+    assert.equal(offline,pathType==='unsupported'?0:1,'Cache the chosen decoder across trials');
+    assert.equal(p.contexts.length,1,'One live playback device');
+    p.route('direct');
   });
 }

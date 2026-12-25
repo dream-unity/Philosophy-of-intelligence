@@ -424,6 +424,7 @@
   }
 
   function createPlayer(environment = typeof window !== 'undefined' ? window : globalThis) {
+    let digitDecoder = null;
     let context = null, preparation = null, disposed = false, generation = 0, preparationGeneration = 0;
     let nextId = 0, abortPreparation = null, contextListener = null;
     let stereoGain=null, premiseGain = null, premisePeakControl = null, premiseVolume = .8, explicitPremiseVolume = false;
@@ -575,7 +576,7 @@
           // The 22.05 kHz voice library is not the clock of the audio device.
           try { context = new AudioContext({latencyHint:useMediaOutput()?'interactive':'playback'}); }
           catch (_) { context = new AudioContext(); }
-          diagnostics.contextsCreated++;
+          diagnostics.contextsCreated++;digitDecoder=null;
           premiseGain = context.createGain();
           premisePeakControl = context.createWaveShaper();
           premisePeakControl.curve = getPremisePeakCurve();
@@ -633,11 +634,30 @@
       if (token !== generation || disposed) throw aborted();
       if (!ready || !decoderContext) throw new Error('The browser could not start audio. Tap Resume or Test audio.');
       if(trial.tracks){
-        // Keep voice-only buffers at the source rate. Native Web Audio
-        // converts the complete stereo mix once, instead of JS upsampling
-        // each voice in every queued trial. Digits use the decoder's rate.
-        const rate=trial.numberPrefixes||trial.numberSuffixes?decoderContext.sampleRate:SAMPLE_RATE;
-        const prepared=await stereoBuffers(trial,config,decoderContext,token,rate);
+        // Keep the whole stereo mix at the 22.05 kHz cast rate, even
+        // with number cues. The optional decoder resamples only the nine
+        // 16 kHz digits. Web Audio converts the finished mix for the device.
+        const numbered=!!(trial.numberPrefixes||trial.numberSuffixes);
+        if(numbered&&!digitDecoder){
+          digitDecoder=decoderContext;
+          if(decoderContext.sampleRate!==SAMPLE_RATE){
+            const Offline=environment.OfflineAudioContext||environment.webkitOfflineAudioContext;
+            if(Offline)try {
+              const candidate=new Offline(1,1,SAMPLE_RATE);
+              if(candidate.sampleRate===SAMPLE_RATE&&typeof candidate.decodeAudioData==='function')digitDecoder=candidate;
+            } catch {}
+          }
+        }
+        const decoder=numbered?digitDecoder:decoderContext;
+        let prepared;
+        try {
+          prepared=await stereoBuffers(trial,config,decoder,token,numbered?decoder.sampleRate:SAMPLE_RATE);
+        } catch (error) {
+          if(decoder===decoderContext||token!==generation||context!==decoderContext||disposed)throw error;
+          // Some browsers expose but cannot decode MP3 in an offline context.
+          digitDecoder=decoderContext;
+          prepared=await stereoBuffers(trial,config,decoderContext,token,decoderContext.sampleRate);
+        }
         if(token!==generation||context!==decoderContext||disposed)throw aborted();
         diagnostics.prepared++;
         return prepared;
@@ -781,14 +801,17 @@
       for (const drain of [...drains]) drain.finish(false);
 
     }
+    function outputDrainMs() {
+      const reported = Math.max(0, Number(context?.baseLatency) || 0) + Math.max(0, Number(context?.outputLatency) || 0);
+      return (Math.max(.06, reported) + .02) * 1000;
+    }
     function drainOutput() {
       // onended marks rendering completion. The device can still be emitting
       // buffered samples. Wait only before scored response time or the FINAL
       // release; never insert this delay between continuously queued trials.
       const drainingContext = context, token = generation;
       if (!drainingContext || drainingContext.state !== 'running' || disposed) return Promise.resolve(false);
-      const reported = Math.max(0, Number(drainingContext.baseLatency) || 0) + Math.max(0, Number(drainingContext.outputLatency) || 0);
-      const milliseconds = (Math.max(.06, reported) + .02) * 1000;
+      const milliseconds = outputDrainMs();
       return new Promise(resolve => {
         let finished = false, timer;
         const pending = { finish(ok) {
@@ -853,7 +876,7 @@
           environment.navigator.audioSession.type=priorType;
       } catch {}
       session=null;priorType=undefined;
-      const retiring = context; context = null;
+      const retiring = context; context = null; digitDecoder = null;
       try { stereoGain?.disconnect(); } catch (_) {}
       stereoGain=null;
       try { premiseGain?.disconnect(); } catch (_) {}
@@ -873,7 +896,7 @@
       premisePeakControl: !!premisePeakControl,
       baseLatency: Number(context?.baseLatency) || 0, outputLatency: Number(context?.outputLatency) || 0,
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
-    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, schedulePrepared, playTrial, playGuide, chime, drainOutput, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
+    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
   }
   return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });
