@@ -154,6 +154,11 @@ function refresh(changed){
 // the optional spoken key, the palace cue and any pre-scheduled Flow trials.
 let generation=0,abortUtterance=null;
 function silence(){
+  if(run?.live){
+    run.elapsed=elapsed();
+    run.since=run.since===null?null:now();
+    run.live=null;
+  }
   generation++;player.cancel();
   abortUtterance?.();
   if(previewing){previewing=false;$('preview').textContent='Test audio';$('feedback').textContent=''}
@@ -239,7 +244,7 @@ async function preview(index){
     if(token===generation){previewing=false;$('preview').textContent='Test audio'}
   }
 }
-function elapsed(){return run.elapsed+(run.since===null?0:now()-run.since)}
+function elapsed(){return run.live?.time?run.live.time():run.elapsed+(run.since===null?0:now()-run.since)}
 function freeze(){run.elapsed=elapsed();run.since=null}
 function left(){return run.limit?Math.max(0,run.limit-elapsed()):Infinity}
 function current(){return run.round[run.i]}
@@ -324,6 +329,7 @@ function updateTime(){
 }
 function tick(){
   if(!run||run.paused)return;
+  if(run.live){run.live.sync();if(run&&!run.paused)updateTime();return}
   updateTime();
   if(!left()&&run.phase!=='listen'){end();return}
   if(run.span&&elapsed()>=run.until){
@@ -364,7 +370,7 @@ function audioError(token){
     run.fallback=true;run.config.voice='recorded';run.config.readKey=false;
     restartAudio();present();return;
   }
-  silence();run.audio.clear();freeze();run.paused=true;
+  silence();run.audio.clear();freeze();run.paused=true;player.pausePlayback();mediaState('paused');
   run.error='Check your audio connection and try again. Spoken world cues need a device voice. You can also continue reading the prompts.';
   render();
 }
@@ -392,44 +398,166 @@ function ahead(i,token){
     if(i+2<batch.size)speech.preload(batch.ensure(i+2).trial);
   },45);
 }
-function continuous(s){
-  return s.voice==='recorded'&&!readWorlds(s)&&s.cadence!=='manual'&&s.interval===0;
+// The game still generates each trial as it goes. Keep a small, cancellable
+// window of real prompts on the audio clock. JS timers paint the UI only:
+// the next trial is already scheduled before a thinking or palace interval.
+function canQueue(s){
+  return s.voice==='recorded'&&!readWorlds(s)&&s.cadence!=='manual';
 }
-// Schedule Flow in the audio clock. Queue the next recording while the
-// current one is playing, but never cross a palace or session boundary.
-async function flow(i,when,token){
-  const buffer=await ready(i);
-  if(generation!==token)return;
-  if(!buffer)throw Error('Voice file unavailable');
-  const endOfRound=i+1===run.plan.size;
-  if(endOfRound)speech.preloadGuide(run.config.guide);
-  const ticket=player.schedulePrepared(buffer,{
-    when:when??player.audioTime()+.055,
-    onStart(){
-      if(generation!==token)return;
-      const changed=i!==run.i;
-      if(changed)record();
-      run.i=i;run.revealed=false;stage('listen');
-      if(changed)render();
-      else $('trial').querySelector('h2').textContent='Listen to the premises';
-      run.audio.delete(i-1);
+function startQueue(){
+  const owner=run,s=owner.config,token=generation;
+  const events=[];
+  let plan=owner.plan,i=owner.i,round=owner.rounds,when=elapsed();
+  let pending=0,busy=false,closed=false,retryAfter=0;
+  const queue=owner.live={sync,time:null};
+  const valid=()=>owner===run&&owner.live===queue&&token===generation&&!owner.paused;
+  const add=(at,kind,extra)=>events.push({at,kind,...extra});
+  const limit=owner.limit||Infinity;
+  // A phone can defer page timers for a minute. Cover that interval while
+  // retaining a hard cap on live sources, including in Until I stop sessions.
+  const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'')||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  function needsAudio(){
+    const background=mobile||document.hidden;
+    return pending<3||(pending<(background?112:12)&&when-elapsed()<(background?75000:12000));
+  }
+  let offset;
+
+  function nextRound(){
+    plan=game.planRound(s,plan.history());
+    i=0;round++;
+  }
+  // Resume a user-paused countdown without repeating its previous speech.
+  if(owner.phase==='think'){
+    when=Math.max(when,owner.until);
+    add(Math.min(when,limit),'complete');
+    i++;
+  }else if(owner.phase==='loci'){
+    when=Math.max(when,owner.until);
+    nextRound();
+  }else if(owner.phase==='guide'){
+    i=plan.size;
+  }
+
+  function sync(){
+    if(!valid())return;
+    const time=elapsed();
+    let changed=false;
+    // Consume transitions in time order, even if one callback spans a whole
+    // round. A trial is added to history only after it actually plays.
+    while(events.length&&events[0].at<=time+.1){
+      const e=events.shift();
+      if(e.kind==='end'){
+        end();return;
+      }
+      if(e.kind==='device'){
+        restartAudio();guide();return;
+      }
+      if(e.kind==='listen'){
+        pending--;
+        if(e.round!==owner.rounds){
+          owner.rounds=e.round;
+          checkpoint();
+          owner.plan=e.plan;owner.round=e.plan.entries;
+        }
+        owner.i=e.i;owner.revealed=false;
+      }else if(e.kind==='guide'||e.kind==='loci'){
+        if(owner.phase!=='guide')checkpoint();
+        owner.cueMissed=!!e.missed;
+      }else if(e.kind==='complete'){
+        record();continue;
+      }
+      stage(e.kind,e.span||0);
+      owner.until=e.at+(e.span||0);
+      changed=true;
     }
-  });
-  const last=endOfRound||(ticket.endTime-player.audioTime())*1000>=left();
-  if(!last){
-    const wait=Math.max(0,(ticket.startTime-player.audioTime())*1000+25);
-    setTimeout(()=>{
-      if(generation!==token)return;
-      flow(i+1,ticket.endTime,token).catch(()=>audioError(token));
-      if(generation===token&&i+2<run.plan.size)speech.preload(run.plan.ensure(i+2).trial);
-    },wait);
+    if(changed){
+      render();
+      if(window.scrollY>0)window.scrollTo(0,0);
+    }
+    if(!busy&&!closed&&time>=retryAfter&&needsAudio())fill();
   }
-  const ok=await ticket.finished;
-  if(!ok||generation!==token)return;
-  if(last){
-    await player.drainOutput();
-    if(token===generation)advance();
+
+  function schedule(buffer){
+    const ticket=player.schedulePrepared(buffer,{when:Math.max(player.audioTime()+.025,(when-offset)/1000)});
+    ticket.finished.then(ok=>{if(ok&&valid())sync()},()=>{if(valid())audioError(token)});
+    return offset+ticket.startTime*1000;
   }
+  async function palace(){
+    if(s.guide==='device'){
+      add(when,'device');closed=true;return;
+    }
+    let missed=false;
+    if(s.guide!=='off'){
+      let cue;
+      try{cue=await player.prepareGuide(s.guide,s.rate)}catch{}
+      if(!valid())return;
+      if(cue&&elapsed()<limit){
+        when=schedule(cue);
+        add(when,'guide');
+        when+=cue.duration*1000;
+      }else missed=true;
+    }
+    const span=s.loci*60000;
+    add(when,'loci',{span,missed});
+    when+=span;
+    if(when<limit)nextRound();
+  }
+
+  async function fill(){
+    busy=true;
+    try{
+      if(!queue.time){
+        const ready=await player.prepare();
+        if(!valid())return;
+        if(!ready)throw Error('Audio unavailable');
+        offset=elapsed()-player.audioTime()*1000;
+        queue.time=()=>offset+player.audioTime()*1000;
+      }
+      // Limit work and memory independently of N, round length and session
+      // length. Enqueue real speech on both sides of long silent intervals.
+      while(valid()&&!closed&&needsAudio()){
+        if(when>=limit||elapsed()>=limit){
+          closed=true;add(limit,'end');break;
+        }
+        if(i===plan.size){
+          await palace();continue;
+        }
+        const entry=plan.ensure(i);
+        const buffer=await player.prepareTrial(entry.trial,parts(s));
+        if(!valid())return;
+        if(elapsed()+25>=limit){closed=true;add(limit,'end');break}
+        const start=schedule(buffer),finish=start+buffer.duration*1000;
+        add(start,'listen',{round,plan,i});pending++;
+        const gap=s.interval*1000;
+        when=s.cadence==='starts'?Math.max(start+gap,finish):finish+gap;
+        if(when>finish)add(finish,'think',{span:when-finish});
+        add(Math.max(finish,Math.min(when,limit)),'complete');
+        if(when>=limit){
+          // Let the last spoken phrase reach the device before releasing it.
+          closed=true;add(Math.max(finish+100,limit),'end');break;
+        }
+        i++;
+        if(i===plan.size)speech.preloadGuide(s.guide);
+        else if(i+1<plan.size)speech.preload(plan.ensure(i+1).trial);
+      }
+    }catch(error){
+      if(!valid())return;
+      // A slow fetch for a future prompt must not interrupt the current one.
+      if(when>elapsed()+100){
+        retryAfter=Math.min(when,elapsed()+1000);
+      }else{
+        sync();
+        if(!valid())return;
+        if(i<plan.size){
+          owner.plan=plan;owner.round=plan.entries;owner.rounds=round;owner.i=i;
+          stage('loading');
+        }
+        audioError(token);
+      }
+    }finally{busy=false}
+  }
+  fill();
 }
 async function present(){
   const token=generation,s=run.config;
@@ -441,7 +569,7 @@ async function present(){
       run.loadingMessage=setTimeout(()=>{
         if(token===generation&&run?.phase==='loading')$('trial').querySelector('h2').textContent='Preparing audio…';
       },300);
-      if(continuous(s)){await flow(run.i,null,token);return}
+      if(canQueue(s)){startQueue();return}
       const audio=ready(run.i);
       if(audio&&!await audio)throw Error('Voice file unavailable');
       if(token!==generation)return;
@@ -463,7 +591,7 @@ function restartAudio(){
 }
 function advance(){
   if(!run||run.paused||['guide','loci'].includes(run.phase))return;
-  if(run.phase!=='think')restartAudio();
+  if(run.live||run.phase!=='think')restartAudio();
   record();
   if(!left()){end();return}
   if(run.i+1===run.plan.size){checkpoint();guide();return}
@@ -490,6 +618,7 @@ async function guide(){
 function beginLoci(){
   restartAudio();
   stage('loci',run.config.loci*60000);render();
+  if(canQueue(run.config))startQueue();
 }
 function newRound(){
   const prev=run.plan?.history();
@@ -502,23 +631,67 @@ function newRound(){
 function pause(){
   if(run.paused){
     run.paused=false;run.since=now();run.error='';
+    player.resumePlayback();mediaState('playing');
+    if(canQueue(run.config)&&['think','loci'].includes(run.phase)){render();startQueue();return}
     if(run.phase==='guide')guide();
     else if(['loading','listen'].includes(run.phase))present();
     else render();
   }else{
-    freeze();run.paused=true;restartAudio();render();
+    restartAudio();freeze();run.paused=true;player.pausePlayback();mediaState('paused');render();
   }
+}
+function mediaState(state){
+  if(!run?.controls)return;
+  try{navigator.mediaSession.playbackState=state}catch{}
+}
+function startPlayback(){
+  const session=run;
+  const controls=session.controls={
+    paused:()=>run!==session||session.paused,
+    pause:()=>{if(run===session&&!run.paused)pause()},
+    resume:()=>{if(run===session&&run.paused)pause()}
+  };
+  player.beginPlayback(controls);
+  const media=navigator.mediaSession;
+  if(!media)return;
+  try{
+    media.metadata=new MediaMetadata({title:'Cross-domain Worlds',artist:session.config.n+'-back · Emergent Imagination'});
+  }catch{}
+  const actions={play:controls.resume,pause:controls.pause,
+    stop:()=>{if(run===session)end()},
+    nexttrack:()=>{if(run===session)advance()},
+    previoustrack:()=>{if(run===session&&!run.paused&&['think','listen'].includes(run.phase)){restartAudio();present()}}
+  };
+  for(const [action,handler] of Object.entries(actions)){
+    try{
+      media.setActionHandler(action,()=>{
+        if(run!==session)return;
+        // Hardware controls can arrive before timers resume after screen lock.
+        run.live?.sync();
+        if(run===session)handler();
+      });
+    }catch{}
+  }
+  mediaState('playing');
+  session.detach=()=>{
+    for(const name of Object.keys(actions)){try{media.setActionHandler(name,null)}catch{}}
+    mediaState('none');
+    try{media.metadata=null}catch{}
+  };
 }
 function start(flowOnly=false){
   silence();
   quickFlow=flowOnly;
   const s=settings();
   if(flowOnly){s.interval=0;s.cadence='starts'}
-  if(s.voice!=='off'&&(s.voice==='recorded'||['heart','emma'].includes(s.guide)))player.prepare();
   // A local file viewer may refuse History API writes. In-game navigation still works.
   try{if(!history.state?.crossPlaying)history.pushState({crossPlaying:true},'')}catch{}
   run={config:s,limit:s.duration*60000,elapsed:0,since:now(),paused:false,date:Date.now(),
     i:0,rounds:0,results:[],audio:new Map(),error:''};
+  if(s.voice!=='off'){
+    startPlayback();
+    if(s.voice==='recorded'||['heart','emma'].includes(s.guide))player.prepare();
+  }
   $('live').append($('master'));
   $('master').hidden=s.voice==='off';
   $('setup').hidden=$('done').hidden=true;$('playing').hidden=false;
@@ -526,7 +699,7 @@ function start(flowOnly=false){
   newRound();
 }
 function end(back=false){
-  silence();clearInterval(clock);player.release();
+  run?.detach?.();silence();clearInterval(clock);player.release();
   if(!run)return;
   if(run.phase==='think')record();
   freeze();checkpoint();
@@ -617,6 +790,17 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'){e.preventDefault();advance()}
   if(e.key.toLowerCase()==='r'&&run.config.voice!=='off'){restartAudio();present()}
 });
+function resumeView(){
+  if(!run||run.paused||document.hidden)return;
+  player.resumePlayback();
+  tick();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)run?.live?.sync();
+  else resumeView();
+});
+document.addEventListener('resume',resumeView);
+window.addEventListener('pageshow',resumeView);
 window.addEventListener('popstate',()=>{if(run||!$('done').hidden)setup()});
 window.addEventListener('pagehide',()=>{if(run)setup();else silence();clearTimeout(warmTimer);save()});
 $('history').addEventListener('toggle',historyView);
