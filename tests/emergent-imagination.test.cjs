@@ -156,3 +156,90 @@ test('Every word and rule for both narrators is individually available',()=>{
   }
   assert.equal(count,468);
 });
+
+// Run the normal Start handler with a deterministic audio clock. No interval,
+// timeout, onended or animation callback fires unless the test asks it to.
+function liveGame(settings,userAgent=''){
+  const elements=new Map(),output=[],actions={},noop=()=>{};
+  let time=0,tick,history;
+  function el(id){
+    if (!elements.has(id)) elements.set(id,{id,value:'',validity:{valid:true},style:{},
+      classList:{toggle:noop},addEventListener:noop,setAttribute:noop,replaceChildren:noop,
+      querySelector:el,append:noop,before:noop});
+    return elements.get(id);
+  }
+  const player={prepare:async()=>true,beginPlayback:noop,resumePlayback:noop,pausePlayback:noop,
+    release:noop,setPremiseVolume:noop,audioTime:()=>time,
+    prepareTrial:async()=>({duration:1}),prepareGuide:async()=>({duration:2,guide:true}),
+    cancel:()=>{for(const item of output)item.cancelled=true},
+    schedulePrepared(buffer,{when}){
+      const ticket={...buffer,startTime:when,endTime:when+buffer.duration,finished:new Promise(noop)};
+      output.push(ticket);
+      return ticket;
+    }};
+  const env=vm.createContext({crypto:webcrypto,performance:{now:()=>time*1000},
+    document:{getElementById:el,addEventListener:noop,querySelectorAll:()=>[]},
+    navigator:{userAgent,mediaSession:{setActionHandler:(k,v)=>actions[k]=v}},
+    localStorage:{getItem:()=>JSON.stringify({settings}),setItem:(key,v)=>{history=JSON.parse(v).log}},
+    Option:class{},scrollTo:noop,addEventListener:noop,clearInterval:noop,
+    setInterval:fn=>{tick=fn},setTimeout:noop,clearTimeout:noop,
+    __relationalSpeech:{createPlayer:()=>player,preload:noop,preloadGuide:noop,RATES:[1]}});
+  env.window=env;
+  for(const name of ['relations.js','davinci.js','cross-domain.js'])
+    vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),env,{filename:name});
+  el('options').onsubmit({preventDefault:noop});
+  return {el,actions,output,history:()=>history,
+    async at(t){time=t;tick();await new Promise(resolve=>setImmediate(resolve))}};
+}
+
+test('Normal play schedules speech across a silent palace without a page timer',async()=>{
+  const g=liveGame({n:1,carry:true,trialsPerRound:2,interval:2,loci:1,duration:3,guide:'heart'});
+  await g.at(0);
+  const [one,two,cue,three]=g.output;
+  assert.equal(two.startTime-one.endTime,2);
+  assert.equal(cue.startTime-two.endTime,2);
+  assert.equal(cue.guide,true);
+  assert.ok(Math.abs(three.startTime-cue.endTime-60)<1e-6);
+  await g.at(three.startTime+.2);
+  assert.match(g.el('trial').innerHTML,/Round 2/);
+  assert.match(g.el('trial').innerHTML,/Compare with trial 2/);
+  assert.equal(g.history()[0].total,2);
+  assert.equal(g.history()[0].rounds,1);
+  g.actions.stop();
+  assert.ok(g.output.every(x=>x.cancelled));
+  assert.equal(g.actions.play,null);
+});
+
+test('Live scheduling stays bounded and respects manual pause, resume and the session limit',async()=>{
+  const g=liveGame({n:11,trialsPerRound:110,interval:0,duration:1});
+  await g.at(0);
+  assert.ok(g.output.length>=2&&g.output.length<=12);
+  await g.at(5.1);
+  assert.match(g.el('trial').innerHTML,/Trial 6</);
+  g.actions.pause();
+  assert.ok(g.output.every(x=>x.cancelled));
+  await g.at(40);
+  assert.match(g.el('trial').innerHTML,/Paused/);
+  g.actions.play();
+  await g.at(40);
+  for(let t=45;t<=100;t+=5)await g.at(t);
+  assert.equal(g.el('done').hidden,false);
+  assert.equal(g.history()[0].total,60);
+});
+
+test('Mobile Flow bridges a minute without timers, keeps 11-back and resumes after trial 110',async()=>{
+  const g=liveGame({n:11,carry:true,interval:0,loci:1,duration:0,guide:'emma'},'Android');
+  await g.at(0);
+  assert.ok(g.output.length>60&&g.output.length<=112);
+  await g.at(64);
+  assert.match(g.el('trial').innerHTML,/Trial 64</);
+  await g.at(115);
+  assert.match(g.el('trial').innerHTML,/Imagi Loci/);
+  assert.equal(g.history()[0].total,110);
+  assert.equal(g.output[110].guide,true);
+  assert.ok(Math.abs(g.output[111].startTime-g.output[110].endTime-60)<1e-6);
+  await g.at(172.25);
+  assert.match(g.el('trial').innerHTML,/Round 2/);
+  assert.match(g.el('trial').innerHTML,/Compare with trial 100/);
+  g.actions.stop();
+});

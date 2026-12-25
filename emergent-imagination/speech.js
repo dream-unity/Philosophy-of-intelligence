@@ -348,7 +348,69 @@
       return premiseVolume;
     }
 
+    // Opt in only for a real training session. Test audio and other games
+    // keep their normal mixing behaviour. No microphone or recorder is used.
+    let session=null, priorType, streamOutput=null, element=null, bus=null;
+    function disconnectStream() {
+      const current=element;
+      element=null;
+      if (current) {
+        current.onpause=current.onplay=current.onerror=null;
+        current.pause(); current.srcObject=null;
+      }
+      for (const track of streamOutput?.stream.getTracks() || []) track.stop();
+      streamOutput=null;
+    }
+    function directOutput() {
+      disconnectStream();
+      bus.disconnect();
+      bus.connect(context.destination);
+    }
+    function playOutput() {
+      const current=element;
+      if (!current || session?.paused()) return;
+      const fallback=()=>{if (current===element && session && !session.paused()) directOutput()};
+      try {current.play()?.catch(fallback)} catch {fallback()}
+    }
+    function attachOutput() {
+      if (!context || !session || element) return;
+      const device=environment.navigator;
+      // Android gives a media player audio focus. Feed the actual game mix
+      // directly to one live element, including digit cues and the palace voice.
+      // WebKit uses its native AudioContext output with playback intent.
+      if (!(device?.userAgentData?.platform==='Android' || /Android/i.test(device?.userAgent||'')) ||
+          !context.createMediaStreamDestination || !environment.Audio) return;
+      try {
+        const output=element=new environment.Audio();
+        streamOutput=context.createMediaStreamDestination();
+        output.playsInline=true;
+        output.srcObject=streamOutput.stream;
+        output.onerror=()=>{if (element===output) directOutput()};
+        output.onpause=()=>{if (element===output && output.paused && !session.paused()) session.pause()};
+        output.onplay=()=>{if (element===output && !output.paused && session.paused()) session.resume()};
+        bus.disconnect();
+        bus.connect(streamOutput);
+        playOutput();
+      } catch {directOutput()}
+    }
+    function beginPlayback(controls) {
+      session=controls;
+      try {
+        const audio=environment.navigator?.audioSession;
+        if (audio) {priorType=audio.type; audio.type='playback'}
+      } catch {}
+      attachOutput();
+    }
+    function pausePlayback() {element?.pause()}
+    function resumePlayback() {
+      if (!session || session.paused()) return;
+      if (element?.paused) playOutput();
+      if (context && ['suspended','interrupted'].includes(context.state)) {
+        try {context.resume().catch(()=>{})} catch {}
+      }
+    }
     function requestAmbient() {
+      if (session) return;
       // Chromium's direct Web Audio output already avoids media-element audio
       // focus. The optional Audio Session API requests mixing on supporting UAs.
       try {
@@ -375,11 +437,20 @@
           // The non-oversampled curve also gives a deterministic sample ceiling.
           premisePeakControl.oversample = 'none';
           premiseGain.connect(premisePeakControl);
-          premisePeakControl.connect(context.destination);
+          bus=context.createGain();
+          premisePeakControl.connect(bus);
+          bus.connect(context.destination);
+          attachOutput();
           applyPremiseVolume(false);
           const observed = context;
           contextListener = () => {
             if (context !== observed || observed.state === 'running' || (!active.size && !drains.size)) return;
+            // Interruption pauses the audio clock itself. Keep the scheduled
+            // sources intact so a transient focus change cannot skip a trial.
+            if (session && observed.state!=='closed') {
+              if (observed.state==='suspended' && !session.paused()) resumePlayback();
+              return;
+            }
             const error = new Error('Audio was interrupted. Tap Resume to replay the trial.');
             for (const item of [...active]) item.finish(false, error);
             for (const drain of [...drains]) drain.finish(false);
@@ -387,8 +458,7 @@
           context.addEventListener?.('statechange', contextListener);
         }
         preparedContext = context; prepToken = ++preparationGeneration;
-        // Called synchronously in Start/Test/Resume's gesture; no Audio element,
-        // media URL, unlock clip, keepalive tone or per-trial focus request.
+        // Resume from the original Start/Test/Resume gesture.
         resume = preparedContext.state === 'running' ? Promise.resolve() : preparedContext.resume();
       } catch (_) { return Promise.resolve(false); }
       let timeout, abortThisPreparation;
@@ -474,7 +544,7 @@
       premiseSource.playbackRate.value = 1; premiseSource.connect(premiseGain);
       if (numberSource) {
         numberSource.buffer = prepared.numberBuffer; numberSource.playbackRate.value = 1;
-        numberSource.connect(context.destination);
+        numberSource.connect(bus);
       }
       let settled = false, started = false, nextMarker = 0, watchdog = null, resolveFinished, rejectFinished;
       let remainingSources = sources.length, notifyTimer;
@@ -527,8 +597,19 @@
       active.add(item); diagnostics.scheduled++;
       try {
         for (const source of sources) source.start(startTime);
-        watchdog = later(() => item.finish(false, new Error('Audio did not finish. Tap Resume to retry.')),
-          Math.max(0, endTime - context.currentTime) * 1000 + 10000);
+        // Wall timers may be delivered together after screen unlock, ahead
+        // of onended. Judge completion by the same clock that rendered audio.
+        function checkEnd() {
+          if (settled) return;
+          const remaining=endTime-scheduledContext.currentTime;
+          if (session && remaining<=0) {
+            item.notify(scheduledContext.currentTime);
+            item.finish(true);
+          } else if (session && scheduledContext.state!=='closed') {
+            watchdog=later(checkEnd, Math.max(0,remaining)*1000+10000);
+          } else item.finish(false,new Error('Audio did not finish. Tap Resume to retry.'));
+        }
+        watchdog = later(checkEnd, Math.max(0, endTime - context.currentTime) * 1000 + 10000);
         if(options.onStart||options.onStatement)item.notify(context.currentTime);
       } catch (error) { item.finish(false, error); }
       return ticket;
@@ -579,7 +660,7 @@
       sound.onended = () => { sound.disconnect(); gain.disconnect(); };
       sound.start(); sound.stop(context.currentTime + .46);
     }
-    async function playGuide(voice, rate = 1) {
+    async function prepareGuide(voice, rate = 1) {
       const token = generation;
       if (!await prepare() || token !== generation) return false;
       const decoder = context;
@@ -590,12 +671,24 @@
       if(token!==generation)return false;
       const cue = decoder.createBuffer(1, samples.length, buffer.sampleRate);
       cue.getChannelData(0).set(samples);
-      const ticket = schedulePrepared({buffer:cue, duration:cue.duration, sampleRate:cue.sampleRate,
-        generation:token, markers:[]});
+      return {buffer:cue, duration:cue.duration, sampleRate:cue.sampleRate, generation:token, markers:[]};
+    }
+    async function playGuide(voice, rate = 1) {
+      const prepared=await prepareGuide(voice,rate);
+      if (!prepared || prepared.generation!==generation) return false;
+      const ticket = schedulePrepared(prepared);
       return (await ticket.finished) && drainOutput();
     }
     function release() {
       cancel();
+      disconnectStream();
+      try { bus?.disconnect(); } catch {}
+      bus=null;
+      try {
+        if (session && priorType!==undefined && environment.navigator?.audioSession?.type==='playback')
+          environment.navigator.audioSession.type=priorType;
+      } catch {}
+      session=null;priorType=undefined;
       const retiring = context; context = null;
       try { premiseGain?.disconnect(); } catch (_) {}
       try { premisePeakControl?.disconnect(); } catch (_) {}
@@ -613,7 +706,7 @@
       premisePeakControl: !!premisePeakControl,
       baseLatency: Number(context?.baseLatency) || 0, outputLatency: Number(context?.outputLatency) || 0,
       generation, outputDrainsPending: drains.size, queued: [...active].map(item => item.snapshot()) }; }
-    return { prepare, prepareTrial, schedulePrepared, playTrial, playGuide, chime, drainOutput, audioTime, getState, setPremiseVolume, cancel, release, dispose, available };
+    return { beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, schedulePrepared, playTrial, playGuide, chime, drainOutput, audioTime, getState, setPremiseVolume, cancel, release, dispose, available };
   }
   return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
     RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });
