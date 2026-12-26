@@ -1,0 +1,36 @@
+name: Verify live Worlds downloads
+on:
+  push:
+    branches: [worlds-package-v1]
+    paths: ['.github/workflows/verify-worlds-site.yml']
+permissions:
+  contents: read
+jobs:
+  downloads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Wait for the public menu, then verify each published file
+        run: |
+          set -eu
+          base=https://www.philosophyofintelligence.life/emergent-imagination
+          for turn in $(seq 1 22); do
+            if curl --max-time 20 -fsSL "$base/cross-domain.html?v=locked6" -o page && grep -q 'id="game-apk"' page; then break; fi
+            sleep 12
+          done
+          grep -q 'id="game-apk"' page
+          for ext in apk html zip; do
+            name="Cross-domain-Worlds.$ext"
+            grep -Fq "href=\"$name?v=locked6\"" page
+            curl -fLsS --retry 3 --retry-delay 4 -o "$name" -w "%{http_code} %{size_download} %{content_type}\\n" "$base/$name?v=locked6"
+          done
+          sha256sum -c - <<'END'
+          6927d0f3bbbc47f5dbfc89375522ae48f4ce0ecadb488c83374204ccc1d4ae8f  Cross-domain-Worlds.apk
+          de1c984b03ad5a852cd34bbc80c1694604eb9e10a811e77b857da7c7eaaad60b  Cross-domain-Worlds.html
+          2a4e313b788a0b03d85984f8b8ff2c9416418016c22ffe448fefea89f23394cb  Cross-domain-Worlds.zip
+          END
+          unzip -p Cross-domain-Worlds.zip Cross-domain-Worlds.html | cmp - Cross-domain-Worlds.html
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs Cross-domain-Worlds.apk
+          timeout 65 google-chrome --headless --disable-gpu --user-agent='Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36' --dump-dom "$base/cross-domain.html?v=locked6" > android-view
+          grep -E 'class="download-game".*href="[^"]*Cross-domain-Worlds.apk[?]v=locked6"' android-view
+          grep -Fq 'id="download-label">Android APK' android-view
