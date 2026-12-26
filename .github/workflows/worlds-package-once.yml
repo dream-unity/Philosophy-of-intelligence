@@ -1,0 +1,61 @@
+name: Sign Worlds Android 1.0
+on:
+  push:
+    branches: [worlds-package-v1]
+    paths: ['.github/workflows/worlds-package-once.yml']
+permissions:
+  contents: write
+concurrency: worlds-package-v1
+jobs:
+  build:
+    if: github.repository == 'dream-unity/Philosophy-of-intelligence' && github.ref == 'refs/heads/worlds-package-v1' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /android/
+            /emergent-imagination/
+            !/emergent-imagination/audio/clips/
+            !/emergent-imagination/speech/fast/
+            /scripts/build-cross-domain-offline.py
+      - name: Build game, check downloads and signing recipient
+        run: |
+          set -eu
+          test ! -e emergent-imagination/Cross-domain-Worlds.apk
+          bash android/build.sh
+          python3 scripts/build-cross-domain-offline.py --check
+          openssl x509 -in android/recipient.pem -noout -fingerprint -sha256 | grep -F '6E:D8:E5:70:EC:B3:6C:17:48:C9:DF:EF:2D:71:E9:33:58:26:69:49:FA:39:CE:33:C3:DF:73:FE:01:B1:43:0A'
+      - name: Sign, verify, and seal the update key for the owner
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -f "$work/worlds.p12" "$work/pass"; rmdir "$work"' EXIT
+          tools="$ANDROID_HOME/build-tools/35.0.1"
+          apk=emergent-imagination/Cross-domain-Worlds.apk
+          openssl rand -hex 36 > "$work/pass"
+          keytool -genkeypair -alias worlds -storetype PKCS12 -keystore "$work/worlds.p12" -keyalg RSA -keysize 3072 -storepass:file "$work/pass" -validity 12784 -dname 'CN=Cross-domain Worlds, O=Emergent Imagination'
+          "$tools/apksigner" sign --ks "$work/worlds.p12" --ks-key-alias worlds --ks-pass "file:$work/pass" --v4-signing-enabled false --out "$apk" /tmp/worlds-build/game.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c 4 "$apk"
+          "$tools/aapt2" dump permissions "$apk"
+          unzip -p "$apk" assets/index.html | cmp - /tmp/worlds-build/assets/index.html
+          sha256sum "$apk" emergent-imagination/Cross-domain-Worlds.{html,zip}
+          tar -C "$work" -cf - worlds.p12 pass | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out "$RUNNER_TEMP/sealed.cms" android/recipient.pem
+          sha256sum "$RUNNER_TEMP/sealed.cms"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worlds-sealed-key
+          path: ${{ runner.temp }}/sealed.cms
+          if-no-files-found: error
+          retention-days: 5
+      - name: Stage only the three downloads
+        run: |
+          git add -f -- emergent-imagination/Cross-domain-Worlds.{html,zip,apk}
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Stage verified Worlds 1.0 Android, browser and ZIP downloads'
+          git push origin HEAD:worlds-package-v1
