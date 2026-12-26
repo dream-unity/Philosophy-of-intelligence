@@ -8,15 +8,15 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=player3">
+<link rel="stylesheet" href="worlds.css?v=pace11">
   <script defer src="relations.js?v=player3"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
   <script async src="speech/cast.js?v=player3" id="headphone-cast" fetchpriority="low"></script>
   <script defer src="portable-opus.js?v=1"></script>
   <script defer src="live-media.js?v=locked6"></script>
-  <script defer src="speech.js?v=locked6"></script>
+  <script defer src="speech.js?v=pace11"></script>
   <script defer src="davinci.js?v=player3"></script>
-  <script defer src="cross-domain.js?v=locked6"></script>
+  <script defer src="cross-domain.js?v=pace11"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -64,17 +64,17 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.zip?v=locked6" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.4 MB">
+    <a class="download-game" href="Cross-domain-Worlds.zip?v=pace11" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.4 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span id="download-label">Download</span>
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
-        <a id="game-apk" href="Cross-domain-Worlds.apk?v=locked6" download="Cross-domain-Worlds.apk" target="_blank" rel="noopener">Android app <span>APK · Android 8+</span></a>
+        <a id="game-apk" href="Cross-domain-Worlds.apk?v=pace11" download="Cross-domain-Worlds.apk" target="_blank" rel="noopener">Android app <span>APK · Android 8+</span></a>
         <p>For locked-screen play, install the Android app directly from this site. Includes both games, all voices and headset controls. Requires an up-to-date Android System WebView.</p>
         <p>For browser play, open the HTML or extract the ZIP. Android can suspend browser audio when locked.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=locked6" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.4 MB</span></a>
-        <a id="game-html" href="Cross-domain-Worlds.html?v=locked6" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.8 MB</span></a>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=pace11" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.4 MB</span></a>
+        <a id="game-html" href="Cross-domain-Worlds.html?v=pace11" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.8 MB</span></a>
         <p>If the HTML opens as a preview, use the ZIP. Both browser downloads include the full game and voices.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
@@ -115,6 +115,25 @@
           </span>
           <input id="stereo" type="checkbox" aria-controls="headphone-test">
         </label>
+        <div id="premise-tempo">
+          <div class="tempo-row">
+            <label for="premise-rate">Premise speed</label>
+            <div class="tempo-step">
+              <button type="button" id="premise-slower" aria-label="Slow premises by 0.05×">−</button>
+              <select id="premise-rate" aria-describedby="tempo-help"></select>
+              <button type="button" id="premise-faster" aria-label="Speed up premises by 0.05×">+</button>
+            </div>
+          </div>
+          <div class="tempo-picks" role="group" aria-label="Quick premise speeds">
+            <button type="button" data-tempo="0.4">0.4×</button>
+            <button type="button" data-tempo="0.5">0.5×</button>
+            <button type="button" data-tempo="0.65">0.65×</button>
+            <button type="button" data-tempo="0.8">0.8×</button>
+            <button type="button" data-tempo="1">1×</button>
+          </div>
+          <small id="tempo-help"></small>
+        </div>
+        <div id="tempo-home" hidden></div>
         <div id="headphone-test" hidden>
           <div class="sound-heading"><strong>Try one premise</strong></div>
           <div class="sound-grid" id="sound-solos"></div>
@@ -232,7 +251,7 @@
       <div class="grid2">
         <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select><strong class="small" id="recorded-label" hidden>Three headphone voices</strong></div>
         <div class="field"><label for="guide">Imagi Loci cue</label><select id="guide"><option value="heart">Heart · American English</option><option value="emma">Emma · British English</option><option value="device">Device voice</option><option value="off">Silent</option></select></div>
-        <div class="field"><label for="rate">Speech speed</label><select id="rate"></select></div>
+        <div class="field"><label for="rate">Digit and cue speed</label><select id="rate"></select><small>Applies to optional digits, spoken letter keys and the Imagi Loci cue.</small></div>
         <div class="field"><label for="gap">Pause between premises</label><select id="gap"></select></div>
       </div>
       <div id="master">
@@ -261,12 +280,13 @@
   <section id="playing" hidden>
     <nav class="session-nav"><button class="small-btn" data-do="back">‹ Back to settings</button><span class="small" id="sessionTime"></span></nav>
     <div class="small" id="lock-progress" role="status" style="color:var(--mint);text-align:right;margin:.3rem 0" hidden></div>
+    <div id="live-tempo"></div>
     <div id="trial"></div>
     <div id="live"></div>
   </section>
   <section id="done" hidden></section>
 </main>
-<section id="number-room" aria-label="Sentience n-back" data-page="sentience.html?v=locked6" hidden>
+<section id="number-room" aria-label="Sentience n-back" data-page="sentience.html?v=pace11" hidden>
   <p id="number-status" role="status">Opening Sentience n-back…</p>
   <a id="number-return" href="#">‹ Back to Cross-domain Worlds</a>
 </section>

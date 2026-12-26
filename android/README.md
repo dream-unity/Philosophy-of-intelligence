@@ -6,6 +6,8 @@ The APK loads the same self-contained game as the HTML and ZIP editions. The app
 
 Use Android 8 or later with a current Android System WebView. Start an automatic session with the built-in voices. If the setup offers **Use locked-screen settings**, select it to adapt incompatible options. Wait for the first spoken trial and check for **Android audio**, then lock the phone. A silent Imagi Loci interval lasts for the selected duration unless spoken number trials are enabled.
 
+Use **Premise speed** below **Three-way headphone mode**. The single voice and headphone trio remember separate settings. Choose 0.5× to give each premise twice as long. In a trio, all three voices start together and the next group waits for the longest reading. Changing the speed during speech replays the current trial. Changing it during a thinking interval preserves that interval. Digits and cues retain their own speed.
+
 Play and Pause control the active game. During scored number trials, Next means Match and Previous means No Match. In Worlds, those controls retain the normal advance and repeat actions. In manual cadence a round still waits for input. A spoken number palace within a manual round uses Android playback until it hands control back. Device narration, custom spoken letter keys and previews require the foreground.
 
 The APK and each browser edition have separate settings and history. An explicit Stop, force stop, closing the task, permanent audio-focus loss or unplugging the headset can end or pause playback. A transient audio interruption holds the playback position. A new trial is never scored merely because wall time elapsed.
@@ -36,11 +38,11 @@ The test build uses a throwaway signing identity. The separate instrumentation A
 
 For a device check, use headphones and the intended cadence and palace durations. Run past the previous interruption point with the phone locked, pause and resume using headset controls, then compare the displayed trial counts with what you heard. Repeat with standalone Sentience, including a scored answer from the headset.
 
-## Android 1.0
+## Android 1.1
 
-The application ID is `life.poi.worlds`, version code 1. The initial release uses APK signature schemes v2 and v3. Its only permissions are the CPU wake lock, foreground service and media playback foreground service.
+The application ID is `life.poi.worlds`, version code 2. This release uses APK signature schemes v2 and v3. Its only permissions are the CPU wake lock, foreground service and media playback foreground service.
 
 | SHA-256 | Digest |
 | --- | --- |
 | Signing certificate | `147cdff091de0fb8705939e2a21344bbf513358d0f62d882e20b913acc85cc79` |
-| Cross-domain-Worlds.apk | `6927d0f3bbbc47f5dbfc89375522ae48f4ce0ecadb488c83374204ccc1d4ae8f` |
+| Cross-domain-Worlds.apk | `57001a8fecd6c9043fd9436d9d68989d5b5147714d9976a8a26f9534bea87402` |
