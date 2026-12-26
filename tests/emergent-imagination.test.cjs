@@ -238,7 +238,7 @@ function liveGame(settings,userAgent='',hooks={}){
     localStorage:{getItem:()=>JSON.stringify({settings}),setItem:(key,v)=>{history=JSON.parse(v).log}},
     Option:class{},scrollTo:noop,addEventListener:noop,clearInterval:noop,
     setInterval:fn=>{tick=fn},setTimeout:noop,clearTimeout:noop,
-    __relationalSpeech:{createPlayer:()=>player,preload:noop,preloadGuide:noop,RATES:[1]}});
+    __relationalSpeech:{createPlayer:()=>player,preload:noop,preloadGuide:noop,RATES:[1],PREMISE_RATES:Array.from({length:32},(_,i)=>(i+5)/20)}});
   env.window=env;
   if(hooks.phone){
     env.WorldsLive=hooks.phone.host.WorldsLive;

@@ -1,0 +1,70 @@
+name: Check Worlds premise speed
+on:
+  push:
+    branches: [worlds-pace]
+    paths: ['.github/workflows/pace-test.yml', 'emergent-imagination/**', 'android/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /android/
+            /emergent-imagination/
+            !/emergent-imagination/audio/clips/
+            !/emergent-imagination/speech/fast/
+            /scripts/build-cross-domain-offline.py
+      - name: Check Android SDK and stereo mixer
+        run: |
+          test -r "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          mkdir -p /tmp/worlds-test
+          javac -d /tmp/worlds-test android/src/life/poi/worlds/PcmQueue.java android/tests/PcmQueueTest.java
+          java -cp /tmp/worlds-test life.poi.worlds.PcmQueueTest
+      - name: Build and test the Android app
+        run: bash android/build.sh --test
+      - name: Collect aligned APK and self-contained browser downloads
+        run: |
+          mkdir -p /tmp/pace
+          "$ANDROID_HOME/build-tools/35.0.1/zipalign" -f 4 /tmp/worlds-build/game/base.apk /tmp/pace/unsigned.apk
+          python3 scripts/build-cross-domain-offline.py --check
+          cp emergent-imagination/Cross-domain-Worlds.{html,zip} /tmp/pace
+          sha256sum /tmp/pace/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worlds-build
+          path: /tmp/pace/
+          retention-days: 2
+          compression-level: 0
+      - name: Verify real-time stereo with the Android 15 screen off
+        run: bash android/test-screen-off.sh
+
+  signer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Collect the open source signing utility from Ubuntu
+        run: |
+          mkdir -p /tmp/signer
+          cd /tmp/signer
+          sudo apt-get update -qq
+          apt-get download apksigner libapksig-java
+          for deb in *.deb; do dpkg-deb -x "$deb" package; done
+          ls -l package/usr/share/java
+          cp -L package/usr/share/java/{apksig,apksigner}.jar .
+          cp -R package/usr/share/doc .
+          java -cp 'apksigner.jar:apksig.jar' com.android.apksigner.ApkSignerTool version
+          sha256sum *jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-source-signer
+          retention-days: 1
+          path: |
+            /tmp/signer/*.jar
+            /tmp/signer/doc/

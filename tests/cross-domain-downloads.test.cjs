@@ -62,7 +62,7 @@ test('Android offers the app first and retains both offline browser options',asy
   const group={querySelector:s=>s==='details'?{addEventListener(){}}:primary};
   const primary={setAttribute(){}},copy=[],label={};
   const ids={'download-url':{setAttribute(){}},'download-status':{},'copy-game':{},
-    'download-label':label,'game-apk':{href:'Cross-domain-Worlds.apk?v=locked6',download:'Cross-domain-Worlds.apk'},
+    'download-label':label,'game-apk':{href:'Cross-domain-Worlds.apk?v=pace11',download:'Cross-domain-Worlds.apk'},
     'game-html':{querySelector:()=>({})}};
   const env={navigator:{userAgent:'Android 15',clipboard:{writeText:s=>copy.push(s)}},
     document:{querySelector:()=>group,getElementById:id=>ids[id]||{},addEventListener(){}}};
