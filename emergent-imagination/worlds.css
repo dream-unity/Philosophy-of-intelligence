@@ -284,3 +284,24 @@ body.cross{--edge-trio:#41616e;--tone-trio:var(--accent);--paper-trio:#0e2030;--
 .trio-setup .trio-help{margin-top:12px}
 .trio-setup .trio-help,.trio-switch small{text-align:left}
 @media(max-width:470px){.trio-levels button{height:50px}.trio-levels>div{align-self:stretch;display:flex;flex-direction:column;justify-content:end}}
+
+/* The same control stays outside the changing trial content during play. */
+#headphone-box #premise-tempo{border-top:1px solid var(--line);margin:0 16px;padding:14px 0}
+.tempo-row{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
+.tempo-row label{font-weight:650;font-size:15px;color:var(--ink)}
+.tempo-step,.tempo-picks{display:grid;align-items:center;gap:6px;grid-template-columns:44px minmax(88px,1fr) 44px;font-variant-numeric:tabular-nums}
+#app .tempo-step button{padding:0;min-height:44px;line-height:1;color:var(--accent);font-size:21px}
+#app #premise-rate{border:1px solid var(--edge);background:#0b1928;color:var(--accent);font-size:17px;font-weight:650;min-width:0;height:44px;text-align:center;cursor:pointer;padding:0 5px;border-radius:10px;font-variant-numeric:tabular-nums}
+.tempo-picks{margin:10px 0 0;grid-template-columns:repeat(5,minmax(0,1fr))}
+#app .tempo-picks button{font-size:14px;padding:6px 0;min-height:42px;min-width:0}
+#app .tempo-picks button[aria-pressed="true"]{background:var(--accent);color:#081922;border-color:var(--accent)}
+#app #tempo-help{margin:7px 0 0}
+#live-tempo .tempo-picks{display:none}
+#live-tempo #premise-tempo{margin:10px 0 16px;padding:10px 14px;border:1px solid var(--edge);border-radius:14px;background:#0d1d2b}
+@media(max-width:475px){
+  #headphone-box #premise-tempo{margin:0 10px}
+  .tempo-step{flex:1 0 192px}
+  .tempo-picks{gap:4px}
+  #app .tempo-picks button{font-size:13px}
+  #live-tempo #premise-tempo{padding:9px 10px}
+}

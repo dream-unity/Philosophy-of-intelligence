@@ -179,7 +179,7 @@ function numberLibrary(){
 // timeout, onended or animation callback fires unless the test asks it to.
 function liveGame(settings,userAgent='',hooks={}){
   const elements=new Map(),output=[],actions={},noop=()=>{};
-  let time=0,tick,history,controls;
+  let time=0,tick,history,controls,saved;
   function el(id){
     if(id==='sentience-source')return null;
     if (!elements.has(id)) elements.set(id,{id,value:'',dataset:{},validity:{valid:true},style:{},
@@ -203,6 +203,7 @@ function liveGame(settings,userAgent='',hooks={}){
   if(hooks.media){
     const media=hooks.media;
     player.openMedia=(settings,onTick,onError)=>{
+      hooks.tempo?.push(settings.premiseRate);
       const stream=hooks.phone?hooks.phone.host.WorldsLive.open({onTick,onError}):{at:0,end:0,onTick,onError,closed:false,final:false,
         time(){return this.at},buffered(){return Math.min(media.cutoff??Infinity,this.end)},
         running:true,commit(until,last){
@@ -235,10 +236,10 @@ function liveGame(settings,userAgent='',hooks={}){
     document:{getElementById:el,addEventListener:noop,querySelectorAll:()=>[],
       createElement:()=>({contentWindow:numberLibrary()}),body:{append:frame=>frame.onload()}},
     navigator:{userAgent,mediaSession:hooks.phone?undefined:{setActionHandler:(k,v)=>actions[k]=v}},
-    localStorage:{getItem:()=>JSON.stringify({settings}),setItem:(key,v)=>{history=JSON.parse(v).log}},
-    Option:class{},scrollTo:noop,addEventListener:noop,clearInterval:noop,
+    localStorage:{getItem:()=>JSON.stringify({settings}),setItem:(key,v)=>{history=JSON.parse(v).log;saved=JSON.parse(v).settings}},
+    Option:class{},history:{state:null,pushState:noop,back:noop},scrollTo:noop,addEventListener:noop,clearInterval:noop,
     setInterval:fn=>{tick=fn},setTimeout:noop,clearTimeout:noop,
-    __relationalSpeech:{createPlayer:()=>player,preload:noop,preloadGuide:noop,RATES:[1]}});
+    __relationalSpeech:{createPlayer:()=>player,preload:noop,preloadGuide:noop,RATES:[1],PREMISE_RATES:Array.from({length:32},(_,i)=>(i+5)/20)}});
   env.window=env;
   if(hooks.phone){
     env.WorldsLive=hooks.phone.host.WorldsLive;
@@ -247,7 +248,7 @@ function liveGame(settings,userAgent='',hooks={}){
   for(const name of ['relations.js','davinci.js','cross-domain.js'])
     vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),env,{filename:name});
   el('options').onsubmit({preventDefault:noop});
-  return {el,actions,output,history:()=>history,
+  return {el,actions,output,history:()=>history,saved:()=>saved,
     jump(t){time=t},controls,document:env.document,
     press(action){el('app').onclick({target:{closest:()=>({dataset:{do:action}})}})},
     async at(t){time=t;tick();await new Promise(resolve=>setImmediate(resolve))}};
@@ -914,4 +915,78 @@ test('APK uses the native clock for a spoken triadic palace between two manual W
   g.press('advance');await cycle();
   assert.equal(device.id,2);
   send(2,'stop');assert.deepEqual(device.finished,[1,2]);
+});
+
+test('Changing speed rebuilds only unfinished speech on both buffered transports, including a paused change',async()=>{
+  for(const android of [false,true]){
+    const media=[],tempo=[],phone=android?require('./worlds-bridge-fixture.cjs').phone():null;
+    const g=liveGame({...trioConfig,prefix:true,rate:1,premiseSpeeds:{single:.9,trio:.5}},'Android',{media,phone,tempo});
+    await cycle();
+    assert.deepEqual(tempo,[.5]);
+    const first=g.output[1].trial;
+    if(phone){phone.device.played=72000;phone.send(1,'tick')}
+    else{media[0].at=1.5;media[0].onTick()}
+    await cycle();
+    const queued=g.output.length;
+    g.el('premise-slower').onclick();await cycle();
+    assert.deepEqual(tempo,[.5,.45]);
+    assert.equal(g.output[queued].trial,first);
+    assert.equal(g.saved().premiseSpeeds.single,.9);
+    assert.equal(g.saved().premiseSpeeds.trio,.45);
+    assert.equal(g.saved().rate,1);
+    assert.equal(g.saved().prefix,true);
+    assert.ok(g.output.slice(0,queued).every(t=>t.cancelled));
+    if(phone)phone.send(2,'pause');else g.actions.pause();
+    g.el('premise-rate').value='.25';g.el('premise-rate').onchange();
+    assert.equal(g.el('premise-slower').disabled,true);
+    assert.match(g.el('trial').innerHTML,/Paused/);
+    assert.deepEqual(tempo,[.5,.45]);
+    const before=g.output.length;
+    if(phone)phone.send(2,'play');else g.actions.play();
+    await cycle();
+    assert.deepEqual(tempo,[.5,.45,.25]);
+    assert.equal(g.output[before].trial,first);
+    if(phone)phone.send(3,'stop');else g.actions.stop();
+    assert.equal(g.history()[0].total,1);
+  }
+});
+
+test('Setup retains independent headphone and single speeds and migrates a custom old narration pace',async()=>{
+  const g=liveGame({...trioConfig,rate:.75},'Android');
+  await cycle();
+  assert.equal(g.el('premise-rate').value,'0.75');
+  g.press('back');
+  const setup=g.el('app');
+  function toggle(){
+    const stereo=g.el('stereo');
+    stereo.checked=!stereo.checked;
+    setup.oninput({target:stereo});
+  }
+  setup.onclick({target:{closest:()=>({dataset:{tempo:'0.4'}})}});
+  assert.equal(g.el('premise-rate').value,'0.4');
+  toggle();
+  assert.equal(g.el('premise-rate').value,'0.75');
+  g.el('premise-faster').onclick();
+  assert.equal(g.el('premise-rate').value,'0.8');
+  toggle();
+  assert.equal(g.el('premise-rate').value,'0.4');
+  assert.deepEqual(g.saved().premiseSpeeds,{single:.8,trio:.4});
+  assert.equal(g.saved().rate,.75);
+});
+
+test('Manual playback drops the old buffer and keeps the same premise when retimed',async()=>{
+  const tempo=[];
+  const g=liveGame({...trioConfig,cadence:'manual'},'',{prepareTrial:async(trial,options)=>{
+    tempo.push(options.premiseRate);
+    return {trial,duration:1/options.premiseRate};
+  }});
+  await cycle();
+  assert.equal(tempo[0],.65);
+  g.el('premise-rate').value='0.5';g.el('premise-rate').onchange();
+  await cycle();
+  assert.deepEqual(tempo,[.65,.5]);
+  assert.equal(g.output[0].cancelled,true);
+  assert.equal(g.output[1].trial,g.output[0].trial);
+  assert.equal(g.output[1].duration,2);
+  g.actions.stop();
 });

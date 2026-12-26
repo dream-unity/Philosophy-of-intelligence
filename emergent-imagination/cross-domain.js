@@ -24,6 +24,10 @@ function choose(id,values,label){
 choose('n',range(20),n=>n+'-back');
 choose('count',range(3),n=>n+' premise'+(n>1?'s':''));
 choose('rate',speech.RATES,n=>n+'×');
+const tempos=speech.PREMISE_RATES, tempoPicker=$('premise-rate');
+const premiseSpeeds={single:1,trio:.65};
+const modeFor=stereo=>stereo?'trio':'single';
+choose('premise-rate',tempos,n=>n+'×');
 for(const id of gainIds)choose(id,[50,65,80,90,100,110,120,130],n=>n+'%');
 choose('gap',[0,.1,.2,.4,.6,.8,1,1.2,1.5,2],n=>n?n+' s':'None');
 choose('digits',[0,20,40,60,80,100],n=>n?n+'%':'Muted');
@@ -183,6 +187,14 @@ function restore(){
       if(el.value===''||!el.validity.valid)el.value=fallback;
     }
   }
+  // Older builds had one narration speed. Retain custom values for both
+  // modes while giving unconfigured three-way sessions more listening time.
+  const old=Number(p.rate);
+  for(const mode of ['single','trio']){
+    const saved=Number(p.premiseSpeeds?.[mode]);
+    if(tempos.includes(saved))premiseSpeeds[mode]=saved;
+    else if(tempos.includes(old)&&old!==1)premiseSpeeds[mode]=old;
+  }
   if(Number.isSafeInteger(p.trialsPerRound)&&p.trialsPerRound>0)customTrials=p.trialsPerRound;
   trialCount.value=customTrials??game.suggestedTrials(+$('n').value);
   for(const l of core.LETTERS)$('key-'+l).value=p.key?.[l]||game.letterKey[l];
@@ -195,6 +207,7 @@ function settings(){
     s[id]=typeof fallback==='boolean'?el.checked:typeof fallback==='number'?
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
+  s.premiseRate=premiseSpeeds[modeFor(s.stereo)];
   if(s.stereo)s.voice='recorded';
   if(s.palaceNumbers&&numberKit)s.numbers=numberKit.game.normaliseSettings(readNumbers());
   s.trialsPerRound=customTrials??game.suggestedTrials(s.n);
@@ -214,9 +227,9 @@ function warmFirst(){
     const s=settings();
     if(s.voice!=='recorded')return;
     const key=planKey(s);
-    if(warm?.key===key&&warm.rate===s.rate)return;
+    if(warm?.key===key&&warm.rate===s.rate&&warm.premiseRate===s.premiseRate)return;
     const plan=game.planRound(s);
-    warm={key,plan,rate:s.rate};
+    warm={key,plan,rate:s.rate,premiseRate:s.premiseRate};
     speech.preload(plan.ensure(0).trial,s);
   },220);
 }
@@ -226,6 +239,7 @@ function saveSoon(){
 function save(){clearTimeout(saveTimer);
   // An omitted count follows N. An explicit count stays fixed across level changes.
   const prefs=settings();
+  prefs.premiseSpeeds={...premiseSpeeds};
   prefs.mediaRouteVersion=2;
   if(customTrials===null)delete prefs.trialsPerRound;
   prefs.voice=$('voice').value;
@@ -234,6 +248,52 @@ function save(){clearTimeout(saveTimer);
   try{localStorage.setItem(storeKey,JSON.stringify({settings:prefs,log,lastVolume}))}
   catch{$('toast').textContent='This browser could not save your settings or history.';$('toast').classList.add('visible')}
 }
+function showTempo(s){
+  const value=s.premiseRate, unavailable=s.voice==='off'||run?.phase==='guide'||run?.phase==='loci';
+  $('premise-tempo').hidden=unavailable;
+  tempoPicker.disabled=unavailable;
+  if(+tempoPicker.value!==value)tempoPicker.value=String(value);
+  $('premise-slower').disabled=unavailable||value===tempos[0];
+  $('premise-faster').disabled=unavailable||value===tempos[tempos.length-1];
+  for(const b of document.querySelectorAll('[data-tempo]'))b.setAttribute('aria-pressed',String(+b.dataset.tempo===value));
+  $('tempo-help').textContent=run?
+    run.paused?'Your session stays paused.':run.phase==='think'?'Applies to the next spoken premise.':
+    'Changing speed replays the current trial.':
+    s.stereo?'All three voices start together. Try 0.5× for twice as much listening time.':
+    'Adjust how fast each statement is spoken. Single and three-way speeds are saved separately.';
+}
+function changeTempo(value){
+  const session=run;
+  session?.live?.sync();
+  if(run!==session)return;
+  const s=session?.config||settings();
+  if(!tempos.includes(value)||s.voice==='off'||run?.phase==='guide'||run?.phase==='loci'){
+    showTempo(s);return;
+  }
+  if(value===s.premiseRate)return;
+  premiseSpeeds[modeFor(s.stereo)]=value;
+  if(!session){
+    silence();
+    refresh('premise-rate');
+  }else{
+    s.premiseRate=value;
+    session.audio.clear();
+    showTempo(s);
+    // Rebuild buffered speech from the last heard trial. A thinking interval
+    // keeps its original deadline, and changing speed never unpauses play.
+    if(!session.paused){
+      if(session.live)session.controls.rejoin();
+      else if(['loading','listen'].includes(session.phase)){restartAudio();present()}
+    }
+  }
+  save();
+}
+function stepTempo(step){
+  changeTempo(tempos[tempos.indexOf(+tempoPicker.value)+step]);
+}
+$('premise-slower').onclick=()=>stepTempo(-1);
+$('premise-faster').onclick=()=>stepTempo(1);
+tempoPicker.addEventListener('change',()=>changeTempo(+tempoPicker.value));
 function volume(){
   const v=+$('volume').value;
   if(v)lastVolume=v;
@@ -337,6 +397,7 @@ function refresh(changed){
     customTrials===null?'The trial count follows 10 × N. Enter your own count to keep it across levels.':
     'Your count stays the same when you change N-back levels.';
   $('round-help').classList.toggle('alert',!valid||noComparison);
+  showTempo(s);
   $('headphone-test').hidden=!s.stereo;
   const android=navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
   const native=!!window.WorldsLive?.native;
@@ -419,7 +480,7 @@ function speak(text,rate,level,token){
     speechSynthesis.speak(utterance);
   });
 }
-const parts=s=>({rate:s.rate,gap:s.gap,premiseVolume:s.volume/100,volume:s.digits/100,listeningOnly:true,
+const parts=s=>({rate:s.rate,premiseRate:s.premiseRate,gap:s.gap,premiseVolume:s.volume/100,volume:s.digits/100,listeningOnly:true,
   ...(s.stereo?{laneGains:gainIds.map(id=>s[id]/100)}:{})});
 const readWorlds=s=>s.mode!=='free'&&s.readKey;
 async function narrate(entry,s,token,ready,playing=()=>{}){
@@ -453,7 +514,7 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
   const t=entry.trial;
   for(let i=0;i<t.premises.length&&token===generation;i++){
     if(t.numberPrefixes)await speak(String(t.numberPrefixes[i]),s.rate,s.digits,token);
-    await speak(core.renderStatement(t.premises[i]),s.rate,s.volume,token);
+    await speak(core.renderStatement(t.premises[i]),s.premiseRate,s.volume,token);
     if(t.numberSuffixes)await speak(String(t.numberSuffixes[i]),s.rate,s.digits,token);
     if(i<t.premises.length-1&&s.gap)await new Promise(resolve=>setTimeout(resolve,s.gap*1000));
   }
@@ -634,6 +695,7 @@ function respondNumber(answer,lane){
 
 function render(){
   const {phase,paused,config:s,rounds,i,error}=run;
+  showTempo(s);
   const size=run.plan.size;
   const entry=current(),palace=phase==='guide'||phase==='loci',thinking=phase==='think';
   let body='',actions='',after='',title='',caption='';
@@ -1390,6 +1452,7 @@ function start(flowOnly=false){
     startPlayback();
     if(!run.controls.streaming&&(s.numbers?.speak||s.voice==='recorded'||['heart','emma'].includes(s.guide)))player.prepare();
   }
+  $('live-tempo').append($('premise-tempo'));
   $('live').append($('master'));
   $('master').hidden=s.voice==='off';
   $('setup').hidden=$('done').hidden=true;$('playing').hidden=false;
@@ -1402,6 +1465,7 @@ function end(back=false){
   if(run.phase==='think')record();
   freeze();checkpoint();
   $('playing').hidden=true;
+  $('tempo-home').before($('premise-tempo'));
   $('master-home').before($('master'));
   const {rounds,results,numbers}=run;
   run=null;
@@ -1424,6 +1488,7 @@ function setup(){
 }
 function change(e){
   const id=e.target.id;
+  if(id==='premise-rate'){changeTempo(+tempoPicker.value);return}
   if(id==='n'&&customTrials===null)trialCount.value=game.suggestedTrials(+$('n').value);
   if(e.target===trialCount&&trialCount.validity.valid)customTrials=trialCount.valueAsNumber;
   if(id==='volume'){volume();saveSoon();return}
@@ -1474,6 +1539,7 @@ $('options').onsubmit=e=>{e.preventDefault();save();start()};
 $('app').addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!b||b.disabled)return;
+  if(b.dataset.tempo!==undefined){changeTempo(+b.dataset.tempo);return}
   if(b.dataset.seconds!==undefined){$('interval').value=b.dataset.seconds;change({target:$('interval')});return}
   if(b.dataset.example!==undefined){preview(+b.dataset.example);return}
   if(b.dataset.answer!==undefined){respondNumber(b.dataset.choice==='0',+b.dataset.answer);return}
