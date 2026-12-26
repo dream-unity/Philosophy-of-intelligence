@@ -720,3 +720,29 @@ test('APK finishes a timed sequence exactly at the final hardware frame after Pa
     assert.deepEqual(device.finished,[2]);
   }
 });
+
+test('APK retains an individual headphone answer across Pause and rejects stale track controls',async()=>{
+  const phone=require('./worlds-bridge-fixture.cjs').phone(),{device,send}=phone;
+  const run=await session({phone,android:true,stereo:true,rule:'individual',n:1,listening:false});
+  run.visibility(true);await settle();
+  const words=new Map(device.queue.flatMap(p=>p.words).map(([id,hz,bytes])=>
+    [id,Math.round(Buffer.from(bytes,'base64').length/2/hz*48000)]));
+  const second=device.queue.flatMap(p=>p.cues).slice(3,6);
+  device.played=Math.max(...second.map(([id,start])=>start+words.get(id)))+12000;
+  send(1,'tick');
+  assert.equal(run.state.awaiting,true);
+  const trial=run.state.current;
+  const answer=(token,lane)=>send(token,trial.laneMatches[lane]?'nexttrack':'previoustrack');
+  answer(1,0);
+  send(1,'pause');send(1,'play');await settle();
+  assert.equal(run.state.current,trial);
+  device.played=3840;
+  answer(1,2);answer(2,1);answer(2,2);answer(2,2);await settle();
+  assert.equal(run.state.score.scored,3);
+  assert.equal(run.state.score.correct,3);
+  assert.equal(device.id,3);
+  send(3,'tick');await settle();
+  assert.ok(device.queue.at(-1).until>300*48000);
+  send(3,'stop');
+  assert.deepEqual(device.finished,[3]);
+});
