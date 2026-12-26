@@ -17,7 +17,7 @@
   // All callbacks enter through the top WebView, even when the visible
   // game is the Sentience frame. A new stream invalidates the old token.
   function receive(token,event){
-    if(active?.token===token)active.receive(event);
+    if(active&&active.token===token)active.receive(event);
   }
   function encode(pcm){
     const bytes=new Uint8Array(pcm.length*2);
@@ -55,7 +55,7 @@
       const ids=new Map(),pending=[];
       let serial=0,queuedBytes=0,committed=0,until=0,sent=0,final=false;
       let scheduled=false,closed=false,failed=false,played=0;
-      let sampled=false,nativeBytes=null;
+      let sampled=false,nativeBytes=null,hasTransient=false;
 
       const session=active=current={token,receive:dispatch,retire};
       function retire(){
@@ -118,7 +118,7 @@
         if(!id){
           id=++serial;
           if(reusable)ids.set(key,id);
-          else queuedBytes+=pcm.length*2;
+          else{hasTransient=true;queuedBytes+=pcm.length*2}
           word=[id,hz,pcm,reusable];
         }
         pending.push({word,cue:[id,start,gain,lane,!!limit]});
@@ -175,7 +175,9 @@
         setLevel(value){if(!closed&&!failed)android.level(token,level(value))},
         get running(){return sent>0&&!closed&&!failed},
         get backpressured(){
-          if(closed||failed)return false;
+          // Pure triadic sessions never create one-shot PCM. Avoid a
+          // synchronous WebView round trip for every scheduled prompt.
+          if(closed||failed||!hasTransient)return false;
           if(nativeBytes===null){
             try{nativeBytes=android.bytes(token)}catch(error){fail(error);return true}
             queueMicrotask(()=>{nativeBytes=null});

@@ -855,6 +855,7 @@ test('APK keeps both triadic games on the native clock across repeated half-hour
   assert.equal(g.el('android-output').hidden,true);
   assert.equal(g.el('lock-adapt').hidden,true);
   assert.match(g.el('lock-progress').textContent,/Android audio/);
+  assert.equal(device.probes,0,'A reusable triadic vocabulary has no transient PCM to probe');
   for(const seconds of [301,901,2701,4501]){
     assert.ok(media[0].buffered()>seconds);
     device.played=seconds*48000;
