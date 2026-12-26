@@ -125,7 +125,9 @@
       }
       function commit(seconds,last=false){
         if(closed||failed||final||!Number.isFinite(seconds))return;
-        const next=Math.max(until,Math.round(seconds*RATE));
+        // The last sample must reach the game's exact end time even when
+        // fractional trial lengths accumulated between device frames.
+        const next=Math.max(until,last?Math.ceil(seconds*RATE):Math.round(seconds*RATE));
         if(!pending.length&&next===until&&!last)return;
         until=next;
         final=!!last;

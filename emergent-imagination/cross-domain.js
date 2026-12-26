@@ -683,7 +683,8 @@ function render(){
 }
 function updateTime(){
   const status=$('lock-progress');
-  const automatic=canQueue(run.config)&&run.config.guide!=='device'&&(!run.config.numbers||run.config.numbers.speak);
+  const automatic=run.live?.output?.native||
+    canQueue(run.config)&&run.config.guide!=='device'&&(!run.config.numbers||run.config.numbers.speak);
   const reserve=run.live?.protectedUntil?.()||0;
   const ready=reserve>0&&((run.limit&&reserve>=run.limit-1)||reserve-elapsed()>=600000);
   const lead=Math.max(0,reserve-elapsed()),output=run.live?.output;
@@ -867,7 +868,7 @@ function startQueue(){
       // The APK releases single-use speech after playback. The web
       // encoder releases it earlier, as soon as each sentence is encoded.
       if(output?.backpressured)return false;
-      if(output&&!s.stereo&&when-offset-output.buffered()*1000>100000)return false;
+      if(output&&!output.native&&!s.stereo&&when-offset-output.buffered()*1000>100000)return false;
       const minutes=interactive?(output?0.3:1):output?40:native?12:s.stereo?90:18;
       const needNext=digits?digits.p.rows.length<2:pending<2;
       return (ahead<minutes*60000||needNext)&&pending<6500&&(!digits||digits.p.rows.length<1900);
@@ -972,6 +973,7 @@ function startQueue(){
       if(e.kind==='return'){
         owner.palace=null;owner.rounds++;
         checkpoint();restartAudio();
+        if(owner.controls.palaceOnly)nativePalace(owner,false);
         if(left())newRound();else end();
         return;
       }
@@ -1250,8 +1252,19 @@ async function guide(){
     player.chime();beginLoci();
   }
 }
+// A manual or text-only Worlds round can still have a long spoken number
+// palace. Hand the clock to Android for that interval, then restore the
+// original controls as soon as the player returns to the manual round.
+function nativePalace(session,active){
+  player.release();
+  session.controls.palaceOnly=session.controls.streaming=active;
+  player.beginPlayback(session.controls);
+  bindPlayback(session);
+}
 function beginLoci(){
   restartAudio();
+  if(run.config.numbers?.speak&&!canQueue(run.config)&&!run.controls.fallback&&
+     window.WorldsLive?.native&&player.openMedia)nativePalace(run,true);
   const span=run.config.loci*60000;
   stage('loci',span);
   if(run.config.numbers)run.palace=newPalace(run.until-span,Math.min(run.until,run.limit||Infinity));

@@ -3,6 +3,8 @@ package life.poi.worlds.smoke;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.media.AudioManager;
+import android.view.KeyEvent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -125,6 +127,12 @@ public final class Smoke extends Instrumentation {
         waitFor(5000, () -> !running() && yes("!$('start').disabled && $('stop').disabled"));
     }
 
+    private void mediaKey(int key) {
+        AudioManager audio = getTargetContext().getSystemService(AudioManager.class);
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+    }
+
     private long frames() throws Exception { return (Long) played.invoke(null); }
     private boolean running() throws Exception { return (Boolean) playing.invoke(null); }
 
@@ -155,6 +163,19 @@ public final class Smoke extends Instrumentation {
             last = now;
             previous = current;
         } while (last - start < seconds * 1000L || previous - origin < seconds * HZ);
+        if (sentience) {
+            stage = "headset pause with display off";
+            mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
+            waitFor(5000, () -> !running());
+            SystemClock.sleep(650);
+            long atPause = frames();
+            SystemClock.sleep(1250);
+            require(!running() && frames() == atPause && !power.isInteractive(), "Unexpected restart");
+            stage = "headset play with display off";
+            mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY);
+            waitFor(10000, () -> running() && (Integer) token.invoke(null) != generation && frames() >= HZ);
+            require(!power.isInteractive(), "Display woke on headset resume");
+        }
         wake();
         return previous - origin;
     }
