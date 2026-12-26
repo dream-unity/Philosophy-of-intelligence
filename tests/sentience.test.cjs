@@ -118,7 +118,7 @@ test('N-back comparisons and repetition limits hold across all number lengths an
 
 // Advance only the audio clock. Page timers and "ended" handlers can all be
 // throttled together when a phone is locked.
-async function session({listening=true,n=11,minutes='open',speech=true,stereo=false,trios=1,rule='any',android=false,liveMedia=false}={}){
+async function session({listening=true,n=11,minutes='open',speech=true,stereo=false,trios=1,rule='any',android=false,liveMedia=false,phone}={}){
   const nodes={},events={},actions={},sources=[];
   let seconds=0,ctx,device;
   const values={n,trios,rule,count:1,response:2,probability:35,interference:75,volume:.8,
@@ -178,7 +178,8 @@ async function session({listening=true,n=11,minutes='open',speech=true,stereo=fa
     document,addEventListener(){},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},
     Date:{now:()=>seconds*1000},Math:{random:()=>.423},AudioContext:Context,
     Audio:HandsetAudio,
-    navigator:{audioSession,userAgent:android?'Android':'',mediaSession:{setActionHandler:(key,fn)=>actions[key]=fn}},
+    navigator:{audioSession,userAgent:android?'Android':'',mediaSession:phone?undefined:{setActionHandler:(key,fn)=>actions[key]=fn}},
+    ...phone?.child,
     __numberSpeechAudio:audio,__numberSpeechData:data
   });
   trainer.start();
@@ -676,4 +677,72 @@ test('A running but frozen fallback clock reopens the device without timing out 
   assert.equal(r.state.heard,heard);
   assert.equal(r.state.paused,false);
   r.trainer.stop();
+});
+
+test('APK standalone triads refill through native callbacks with all browser timers stopped',async()=>{
+  const phone=require('./worlds-bridge-fixture.cjs').phone(),{device,send}=phone;
+  const run=await session({phone,android:true,stereo:true});
+  run.visibility(true);await settle();
+  assert.equal(run.context,undefined);
+  assert.equal(device.title,'Sentience');
+  for(const seconds of [301.25,901.25,2701.25,4501.25,6301.25]){
+    assert.ok(device.queue.at(-1).until>seconds*48000);
+    device.played=seconds*48000;
+    send(1,'tick');await settle();
+    assert.equal(run.state.heard,Math.floor(seconds/1.25));
+    send(1,'tick');await settle();
+    assert.ok(device.queue.at(-1).until>=(seconds+2399)*48000);
+  }
+  send(1,'pause');assert.equal(run.state.paused,true);
+  assert.deepEqual(device.closed,[1]);
+  send(1,'play');await settle();assert.equal(run.state.paused,false);
+  assert.equal(device.id,2);
+  send(1,'stop');assert.equal(run.state.running,true);
+  run.visibility(false);
+  assert.match(run.nodes['number-background'].textContent,/Android audio/);
+  send(2,'stop');assert.equal(run.state.running,false);
+  assert.deepEqual(device.finished,[2]);
+});
+
+test('APK finishes a timed sequence exactly at the final hardware frame after Pause',async()=>{
+  for(let trios=1;trios<=6;trios++){
+    const phone=require('./worlds-bridge-fixture.cjs').phone(),{device,send}=phone;
+    const run=await session({phone,android:true,stereo:true,trios,minutes:5});
+    run.visibility(true);await settle();
+    device.played=1234567;
+    send(1,'pause');send(1,'play');await settle();
+    send(2,'tick');await settle();
+    const final=device.queue.at(-1);
+    assert.equal(final.last,true);
+    device.played=final.until;
+    send(2,'tick');await settle();
+    assert.equal(run.state.running,false,'trios per sequence '+trios);
+    assert.deepEqual(device.finished,[2]);
+  }
+});
+
+test('APK retains an individual headphone answer across Pause and rejects stale track controls',async()=>{
+  const phone=require('./worlds-bridge-fixture.cjs').phone(),{device,send}=phone;
+  const run=await session({phone,android:true,stereo:true,rule:'individual',n:1,listening:false});
+  run.visibility(true);await settle();
+  const words=new Map(device.queue.flatMap(p=>p.words).map(([id,hz,bytes])=>
+    [id,Math.round(Buffer.from(bytes,'base64').length/2/hz*48000)]));
+  const second=device.queue.flatMap(p=>p.cues).slice(3,6);
+  device.played=Math.max(...second.map(([id,start])=>start+words.get(id)))+12000;
+  send(1,'tick');
+  assert.equal(run.state.awaiting,true);
+  const trial=run.state.current;
+  const answer=(token,lane)=>send(token,trial.laneMatches[lane]?'nexttrack':'previoustrack');
+  answer(1,0);
+  send(1,'pause');send(1,'play');await settle();
+  assert.equal(run.state.current,trial);
+  device.played=3840;
+  answer(1,2);answer(2,1);answer(2,2);answer(2,2);await settle();
+  assert.equal(run.state.score.scored,3);
+  assert.equal(run.state.score.correct,3);
+  assert.equal(device.id,3);
+  send(3,'tick');await settle();
+  assert.ok(device.queue.at(-1).until>300*48000);
+  send(3,'stop');
+  assert.deepEqual(device.finished,[3]);
 });

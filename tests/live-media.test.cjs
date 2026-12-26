@@ -141,7 +141,7 @@ function mediaRig(canRecover=false){
   worker.onmessage({data:{handle:{}}});
   api.push('once',new Float32Array(1),48000,.25);api.commit(1800);
   element.onplaying();
-  return {api,env,worker,element,get failure(){return failure},get paused(){return paused},
+  return {api,env,worker,element,get checks(){return checks},get failure(){return failure},get paused(){return paused},
     advance(seconds,wallTime){ms+=wallTime*1000;element.currentTime=seconds;api.check()}};
 }
 
@@ -247,4 +247,189 @@ test('Unlock can be the first callback after a hidden pause without converting a
   assert.equal(r.paused,1);assert.equal(r.element.calls,2);
   r.api.close();
   assert.equal(doc.visibilitychange,undefined);
+});
+
+test('A small full buffer reclaims played audio without waiting on a throttled timer',async()=>{
+  const create=vm.runInNewContext('('+source.slice(source.indexOf('function liveBuffer('),source.indexOf('// The worker receives'))+')',
+    {queueMicrotask,clearTimeout(){},setTimeout:()=>assert.fail('No timer needed')});
+  const appended=[],removed=[];
+  let opening;
+  const buffer={updating:false,appendBuffer(packet){
+    if(packet===2&&!removed.length)throw Object.assign(Error('full'),{name:'QuotaExceededError'});
+    appended.push(packet);this.updating=true;
+  },remove(a,b){removed.push([a,b]);this.updating=true}};
+  const m=create({readyState:'open',addEventListener(name,fn){opening=fn},addSourceBuffer:()=>buffer},'audio/webm',()=>{},assert.fail);
+  opening();m.append(1,240);m.append(2,242);m.clock(15);
+  buffer.updating=false;buffer.onupdateend();await Promise.resolve();
+  assert.deepEqual(removed,[[0,13]]);
+  buffer.updating=false;buffer.onupdateend();
+  assert.deepEqual(appended,[1,2]);m.close();
+});
+
+test('A player stranded at the current tail requests more trials and has a bounded recovery deadline',async()=>{
+  const r=mediaRig(true);
+  r.element.buffered={length:1,start:()=>0,end:()=>1800};
+  r.advance(1800,1800);
+  const before=r.checks;
+  r.element.onwaiting();
+  r.advance(1800,5);
+  assert.ok(r.checks>=before+2);
+  assert.equal(r.failure,null);
+  r.advance(1800,11);await Promise.resolve();
+  assert.match(r.failure.message,/refill stalled/);
+  r.api.close();
+  assert.equal(r.element.onwaiting,null);
+});
+
+// Small, synchronously emitting codec to exercise both real worker source
+// generation and the no-worker task path. Pack the first sample of each
+// lane into the fake Opus packet so a replayed onset is observable.
+function testCodec(){
+  return {AudioData:class{
+    constructor(input){Object.assign(this,input)}
+    close(){}
+  },AudioEncoder:class{
+    static async isConfigSupported(config){return {supported:true,config}}
+    constructor({output}){this.output=output;this.encodeQueueSize=0}
+    configure(){}
+    encode(frame){
+      const left=frame.data[0]*32,right=frame.data[frame.numberOfFrames]*32;
+      this.output({byteLength:4,copyTo:bytes=>bytes.set([0x1c,0x7b,left,right])});
+    }
+    async flush(){}
+    close(){this.state='closed'}
+  }};
+}
+
+function localFile({worker='available',native=false,handle=false,codec=true}={}){
+  const elements=[],workers=[],appended=[],errors=[];
+  let ms=100,finished=false;
+  const channel=class{
+    port1={close(){}};
+    port2={postMessage:()=>setImmediate(()=>this.port1.onmessage()),close(){}};
+  };
+  const env={performance:{now:()=>ms},atob,TextEncoder,queueMicrotask,MessageChannel:channel,
+    navigator:{},document:{hidden:true},setInterval:()=>1,clearInterval(){},setTimeout,clearTimeout,
+    Blob:class{constructor(parts){this.code=parts.join('')}},
+    URL:{createObjectURL:obj=>obj.code||obj,revokeObjectURL(){}},
+    Audio:class{
+      constructor(){elements.push(this);this.srcObject=null;this.currentTime=0;this.buffered={length:0}}
+      play(){this.paused=false;return Promise.resolve()}
+      pause(){this.paused=true}
+      load(){}
+      removeAttribute(){}
+    },MediaSource:class{
+      static canConstructInDedicatedWorker=handle;
+      static isTypeSupported(){return true}
+      readyState='open';
+      addEventListener(_,fn){queueMicrotask(fn)}
+      addSourceBuffer(){
+        return {appendBuffer(bytes){
+          appended.push(Buffer.from(bytes));this.updating=true;
+          queueMicrotask(()=>{this.updating=false;this.onupdateend?.()});
+        }};
+      }
+      endOfStream(){this.readyState='ended';finished=true}
+    }};
+  if(codec)env.WorldsCodec=codec===true?testCodec:codec;
+  if(native){
+    Object.assign(env,testCodec());
+    if(native==='rejected')env.AudioEncoder.prototype.configure=()=>{throw Error('Unavailable on this origin')};
+  }
+  if(worker!=='absent')env.Worker=class{
+    constructor(code){
+      workers.push(this);
+      if(worker==='blocked')throw Error('Cannot load blob:null');
+      if(worker==='silent')return;
+      if(worker==='delayed-error'){
+        queueMicrotask(()=>this.onerror?.({preventDefault(){}}));return;
+      }
+      this.ctx={atob,TextEncoder,MessageChannel:channel,queueMicrotask,AudioEncoder:env.AudioEncoder,AudioData:env.AudioData,
+        postMessage:data=>queueMicrotask(()=>this.onmessage?.({data}))};
+      this.ctx.self=this.ctx;
+      vm.runInNewContext(code,this.ctx);
+    }
+    postMessage(data){this.ctx?.onmessage({data:structuredClone(data)})}
+    terminate(){this.terminated=true}
+  };
+  vm.runInNewContext(source,env);
+  const api=env.WorldsLive.open({channels:2,onError:e=>errors.push(e)});
+  return {env,api,elements,workers,appended,errors,get finished(){return finished},
+    advance(seconds){ms+=seconds*1000;api.check()}};
+}
+
+for(const options of [{worker:'blocked'},{worker:'delayed-error'},{worker:'absent'},{handle:true,native:true},
+  {native:'rejected'},{worker:'absent',native:true,codec:false}]){
+  test('Offline startup retains each stereo cue once with '+JSON.stringify(options),async()=>{
+    const {api,appended,errors,workers,elements}=localFile(options);
+    assert.ok(api);
+    const clip=new Float32Array(960).fill(.25);
+    for(const t of [0,.6]){
+      for(let lane=0;lane<3;lane++)api.push(lane,clip,16000,t,lane+1,lane);
+      api.commit(t+.6,t>0);
+    }
+    for(let i=0;i<50&&appended.length<4&&!errors.length;i++)await new Promise(r=>setImmediate(r));
+    assert.deepEqual(errors,[]);
+    const packets=Buffer.concat(appended).toString('hex');
+    assert.equal((packets.match(/1c7b1828/g)||[]).length,2);
+    assert.equal((packets.match(/4f70757348656164/g)||[]).length,1);
+    if(options.handle||options.native==='rejected'||options.worker==='delayed-error'){
+      assert.ok(workers[0].terminated);
+      assert.ok(elements[0].paused);
+    }
+    elements.at(-1).onplaying();assert.equal(api.running,true);
+    api.close();assert.equal(api.running,false);
+  });
+}
+
+test('Stopped local tasks cannot append or revive a closed media element',async()=>{
+  const {api,appended,errors,elements}=localFile({worker:'absent'});
+  api.push('x',new Float32Array(960),16000,0);api.commit(2400);
+  api.close();await new Promise(r=>setImmediate(r));
+  assert.equal(elements[0].paused,true);
+  assert.deepEqual(appended,[]);assert.deepEqual(errors,[]);
+});
+
+test('An unresponsive worker times out before playback and stale replies cannot append twice',async()=>{
+  const r=localFile({worker:'silent'});
+  const stale=r.workers[0].onmessage;
+  r.api.push('x',new Float32Array(960),16000,0);r.api.commit(1,true);
+  r.advance(9);await Promise.resolve();
+  assert.ok(r.workers[0].terminated);
+  stale({data:{bytes:new Uint8Array([1,2,3]),end:12}});
+  for(let i=0;i<50&&!r.finished&&!r.errors.length;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(r.errors,[]);
+  assert.ok(r.finished);
+  assert.equal(r.appended[0].readUInt32BE(0),0x1a45dfa3);
+  assert.equal(r.appended.length,4);
+  r.api.close();
+});
+
+test('The offline Opus codec streams identical stereo packets with and without a worker',async()=>{
+  const shim=fs.readFileSync(path.resolve(__dirname,'../emergent-imagination/portable-opus.js'),'utf8');
+  const context={window:{},atob};
+  vm.runInNewContext(shim,context);
+  const codec=context.window.WorldsCodec;
+  assert.equal(typeof codec,'function');
+  const clip=Float32Array.from({length:8000},(_,i)=>.25*Math.sin(i*.1));
+  let reference;
+  for(const worker of ['available','absent']){
+    const r=localFile({worker,codec});
+    try{
+      for(const lane of [0,1,2])r.api.push('cue',clip,16000,.25+lane*.4,1,lane);
+      r.api.commit(2,true);
+      const deadline=Date.now()+5000;
+      while(!r.finished&&!r.errors.length&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,5));
+      assert.deepEqual(r.errors,[]);
+      assert.ok(r.finished);
+      assert.equal(r.elements.length,1);
+      assert.equal(r.env.onmessage,undefined);
+      const bytes=Buffer.concat(r.appended),head=bytes.indexOf('OpusHead');
+      assert.ok(head>0);
+      assert.equal(bytes[head+9],2);
+      assert.ok(bytes.length>4000);
+      if(reference)assert.deepEqual(bytes,reference);
+      else reference=bytes;
+    }finally{r.api.close()}
+  }
 });

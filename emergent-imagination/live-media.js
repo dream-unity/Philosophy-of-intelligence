@@ -6,7 +6,8 @@
 const mime='audio/webm; codecs="opus"';
 // A single encoder per live stream preserves channel layout and prediction
 // across prompt boundaries. Only one short WebM cluster accumulates here.
-function createOpusEncoder(send,fail,channels=2,frames=2880){
+function createOpusEncoder(send,fail,channels=2,frames=2880,codecs=globalThis){
+  const {AudioEncoder,AudioData}=codecs;
   const rate=48000,step=frames/48,pcm=new Float32Array(frames*channels);
   let input=0,elapsed=0,first=0,closed=false,finishing=null,blocks=[];
   function join(parts){
@@ -108,10 +109,14 @@ function liveBuffer(source,type,credit,fail){
   function pump(){
     if(closed||!buffer||buffer.updating||source.readyState!=='open')return;
     clearTimeout(timer);
+    let appending=false;
     try{
-      if(position-removed>=24){
-        removed=position-6;
-        buffer.remove(0,removed);
+      if(position-removed>=24||quotaAt!==-1&&position-removed>=8){
+        const keep=position-removed>=24?6:2;
+        const next=position-keep;
+        buffer.remove(0,next);
+        removed=next;
+        quotaAt=-1;
         return;
       }
       if(!pending.length){
@@ -121,15 +126,21 @@ function liveBuffer(source,type,credit,fail){
       const part=pending[0];
       // On a completely asleep page, let the player also evict consumed
       // packets itself. A worker can still append without a window tick.
+      appending=true;
       buffer.appendBuffer(part.bytes);
+      appending=false;
       pending.shift();
       submitted=part.end;
       quotaAt=-1;
       credit(submitted);
     }catch(error){
-      if(error.name!=='QuotaExceededError'||submitted-position<1)return fail(error);
+      if(!appending||error.name!=='QuotaExceededError'||
+          (submitted-position<1&&position-removed<8))return fail(error);
       quotaAt=position;
-      timer=setTimeout(pump,2500);
+      // Reclaim confirmed playback in a small buffer before waiting on
+      // timers. A locked page can defer the timer for minutes.
+      if(position-removed>=8)queueMicrotask(pump);
+      else timer=setTimeout(pump,2500);
     }
   }
   source.addEventListener('sourceopen',()=>{
@@ -156,8 +167,9 @@ function liveBuffer(source,type,credit,fail){
 // positions. A complete left, centre and right group shares one sample
 // grid and one packet stream. Missing time means a deliberate response,
 // thinking or palace interval. It is never guessed from wall time.
-function streamWorker(){
+function streamWorker(scope=self,send=(...args)=>postMessage(...args),codecs=globalThis,local=false){
   const hz=48000,bank=new Map(),events=[],active=[];
+  const {AudioEncoder}=codecs;
   let mixer,encoder,left,right,cursor=0,accepted=0,final=false,through=0;
   let failed=false,waiting=false,ended=false;
   const turns=new MessageChannel();
@@ -165,12 +177,12 @@ function streamWorker(){
   function fail(error){
     if(failed)return;
     failed=true;
-    postMessage({error:String(error?.message||error)});
+    send({error:String(error?.message||error)});
   }
   function wake(){
     if(!waiting||failed||ended)return;
     waiting=false;
-    queueMicrotask(render);
+    if(local)turns.port2.postMessage(0);else queueMicrotask(render);
   }
   function credit(t){accepted=t;wake()}
   function render(){
@@ -180,8 +192,9 @@ function streamWorker(){
       // At most a few seconds of PCM can be in the encoder or waiting for
       // capacity. The browser stores compressed packets; never an ever-
       // growing array of completed trials.
-      let budget=36;
-      while(cursor+size<=through&&cursor/hz-accepted<7&&encoder.queued<48&&budget--){
+      const capacity=local?8:48;
+      let budget=local?4:36;
+      while(cursor+size<=through&&cursor/hz-accepted<7&&encoder.queued<capacity&&budget--){
         const end=cursor+size;
         left.fill(0);right?.fill(0);
         while(events.length&&events[0].start<end)active.push(events.shift());
@@ -203,10 +216,10 @@ function streamWorker(){
       }
       if(final&&cursor+size>through){
         ended=true;
-        encoder.finish().then(()=>mixer?mixer.finish():postMessage({done:true})).catch(fail);
+        encoder.finish().then(()=>mixer?mixer.finish():send({done:true})).catch(fail);
       }else if(cursor+size<=through&&cursor/hz-accepted<7){
         // Yield to WebCodecs, SourceBuffer callbacks and control messages.
-        if(encoder.queued>=48)waiting=true;
+        if(encoder.queued>=capacity)waiting=true;
         else turns.port2.postMessage(0);
       }else waiting=true;
     }catch(error){fail(error)}
@@ -216,28 +229,31 @@ function streamWorker(){
       const source=new MediaSource();
       mixer=liveBuffer(source,type,credit,fail);
       const handle=source.handle;
-      postMessage({handle},[handle]);
+      send({handle},[handle]);
     }
     const config={codec:'opus',sampleRate:hz,numberOfChannels:channels,
       bitrate:channels===2?64000:27000,opus:{frameDuration:60000,complexity:3}};
     const test=await AudioEncoder.isConfigSupported(config).catch(()=>null);
+    if(failed)return;
     const frames=test?.supported&&test.config?.opus?.frameDuration===60000?2880:960;
     encoder=createOpusEncoder((bytes,end)=>{
       if(mixer)mixer.append(bytes,end);
-      else postMessage({bytes,end},[bytes.buffer]);
-    },fail,channels,frames);
+      else send({bytes,end},[bytes.buffer]);
+    },fail,channels,frames,codecs);
     encoder.onCapacity(wake);
     left=new Float32Array(frames);
     if(channels===2)right=new Float32Array(frames);
     render();
   }
-  self.onmessage=({data})=>{
+  scope.onmessage=({data})=>{
     if(failed)return;
     try{
       if(data.channels){init(data).catch(fail);return}
       if(data.clock!==undefined){mixer?.clock(data.clock);return}
       if(data.credit!==undefined){credit(data.credit);return}
-      for(const part of data.parts){
+      for(const item of data.parts){
+        // In the local task path there is no structured clone.
+        const part=local?{...item}:item;
         if(part.pcm){
           const word={pcm:part.pcm,step:part.hz/hz};
           if(part.key!=null)bank.set(part.key,word);
@@ -252,15 +268,101 @@ function streamWorker(){
       wake();
     }catch(error){fail(error)}
   };
+  return ()=>{
+    failed=true;
+    encoder?.close();mixer?.close();
+    turns.port1.close();turns.port2.close();
+    bank.clear();active.length=events.length=0;
+  };
 }
 
 function supported(){
-  return !!(env.Worker&&env.Audio&&env.AudioEncoder&&env.AudioData&&env.MediaSource?.isTypeSupported?.(mime));
+  return !!((env.Worker||env.MessageChannel)&&env.Audio&&(env.AudioEncoder&&env.AudioData||
+    typeof env.WorldsCodec==='function')&&env.MediaSource?.isTypeSupported?.(mime));
 }
-function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>false}){
+// file: and embedded srcdoc documents can have a usable media element
+// even when the browser rejects a blob worker. Use the same mixer in
+// short MessageChannel tasks. Do not install an onmessage on the window.
+function taskMixer(codecs){
+  const scope={};
+  const task={
+    postMessage(data){if(!stopped)scope.onmessage({data})},
+    terminate(){if(!stopped){stopped=true;dispose()}}
+  };
+  let stopped=false;
+  const dispose=streamWorker(scope,data=>{
+    queueMicrotask(()=>{if(!stopped)task.onmessage?.({data})});
+  },codecs,true);
+  return task;
+}
+
+// Keep unplayed requests only while attaching the first output. After the
+// audio clock starts the game is responsible for any retry, so recovery
+// can never repeat a completed trial or erase a partially answered trio.
+function open(options){
   if(!supported())return null;
+  const native=!!(env.AudioEncoder&&env.AudioData),portable=typeof env.WorldsCodec==='function';
+  const routes=[];
+  for(const useCodec of [false,true]){
+    if(useCodec?!portable:!native)continue;
+    if(env.Worker){
+      if(env.MediaSource.canConstructInDedicatedWorker)routes.push({workerMedia:true,useCodec});
+      routes.push({useCodec});
+    }
+  }
+  if(env.MessageChannel&&native)routes.push({local:true});
+  if(env.MessageChannel&&portable)routes.push({local:true,useCodec:true});
+  let active=null,closed=false,started=false,level=options.volume??1;
+  const initial=[];
+  function next(){
+    while(routes.length&&!closed){
+      const route=routes.shift();
+      let output;
+      output=openRoute({...options,volume:level,
+        onTick(){
+          if(!output||closed||active!==output)return;
+          if(!started&&(output.running||output.time()>0)){
+            started=true;initial.length=0;
+          }
+          options.onTick?.();
+        },
+        onError(error){
+          if(!output||closed||active!==output)return;
+          if(!started&&output.time()===0&&routes.length){
+            output.close();
+            if(next())return;
+          }
+          options.onError?.(error);
+        }
+      },route);
+      if(output){
+        active=output;
+        for(const [name,args] of initial)active[name](...args);
+        return true;
+      }
+    }
+    return false;
+  }
+  if(!next())return null;
+  function forward(name,args){
+    if(closed)return;
+    active[name](...args);
+    if(!started)initial.push([name,args]);
+  }
+  return {
+    push(...args){forward('push',args)},
+    commit(...args){forward('commit',args)},
+    close(){closed=true;initial.length=0;active.close()},
+    time:()=>active.time(),buffered:()=>active.buffered(),check:()=>active.check(),
+    setLevel(value){level=value;active.setLevel(value)},
+    get running(){return active.running}
+  };
+}
+
+function openRoute({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>false},
+  {workerMedia=false,useCodec=false,local=false}){
   const audio=new env.Audio(),sent=new Set(),nav=env.navigator||{};
-  const workerMedia=!!(env.MediaSource.canConstructInDedicatedWorker&&'srcObject' in audio);
+  if(workerMedia&&!('srcObject' in audio))return null;
   let priorType;
   let worker,url,main,closed=false,failed=false,playing=false,attached=false;
   let parts=[],until=0,final=false,observed=0,lastChange=0,firstFeed=false;
@@ -296,6 +398,7 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     main?.close();
     if(worker){worker.onmessage=worker.onerror=null;worker.terminate()}
     audio.onpause=audio.onplay=audio.onplaying=audio.onerror=audio.onended=audio.ontimeupdate=null;
+    audio.onwaiting=audio.onstalled=null;
     audio.pause();
     if(workerMedia)audio.srcObject=null;
     audio.removeAttribute('src');audio.load();
@@ -350,13 +453,19 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     else worker.postMessage({clock:t});
     if(interrupted)return;
     if(partialFailure&&ahead<2){fail(partialFailure);return}
-    if(!playing&&stamp-lastChange>15000){fail(Error('Media startup stalled'));return}
+    if(!playing&&stamp-lastChange>8000){fail(Error('Media startup stalled'));return}
     // A suspended page can miss the element's pause event altogether.
     if(playing&&audio.paused&&!audio.ended&&(env.document?.hidden||wasHidden)&&canRecoverPause()){
       mediaPaused();return;
     }
     if(playing&&!audio.ended&&!audio.paused&&stamp-lastChange>4500){
-      if(ahead<.1&&until/48000-t<2.1&&!final)return;
+      // Never sit forever at the uncommitted tail if timeupdate events
+      // have stopped. Ask for a refill before rebuilding a stalled route.
+      if(ahead<.1&&until/48000-t<2.1&&!final){
+        onTick?.();
+        if(closed||failed||stamp-lastChange<15000)return;
+        fail(Error('Media refill stalled'));return;
+      }
       if(!unsafe){
         unsafe=true;lastChange=stamp;play();
       }else fail(Error('Playback clock stopped'));
@@ -374,6 +483,7 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
     audio.onended=()=>{if(final)tick();else fail(Error('Early end of playback'))};
     audio.onplaying=()=>{if(!playing)lastChange=now();playing=true;tick()};
     audio.ontimeupdate=tick;
+    audio.onwaiting=audio.onstalled=tick;
     audio.onpause=mediaPaused;
     try{
       if(nav.audioSession&&nav.audioSession.type!=='playback'){
@@ -381,15 +491,19 @@ function open({channels=2,volume=1,onTick,onPause,onError,canRecoverPause=()=>fa
       }
       nav.audioSession?.addEventListener?.('statechange',focus);
     }catch{}
-    const code=[createOpusEncoder,liveBuffer,streamWorker].map(f=>f.toString()).join('\n')+'\nstreamWorker();';
-    const src=env.URL.createObjectURL(new env.Blob([code],{type:'text/javascript'}));
-    try{worker=new env.Worker(src)}finally{env.URL.revokeObjectURL(src)}
+    if(local)worker=taskMixer(useCodec?env.WorldsCodec():env);
+    else{
+      const init=useCodec?'streamWorker(self,undefined,('+env.WorldsCodec.toString()+')());':'streamWorker();';
+      const code=[createOpusEncoder,liveBuffer,streamWorker].map(f=>f.toString()).join('\n')+'\n'+init;
+      const src=env.URL.createObjectURL(new env.Blob([code],{type:'text/javascript'}));
+      try{worker=new env.Worker(src)}finally{env.URL.revokeObjectURL(src)}
+    }
     worker.onerror=event=>{event.preventDefault();fail(Error('Media worker unavailable'))};
     worker.onmessage=({data})=>{
       if(closed||failed)return;
       try{
         if(data.error){
-          if(buffered()-time()>2)partialFailure=Error(data.error);
+          if(playing&&buffered()-time()>2)partialFailure=Error(data.error);
           else fail(Error(data.error));
         }else if(data.handle){
           audio.srcObject=data.handle;attached=true;play();

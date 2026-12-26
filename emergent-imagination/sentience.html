@@ -128,7 +128,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <body>
 <main id="trainer" class="container">
 <header>
-  <a id="back-to-menu" class="back" href="cross-domain.html?v=resume4" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
+  <a id="back-to-menu" class="back" href="cross-domain.html?v=locked6" aria-label="Back to Cross-domain Worlds"><span aria-hidden="true">‹</span> Cross-domain Worlds</a>
   <span class="brand">Dream Unity</span>
 </header>
 <div class="heading">
@@ -180,7 +180,7 @@ body:not(.in-session) .buttons{position:sticky;bottom:0;z-index:2;background:whi
 <input id="number-seconds" type="number" min="1" max="300" step="any" value="5" required inputmode="decimal" aria-describedby="number-cadence-help" disabled>
 <p id="number-cadence-help" class="help">Choose any value from 1 to 300 seconds (5 minutes), including decimals. This is the time between trial starts. If the speech takes longer, the next trial waits for it to finish. Speech stays on in listening mode.</p>
 </div>
-<p id="screen-help" class="help"><strong>Screen locked</strong> · Start a spoken session. On supported phones, let the background audio buffer build before locking. Use Listening mode to practise without answering. <span id="screen-controls">During the response window, use Next for Match and Previous for No Match on supported lock screens or headsets. Unanswered trials while hidden don’t affect accuracy.</span></p>
+<p id="screen-help" class="help"><strong>Screen locked</strong> · Start a spoken session. <span id="screen-start">On supported phones, let the background audio buffer build before locking.</span> Use Listening mode to practise without answering. <span id="screen-controls">During the response window, use Next for Match and Previous for No Match on supported lock screens or headsets. Unanswered trials while hidden don’t affect accuracy.</span></p>
 <div class="toggles"><label><input id="speak" type="checkbox" checked> Speak stimuli</label><label><input id="audio-only" type="checkbox"> Audio-only display</label><label><input id="keyboard" type="checkbox" checked> Keyboard controls</label><label><input id="haptic" type="checkbox" checked> Haptics</label></div>
 </div>
 <div class="buttons"><button id="start">Start</button><button id="pause" class="secondary" disabled>Pause</button><button id="stop" class="secondary" disabled>Stop</button><button id="test" class="secondary">Test speech</button><span id="test-status"></span></div>
@@ -628,7 +628,8 @@ Creative Commons Notice
 
      Creative Commons may be contacted at http://creativecommons.org/
 </pre></details></footer>
-<script src="live-media.js?v=resume4"></script>
+<script src="portable-opus.js?v=1"></script>
+<script src="live-media.js?v=locked6"></script>
 <script src="speech/sentience-numbers.js?v=1"></script>
 <script src="speech/trio-left.js?v=1"></script>
 <script src="speech/trio-centre.js?v=velvet1"></script>
@@ -1168,7 +1169,7 @@ Creative Commons Notice
     const android=/Android/i.test(nav.userAgent||'')||nav.userAgentData?.platform==='Android';
     const AC=env.AudioContext||env.webkitAudioContext;
     let ctx, bus, stream, element, originalType, gate, closed=false, paused=false;
-    let player=null,usePlayer=!!env.WorldsLive?.open,lastRebuild=-Infinity;
+    let player=null,usePlayer=!!env.WorldsLive?.open,lastRebuild=-Infinity,releasePhone=null;
     const actions=[],sources=new Set();
     let resumePending=false,lastInterruption=-Infinity;
     let audioSession,lastMedia=null,lastClock=0;
@@ -1256,17 +1257,25 @@ Creative Commons Notice
       return ticket.promise;
     }
     function status(value){
-      if(media)try{media.playbackState=value}catch{}
+      if(media&&!releasePhone)try{media.playbackState=value}catch{}
     }
     function bind(s){
-      if(!media||actions.length)return;
+      const phone=player?.native&&env.WorldsPhone;
+      if(!phone&&releasePhone){releasePhone();releasePhone=null}
+      if(releasePhone||actions.length||(!media&&!phone))return;
       const handlers={play:callbacks.resume,pause:callbacks.pause,stop:callbacks.stop};
-      // Jumping within the live speech would invalidate the trial history.
-      if(player)handlers.seekbackward=handlers.seekforward=handlers.seekto=()=>{};
       if(!s.listening){
         handlers.nexttrack=()=>callbacks.answer(true);
         handlers.previoustrack=()=>callbacks.answer(false);
       }
+      if(phone){
+        // Keep the same lock-screen controls across pauses and early answers.
+        // Each resumed player takes ownership of the new Android token.
+        releasePhone=phone.bind(handlers);
+        return;
+      }
+      // Jumping within the live speech would invalidate the trial history.
+      if(player)handlers.seekbackward=handlers.seekforward=handlers.seekto=()=>{};
       for(const [action,fn] of Object.entries(handlers)){
         try{media.setActionHandler(action,()=>{if(!closed)fn()});actions.push(action)}catch{}
       }
@@ -1416,7 +1425,8 @@ Creative Commons Notice
       }
       for(const action of actions)try{media.setActionHandler(action,null)}catch{}
       status('none');
-      try{if(media)media.metadata=null}catch{}
+      try{if(media&&!releasePhone)media.metadata=null}catch{}
+      releasePhone?.();releasePhone=null;
       try{if(originalType!==undefined&&nav.audioSession?.type==='playback')nav.audioSession.type=originalType}catch{}
     }
     return {prepare,schedule,scheduleBuffer,cancel,pause,close,recover,healthy,fallback,
@@ -1564,6 +1574,8 @@ Creative Commons Notice
 
   function createTrainer(environment) {
     const document = environment.document, $ = id => document.getElementById(id);
+    if(environment.WorldsLive?.native)
+      $('screen-start').textContent='Lock your phone once you hear the first sequence. Pause or resume from your lock screen or headset.';
     const now = () => environment.Date.now();
     const later = (callback, delay) => environment.setTimeout(callback, delay);
     const clear = handle => environment.clearTimeout(handle);
@@ -1740,8 +1752,9 @@ Creative Commons Notice
         const buffered=output.player.buffered();
         const lead=Math.floor(Math.max(0,buffered-played));
         const duration=Math.floor(lead/60)+':'+String(lead%60).padStart(2,'0');
-        const label=cursor.next>=limit&&buffered>=sentUntil?'Background audio · Rest of session buffered':
-          lead?'Background audio · '+duration+' buffered ahead':'Buffering background audio…';
+        const route=output.player.native?'Android audio':'Background audio';
+        const label=cursor.next>=limit&&buffered+1/48000>=sentUntil?route+' · Rest of session buffered':
+          lead?route+' · '+duration+' buffered ahead':'Buffering background audio…';
         audioStatus.hidden=false;
         if(audioStatus.textContent!==label)audioStatus.textContent=label;
       }
