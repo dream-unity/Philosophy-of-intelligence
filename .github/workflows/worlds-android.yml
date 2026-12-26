@@ -8,7 +8,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,5 +27,6 @@ jobs:
           javac -d /tmp/worlds-test android/src/life/poi/worlds/PcmQueue.java android/tests/PcmQueueTest.java
           java -cp /tmp/worlds-test life.poi.worlds.PcmQueueTest
       - name: Build and test the Android app
-        if: hashFiles('android/build.sh') != ''
-        run: bash android/build.sh
+        run: bash android/build.sh --test
+      - name: Verify real-time stereo with the Android 15 screen off
+        run: bash android/test-screen-off.sh

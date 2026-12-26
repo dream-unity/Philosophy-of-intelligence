@@ -82,8 +82,12 @@ def number_game():
     # Supply the same independent document to the offline iframe without
     # requiring file:// access to neighbours or an internet connection.
     page = source("sentience.html")
-    page = replace_once(page, r'<script src="live-media\.js[^"]*"></script>',
-                        "<script>" + source("live-media.js") + "</script>")
+    for name in ("portable-opus.js", "live-media.js"):
+        script = source(name)
+        if "</script" in script.lower():
+            raise ValueError(f"Check inline script {name}")
+        page = replace_once(page, rf'<script src="{re.escape(name)}[^"]*"></script>',
+                            "<script>" + script + "</script>")
     numbers = source("speech/sentience-numbers.js")
     if "__numberSpeechData" not in numbers or "</script" in numbers.lower():
         raise ValueError("Missing or invalid number speech")
@@ -133,7 +137,8 @@ def offline_html():
     if scripts.count('speech/cast.js') != 1:
         raise ValueError("Expected one headphone cast")
     scripts.remove('speech/cast.js')
-    if scripts != ['relations.js', 'speech/samples.js', 'live-media.js', 'speech.js', 'davinci.js', 'cross-domain.js']:
+    if scripts != ['relations.js', 'speech/samples.js', 'portable-opus.js', 'live-media.js',
+                   'speech.js', 'davinci.js', 'cross-domain.js']:
         raise ValueError("Check the game script list")
     scripts.insert(scripts.index('speech.js'), 'speech/cast.js')
     html = re.sub(tags, '', html)
