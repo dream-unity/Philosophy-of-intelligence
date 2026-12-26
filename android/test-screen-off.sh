@@ -14,10 +14,11 @@ for i in $(seq 1 100); do
     if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
     sleep 2
 done
+adb shell getprop sys.boot_completed | grep -q 1
 adb shell input keyevent 82
 adb install "$out/game.apk"
 adb install -t "$out/smoke.apk"
-adb shell am instrument -w -r life.poi.worlds.smoke/.Smoke | tee /tmp/result
+timeout 500 adb shell am instrument -w -r life.poi.worlds.smoke/.Smoke | tee /tmp/result || echo "Instrumentation exited early"
 if ! grep -q 'INSTRUMENTATION_RESULT: worlds=PASS' /tmp/result || ! grep -q 'INSTRUMENTATION_CODE: -1' /tmp/result; then
     adb logcat -b crash -d | tail -n 40
     adb logcat -d | grep -E 'chromium|WebView|worlds|AndroidRuntime' | tail -n 70

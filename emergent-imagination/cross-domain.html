@@ -64,16 +64,18 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.zip?v=locked6" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.1 MB">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download
+    <a class="download-game" href="Cross-domain-Worlds.zip?v=locked6" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.4 MB">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span id="download-label">Download</span>
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
-        <p>The ZIP includes Cross-domain Worlds, Sentience n-back and their recorded voices. Extract it and open Cross-domain-Worlds.html in your browser to play either game offline.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=locked6" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.1 MB</span></a>
-        <a id="game-html" href="Cross-domain-Worlds.html?v=locked6" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.1 MB</span></a>
-        <p>If your app previews the HTML or blocks the download, use the ZIP or copy its link into a browser.</p>
+        <a id="game-apk" href="Cross-domain-Worlds.apk?v=locked6" download="Cross-domain-Worlds.apk" target="_blank" rel="noopener">Android app <span>APK · Android 8+</span></a>
+        <p>For locked-screen play, install the Android app directly from this site. Includes both games, all voices and headset controls. Requires an up-to-date Android System WebView.</p>
+        <p>For browser play, open the HTML or extract the ZIP. Android can suspend browser audio when locked.</p>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=locked6" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.4 MB</span></a>
+        <a id="game-html" href="Cross-domain-Worlds.html?v=locked6" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.8 MB</span></a>
+        <p>If the HTML opens as a preview, use the ZIP. Both browser downloads include the full game and voices.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
         <input id="download-url" aria-label="ZIP download link" readonly hidden>
@@ -277,7 +279,18 @@
 <script id="download-actions">
 (() => {
   const group=document.querySelector('.downloads'), menu=group.querySelector('details');
-  const url=document.getElementById('game-zip').href, field=document.getElementById('download-url');
+  const android=navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
+  const target=document.getElementById(android?'game-apk':'game-zip');
+  const url=target.href, field=document.getElementById('download-url');
+  if(android){
+    const primary=group.querySelector('.download-game');
+    primary.href=url;
+    primary.download=target.download;
+    primary.title='Install Cross-domain Worlds for Android · Direct APK download';
+    primary.setAttribute('aria-label',primary.title);
+    document.getElementById('download-label').textContent='Android APK';
+    field.setAttribute('aria-label','Android app download link');
+  }
   const share=document.getElementById('share-game'), status=document.getElementById('download-status');
   // Some in-app browsers preview a large HTML link or give no indication
   // that it is loading. Fetch only on request, then offer a local Save link
@@ -337,7 +350,7 @@
   document.getElementById('copy-game').onclick=async()=>{
     try{
       await navigator.clipboard.writeText(url);
-      status.textContent='ZIP link copied.';
+      status.textContent=android?'Android app link copied.':'ZIP link copied.';
     }catch{showLink()}
   };
   if(navigator.share){

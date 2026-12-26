@@ -57,3 +57,20 @@ test('Navigation cancels a pending HTML transfer and cannot trigger a stale down
   m.env.pagehide();await pending;
   assert.ok(signal.aborted);assert.equal(m.downloads.length,0);assert.equal(m.blobs.length,0);
 });
+
+test('Android offers the app first and retains both offline browser options',async()=>{
+  const group={querySelector:s=>s==='details'?{addEventListener(){}}:primary};
+  const primary={setAttribute(){}},copy=[],label={};
+  const ids={'download-url':{setAttribute(){}},'download-status':{},'copy-game':{},
+    'download-label':label,'game-apk':{href:'Cross-domain-Worlds.apk?v=locked6',download:'Cross-domain-Worlds.apk'},
+    'game-html':{querySelector:()=>({})}};
+  const env={navigator:{userAgent:'Android 15',clipboard:{writeText:s=>copy.push(s)}},
+    document:{querySelector:()=>group,getElementById:id=>ids[id]||{},addEventListener(){}}};
+  env.window=env;
+  vm.runInNewContext(script,env);
+  assert.equal(label.textContent,'Android APK');
+  assert.equal(primary.download,'Cross-domain-Worlds.apk');
+  await ids['copy-game'].onclick();
+  assert.deepEqual(copy,[primary.href]);
+  for(const ext of ['apk','html','zip'])assert.ok(page.includes('download="Cross-domain-Worlds.'+ext+'"'));
+});

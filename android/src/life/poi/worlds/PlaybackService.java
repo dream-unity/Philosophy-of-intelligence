@@ -27,7 +27,6 @@ public final class PlaybackService extends Service {
     private boolean requested, foreground;
     private volatile boolean destroyed;
     private volatile Run rendering;
-    private Thread thread;
     private long renewAt;
     private PendingIntent show;
 
@@ -83,8 +82,8 @@ public final class PlaybackService extends Service {
         if (finish) r.finished = true;
         UI.post(() -> {
             if (current != r) return;
-            if (r.finished) current = null;
             if (instance != null) instance.rest(r);
+            if (r.finished) current = null;
         });
     }
     private static void send(Run r, String action) {
@@ -145,7 +144,7 @@ public final class PlaybackService extends Service {
         IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy, filter, RECEIVER_NOT_EXPORTED);
         else registerReceiver(noisy, filter);
-        thread = new Thread(this::render, "Worlds speech");
+        Thread thread = new Thread(this::render, "Worlds speech");
         thread.start();
     }
     private PendingIntent action(String name) {
@@ -175,7 +174,8 @@ public final class PlaybackService extends Service {
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,
                 r.title).putString(MediaMetadata.METADATA_KEY_ARTIST, "Emergent Imagination").build());
         session.setPlaybackState(new PlaybackState.Builder().setActions(actions)
-                .setState(play ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                .setState(r.finished ? PlaybackState.STATE_STOPPED :
+                        play ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         r.played / 48, play ? 1f : 0f).build());
         if (foreground) getSystemService(NotificationManager.class).notify(ID, notification(r.title, play));
     }
@@ -237,8 +237,20 @@ public final class PlaybackService extends Service {
         @Override public void run() {
             Run r = rendering;
             if (r == null || r != current || r.paused || destroyed) return;
-            if (!r.held) renewLock();
             send(r, "tick");
+            if (r.queue.finished() && r.played >= r.queue.buffered()) {
+                // Allow the UI to finalise scores. If it is suspended, keep
+                // the last frame available for reconciliation on return.
+                UI.postDelayed(() -> {
+                    if (!destroyed && rendering == r && current == r && !r.paused) {
+                        r.finished = r.paused = true;
+                        rest(r);
+                        send(r, "tick");
+                    }
+                }, 1500);
+                return;
+            }
+            if (!r.held) renewLock();
             UI.postDelayed(this, 400);
         }
     };
@@ -259,15 +271,16 @@ public final class PlaybackService extends Service {
     private void render() {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
         short[] block = new short[1920];
-        int failures = 0;
+        int failures = 0, generation = 0;
         while (!destroyed) {
             Run r = rendering;
             if (r == null || !active(r) || r.queue.buffered() <= r.played) {
                 SystemClock.sleep(20);
                 continue;
             }
+            if (r.token != generation) { failures = 0; generation = r.token; }
             AudioTrack track = null;
-            long base = r.played, written = base, head = 0, moved = SystemClock.elapsedRealtime();
+            long written = r.played, head = 0, moved = SystemClock.elapsedRealtime();
             int padding = 0;
             try {
                 track = newTrack();
@@ -277,6 +290,8 @@ public final class PlaybackService extends Service {
                     long position = Integer.toUnsignedLong(track.getPlaybackHeadPosition());
                     long delta = (position - head) & 0xffffffffL;
                     head = position;
+                    if (delta > written - r.played + padding)
+                        throw new IllegalStateException("Audio route reset");
                     if (delta > 0) {
                         r.played = Math.min(written, r.played + delta);
                         r.queue.prune(r.played);

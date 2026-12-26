@@ -4,6 +4,10 @@ set -euo pipefail
 out=${WORLDS_OUT:-/tmp/worlds-build}
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 tools="$ANDROID_HOME/build-tools/35.0.1"
+if [[ -e "$out/game" ]]; then
+    echo "Please set WORLDS_OUT to a fresh build directory." >&2
+    exit 1
+fi
 mkdir -p "$out"
 python3 scripts/build-cross-domain-offline.py
 python3 android/package.py "$out/assets/index.html"

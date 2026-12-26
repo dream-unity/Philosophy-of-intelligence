@@ -203,7 +203,7 @@ function liveGame(settings,userAgent='',hooks={}){
   if(hooks.media){
     const media=hooks.media;
     player.openMedia=(settings,onTick,onError)=>{
-      const stream={at:0,end:0,onTick,onError,closed:false,final:false,
+      const stream=hooks.phone?hooks.phone.host.WorldsLive.open({onTick,onError}):{at:0,end:0,onTick,onError,closed:false,final:false,
         time(){return this.at},buffered(){return Math.min(media.cutoff??Infinity,this.end)},
         running:true,commit(until,last){
           assert.ok(!this.final&&!this.closed);
@@ -211,7 +211,7 @@ function liveGame(settings,userAgent='',hooks={}){
           this.end=until;this.final=last;
         }};
       media.push(stream);
-      player.audioTime=()=>stream.at;
+      player.audioTime=()=>stream.time();
       const sampler={native:false,ready:Promise.resolve(),
         async trial(trial){return {live:true,trial,duration:1}},
         async guide(){return {live:true,guide:true,duration:2}},
@@ -220,7 +220,8 @@ function liveGame(settings,userAgent='',hooks={}){
           return {live:true,duration:seq.duration,digits:Array.from(values),stereo:!!seq.right};
         },
         schedule(buffer,when){
-          assert.ok(when+.0001>=stream.end,'No part of an earlier trial can be overwritten');
+          assert.ok(when+.0001>=(stream.end??stream.buffered()),'No part of an earlier trial can be overwritten');
+          if(hooks.phone)stream.push(buffer.trial&&!controls.stereo?null:'shared',Float32Array.of(.5),16000,when);
           const ticket={...buffer,startTime:when,endTime:when+buffer.duration};
           output.push(ticket);
           return ticket;
@@ -228,17 +229,21 @@ function liveGame(settings,userAgent='',hooks={}){
       return {sampler,output:stream};
     };
     const cancel=player.cancel;
-    player.cancel=()=>{cancel();if(media.length)media.at(-1).closed=true};
+    player.cancel=()=>{cancel();if(hooks.phone)media.at(-1)?.close();else if(media.length)media.at(-1).closed=true};
   }
   const env=vm.createContext({crypto:webcrypto,WorldsLive:{supported:()=>!!hooks.media},performance:{now:()=>time*1000},MessageChannel:hooks.MessageChannel,
     document:{getElementById:el,addEventListener:noop,querySelectorAll:()=>[],
       createElement:()=>({contentWindow:numberLibrary()}),body:{append:frame=>frame.onload()}},
-    navigator:{userAgent,mediaSession:{setActionHandler:(k,v)=>actions[k]=v}},
+    navigator:{userAgent,mediaSession:hooks.phone?undefined:{setActionHandler:(k,v)=>actions[k]=v}},
     localStorage:{getItem:()=>JSON.stringify({settings}),setItem:(key,v)=>{history=JSON.parse(v).log}},
     Option:class{},scrollTo:noop,addEventListener:noop,clearInterval:noop,
     setInterval:fn=>{tick=fn},setTimeout:noop,clearTimeout:noop,
     __relationalSpeech:{createPlayer:()=>player,preload:noop,preloadGuide:noop,RATES:[1]}});
   env.window=env;
+  if(hooks.phone){
+    env.WorldsLive=hooks.phone.host.WorldsLive;
+    env.WorldsPhone=hooks.phone.host.WorldsPhone;
+  }
   for(const name of ['relations.js','davinci.js','cross-domain.js'])
     vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),env,{filename:name});
   el('options').onsubmit({preventDefault:noop});
@@ -836,4 +841,76 @@ test('The browser player includes the full duration of deliberate silent palaces
   assert.match(g.el('trial').innerHTML,/Round 2/);
   assert.equal(g.history()[0].total,3);
   g.actions.stop();
+});
+
+test('APK keeps both triadic games on the native clock across repeated half-hour locks and Pause',async()=>{
+  const phone=require('./worlds-bridge-fixture.cjs').phone(),{device,send}=phone;
+  const media=[];
+  const g=liveGame({...palaceConfig,duration:105,mediaRouteVersion:1,androidMedia:false,
+    numbers:{...palaceConfig.numbers,stereo:true,trios:1}},'Android',{phone,media});
+  g.document.hidden=true;
+  await g.at(0);await g.at(0);
+  assert.equal(g.controls.androidMedia,true);
+  assert.equal(g.controls.phone,true);
+  assert.equal(g.el('android-output').hidden,true);
+  assert.equal(g.el('lock-adapt').hidden,true);
+  assert.match(g.el('lock-progress').textContent,/Android audio/);
+  for(const seconds of [301,901,2701,4501]){
+    assert.ok(media[0].buffered()>seconds);
+    device.played=seconds*48000;
+    send(1,'tick');await cycle();
+    assert.equal(media[0].time(),seconds);
+    assert.ok(media[0].buffered()>=Math.min(seconds+2300,6300));
+  }
+  send(1,'pause');
+  assert.deepEqual(device.closed,[1]);
+  send(1,'play');await cycle();
+  assert.equal(device.id,2);
+  assert.ok(media[1].buffered()>1700);
+  send(1,'stop');assert.deepEqual(device.finished,[]);
+  send(2,'stop');assert.deepEqual(device.finished,[2]);
+});
+
+test('APK pauses sentence lookahead at its transient memory bound and refills on a native tick',async()=>{
+  const phone=require('./worlds-bridge-fixture.cjs').phone(),{device,send}=phone;
+  const submit=device.submit;
+  device.submit=function(...args){
+    if(!this.queue.length)this.transient=11*1024*1024;
+    return submit.apply(this,args);
+  };
+  const media=[];
+  const g=liveGame({...trioConfig,duration:6,stereo:false},'Android',{phone,media});
+  await g.at(0);
+  const initial=media[0].buffered();
+  assert.ok(initial>0&&initial<5);
+  assert.equal(media[0].backpressured,true);
+  device.transient=0;
+  send(1,'tick');await cycle();
+  assert.ok(media[0].buffered()>=360);
+  assert.equal(device.queue.at(-1).last,true);
+  send(1,'stop');
+  assert.deepEqual(device.finished,[1]);
+});
+
+test('APK uses the native clock for a spoken triadic palace between two manual Worlds rounds',async()=>{
+  const phone=require('./worlds-bridge-fixture.cjs').phone(),{device,send}=phone;
+  const media=[];
+  const g=liveGame({...palaceConfig,n:1,stereo:false,voice:'off',guide:'off',cadence:'manual',
+    count:1,trialsPerRound:1,loci:30,duration:0,
+    numbers:{...palaceConfig.numbers,stereo:true,trios:1}},'Android',{phone,media});
+  await g.at(0);
+  assert.equal(device.id,0);
+  g.press('advance');await cycle();
+  assert.equal(device.id,1);
+  assert.equal(media[0].buffered(),1800);
+  device.played=1800*48000;
+  send(1,'tick');await cycle();
+  assert.match(g.el('trial').innerHTML,/Round 2/);
+  assert.match(g.el('trial').innerHTML,/Compare with trial 1/);
+  assert.equal(g.history()[0].numbers.heard,360);
+  assert.deepEqual(device.finished,[1]);
+  assert.equal(g.controls.streaming,false);
+  g.press('advance');await cycle();
+  assert.equal(device.id,2);
+  send(2,'stop');assert.deepEqual(device.finished,[1,2]);
 });
