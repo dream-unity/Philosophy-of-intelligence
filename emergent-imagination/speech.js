@@ -65,6 +65,7 @@
   const LETTERS = Object.freeze(Array.from(DATA.letters));
   const DIRECTIONS = Object.freeze(DATA.directions.map(direction => direction.code));
   const RATES = Object.freeze([.6, .75, .9, 1, 1.1, 1.25, 1.5, 1.8]);
+  const PREMISE_RATES = Object.freeze(Array.from({length:32}, (_,i)=>(5+i)/20));
   const SAMPLE_RATE = Number.isFinite(DATA.sampleRate) && DATA.sampleRate > 0 ? DATA.sampleRate : 22050;
   // Startup protection belongs to the controller's initial scheduled start.
   // Do not insert a new artificial lead-in or tail on every queued trial.
@@ -95,8 +96,11 @@
   }
 
   function normaliseSettings(settings = {}) {
-    const rate = Number(settings.rate);
-    return { rate: RATES.includes(rate) ? rate : 1, gap: bound(settings.gap, 0, 2, 0),
+    const rate = RATES.includes(Number(settings.rate)) ? Number(settings.rate) : 1;
+    // Older callers used one speed for the premises and surrounding digits.
+    const selected = Number(settings.premiseRate);
+    return { rate, premiseRate: PREMISE_RATES.includes(selected) ? selected : rate,
+      gap: bound(settings.gap, 0, 2, 0),
       volume: bound(settings.volume, 0, 1, .85), premiseVolume: bound(settings.premiseVolume, 0, 2, .8),
       laneGains:[0,1,2].map(i=>bound(settings.laneGains?.[i],.5,1.3,1)),
       listeningOnly: settings.listeningOnly === true };
@@ -166,9 +170,8 @@
   }
   function timeStretch(input, sampleRate, rate) {
     if (rate === 1 || input.length < 2) return input.slice();
-    // Waveform-similarity overlap-add shortens speech without resampling it.
-    // Each analysis window retains the original pitch; aligned overlaps avoid
-    // the pitch increase that AudioBufferSourceNode.playbackRate would produce.
+    // Waveform-similarity overlap-add preserves the speaker's pitch at slow
+    // listening speeds as well as during acceleration.
     const hop = Math.max(16, Math.round(.02 * sampleRate)), window = hop * 2;
     const length = Math.max(1, Math.round(input.length / rate));
     if (length < window || input.length < window) return input.slice();
@@ -185,9 +188,15 @@
       output.set(input.subarray(source + overlap, source + window), position + overlap);
       filled = position + window;
     }
-    for (let position = hop; position + window < length; position += hop) {
-      const ideal = Math.min(input.length - window, Math.round(position * rate));
-      const low = Math.max(previous + 1, ideal - radius), high = Math.min(input.length - window, ideal + radius);
+    // At quarter speed, mapping the start of each window by rate alone runs
+    // out of complete windows well before the end. Align both endpoints so
+    // the last phoneme stretches smoothly and every read remains in bounds.
+    const finalPosition = length - window, lastSource = input.length - window;
+    const advance = rate < 1 ? lastSource / finalPosition : rate;
+    for (let position = hop; position < finalPosition; position += hop) {
+      const ideal = Math.min(lastSource, Math.round(position * advance));
+      const low = Math.min(lastSource, Math.max(previous + 1, ideal - radius));
+      const high = Math.min(lastSource, ideal + radius);
       let best = Math.max(low, Math.min(high, ideal)), score = -Infinity, energy = 0;
       for (let i = 0; i < hop; i += stride) energy += output[position + i] * output[position + i];
       const correlation = source => {
@@ -212,8 +221,8 @@
     }
     // Anchor the end to the actual complete recording, preserving the final
     // consonant and its retained safety margin rather than truncating a frame.
-    const finalPosition = length - window, overlap = Math.max(0, Math.min(window, filled - finalPosition));
-    copyWindow(finalPosition, input.length - window, overlap);
+    const overlap = Math.max(0, Math.min(window, filled - finalPosition));
+    copyWindow(finalPosition, lastSource, overlap);
     return output;
   }
   // Pitch-preserving tempo adjustment used to monopolise the UI thread,
@@ -246,12 +255,13 @@
   function processedClip(part, config, context) {
     let cache = processedByContext.get(context);
     if (!cache) { cache = new Map(); processedByContext.set(context, cache); }
-    const key = `${part.type}:${part.key}@${config.rate}`;
+    const rate = part.type === 'statement' ? config.premiseRate : config.rate;
+    const key = `${part.type}:${part.key}@${rate}`;
     if (cache.has(key)) { const found = cache.get(key); cache.delete(key); cache.set(key, found); return found; }
     const pending = decodeClip(part.key, context, part.type === 'number').then(async buffer => {
       const trimmed = trimEdgeSilence(monoSamples(buffer), buffer.sampleRate);
       const size=trimmed.samples.length;
-      return { samples: await stretch(trimmed.samples, buffer.sampleRate, config.rate), sampleRate:buffer.sampleRate,
+      return { samples: await stretch(trimmed.samples, buffer.sampleRate, rate), sampleRate:buffer.sampleRate,
         originalSamples:buffer.length, trimmedSamples:size,
         leadingRemoved: trimmed.leadingRemoved, trailingRemoved: trimmed.trailingRemoved };
     });
@@ -287,7 +297,7 @@
       cursor += part.samples.length + part.gapSamples;
     }
     return { samples, sampleRate, duration: length / sampleRate, playbackDuration: length / sampleRate,
-      rate: config.rate, volume: config.volume, markers, segments };
+      rate: config.rate, premiseRate: config.premiseRate, volume: config.volume, markers, segments };
   }
   async function buildTrialSequence(trial, settings = {}, decoderContext) {
     if (!trial || !Array.isArray(trial.premises) || trial.premises.length < 1 || trial.premises.length > 3) throw new Error('A relational trial needs one to three premises.');
@@ -435,7 +445,7 @@
         for(const id of Object.keys(request.packed)){
           const prior=localCast.get(id);
           if(prior?.rate===request.rate&&prior.hz===request.hz)continue;
-          renderCast({...request,rows:[[[id]]],warm:true},localCast);
+          renderCast({...request,rows:[[[id]]],words:null,warm:true},localCast);
           if(performance.now()-since>=6){
             await new Promise(resolve=>{
               channel.port1.onmessage=resolve;
@@ -461,7 +471,7 @@
         return id;
       });
     }));
-    const request={id:++castSerial,rows,hz,warm,words,rate:config.rate,gains:config.laneGains,solo:trial.soloLane};
+    const request={id:++castSerial,rows,hz,warm,words,rate:config.premiseRate,gains:config.laneGains,solo:trial.soloLane};
     const local=()=>renderLocal({...request,packed});
     startCastWorker();
     if(!castWorker)return local();
@@ -517,7 +527,7 @@
       if(index+1<rows.length)cursor+=gap;
     });
     return {stereo:true,buffer:premiseBuffer,premiseBuffer,numberBuffer,sampleRate,duration:length/sampleRate,
-      playbackDuration:length/sampleRate,markers,segments,rate:config.rate,generation:token};
+      playbackDuration:length/sampleRate,markers,segments,rate:config.rate,premiseRate:config.premiseRate,generation:token};
   }
 
   // A live voice sampler. The audio rendering thread follows the device
@@ -1195,7 +1205,8 @@
         premiseBuffer.copyToChannel(sequence.samples,0);
         diagnostics.prepared++;
         return {buffer:premiseBuffer,premiseBuffer,numberBuffer:null,sampleRate,duration:premiseBuffer.duration,
-          playbackDuration:premiseBuffer.duration,rate:config.rate,markers:sequence.markers,segments:sequence.segments,generation:token};
+          playbackDuration:premiseBuffer.duration,rate:config.rate,premiseRate:config.premiseRate,
+          markers:sequence.markers,segments:sequence.segments,generation:token};
       }
       const premiseSamples = premiseBuffer.getChannelData(0), numberSamples = numberBuffer?.getChannelData(0);
       let premisePeak = 0, numberPeak = 0;
@@ -1227,7 +1238,7 @@
       }
       diagnostics.prepared++;
       return { buffer, premiseBuffer, numberBuffer, sampleRate, duration: buffer.duration,
-        playbackDuration: buffer.duration, rate: config.rate, volume: config.volume,
+        playbackDuration: buffer.duration, rate: config.rate, premiseRate: config.premiseRate, volume: config.volume,
         appliedGain: numberAppliedGain, numberAppliedGain, premiseSafetyGain,
         markers: sequence.markers, segments: sequence.segments, generation: token };
     }
@@ -1471,6 +1482,6 @@
     return { checkProducer, openMedia, legacyPlayback, openSampler, beginPlayback, pausePlayback, resumePlayback, prepare, prepareTrial, prepareGuide, prepareNumbers, schedulePrepared, playTrial, playGuide, chime, drainOutput, outputDrainMs, audioTime, startLead, getState, setPremiseVolume, cancel, release, dispose, available };
   }
   return Object.freeze({ preload, preloadGuide, createPlayer, buildTrialSequence, decodeClip, normaliseSettings, trimEdgeSilence, timeStretch,
-    RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });
+    RATES, PREMISE_RATES, LETTERS, DIRECTIONS, SAMPLE_RATE, LEAD_SECONDS, TAIL_SECONDS, CACHE_LIMIT });
 });
 
