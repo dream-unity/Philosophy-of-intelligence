@@ -339,10 +339,11 @@ function refresh(changed){
   $('round-help').classList.toggle('alert',!valid||noComparison);
   $('headphone-test').hidden=!s.stereo;
   const android=navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
-  $('android-output').hidden=!android&&!window.WorldsLive?.supported();
+  const native=!!window.WorldsLive?.native;
+  $('android-output').hidden=native||(!android&&!window.WorldsLive?.supported());
   $('media-name').textContent=android?'Use Android’s media player':'Use the browser’s media player';
   const changes=[];
-  if(s.stereo&&!s.androidMedia&&window.WorldsLive?.supported())changes.push('enable the media player');
+  if(!native&&s.stereo&&!s.androidMedia&&window.WorldsLive?.supported())changes.push('enable the media player');
   if(s.voice!=='recorded')changes.push('use the built-in premise voice');
   if(readWorlds(s))changes.push('show your letter key without device speech');
   if(s.guide==='device')changes.push('use the built-in Heart palace cue');
@@ -351,6 +352,7 @@ function refresh(changed){
   $('lock-adapt').hidden=!changes.length;
   $('lock-help').textContent=changes.length?
     'For locked play, '+changes.join(', ').replace(/, ([^,]+)$/,' and $1')+'.':
+    native?'Start normally. Once you hear the first prompt, lock your phone. Pause and resume from the lock screen or your headset.':
     window.WorldsLive?.supported()&&(!s.stereo||s.androidMedia)?
     'Start normally. Before locking, let the background player buffer several minutes or the rest of your session.':
     'Standard audio can pause when locked. For background playback, use a full browser with the media player enabled.';
@@ -681,14 +683,16 @@ function render(){
 }
 function updateTime(){
   const status=$('lock-progress');
-  const automatic=canQueue(run.config)&&run.config.guide!=='device'&&(!run.config.numbers||run.config.numbers.speak);
+  const automatic=run.live?.output?.native||
+    canQueue(run.config)&&run.config.guide!=='device'&&(!run.config.numbers||run.config.numbers.speak);
   const reserve=run.live?.protectedUntil?.()||0;
   const ready=reserve>0&&((run.limit&&reserve>=run.limit-1)||reserve-elapsed()>=600000);
   const lead=Math.max(0,reserve-elapsed()),output=run.live?.output;
+  const audioLabel=output?.native?'Android audio':'Background audio';
   const message=run.paused||!automatic?'':output?
     !output.running?'Starting background audio…':
-    run.limit&&reserve>=run.limit-1?'Background audio · Rest of session buffered':
-    'Background audio · '+time(Math.floor(lead/1000)*1000)+' buffered ahead':
+    run.limit&&reserve>=run.limit-1?audioLabel+' · Rest of session buffered':
+    audioLabel+' · '+time(Math.floor(lead/1000)*1000)+' buffered ahead':
     run.controls?.streaming?'Starting background audio…':
     run.controls?.fallback?'Standard audio · Background player unavailable':
     ready?'Standard audio · Prompts scheduled':'Preparing standard audio…';
@@ -861,9 +865,10 @@ function startQueue(){
       // building an hour of speculative trials on each rapid key press.
       const interactive=s.numbers&&!s.numbers.listening&&owner.palace&&
         !document.hidden&&owner.lastAnswer!=null&&now()-owner.lastAnswer<3500;
-      // Single-use sentence PCM is released as it is encoded. Cap it
-      // independently of the lightweight reusable headphone vocabulary.
-      if(output&&!s.stereo&&when-offset-output.buffered()*1000>100000)return false;
+      // The APK releases single-use speech after playback. The web
+      // encoder releases it earlier, as soon as each sentence is encoded.
+      if(output?.backpressured)return false;
+      if(output&&!output.native&&!s.stereo&&when-offset-output.buffered()*1000>100000)return false;
       const minutes=interactive?(output?0.3:1):output?40:native?12:s.stereo?90:18;
       const needNext=digits?digits.p.rows.length<2:pending<2;
       return (ahead<minutes*60000||needNext)&&pending<6500&&(!digits||digits.p.rows.length<1900);
@@ -968,6 +973,7 @@ function startQueue(){
       if(e.kind==='return'){
         owner.palace=null;owner.rounds++;
         checkpoint();restartAudio();
+        if(owner.controls.palaceOnly)nativePalace(owner,false);
         if(left())newRound();else end();
         return;
       }
@@ -1065,7 +1071,10 @@ function startQueue(){
           // Retry the independent player after a mid-session route loss.
           // A failure before playback or two close together use Web Audio.
           if(output?.time()>1&&now()-(owner.lastRebuild??-Infinity)>60000)owner.lastRebuild=now();
-          else{owner.controls.streaming=false;owner.controls.fallback=true}
+          else{
+            owner.controls.streaming=false;owner.controls.fallback=true;
+            if(owner.controls.phone)bindPlayback(owner);
+          }
           // Fix the game position to the last actually played frame before
           // cancelling. Do not count any unplayed part of a buffered round.
           owner.controls.rejoin();
@@ -1078,6 +1087,7 @@ function startQueue(){
           commit(Math.min(when,limit));
         }else{
           owner.controls.fallback=true;player.legacyPlayback();
+          if(owner.controls.phone)bindPlayback(owner);
         }
       }
       if(offset===undefined){
@@ -1242,8 +1252,19 @@ async function guide(){
     player.chime();beginLoci();
   }
 }
+// A manual or text-only Worlds round can still have a long spoken number
+// palace. Hand the clock to Android for that interval, then restore the
+// original controls as soon as the player returns to the manual round.
+function nativePalace(session,active){
+  player.release();
+  session.controls.palaceOnly=session.controls.streaming=active;
+  player.beginPlayback(session.controls);
+  bindPlayback(session);
+}
 function beginLoci(){
   restartAudio();
+  if(run.config.numbers?.speak&&!canQueue(run.config)&&!run.controls.fallback&&
+     window.WorldsLive?.native&&player.openMedia)nativePalace(run,true);
   const span=run.config.loci*60000;
   stage('loci',span);
   if(run.config.numbers)run.palace=newPalace(run.until-span,Math.min(run.until,run.limit||Infinity));
@@ -1279,17 +1300,18 @@ function pause(){
   }
 }
 function mediaState(state){
-  if(!run?.controls)return;
+  if(!run?.controls||run.controls.phone)return;
   try{navigator.mediaSession.playbackState=state}catch{}
 }
 function startPlayback(){
   const session=run;
+  const androidMedia=!!window.WorldsLive?.native||session.config.androidMedia;
   const controls=session.controls={
     stereo:session.config.stereo,
     requiresStereo:session.config.stereo||!!session.config.numbers?.stereo,
-    androidMedia:session.config.androidMedia,
+    androidMedia,
     streaming:!!(player.openMedia&&canQueue(session.config)&&session.config.guide!=='device'&&
-      (!session.config.stereo||session.config.androidMedia)&&window.WorldsLive?.supported()),
+      (!session.config.stereo||androidMedia)&&window.WorldsLive?.supported()),
     rejoin:(replaceDevice=false)=>{
       if(run!==session||session.paused)return;
       // Keep the original trial, including any partially answered trio.
@@ -1305,28 +1327,42 @@ function startPlayback(){
     resume:()=>{if(run===session&&run.paused)pause()}
   };
   player.beginPlayback(controls);
-  const media=navigator.mediaSession;
-  if(!media)return;
-  try{
-    media.metadata=new MediaMetadata({title:'Cross-domain Worlds',artist:session.config.n+'-back · Emergent Imagination'});
-  }catch{}
+  bindPlayback(session);
+}
+function bindPlayback(session){
+  session.detach?.();session.detach=null;
+  const controls=session.controls;
+  controls.mediaPause=controls.mediaPlay=false;
+  controls.phone=!!(controls.streaming&&window.WorldsPhone);
   const actions={play:controls.resume,pause:controls.pause,
     stop:()=>{if(run===session)end()},
     nexttrack:()=>{if(run===session){if(run.palace)respondNumber(true);else advance()}},
     previoustrack:()=>{if(run===session&&run.palace){respondNumber(false);return}if(run===session&&!run.paused&&['think','listen'].includes(run.phase)){restartAudio();present()}}
   };
+  const dispatch=handler=>()=>{
+    if(run!==session)return;
+    // Hardware controls can arrive before timers resume after screen lock.
+    run.live?.sync();
+    if(run===session)handler();
+  };
+  if(controls.phone){
+    const handlers=Object.fromEntries(Object.entries(actions).map(([name,fn])=>[name,dispatch(fn)]));
+    session.detach=window.WorldsPhone.bind(handlers);
+    controls.mediaPause=controls.mediaPlay=true;
+    return;
+  }
+  const media=navigator.mediaSession;
+  if(!media)return;
+  try{
+    media.metadata=new MediaMetadata({title:'Cross-domain Worlds',artist:session.config.n+'-back · Emergent Imagination'});
+  }catch{}
   // MediaSource is seekable, but jumping past an unheard stimulus would
   // silently corrupt comparisons. The headset track buttons retain their
   // existing game actions.
   if(controls.streaming)actions.seekto=actions.seekforward=actions.seekbackward=()=>{};
   for(const [action,handler] of Object.entries(actions)){
     try{
-      media.setActionHandler(action,()=>{
-        if(run!==session)return;
-        // Hardware controls can arrive before timers resume after screen lock.
-        run.live?.sync();
-        if(run===session)handler();
-      });
+      media.setActionHandler(action,dispatch(handler));
       if(action==='pause')controls.mediaPause=true;
       if(action==='play')controls.mediaPlay=true;
     }catch{}
