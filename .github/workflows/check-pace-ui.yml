@@ -1,0 +1,29 @@
+name: Check premise controls in mobile Chrome
+on:
+  push:
+    branches: [worlds-pace]
+    paths: ['.github/workflows/check-pace-ui.yml', 'pace-browser.cjs']
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /emergent-imagination/Cross-domain-Worlds.html
+            /pace-browser.cjs
+      - run: npm install --ignore-scripts --no-fund --no-audit playwright-core@1.55.0
+      - run: node pace-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controls
+          retention-days: 1
+          path: |
+            /tmp/setup.png
+            /tmp/live.png
