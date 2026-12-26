@@ -1,0 +1,61 @@
+name: Stage Worlds 1.1 and check the offline app
+on:
+  push:
+    branches: [worlds-pace]
+    paths: ['.github/workflows/stage-pace.yml', 'signed-apk.patch']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /signed-apk.patch
+            /emergent-imagination/
+            !/emergent-imagination/audio/clips/
+            !/emergent-imagination/speech/fast/
+            /scripts/build-cross-domain-offline.py
+            /android/
+      - uses: actions/download-artifact@v4
+        with:
+          name: worlds-build
+          run-id: 51921802019
+          github-token: ${{ github.token }}
+          path: /tmp/build
+      - name: Verify package identity and game code
+        run: |
+          set -eu
+          tools="$ANDROID_HOME/build-tools/35.0.1"
+          base=emergent-imagination/Cross-domain-Worlds
+          check_signer() {
+            "$tools/apksigner" verify --print-certs "$base.apk" | grep -F 'certificate SHA-256 digest: 147cdff091de0fb8705939e2a21344bbf513358d0f62d882e20b913acc85cc79'
+          }
+          check_signer
+          cp /tmp/build/unsigned.apk "$base.apk"
+          git apply --directory=emergent-imagination signed-apk.patch
+          cp /tmp/build/Cross-domain-Worlds.{html,zip} emergent-imagination/
+          sha256sum -c - <<'END'
+          57001a8fecd6c9043fd9436d9d68989d5b5147714d9976a8a26f9534bea87402  emergent-imagination/Cross-domain-Worlds.apk
+          702e767de706cfbde0acd6de0f1c0b235c57fd10da709f5f3d5d691e794e88a5  emergent-imagination/Cross-domain-Worlds.html
+          fe8d655f0d99370f769cc2738e1b2a5880ec560c029e623d359e5e67df2cdae0  emergent-imagination/Cross-domain-Worlds.zip
+          END
+          python3 scripts/build-cross-domain-offline.py --check
+          python3 android/package.py /tmp/rebuilt.html
+          unzip -p "$base.apk" assets/index.html | cmp - /tmp/rebuilt.html
+          check_signer
+          "$tools/zipalign" -c 4 "$base.apk"
+          "$tools/aapt2" dump badging "$base.apk" | grep "name='life.poi.worlds' versionCode='2' versionName='1.1'"
+      - name: Stage the signed app and downloads
+        run: |
+          git add -- emergent-imagination/Cross-domain-Worlds.{apk,html,zip}
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Stage verified Android, HTML and ZIP editions with premise speed'
+          git push origin HEAD:worlds-pace
