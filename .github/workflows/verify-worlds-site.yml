@@ -1,0 +1,41 @@
+name: Verify live Worlds downloads
+on:
+  push:
+    branches: [worlds-pace]
+    paths: ['.github/workflows/verify-worlds-site.yml']
+permissions:
+  contents: read
+jobs:
+  downloads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Wait for the public menu, then verify each published file
+        run: |
+          set -eu
+          base=https://www.philosophyofintelligence.life/emergent-imagination
+          for turn in $(seq 1 22); do
+            if curl --max-time 20 -fsSL "$base/cross-domain.html?v=pace11" -o page && grep -q 'id="premise-rate"' page; then break; fi
+            sleep 12
+          done
+          grep -q 'id="premise-rate"' page
+          for ext in apk html zip; do
+            name="Cross-domain-Worlds.$ext"
+            grep -Fq "href=\"$name?v=pace11\"" page
+            curl -fLsS --retry 3 --retry-delay 4 -o "$name" -w "%{http_code} %{size_download} %{content_type}\\n" "$base/$name?v=pace11"
+          done
+          sha256sum -c - <<'END'
+          57001a8fecd6c9043fd9436d9d68989d5b5147714d9976a8a26f9534bea87402  Cross-domain-Worlds.apk
+          702e767de706cfbde0acd6de0f1c0b235c57fd10da709f5f3d5d691e794e88a5  Cross-domain-Worlds.html
+          fe8d655f0d99370f769cc2738e1b2a5880ec560c029e623d359e5e67df2cdae0  Cross-domain-Worlds.zip
+          END
+          unzip -p Cross-domain-Worlds.zip Cross-domain-Worlds.html | cmp - Cross-domain-Worlds.html
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs Cross-domain-Worlds.apk
+          timeout 65 google-chrome --headless --disable-gpu --user-agent='Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36' --dump-dom "$base/cross-domain.html?v=pace11" > android-view
+          grep -E 'class="download-game".*href="[^"]*Cross-domain-Worlds.apk[?]v=pace11"' android-view
+          grep -Fq 'id="download-label">Android APK' android-view
+
+          grep -q 'id="premise-rate".*0.25×.*1.8×' android-view
+          grep -q 'data-tempo="0.65"' android-view
+          grep -q 'id="premise-rate"' Cross-domain-Worlds.html
+          "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging Cross-domain-Worlds.apk | grep "name='life.poi.worlds' versionCode='2' versionName='1.1'"
