@@ -5,11 +5,23 @@ img="system-images;android-35;google_apis;x86_64"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 sudo chmod a+rw /dev/kvm
 sdkmanager "$img" > /tmp/sdk.log || { tail -c 2000 /tmp/sdk.log; exit 1; }
-echo no | avdmanager create avd -n worlds -k "$img" --force
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+dir="$ANDROID_AVD_HOME/worlds.avd"
+echo no | avdmanager create avd -n worlds -k "$img" --path "$dir" --force --device pixel_6
+test -s "$dir/config.ini"
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dir" > "$ANDROID_AVD_HOME/worlds.ini"
+"$ANDROID_HOME/emulator/emulator" -list-avds | grep -x worlds
 "$ANDROID_HOME/emulator/emulator" -avd worlds -no-snapshot -no-window -no-boot-anim -no-audio -no-metrics \
     -gpu swiftshader_indirect -memory 3072 > /tmp/emulator.log 2>&1 &
+pid=$!
 trap 'tail -n 30 /tmp/emulator.log; adb emu kill || true' EXIT
-timeout 150 adb wait-for-device
+for i in $(seq 1 45); do
+    kill -0 "$pid"
+    if adb devices | grep -q emulator; then break; fi
+    sleep 2
+done
+timeout 60 adb wait-for-device
 for i in $(seq 1 100); do
     if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
     sleep 2
