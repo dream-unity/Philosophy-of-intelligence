@@ -1,0 +1,31 @@
+name: Check Worlds Android
+on:
+  push:
+    branches: [worlds-android]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /android/
+            /emergent-imagination/
+            !/emergent-imagination/audio/clips/
+            !/emergent-imagination/speech/fast/
+            /scripts/build-cross-domain-offline.py
+      - name: Check Android SDK and stereo mixer
+        run: |
+          test -r "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          mkdir -p /tmp/worlds-test
+          javac -d /tmp/worlds-test android/src/life/poi/worlds/PcmQueue.java android/tests/PcmQueueTest.java
+          java -cp /tmp/worlds-test life.poi.worlds.PcmQueueTest
+      - name: Build and test the Android app
+        if: hashFiles('android/build.sh') != ''
+        run: bash android/build.sh
