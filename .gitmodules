@@ -36,4 +36,4 @@
 [submodule "model-a-universe"]
 	path = model-a-universe
 	url = https://github.com/dream-unity/Model-a-universe
-	branch = main
+	branch = web-release
