@@ -37,7 +37,7 @@
 	path = model-a-universe
 	url = https://github.com/dream-unity/Model-a-universe
 	branch = web-release
-[submodule "world-zero-1.0"]
-	path = world-zero-1.0
+[submodule "zero-world-1.0"]
+	path = zero-world-1.0
 	url = https://github.com/dream-unity/World-Zero-1.0
 	branch = web-release
