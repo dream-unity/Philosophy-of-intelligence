@@ -105,7 +105,7 @@ test('Concurrent three-premise preparations and worker failure give identical co
   }
 });
 
-test('Palace numbers use the existing clock with independent gain and one mono source',async t=>{
+test('Palace numbers keep their trim and follow the live master on the same clock',async t=>{
   const {player,sources}=rig('unavailable');
   t.after(()=>player.release());
   await player.prepare();
@@ -118,7 +118,18 @@ test('Palace numbers use the existing clock with independent gain and one mono s
   const ticket=player.schedulePrepared(cue,{when:15});
   assert.equal(sources.length,1);
   assert.equal(sources[0].at,15);
-  assert.equal(sources[0].to.to.device,true,'directly into the shared output bus');
+  const master=sources[0].to;
+  assert.equal(master.gain.value,0,'master mute must silence numbers');
+  assert.ok(master.to.curve&&master.to.to.to.device,'master passes through the peak limiter');
+  player.setPremiseVolume(.5);
+  assert.equal(master.gain.value*10,.5);
+  const trio=player.prepareNumbers({samples,right:Float32Array.from(samples,x=>-x),sampleRate:16000},.5);
+  player.schedulePrepared(trio,{when:16});
+  assert.equal(sources[1].to,master);
+  assert.equal(sources[1].buffer.getChannelData(1)[0],-.25);
+  player.setPremiseVolume(2);
+  assert.equal(master.gain.value*10,10);
+  assert.equal(sources[0].buffer.getChannelData(0)[0],.25,'no double application of the number trim');
   player.cancel();assert.equal(await ticket.finished,false);
   assert.throws(()=>player.schedulePrepared(cue),{name:'AbortError'});
 });

@@ -97,6 +97,30 @@ public final class PcmQueueTest {
         check(q.transientBytes() == 0, "Clipped one-shot retained");
     }
 
+    private static void liveMaster() {
+        PcmQueue q = new PcmQueue();
+        q.addWord(1, 48000, new short[]{1000, -1000}, true);
+        q.addCue(1, 0, .5f, 1, true);  // Mono palace with its own number trim.
+        q.addCue(1, 2, .5f, 0, true);
+        q.addCue(1, 2, .25f, 1, true);
+        q.addCue(1, 2, 1, 2, true);
+        q.addCue(1, 4, 1, 2, false); // Right-hand stereo premise.
+        q.commit(6, true);
+        short[] out = new short[12];
+        for (float master : new float[]{0, .5f, 1, 1.5f, 2, 0, 1}) {
+            check(q.mix(0, out, 6, 1, master) == 6, "Master changed playback time");
+            double g = master <= 1 ? master : Math.pow(10, master - 1);
+            double stereo = master <= 1 ? master : 1 + .36 * (master - 1);
+            check(out[0] == Math.round(500*g) && out[0] == out[1] && out[2] == Math.round(-500*g),
+                    "Mono palace did not follow master");
+            check(out[4] == Math.round(750*g) && out[5] == Math.round(1250*g),
+                    "Triadic palace lost master or per-lane balance");
+            check(out[8] == 0 && out[9] == Math.round(1000*stereo), "Stereo premise headroom");
+        }
+        rejects(() -> q.mix(0, out, 6, 1, Float.NaN));
+        rejects(() -> q.mix(0, out, 6, 1, 2.1f));
+    }
+
     private static void lifecycle() {
         PcmQueue q = new PcmQueue();
         short[] out = new short[2];
@@ -159,8 +183,9 @@ public final class PcmQueueTest {
         stereo();
         replay();
         gainAndCutoff();
+        liveMaster();
         lifecycle();
         concurrentPlayback();
-        System.out.println("PcmQueue: all 5 test groups passed.");
+        System.out.println("PcmQueue: all 6 test groups passed.");
     }
 }

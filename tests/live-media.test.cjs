@@ -109,12 +109,18 @@ test('A single sample clock mixes true L/C/R, gaps and single-use mono clips wit
   send({channels:2,workerMedia:false});
   const word=(lane,hz,length,gain)=>({lane,key:lane,hz,gain,start:960,pcm:new Float32Array(length).fill(1)});
   send({parts:[word(0,16000,320,.25),word(1,22050,882,.125),word(2,48000,2880,-.5)],until:4800});
-  send({parts:[{lane:0,key:0,gain:.1,start:4800},{...word(1,16000,640,.3),key:null,start:5760}],until:7680,final:true});
+  send({parts:[{lane:0,key:0,gain:.1,start:4800},{...word(1,16000,640,.3),key:null,start:5760}],until:7680});
+  send({parts:[0,1,2].map(lane=>({...word(lane,48000,960,[.7,.7,0][lane]),limit:true,start:7680})),
+    until:8640,final:true});
   await done;
   const check=(a,b,l,r)=>[l,r].forEach((v,i)=>assert.ok(pcm[i].slice(a,b).every(n=>Math.abs(n-v)<1e-6)));
   check(0,960,0,0);check(960,1920,.375,-.375);check(1920,2880,.125,-.375);
   check(2880,3840,0,-.5);check(3840,4800,0,0);check(4800,5760,.1,0);
-  check(5760,7680,.3,.3);check(7680,pcm[0].length,0,0);
+  check(5760,7680,.3,.3);check(8640,pcm[0].length,0,0);
+  for(let i=7680;i<8640;i++){
+    assert.ok(pcm[0][i]>.92&&pcm[0][i]<1);
+    assert.ok(Math.abs(pcm[0][i]-2*pcm[1][i])<1e-6,'peak control must preserve stereo balance');
+  }
   assert.ok(pcm[0].length>=7680+11000);
 });
 

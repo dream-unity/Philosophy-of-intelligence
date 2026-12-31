@@ -49,7 +49,7 @@ function setup(t,worker=false){
     vm.runInNewContext(read(file),env,{filename:file});
   const speech=env.__relationalSpeech,player=speech.createPlayer(env);
   t.after(()=>player.release());
-  return {speech,player,cast:env.EI_CAST,demo:lane=>env.DaVinci.headphoneDemo(lane).trial,cues};
+  return {env,speech,player,cast:env.EI_CAST,demo:lane=>env.DaVinci.headphoneDemo(lane).trial,cues};
 }
 function frames(cast,trial,row,rate){
   return trial.tracks.map(({premises},lane)=>{
@@ -154,4 +154,27 @@ test('Live Android and browser cues start all three lanes together and wait for 
   }
   assert.equal(cursor,preview.buffer.length);
   assert.equal(Math.round(prepared.duration*HZ),cursor);
+});
+
+test('Imagi Loci, cue and live master agree in native and encoded queues, including a muted start',async t=>{
+  for(const native of [false,true])for(const v of [0,.5,1,1.5,2]){
+    const {player,env,cues}=setup(t);
+    const master=[];
+    if(native)env.WorldsLive.open=()=>({time:()=>0,push:(...args)=>cues.push(args),close(){},setMaster:n=>master.push(n)});
+    player.beginPlayback({streaming:true,requiresStereo:true,paused:()=>false});
+    const {sampler}=player.openMedia({stereo:true,premiseVolume:v},()=>{},()=>assert.fail());
+    const kit={data:{sampleRate:HZ},audio:{GAPS:{average:0},LEAD_SECONDS:0,TAIL_SECONDS:0,
+      decodeLane:()=>tone(200),decodeClip:()=>tone(200)}};
+    const s={volume:.6,spacing:'average',stereo:true,gains:[.5,.4,.7]};
+    sampler.schedule(sampler.numbers([1,2,3],s,kit),1);
+    sampler.schedule(sampler.numbers([4],{...s,stereo:false},kit),2);
+    sampler.schedule(await sampler.guide('heart',1),3);
+    const gain=native?1:v<=1?v:10**(v-1);
+    assert.deepEqual(master,native?[v]:[]);
+    assert.deepEqual(cues.map(c=>c[5]),[0,1,2,1,1]);
+    for(const [i,relative] of [.3,.24,.42,.6,1].entries()){
+      assert.ok(Math.abs(cues[i][4]-relative*gain)<1e-6);
+      assert.equal(cues[i][6],true,'boost requires peak protection on every lane');
+    }
+  }
 });

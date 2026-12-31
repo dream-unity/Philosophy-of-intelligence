@@ -6,7 +6,7 @@ The APK loads the same self-contained game as the HTML and ZIP editions. The app
 
 Use Android 8 or later with a current Android System WebView. Start an automatic session with the built-in voices. If the setup offers **Use locked-screen settings**, select it to adapt incompatible options. Wait for the first spoken trial and check for **Android audio**, then lock the phone. A silent Imagi Loci interval lasts for the selected duration unless spoken number trials are enabled.
 
-You can play music in another app while you train. Start either app first. In Worlds, use **Premise volume** to change the prompts without changing the music. Phone volume buttons adjust the shared media volume. When two players are active, use their own controls if the headset buttons reach the other app.
+You can play music in another app while you train. Start either app first. In Worlds, **Master volume** changes the premises, digits, cue and Imagi Loci numbers together without changing the music. It works on sounds already queued, including three-way numbers. Use **Number volume** under Imagi Loci to balance the numbers against the premises. Choose 100% for the strongest number level. The standalone Sentience game keeps its own volume. Phone volume buttons adjust the shared media volume. When two players are active, use their own controls if the headset buttons reach the other app.
 
 Use **Premise speed** below **Three-way headphone mode**. The single voice and headphone trio remember separate settings. Choose 0.5× to give each premise twice as long. In a trio, all three voices start together and the next group waits for the longest reading. Changing the speed during speech replays the current trial. Changing it during a thinking interval preserves that interval. Digits and cues retain their own speed.
 
@@ -36,15 +36,15 @@ java -cp "$WORLDS_OUT" life.poi.worlds.PcmQueueTest
 bash android/build.sh --test
 ```
 
-The test build uses a throwaway signing identity. The separate instrumentation APK has no role in the release. The Check Worlds Android workflow runs the tests on a disposable Linux runner with KVM, an Android 15 emulator and no lock credentials. The screen-off test samples AudioTrack progress every five seconds during three-way Worlds and number palaces, validates history, and exercises standalone Sentience and media keys. A separate foreground service in the test APK plays a quiet test tone with media focus. The test starts each player first in turn and checks that both playback clocks advance while locked. It cannot evaluate sound quality or device-specific power management.
+The test build uses a throwaway signing identity. The separate instrumentation APK has no role in the release. The Check Worlds Android workflow runs the tests on a disposable Linux runner with KVM, an Android 15 emulator and no lock credentials. The test checks the master during Imagi Loci by measuring the same queued stereo digits at 0%, 80%, 100% and 150%. The screen-off test samples AudioTrack progress every five seconds during three-way Worlds and number palaces, validates history, and exercises standalone Sentience and media keys. A separate foreground service in the test APK plays a quiet test tone with media focus. The test starts each player first in turn and checks that both playback clocks advance while locked. It cannot evaluate sound quality or device-specific power management.
 
 For a device check, use headphones and the intended cadence and palace durations. Run past the previous interruption point with the phone locked, pause and resume using headset controls, then compare the displayed trial counts with what you heard. Repeat with standalone Sentience, including a scored answer from the headset.
 
-## Android 1.2
+## Android 1.3
 
-The application ID is `life.poi.worlds`, version code 3. This release uses APK signature schemes v2 and v3. Its only permissions are the CPU wake lock, foreground service and media playback foreground service.
+The application ID is `life.poi.worlds`, version code 4. This release uses APK signature schemes v2 and v3. Its only permissions are the CPU wake lock, foreground service and media playback foreground service.
 
 | SHA-256 | Digest |
 | --- | --- |
 | Signing certificate | `147cdff091de0fb8705939e2a21344bbf513358d0f62d882e20b913acc85cc79` |
-| Cross-domain-Worlds.apk | `e45b0de34d197c9144d133791f7c2aa7af2293d799bad3c57ed6dc47b66167c1` |
+| Cross-domain-Worlds.apk | `dba9fa220f6e41ff62eb4a446d4391b5e0515edc5c6a407fabc8fb0e62c80a7c` |

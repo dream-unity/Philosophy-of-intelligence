@@ -138,10 +138,19 @@ public final class PcmQueue {
     }
 
     /** Returns the number of interleaved stereo frames available, without consuming them. */
-    public synchronized int mix(long start, short[] output, int frames, float volume) {
+    public int mix(long start, short[] output, int frames, float volume) {
+        return mix(start, output, frames, volume, 1);
+    }
+
+    public synchronized int mix(long start, short[] output, int frames, float volume, float master) {
         if (start < 0 || frames < 0 || frames > output.length / 2 ||
+                !Float.isFinite(master) || master < 0 || master > 2 ||
                 !Float.isFinite(volume) || volume < 0) throw new IllegalArgumentException("Invalid mix");
         if (start < discarded || start >= through) return 0;
+        // Same curves as speech.js. Limited cues include the guide and
+        // all number lanes. Stereo premises reserve their own clean headroom.
+        double boosted = master <= 1 ? master : Math.pow(10, master - 1);
+        double stereo = master <= 1 ? master : 1 + .36 * (master - 1);
         int available = (int) Math.min(frames, through - start);
         int offset = 0;
         while (offset < available) {
@@ -152,7 +161,7 @@ public final class PcmQueue {
                 Cue cue = cues.get(i);
                 if (cue.start >= until) break;
                 if (cue.word == null || cue.end <= from) continue;
-                addSamples(cue, from, until);
+                addSamples(cue, from, until, cue.gain * (cue.limit ? boosted : stereo));
             }
             for (int i = 0; i < 2 * count; i += 2) {
                 double left = scratch[i] * volume, right = scratch[i + 1] * volume;
@@ -171,7 +180,7 @@ public final class PcmQueue {
         return available;
     }
 
-    private void addSamples(Cue cue, long from, long until) {
+    private void addSamples(Cue cue, long from, long until, double gain) {
         Word word = cue.word;
         short[] pcm = word.pcm;
         long stop = Math.min(cue.end, until);
@@ -180,7 +189,7 @@ public final class PcmQueue {
             double phase = (f - cue.start) * (double) word.hz / RATE;
             int index = Math.min(pcm.length - 1, (int) phase);
             int next = Math.min(pcm.length - 1, index + 1);
-            double value = (pcm[index] + (pcm[next] - pcm[index]) * (phase - index)) * cue.gain;
+            double value = (pcm[index] + (pcm[next] - pcm[index]) * (phase - index)) * gain;
             if (cue.limit && Math.abs(value) > .8 * 32768) {
                 double soft = .8 + .18 * Math.tanh((Math.abs(value) / 32768 - .8) / .18);
                 value = Math.copySign(soft * 32768, value);

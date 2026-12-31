@@ -77,7 +77,8 @@ function loadNumbers(){
           el.checked=palacePrefs?.[key]??(key==='stereo'?false:key==='listening'&&!(id in standalone)?true:original.checked);
         }else{
           if(original.options)el.replaceChildren(...Array.from(original.options,o=>new Option(o.text,o.value)));
-          const fallback=trioDefaults[key]??original.value;
+          // Start at full relative level unless the player has already chosen a balance.
+          const fallback=key==='volume'&&!(id in standalone)?'1':trioDefaults[key]??original.value;
           el.value=palacePrefs?.[key]??fallback;
           if(!el.value||!el.validity.valid)el.value=fallback;
         }
@@ -110,6 +111,7 @@ function refreshNumbers(){
   $('pal-speak').disabled=listening||stereo;
   if(listening||stereo)$('pal-speak').checked=true;
   const spoken=$('pal-speak').checked;
+  if(!run&&$('voice').value==='off')$('master').hidden=!spoken;
   $('pal-pace').hidden=$('pal-seconds').disabled=!listening;
   $('pal-window').hidden=$('pal-response').disabled=listening;
   for(const k of ['keyboard','haptic'])$('pal-'+k).disabled=listening;
@@ -151,8 +153,9 @@ async function previewNumbers(solo,single=false){
   silence();
   if(stop||!numberKit||run)return;
   const token=generation,s=numberKit.game.normaliseSettings(readNumbers());
-  previewing=true;$('pal-test').textContent='Stop test';
   const status=$('pal-test-status');
+  if(!+$('volume').value){status.textContent='Unmute master volume to hear the numbers.';return}
+  previewing=true;$('pal-test').textContent='Stop test';
   previewLane=s.solo=solo;
   if(single)s.count=1;
   const digits=numberKit.audio.sampleDigits(s);
@@ -303,9 +306,11 @@ function volume(){
   player.setPremiseVolume(v/100);
   if(run){
     run.config.volume=v;
-    // Give immediate feedback while dragging. Rebuild with independent
-    // premise, prefix and palace levels only on the committed change.
-    if(run.live?.output&&run.phase==='listen')run.live.output.setLevel(v/Math.max(1,run.live.level));
+    // The APK mixes at playback time, even for numbers queued many rounds ahead.
+    // Encoded browser audio can only be attenuated until the next re-encode.
+    const output=run.live?.output;
+    if(output?.setMaster)output.setMaster(v/100);
+    else if(output)output.setLevel(v/Math.max(1,run.live.level));
   }
 }
 const demoLines=game.stereoRows(game.headphoneDemo().trial)[0];
@@ -320,7 +325,7 @@ function resetDemo(){
 async function demo(lane){
   silence();
   const token=generation,s=settings();
-  if(!s.volume){$('sound-note').textContent='Raise the premise volume to hear the example.';return}
+  if(!s.volume){$('sound-note').textContent='Raise the master volume to hear the example.';return}
   previewing=true;
   $('sound-note').textContent=lane==null?'All three positions · One premise':game.positions[lane]+' only';
   for(const b of document.querySelectorAll('[data-lane]'))b.classList.toggle('playing',lane==null||+b.dataset.lane===lane);
@@ -432,7 +437,7 @@ function refresh(changed){
   $('guide').disabled=silent&&!s.palaceNumbers;
   $('readKey').disabled=silent;
   $('preview').disabled=silent;
-  $('master').hidden=silent;
+  $('master').hidden=silent&&!s.numbers?.speak;
   $('rate').disabled=$('gap').disabled=$('digits').disabled=silent;
   $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
     (s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
@@ -444,8 +449,8 @@ function refresh(changed){
   $('session-help').textContent=short?'This session may end before Imagi Loci. Allow time for '+trialLabel(size)+' and your palace.':
     'Session time includes speech, thinking and Imagi Loci. A spoken trial finishes before time is called.';
   $('session-help').classList.toggle('alert',!!short);
-  $('volume-help').textContent=s.voice==='device'?'Device speech uses up to 100% volume. Changes apply to the next phrase.':
-    'Above 100% boosts recorded speech. You can adjust this during play.';
+  $('volume-help').textContent=s.voice==='device'?'Device speech changes on the next phrase, up to 100%. Imagi Loci numbers also use the boost above 100%.':
+    'Controls the premises, digits, cue and Imagi Loci numbers. Above 100% boosts recorded speech.';
   if(!changed||['count','directions','stereo'].includes(changed))showExamples(s);
   for(const b of document.querySelectorAll('[data-example]'))b.disabled=silent;
   volume();
@@ -513,9 +518,9 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
   playing();
   const t=entry.trial;
   for(let i=0;i<t.premises.length&&token===generation;i++){
-    if(t.numberPrefixes)await speak(String(t.numberPrefixes[i]),s.rate,s.digits,token);
+    if(t.numberPrefixes)await speak(String(t.numberPrefixes[i]),s.rate,s.digits*s.volume/100,token);
     await speak(core.renderStatement(t.premises[i]),s.premiseRate,s.volume,token);
-    if(t.numberSuffixes)await speak(String(t.numberSuffixes[i]),s.rate,s.digits,token);
+    if(t.numberSuffixes)await speak(String(t.numberSuffixes[i]),s.rate,s.digits*s.volume/100,token);
     if(i<t.premises.length-1&&s.gap)await new Promise(resolve=>setTimeout(resolve,s.gap*1000));
   }
 }
@@ -527,8 +532,8 @@ async function preview(index){
   if(s.voice==='off')return;
   previewing=true;$('preview').textContent='Cancel test';$('feedback').textContent='Preparing audio…';
   try{
-    if(!s.volume&&(!(s.prefix||s.suffix)||!s.digits||index!=null)){
-      $('feedback').textContent='Audio is muted. Raise the premise volume to hear the recording.';return;
+    if(!s.volume){
+      $('feedback').textContent='Audio is muted. Raise the master volume to hear the recording.';return;
     }
     const entry=index==null?game.audioSample(s):game.example(index,s.count,s.directions,s.stereo);
     if(index!=null)s.readKey=false;
@@ -1454,7 +1459,7 @@ function start(flowOnly=false){
   }
   $('live-tempo').append($('premise-tempo'));
   $('live').append($('master'));
-  $('master').hidden=s.voice==='off';
+  $('master').hidden=s.voice==='off'&&!s.numbers?.speak;
   $('setup').hidden=$('done').hidden=true;$('playing').hidden=false;
   clock=setInterval(tick,100);
   newRound();
@@ -1510,7 +1515,7 @@ $('app').addEventListener('input',e=>{
 });
 $('options').addEventListener('change',save);
 function commitVolume(){
-  if(run?.live?.output&&run.config.volume!==run.live.level)run.controls.rejoin();
+  if(run?.live?.output&&!run.live.output.setMaster&&run.config.volume!==run.live.level)run.controls.rejoin();
 }
 $('volume').addEventListener('change',commitVolume);
 $('mute').onclick=()=>{$('volume').value=+$('volume').value?0:lastVolume;volume();commitVolume();save()};

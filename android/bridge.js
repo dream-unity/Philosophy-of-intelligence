@@ -172,6 +172,7 @@
       return {
         native:true,push,commit,close,time,buffered:()=>sent/RATE,
         check(){time()},
+        setMaster(value){if(!closed&&!failed)android.master(token,Math.min(2,Math.max(0,value)))},
         setLevel(value){if(!closed&&!failed)android.level(token,level(value))},
         get running(){return sent>0&&!closed&&!failed},
         get backpressured(){
