@@ -231,7 +231,7 @@ function settings(){
     s[id]=typeof fallback==='boolean'?el.checked:typeof fallback==='number'?
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
-  if(s.pentagon)Object.assign(s,{count:1,directions:4,stereo:false});
+  if(s.pentagon)Object.assign(s,{count:1,directions:16,stereo:false});
   s.premiseRate=premiseSpeeds[modeFor(s.stereo)];
   if(s.stereo)s.voice='recorded';
   if(s.palaceNumbers&&numberKit)s.numbers=numberKit.game.normaliseSettings(readNumbers());
@@ -485,7 +485,9 @@ function refresh(changed){
   $('gap').disabled=silent||s.pentagon;
   $('rate').disabled=$('digits').disabled=silent;
   $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
-    (s.pentagon?'Use the shared letter. Name the earlier first letter’s direction from the current first letter. Both axes must be certain for a match.':
+    (s.pentagon?'Use the shared letter. Both axes must be certain for a match.'+
+      (pentagon.restart(s.n,size,5)?' At trial 6 of each round, start fresh. '+(silent?'':s.voice==='recorded'?'Listen for two short tones. ':'Listen for “New block”. '):' ')+
+      (s.probability===50?'At 50%, the directions alone give no advantage.':'Your chosen match rate changes the odds of guessing correctly.'):
       s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
       (s.count>1?'Reorder whole trios only. ':'')+'The match percentage applies once per trial.':s.count===1?'A single link tests the compass axis.':'Use the same letter mapping for all '+s.count+' links. A near miss changes one link.');
   $('timing').textContent=manual?'Choose Next trial when you are ready.':s.interval===0?
@@ -564,6 +566,8 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
   playing();
   const t=entry.trial;
   if(t.pentagon){
+    if(t.reseed)await speak('New block.',s.rate,s.volume,token);
+    if(token!==generation)return;
     if(t.numberPrefixes)await speak(String(t.numberPrefixes[0]),s.rate,s.digits*s.volume/100,token);
     if(token===generation)await speak(pentagon.render(t),s.premiseRate,s.volume,token);
     if(t.numberSuffixes&&token===generation)await speak(String(t.numberSuffixes[0]),s.rate,s.digits*s.volume/100,token);
@@ -625,15 +629,27 @@ function ringCard(t){
 }
 function pentagonReview(r){
   const describe=(a,b,d)=>escape(a)+' is '+escape(pentagon.name(d))+(d.length===1?' only':'')+' relative to '+escape(b);
-  const axis=(path,label,positive,negative)=>{
-    if(path.length)return '<p class="small">'+(r.direction.includes(positive[0])?positive:negative)+' · '+escape(path.join(' → '))+'</p>';
-    const both=r.earlierDirection.length===2&&r.currentDirection.length===2;
-    return '<p class="small">'+label+' is unresolved. '+(both?'Both first letters are on the same side of '+escape(r.bridge)+' on this axis.':
-      'One ring leaves its first letter’s order relative to '+escape(r.bridge)+' open on this axis.')+'</p>';
-  };
-  return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+describe(r.from,r.to,r.direction)+'.</p>'+
-    '<p>Shared letter <strong>'+escape(r.bridge)+'</strong>. '+describe(r.from,r.bridge,r.earlierDirection)+'. '+describe(r.to,r.bridge,r.currentDirection)+'.</p>'+
-    axis(r.vertical,'North–south','North','South')+axis(r.horizontal,'East–west','East','West');
+  // Old saved reviews used independent rankings. Keep their original paths.
+  if(!r.deductions){
+    return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+describe(r.from,r.to,r.direction)+'.</p>'+
+      '<p>Shared letter '+escape(r.bridge)+'</p>'+
+      [r.vertical,r.horizontal].map((p,i)=>'<p class="small">'+(i?'East–west':'North–south')+' · '+
+         (p.length?escape(p.join(' → ')):'unresolved')+'</p>').join('');
+  }
+  const bounds=['N > 0','N > −E','E > 0','E > N','N < 0','N < −E','E < 0','N > E'];
+  const detail=r.deductions.map(({paths,conclusion},i)=>{
+    const lines=paths.map(p=>{
+      const rules=bounds.filter((_,j)=>p.bits&(1<<j));
+      return '<div class="ring-proof">'+escape(p.letters.join(' → '))+'<b>'+
+        escape(rules.join(' · ')||'No fixed order')+'</b></div>';
+    }).join('');
+    return '<div class="ring-reason"><b>'+describe(i?r.to:r.from,r.bridge,conclusion)+'</b>'+lines+'</div>';
+  }).join('');
+  const answer=describe(r.from,r.to,r.direction);
+  const refinement=r.precise!==r.direction?' More precisely, '+escape(pentagon.name(r.precise))+'.':'';
+  const unresolved=r.match?'':(' '+('NS'.includes(r.direction)?'East–west':'North–south')+' remains open.');
+  return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+answer+'.'+refinement+unresolved+'</p>'+
+    '<p>Shared letter <strong>'+escape(r.bridge)+'</strong>. N and E show signed changes along each route.</p>'+detail;
 }
 function logicReview(r){
   if(r.pentagon)return pentagonReview(r);
@@ -660,7 +676,7 @@ function review(results){
     (r.mapping?'<p>'+escape(r.mapping)+'</p>':'')+(r.notes?'<p>'+escape(r.notes)+'</p>':'')+
     (r.against?'<details><summary>Compare with trial '+r.against+'</summary><p>'+reviewLines(r.earlier,r.stereo)+'</p>'+
     logicReview(r)+
-    ['Before','After'].map(l=>r[l]?'<p>'+l+' · '+escape(r[l])+'</p>':'').join('')+'</details>':'<p class="small">Warm-up</p>')+'</div>').join('');
+    ['Before','After'].map(l=>r[l]?'<p>'+l+' · '+escape(r[l])+'</p>':'').join('')+'</details>':'<p class="small">'+(r.reseed?'New block · Warm-up':'Warm-up')+'</p>')+'</div>').join('');
 }
 function mappingForm(entry){
   const fields=entry.trial.letters.map(l=>'<label><span>World '+l+'</span><input data-world="'+l+'" maxlength="64" value="'+escape(entry.worlds[l])+'" placeholder="Imagine a setting"></label>');
@@ -800,6 +816,7 @@ function render(){
       'Where is the earlier first letter relative to this one?':s.stereo?
       (s.count===1?'Compare all three positions.':'Keep each trio together and use one letter mapping.'):'Keep one letter mapping for the whole pattern.'):
       !s.carry&&size<=s.n?'Warm-up · This round ends before the first comparison.':
+      entry.trial.reseed?'New block · Hold trial '+position()+'. Compare the next trial with this one.':
       'Warm-up · Hold this pattern. Your first comparison is trial '+((s.carry?0:rounds*size)+s.n+1)+'.';
     const key=Object.entries(entry.worlds).filter(([,w])=>w).map(([l,w])=>l+' — '+escape(w)).join(' · ');
     body='<div class="challenge-card">'+(hidden?'<p class="challenge-core">Imagine the connections.</p>':

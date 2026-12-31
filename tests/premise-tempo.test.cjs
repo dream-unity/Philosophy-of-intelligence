@@ -204,3 +204,74 @@ test('Pentagon plays one ten-word ring in preview and on the live voice clock',a
     assert.equal(length,preview.buffer.length);
   }
 });
+
+test('Pentagon isolates all 16 compass words in both playback paths without changing trio phrases',async t=>{
+  for(const worker of [true,false]){
+    const {env,speech,player,cast,cues}=setup(t,worker);
+    const settings={premiseRate:1,stereo:false,premiseVolume:1};
+    player.beginPlayback({streaming:true,requiresStereo:false,paused:()=>false});
+    const {sampler}=player.openMedia(settings,()=>{},()=>assert.fail());
+    const seen=new Set();
+    // Sequence the real recordings independently of which rings a game draws.
+    for(const codes of ['N NE NNE ENE SW','E SE ESE SSE NW','S SW SSW WSW NE','W NW WNW NNW SE']){
+      const letters=[...'KYNFL'];
+      const premises=codes.split(' ').map((relation,i)=>({subject:letters[i],relation,object:letters[(i+1)%5]}));
+      const trial={pentagon:true,letters,premises};
+      speech.preload(trial,settings);
+      const preview=await player.prepareTrial(trial,settings);
+      const names=env.__relationalPremiseCore.DIRECTIONS;
+      assert.equal(preview.segments[0].text,premises.map(p=>p.subject+' '+names.find(d=>d.code===p.relation).name).join(' ')+'.');
+      const live=await sampler.trial(trial);
+      cues.length=0;sampler.schedule(live,0);
+      assert.equal(cues.length,10);
+      for(const [i,{relation}] of premises.entries()){
+        seen.add(relation);
+        const [,pcm,hz,at]=cues[2*i+1];
+        const start=Math.round(at*hz);
+        assert.deepEqual(pcm,preview.buffer.getChannelData(0).subarray(start,start+pcm.length));
+        assert.ok(pcm.length<Buffer.from(cast[0]['d'+relation],'base64').length/2,relation+' still includes the surrounding phrase');
+        assert.ok(pcm.subarray(0,662).every(x=>x===0)&&pcm.subarray(-1544).every(x=>x===0));
+        assert.ok(pcm.every(Number.isFinite)&&pcm.some(x=>Math.abs(x)>.05));
+      }
+    }
+    assert.deepEqual([...seen].sort(),[...speech.DIRECTIONS].sort());
+    const trio=env.DaVinci.headphoneDemo().trial;
+    assert.equal((await player.prepareTrial(trio,{stereo:true})).buffer.length,Math.max(...frames(cast,trio,0,1)));
+  }
+});
+
+test('Pentagon fresh memory cue precedes digits on the Worlds master with no extra trial or tempo scaling',async t=>{
+  for(const native of [true,false]){
+    const {env,player,cues}=setup(t,native);
+    const master=[];
+    if(native)env.WorldsLive.open=()=>({time:()=>0,push:(...args)=>cues.push(args),close(){},setMaster:n=>master.push(n)});
+    const config={premiseRate:native?.5:1.8,premiseVolume:.5,volume:.25,stereo:false};
+    const base={...env.Pentagon.example(0),numberPrefixes:[2],numberSuffixes:[3],reseed:false};
+    const reset={...base,reseed:true};
+    const original=await player.prepareTrial(base,config);
+    const preview=await player.prepareTrial(reset,config);
+    const n=Math.round(.30*HZ);
+    assert.equal(preview.markers.length,1);
+    assert.deepEqual(Array.from(preview.segments,s=>s.type),['cue','number','statement','number']);
+    assert.deepEqual(preview.buffer.getChannelData(0).subarray(n),original.buffer.getChannelData(0));
+    assert.ok(preview.numberBuffer.getChannelData(0).subarray(0,n).every(x=>x===0));
+    player.beginPlayback({streaming:true,requiresStereo:false,paused:()=>false});
+    const {sampler}=player.openMedia(config,()=>{},()=>assert.fail());
+    const prepared=await sampler.trial(reset);
+    sampler.schedule(prepared,0);
+    assert.equal(cues.length,13);
+    const [,pcm,hz,at,gain,lane]=cues[0];
+    assert.equal(hz,HZ);assert.equal(at,0);assert.equal(lane,1);
+    assert.equal(gain,native?1:.5);
+    assert.equal(gain,cues[2][4]);assert.equal(cues[1][3],.30);
+    assert.deepEqual(master,native?[.5]:[]);
+    assert.deepEqual(pcm,preview.premiseBuffer.getChannelData(0).subarray(0,n));
+    const width=Math.round(.06*HZ),second=Math.round(.12*HZ);
+    assert.ok(pcm.some(x=>Math.abs(x)>.10)&&pcm.every(x=>Math.abs(x)<=.121));
+    assert.deepEqual(pcm.subarray(0,width),pcm.subarray(second,second+width));
+    assert.ok(pcm.subarray(width,second).every(x=>x===0)&&pcm.subarray(second+width).every(x=>x===0));
+    assert.equal(Math.round(prepared.duration*HZ),preview.buffer.length);
+    const next=await sampler.trial(base);
+    assert.equal(next.parts.length,12);
+  }
+});

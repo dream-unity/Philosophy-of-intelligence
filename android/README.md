@@ -18,9 +18,19 @@ The APK and each browser edition have separate settings and history. An explicit
 
 Tick **Pentagon Advanced** near Start session. It starts at 1-back with ten trials and a 50% chance of a match per comparison. Set your own N, trial count or match rate. Untick to return to the previous settings. The mode uses one premise with one voice, or text only. Imagi Loci keeps its separate headphone settings.
 
-Each of the five directions compares the letter just spoken with the next letter. The last compares the fifth with the first. Use two consistent rankings for the two components of each diagonal. Imagine worlds as fast or slow and bright or dim, for example. Ignore distances.
+Each trial has five letters and five direction words. Follow each letter to the next, closing the last link back to the first. Use two comparable scales, such as speed and brightness on a 0–100 scale. North means faster, leaving brightness open. Northeast means faster and brighter. North-northeast means the speed gain is larger, and east-northeast means the brightness gain is larger. Reverse both signs when tracing a link backwards.
 
-Compare only the two trials N places apart. Use their single shared letter to work out where the **earlier first letter** stands relative to the **current first letter**. Answer mentally. If you can deduce both rankings, name the diagonal for a match. Otherwise say “no match” and name the one certain direction. Open the review to see both paths and any unresolved axis. A match requires all ten links. The ordinary Worlds matching rule stays available when the checkbox is off.
+Every premise mixes cardinal, diagonal and intermediate directions. Rounds of at least ten cover all 16 directions. At 1-back this needs a fresh start at trial 6. Two short tones in the recorded voice mode, or “New block” in device speech, mark this extra warm-up. Compare trial 7 with trial 6. The default ten trials have eight comparisons. Shorter rounds and higher N run without a mid-round reset. Carry continues across a palace when enabled.
+
+Use the shared letter to compare the **earlier first letter** with the **current first letter**. Deduce both scales for a match, and name the diagonal. For a near miss, name the only certain direction. The review shows both routes to the shared letter and the signed changes N and E along each route.
+
+### How the direction control works
+
+The planner selects directions independently of each match draw. Every ordered pair in its catalogue supports both answers. Moving the common letter between interior slots changes the proof while leaving the directions unchanged. A second schedule matches the word types at each position and reverses the choice of slots. The entry is scored from the displayed evidence. At the default 50%, direction words alone have a 50% optimal expected decision rate. At other settings the best direction-only strategy is to predict the more frequent answer. A short session can have any proportion of actual matches.
+
+For 1-back, all ten links and every intermediate distinction being essential restricts a continuous chain of potential matches to one pair of opposite quadrants. Each pair permits only four of the eight intermediate words. The second block uses the complementary family. Higher N can interleave families from the beginning.
+
+Run `node --test tests/pentagon.test.cjs` for a separate verifier that combines feasible angular sectors, tests each link deletion and each intermediate downgrade, checks for incidental diagonals on misses, and balances complete direction sequences against their opposite answers.
 
 ## Building
 
@@ -48,11 +58,11 @@ The test build uses a throwaway signing identity. The separate instrumentation A
 
 For a device check, use headphones and the intended cadence and palace durations. Run past the previous interruption point with the phone locked, pause and resume using headset controls, then compare the displayed trial counts with what you heard. Repeat with standalone Sentience, including a scored answer from the headset.
 
-## Android 1.4
+## Android 1.5
 
-The application ID is `life.poi.worlds`, version code 5. This release uses APK signature schemes v2 and v3. Its only permissions are the CPU wake lock, foreground service and media playback foreground service.
+The application ID is `life.poi.worlds`, version code 6. This release uses APK signature schemes v2 and v3. Its only permissions are the CPU wake lock, foreground service and media playback foreground service.
 
 | SHA-256 | Digest |
 | --- | --- |
 | Signing certificate | `147cdff091de0fb8705939e2a21344bbf513358d0f62d882e20b913acc85cc79` |
-| Cross-domain-Worlds.apk | `86891301114f7a7c94d16cdce8e25e253dbb776a5abb7bc4f262101eff32a0c4` |
+| Cross-domain-Worlds.apk | `5967addac8a66bec096b4f6c0485b755b8c88ca45e3e0301ff83e3c46acea2af` |

@@ -98,8 +98,10 @@ public final class Smoke extends Instrumentation {
         waitFor(5000, () -> yes("!$('done').hidden") && !running());
         js("const log=JSON.parse(localStorage.getItem('poi.emergent-imagination.cross.v1')).log[0];"
                 + "if(!log.pentagon || log.n!==1 || log.total<2 || log.stereo"
-                + " || !log.recent.slice(1).every(r=>r.match && r.direction.length===2"
-                + " && r.vertical.length+r.horizontal.length===12)) throw Error('Invalid Pentagon history');"
+                + " || log.directions!==16 || !log.recent.slice(1).every(r=>r.reseed ? r.match===undefined :"
+                + " r.match && r.direction.length===2 && r.deductions.length===2"
+                + " && r.deductions.every(d=>d.paths.reduce((n,p)=>n+p.letters.length-1,0)===5)))"
+                + " throw Error('Invalid Pentagon history');"
                 + "d.querySelector('#done [data-do=back]').click()");
         waitFor(5000, () -> yes("!$('setup').hidden && !history.state?.crossPlaying"));
         js("set('premise-rate',1); $('pentagon').click();"
