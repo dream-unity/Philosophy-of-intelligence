@@ -431,6 +431,19 @@ body.cross{--edge-trio:#41616e;--tone-trio:var(--accent);--paper-trio:#0e2030;--
   #app .tempo-picks button{font-size:13px}
   #live-tempo #premise-tempo{padding:9px 10px}
 }
+/* One mode switch. Its size and focus behaviour match the other options. */
+#app #pentagon-option{padding:14px 16px;gap:14px;background:#0d1d2b;border:1px solid #37525f;border-radius:15px}
+#pentagon-option:has(input:checked){background:linear-gradient(125deg,#0b2830,#101c30)!important;border-color:var(--accent)!important}
+#pentagon-option strong{font-size:15px;letter-spacing:.01em}
+#pentagon-option input{margin:0}
+#pentagon-format{grid-column:2/-1;align-self:end;padding:10px 0}
+#pentagon-examples section{margin:14px 0;padding:0 0 4px 14px;border-left:2px solid var(--edge)}
+#pentagon-examples section p{margin:5px 0 10px}
+#pentagon-examples details{margin-top:10px}
+#trial .ring-words{display:flex;flex-wrap:wrap;justify-content:center;gap:.2em .64em;line-height:1.4}
+#trial .ring-words span{white-space:nowrap;margin:0}
+#trial .ring-words b{color:var(--accent);font-weight:500}
+@media(max-width:480px){#app #pentagon-option{padding:12px}#pentagon-format{grid-column:1/-1;padding:0}}
 
 pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 
@@ -467,7 +480,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
   <section id="setup">
     <nav class="session-nav"><a class="back-link" href="https://www.philosophyofintelligence.life/emergent-imagination/">‹ All worlds online</a><span class="overline">Da Vinci method</span></nav>
     <h1>Cross-domain <em>Worlds</em></h1>
-    <p class="lead">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
+    <p class="lead" id="intro">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
     <a id="open-training" href="#sentience" aria-labelledby="sentience-label" aria-describedby="sentience-description">
       <svg class="number-icon" viewBox="0 0 42 42" stroke-width="1.8" aria-hidden="true">
         <rect x="1" y="1" width="40" height="40" rx="11" fill="#ffffff12" stroke="#99d9ff80"/>
@@ -480,13 +493,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
     <form id="options" class="panel stack">
       <div class="quick-start"><span id="short" class="small"></span><button class="primary" type="submit">Start session</button></div>
       <button id="quick-flow" type="button" hidden>Play continuously · skip the thinking pause</button>
-      <div class="grid3">
+      <label class="check-row" id="pentagon-option" for="pentagon">
+        <span><strong>Pentagon Advanced</strong>
+          <small>One voice, five worlds. Use their shared letter to infer a diagonal across two trials.</small>
+        </span>
+        <input id="pentagon" type="checkbox" aria-controls="pattern-options how">
+      </label>
+      <div class="grid3" id="pattern-options">
         <div class="field"><label for="n">N-back level</label><select id="n"></select></div>
-        <div class="field"><label for="count">Premises per trial</label><select id="count"></select></div>
-        <div class="field"><label for="directions">Directions</label><select id="directions"><option value="4">4 · N, E, S, W</option><option value="8">8 · Diagonals</option><option value="16">16 · Full compass</option></select></div>
+        <div class="field" id="count-option"><label for="count">Premises per trial</label><select id="count"></select></div>
+        <div class="field" id="directions-option"><label for="directions">Directions</label><select id="directions"><option value="4">4 · N, E, S, W</option><option value="8">8 · Diagonals</option><option value="16">16 · Full compass</option></select></div>
+        <div id="pentagon-format" class="small" hidden>One closed premise per trial · Five letters and five diagonals</div>
       </div>
       <div id="headphone-box">
-        <label for="stereo" class="check-row">
+        <label for="stereo" class="check-row" id="stereo-option">
           <span><strong>Three-way headphone mode</strong>
             <small>Three voices speak at the same time, one on the left, one in the centre and one on the right. Together they count as one premise.</small>
           </span>
@@ -547,6 +567,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
       <p class="small" id="rule"></p>
       <details class="instructions" id="how">
         <summary>How to play <span id="example-count"></span></summary>
+        <div id="pentagon-how" hidden>
+          <ol class="method">
+            <li><strong>Close the loop.</strong> Each direction describes the letter just before it relative to the next one. The last direction links the fifth letter back to the first.</li>
+            <li><strong>Use two rankings.</strong> Imagine different worlds on two scales. North could mean faster and east could mean brighter. Northeast means both. Keep the scales and the shared world consistent across the two trials. Distances do not matter.</li>
+            <li><strong>Find the shared letter.</strong> Trace both first letters back to it, once for each scale. Use only the trial N places back and the current one.</li>
+            <li><strong>Answer in your mind.</strong> Where is the earlier first letter relative to the current first letter? Name the diagonal for a match. If only one axis follows, answer “no match” and name that direction. Check the reasoning in your review.</li>
+          </ol>
+          <h3>Can two letters change the answer?</h3>
+          <p class="small">Compare each version with the same earlier trial. Only N and H change places.</p>
+          <div id="pentagon-examples"></div>
+        </div>
+        <div id="standard-how">
         <ol class="method">
           <li><strong>Give each letter a world.</strong> Choose vivid settings from distant fields. Keep the same world for every use of that letter within this trial.</li>
           <li><strong>Invent a meaning for each direction.</strong> In “B is north of C”, imagine B lending a pattern to C. Then “C is south of B” means C borrows that pattern. You choose the meanings afresh each trial. Keep opposites consistent within that trial. A diagonal can blend two ideas, with north-northeast leaning more towards north.</li>
@@ -558,6 +590,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
         <h3>Ten ways to build a world</h3>
         <p class="small">These are possible interpretations. Invent others as you play.</p>
         <div id="examples"></div>
+        </div>
       </details>
       <h3>Timing</h3>
       <div class="grid2">
@@ -629,7 +662,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
         <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select><strong class="small" id="recorded-label" hidden>Three headphone voices</strong></div>
         <div class="field"><label for="guide">Imagi Loci cue</label><select id="guide"><option value="heart">Heart · American English</option><option value="emma">Emma · British English</option><option value="device">Device voice</option><option value="off">Silent</option></select></div>
         <div class="field"><label for="rate">Digit and cue speed</label><select id="rate"></select><small>Applies to optional digits, spoken letter keys and the Imagi Loci cue.</small></div>
-        <div class="field"><label for="gap">Pause between premises</label><select id="gap"></select></div>
+        <div class="field" id="gap-option"><label for="gap">Pause between premises</label><select id="gap"></select></div>
       </div>
       <div id="master">
         <label for="volume">Master volume <output id="percent" for="volume"></output></label>
@@ -11066,8 +11099,8 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
 </script>
 <script>
 'use strict';
-// Single-voice trials use the original full-sentence library. Headphone
-// trials use separate recorded words and phrases from three speakers.
+// Classic single-voice trials use the original full-sentence library.
+// Pentagon and headphone trials use readings from the recorded cast.
 (function exposeRelationalSpeech(root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -11103,7 +11136,8 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
   }
   function preload(trial,settings){
     if(trial.tracks&&settings)castRows(trial,normaliseSettings(settings),SAMPLE_RATE,true).catch(()=>{});
-    if(!trial.tracks)for(const p of trial.premises){
+    if(trial.pentagon&&settings)pentagonReadings(pentagonKeys(trial),normaliseSettings(settings),SAMPLE_RATE,true).catch(()=>{});
+    if(!trial.tracks&&!trial.pentagon)for(const p of trial.premises){
       const key=p.subject+'|'+p.relation+'|'+p.object;
       if(!window.EI_AUDIO_TEST?.[key])readFile(locationFor(key)[0],'low').catch(()=>{});
     }
@@ -11328,7 +11362,7 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
   }
   async function combine(parts, settings, decoderContext) {
     const config = normaliseSettings(settings), context = decoderFor(decoderContext);
-    const processed = await Promise.all(parts.map(part => processedClip(part, config, context)));
+    const processed = await Promise.all(parts.map(part => part.clip || processedClip(part, config, context)));
     const sampleRate = processed[0].sampleRate;
     if (processed.some(clip => clip.sampleRate !== sampleRate)) throw new Error('Relational recordings decoded at inconsistent sample rates. Tap Resume to retry.');
     const clips = parts.map((part, i) => ({ ...part, ...processed[i], gapSamples: Math.round(part.gapAfter * sampleRate) }));
@@ -11350,16 +11384,18 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
       rate: config.rate, premiseRate: config.premiseRate, volume: config.volume, markers, segments };
   }
   async function buildTrialSequence(trial, settings = {}, decoderContext) {
-    if (!trial || !Array.isArray(trial.premises) || trial.premises.length < 1 || trial.premises.length > 3) throw new Error('A relational trial needs one to three premises.');
+    if (!trial || !Array.isArray(trial.premises) || (!trial.pentagon && (trial.premises.length < 1 || trial.premises.length > 3))) throw new Error('A relational trial needs one to three premises.');
+    const statements = trial.pentagon ? [trial.premises] : trial.premises;
     const config = normaliseSettings(settings), hasPrefixes = Object.hasOwn(trial, 'numberPrefixes'), hasSuffixes = Object.hasOwn(trial, 'numberSuffixes');
     for (const [field, label] of [['numberPrefixes', 'prefixes'], ['numberSuffixes', 'suffixes']]) {
-      if (Object.hasOwn(trial, field) && (!Array.isArray(trial[field]) || trial[field].length !== trial.premises.length ||
+      if (Object.hasOwn(trial, field) && (!Array.isArray(trial[field]) || trial[field].length !== statements.length ||
         !Array.from(trial[field]).every(digit => Number.isInteger(digit) && digit >= 1 && digit <= 9))) throw new Error(`Number ${label} must contain one digit from 1 to 9 for each premise.`);
     }
     const parts = [];
-    trial.premises.forEach((statement, index) => {
-      const gapAfter = index < trial.premises.length - 1 ? config.gap : 0;
-      const spoken = statementPart(statement, index, hasSuffixes ? 0 : gapAfter);
+    const ring = trial.pentagon ? await pentagonPart(trial,config,decoderFor(decoderContext).sampleRate) : null;
+    statements.forEach((statement, index) => {
+      const gapAfter = index < statements.length - 1 ? config.gap : 0;
+      const spoken = ring || statementPart(statement, index, hasSuffixes ? 0 : gapAfter);
       if (hasPrefixes) parts.push({ type: 'number', key: trial.numberPrefixes[index], text: String(trial.numberPrefixes[index]), statementIndex: index, statement, gapAfter: 0 });
       parts.push(spoken);
       if (hasSuffixes) parts.push({ type: 'number', key: trial.numberSuffixes[index], text: String(trial.numberSuffixes[index]), statementIndex: index, statement, gapAfter });
@@ -11398,10 +11434,22 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
       let input;
       if(item.rate===rate&&item.hz===22050)input=item.output; // warmed before the device opened
       else{
-        const raw=atob(item.encoded), pcm=new Float32Array(raw.length/2);
-        for(let j=0;j<pcm.length;j++){
+        const raw=atob(item.encoded);
+        // Isolate just the compass word in speaker zero's "is ... of"
+        // recordings. Milliseconds at the original 22050 Hz, before any
+        // tempo change. Separate cache keys keep headphone phrases intact.
+        const cut=id.startsWith('P:') && ({NE:[147,874],NW:[150,772],SE:[136,861],SW:[136,830]})[id.slice(3)];
+        const from=cut?Math.round(22.05*cut[0]):0, to=cut?Math.round(22.05*cut[1]):raw.length/2;
+        const lead=cut?662:0, tail=cut?1544:0; // 30 ms within a pair, 70 ms between pairs
+        const pcm=new Float32Array(lead+to-from+tail);
+        for(let j=from;j<to;j++){
           const sample=raw.charCodeAt(2*j)|raw.charCodeAt(2*j+1)<<8;
-          pcm[j]=(sample<<16>>16)/32768;
+          pcm[lead+j-from]=(sample<<16>>16)/32768;
+        }
+        // Five-millisecond fades on both cut edges prevent clicks.
+        if(cut)for(let j=0;j<110;j++){
+          pcm[lead+j]*=j/110;
+          pcm[lead+to-from-1-j]*=j/110;
         }
         input=rate===1?pcm:timeStretch(pcm,22050,rate);
       }
@@ -11522,6 +11570,48 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
       });
     }));
     const request={id:++castSerial,rows,hz,warm,words,rate:config.premiseRate,gains:config.laneGains,solo:trial.soloLane};
+    return submitCast(request,packed);
+  }
+
+  // One closed premise. Keep the final bearing, without repeating the
+  // starting letter or introducing additional speech between the links.
+  function pentagonKeys({letters,premises}){
+    if(letters?.length!==5||new Set(letters).size!==5||premises.length!==5)
+      throw Error('A Pentagon needs five different letters and five directions.');
+    return premises.flatMap((p,i)=>{
+      if(!LETTERS.includes(p.subject)||p.subject!==letters[i]||p.object!==letters[(i+1)%5]||!['NE','NW','SE','SW'].includes(p.relation))
+        throw Error('Invalid Pentagon link.');
+      return ['0:s'+p.subject,'P:d'+p.relation];
+    });
+  }
+  async function pentagonReadings(keys,config,hz,warm=false){
+    if(!window.EI_CAST&&!(await castPending))throw Error('Pentagon voice failed to load. Reload the game.');
+    const packed={};
+    for(const id of keys){
+      const data=window.EI_CAST[0]?.[id.slice(2)];
+      if(!data)throw Error('Pentagon recording unavailable. Reload the game.');
+      packed[id]=data;
+    }
+    return submitCast({id:++castSerial,rows:[[keys]],words:warm?null:Object.keys(packed),
+      hz,rate:config.premiseRate,warm},packed);
+  }
+  async function pentagonPart(trial,config,sampleRate){
+    const ids=pentagonKeys(trial);
+    const words=await pentagonReadings(ids,config,sampleRate);
+    const bank=new Map(words.map(w=>[w.key,w.left]));
+    const size=ids.reduce((sum,id)=>sum+bank.get(id).length,0);
+    const samples=new Float32Array(size);
+    let offset=0;
+    for(const id of ids){
+      const word=bank.get(id);
+      samples.set(word,offset);
+      offset+=word.length;
+    }
+    const text=trial.premises.map(p=>p.subject+' '+compass.find(d=>d.code===p.relation).name).join(' ')+'.';
+    return {type:'statement',key:ids.join('|'),text,statementIndex:0,statement:trial.premises,gapAfter:0,
+      clip:{samples,sampleRate,originalSamples:size,trimmedSamples:size,leadingRemoved:0,trailingRemoved:0}};
+  }
+  function submitCast(request,packed){
     const local=()=>renderLocal({...request,packed});
     startCastWorker();
     if(!castWorker)return local();
@@ -11814,6 +11904,23 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
       async function addNumber(digit){
         const word=await numeral(digit);
         parts.push(voice(word,at,cfg.volume,1,1));at+=word.length/word.hz;
+      }
+      if(t.pentagon){
+        // Queue reusable mono words on the same clock as digits and the
+        // Android background player. Only 24 letters and four bearings.
+        const ids=pentagonKeys(t), missing=ids.filter(id=>!words.has(id));
+        if(missing.length){
+          const clips=await pentagonReadings(missing,cfg,rate);
+          for(const clip of clips)cache(clip.key,clip.left,rate);
+        }
+        if(t.numberPrefixes)await addNumber(t.numberPrefixes[0]);
+        for(const id of ids){
+          const word=words.get(id);
+          parts.push(voice(word,at));
+          at+=word.length/word.hz;
+        }
+        if(t.numberSuffixes)await addNumber(t.numberSuffixes[0]);
+        return {live:true,parts,duration:at};
       }
       const sentences=stereo?null:await Promise.all(t.premises.map(prepareSentence));
       for(let i=0;i<(stereo?rows.length:sentences.length);i++){
@@ -12544,11 +12651,203 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
 
 </script>
 <script>
+// A spoken ring closes from its last world to its first. Each diagonal
+// specifies two strict orders. No distances or point coordinates are used.
+(function(root, factory){
+  if (typeof module !== 'undefined' && module.exports) require('./relations.js');
+  const api = factory(root.__relationalPremiseCore);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Pentagon = api;
+})(typeof window === 'undefined' ? globalThis : window, core => {
+  'use strict';
+  const names = {NE:'northeast', NW:'northwest', SE:'southeast', SW:'southwest',
+    N:'north', S:'south', E:'east', W:'west'};
+  const diagonals = ['NE','NW','SE','SW'];
+  const slots = [2,3]; // Neither lead can be adjacent to the shared world.
+  const pick = (rng, items) => items[Math.floor(rng.next()*items.length)];
+  const word = ([v,h]) => (v>0?'N':v<0?'S':'')+(h>0?'E':h<0?'W':'');
+  const combine = (a,b) => a.map((v,i)=>v*b[i]<0?v:0);
+
+  function ring(letters, codes) {
+    return {pentagon:true, premiseCount:1, directionResolution:4, letters,
+      premises:codes.map((relation,i)=>({subject:letters[i], relation, object:letters[(i+1)%5]}))};
+  }
+  function render(trial) {
+    return trial.premises.map(p=>p.subject+' '+names[p.relation]).join(' ')+'.';
+  }
+  // Follow the actual spoken comparisons in each order. Review never
+  // consults generation flags. A path can go round either side of a ring.
+  function evaluate(before, now) {
+    for (const t of [before,now]) {
+      if (!t.pentagon || t.letters.length!==5 || new Set(t.letters).size!==5 ||
+          t.premises.length!==5 || t.premises.some((p,i)=>!diagonals.includes(p.relation) ||
+          p.subject!==t.letters[i] || p.object!==t.letters[(i+1)%5])) throw Error('Invalid Pentagon.');
+    }
+    const common = before.letters.filter(l=>now.letters.includes(l));
+    const bridge = common[0], from = before.letters[0], to = now.letters[0];
+    if (common.length!==1 || bridge===from || bridge===to) throw Error('Expected one shared non-lead world.');
+    const edges = [...before.premises,...now.premises];
+    const axes = ['N','E'].map((positive,k)=>{
+      const next = new Map();
+      for (const {subject:a,relation,object:b} of edges) {
+        const [high,low] = relation[k]===positive?[a,b]:[b,a];
+        if (!next.has(high)) next.set(high,[]);
+        next.get(high).push(low);
+      }
+      function path(a,b,seen=[]) {
+        if (seen.includes(a)) throw Error('Contradictory Pentagon.');
+        if (a===b) return [b];
+        for (const n of next.get(a)||[]) {
+          const rest = path(n,b,[...seen,a]);
+          if (rest) return [a,...rest];
+        }
+      }
+      // A directed cycle is possible only within a single ring.
+      for (const t of [before,now]) {
+        if (t.premises.every(p=>p.relation[k]===t.premises[0].relation[k])) throw Error('Contradictory Pentagon.');
+      }
+      const sign = a=>path(a,bridge)?1:path(bridge,a)?-1:0;
+      const forward = path(from,to), backward = path(to,from);
+      return {value:forward?1:backward?-1:0, path:forward||backward?.reverse()||[],
+        earlier:sign(from), current:sign(to)};
+    });
+    const direction = word(axes.map(a=>a.value));
+    return {match:direction.length===2, direction, bridge, from, to,
+      earlierDirection:word(axes.map(a=>a.earlier)), currentDirection:word(axes.map(a=>a.current)),
+      vertical:axes[0].path, horizontal:axes[1].path};
+  }
+
+  // For each axis the two simple paths to a pivot run in opposite senses
+  // around the ring. A path proves an order only when every step agrees.
+  function describe(codes,pivot) {
+    const paths=[];
+    const ranks = codes.map((_,i)=>{
+      if (i===pivot) return [0,0];
+      const rotated = codes.slice(i).concat(codes.slice(0,i));
+      const cut = (pivot-i+5)%5;
+      return ['N','E'].map((positive,k)=>{
+        const signs = rotated.map(d=>d[k]===positive?1:-1);
+        const front = signs.slice(0,cut).every(s=>s===signs[0]);
+        const back = signs.slice(cut).every(s=>s===signs[cut]);
+        if (i===0) paths.push(Number(front)-Number(back));
+        return front?signs[0]:back?-signs[cut]:0;
+      });
+    });
+    // Exactly one path per axis, on complementary arcs, makes all five
+    // edges indispensable to the diagonal.
+    return {codes,pivot,lead:ranks[0],ranks,strong:paths[0]*paths[1]===-1};
+  }
+  function miss(a,b) {
+    if (word(combine(a.lead,b.lead)).length!==1) return false;
+    // Reject incidental full diagonals elsewhere between the two worlds.
+    return !a.ranks.some(u=>b.ranks.some(v=>u[0]*v[0]<0 && u[1]*v[1]<0));
+  }
+  let bank;
+  function templates() {
+    if (bank) return bank;
+    const strong=[];
+    for (let n=0;n<1024;n++) {
+      const codes = Array.from({length:5},(_,i)=>diagonals[(n>>(2*i))&3]);
+      if ([0,1].some(k=>codes.every(d=>d[k]===codes[0][k]))) continue;
+      const [a,b] = slots.map(i=>describe(codes,i));
+      a.other=b; b.other=a;
+      for (const option of [a,b]) if (option.strong) strong.push(option);
+    }
+    // Keep only states that can sustain either answer indefinitely, even
+    // with 0% or 100% match probability. No run-time rejection loop.
+    const playable = strong.filter(a=>strong.some(b=>miss(a,b)));
+    const opposed = a=>a.codes[a.pivot-1].split('').every((d,k)=>d!==a.codes[a.pivot][k]);
+    // Even when a pivot lacks a same-side successor, the same ring
+    // remains playable if its other interior slot can serve next time.
+    const extra = strong.filter(b=>!playable.includes(b) && playable.includes(b.other));
+    const byCode = new Map();
+    for (const a of playable) {
+      const id = a.codes.join('');
+      if (!byCode.has(id)) byCode.set(id,[]);
+      byCode.get(id).push(a);
+      // Vary the links adjacent to the bridge on both verdicts. A player
+      // must look beyond those four words to distinguish paired examples.
+      a.special = extra.filter(b=>combine(a.lead,b.lead).every(Boolean) && b.codes.some(d=>!a.codes.includes(d)));
+      a.opposed = opposed(a);
+      a.specialMiss = a.opposed ? playable.map(b=>b.other).filter(b=>b.codes[b.pivot-1]===b.codes[b.pivot] && miss(a,b)) : [];
+      a.reverse = a.codes[a.other.pivot]===a.codes[a.other.pivot-1] ? playable.filter(b=>opposed(b) && b.codes.some(d=>!a.codes.includes(d)) &&
+       (a.other.strong?combine(a.other.lead,b.lead).every(Boolean):miss(a.other,b))) : [];
+      a.hits=[]; a.hard=[]; a.swap=[[],[]]; a.earlierSwap=[];
+      for (const b of playable) {
+        if (miss(a,b)) a.hard.push(b);
+        if (!combine(a.lead,b.lead).every(Boolean)) continue;
+        if (b.codes.some(d=>!a.codes.includes(d))) a.hits.push(b);
+        if (miss(a.other,b)) a.earlierSwap.push(b);
+        if (miss(a,b.other)) a.swap[Number(b.other.lead.every(Boolean))].push(b);
+      }
+      if (a.opposed && (!a.special.length || !a.specialMiss.length)) throw Error('Missing paired Pentagon cases.');
+      if (!a.hits.length || !a.hard.length || a.swap.some(pool=>!pool.length)) {
+        throw Error('Incomplete Pentagon transition table.');
+      }
+    }
+    return bank={playable,byCode};
+  }
+  function letters(rng,excluded=[],shared=null) {
+    const pool = core.LETTERS.filter(l=>!excluded.includes(l));
+    return Array.from({length:5},(_,i)=>i===shared?.pivot?shared.letter:
+      pool.splice(Math.floor(rng.next()*pool.length),1)[0]);
+  }
+  function warmup(rng) {
+    return ring(letters(rng),pick(rng,templates().playable).codes);
+  }
+  function generate(rng,target,match) {
+    const {byCode} = templates();
+    const options = byCode.get(target.premises.map(p=>p.relation).join(''));
+    if (!options) throw Error('Start with a generated Pentagon.');
+    const fresh = options.filter(x=>x.pivot!==target.incoming);
+    const a = pick(rng,fresh.length?fresh:options);
+    let source=a, b;
+    // Half the draws use direct contrasts. When both ends can change,
+    // favour swapping the earlier pivot to balance the two ends overall.
+    if (rng.next()<.5) {
+      // The very same five directions give opposite verdicts when the
+      // two interior worlds trade places. Mix incomplete and same-side lures.
+      // Vary which ring supplies the decisive comparison. The earlier
+      // prompt stays untouched. Only the choice of shared letter changes.
+      if (a.earlierSwap.length && rng.next()<.90) {
+        b = pick(rng,a.earlierSwap);
+        if (!match) source=a.other;
+      } else {
+        b = pick(rng,pick(rng,a.swap));
+        if (!match) b=b.other;
+      }
+    } else {
+      // Two full local proofs can still leave one axis unresolved. These
+      // misses break predictable alternation of the inferred directions.
+      const choices = match?a.hits:a.hard;
+      const flexible = choices.filter(x=>byCode.get(x.codes.join('')).length>1);
+      if (a.reverse.length && a.other.strong===match) {
+        source=a.other;
+        b=pick(rng,a.reverse);
+      } else if (a.opposed) b=pick(rng,match ? a.special : a.specialMiss);
+      else b=pick(rng,flexible.length && rng.next()<.5?flexible:choices);
+    }
+    const bridge = target.letters[source.pivot];
+    const trial = ring(letters(rng,target.letters,{letter:bridge,pivot:b.pivot}),b.codes);
+    trial.incoming=b.pivot;
+    const proof=evaluate(target,trial);
+    if (proof.match!==match || !proof.direction) throw Error('Invalid Pentagon transition.');
+    return trial;
+  }
+  function example(i) {
+    return i===0?ring([...'KYNFL'],['NE','SE','NW','NE','NW']):
+      ring([...(i===1?'PRNHV':'PRHNV')],['NE','NW','SE','NE','NE']);
+  }
+  return Object.freeze({warmup,generate,evaluate,render,example,name:code=>names[code]});
+});
+
+</script>
+<script>
 // The letter worlds are a creative layer. Only compass relationships participate
 // in matching. A letter has one identity everywhere inside a trial.
 (() => {
 'use strict';
-const C=window.__relationalPremiseCore, D=window.__relationalNumberCore;
+const C=window.__relationalPremiseCore, D=window.__relationalNumberCore, P=window.Pentagon;
 const defaults=['an astronomical observatory','a beehive','a courtroom','a dance studio',
   'an electrical grid','a flooded forest','a glassworks','a hospital ward','a jazz club',
   'a kite festival','a lighthouse','a monastery','a newsroom','a printing press',
@@ -12689,10 +12988,17 @@ function headphoneDemo(soloLane){
 function stereoRows(trial) {
   return trial.tracks[0].premises.map((_,i)=>trial.tracks.map(t=>C.renderStatement(t.premises[i])));
 }
+// Keep one shuffled key across linked trials, including carried rounds.
+// The association expires with the trials and never enters saved answers.
+const pentagonKeys=new WeakMap();
 function planRound(config,history=[]) {
   const size=config.trialsPerRound??suggestedTrials(config.n);
   if(!Number.isSafeInteger(size)||size<1)throw new RangeError('Enter a positive whole number of trials.');
-  const memory=config.carry?history.slice(-config.n):[], rng={next:()=>Math.random()};
+  const memory=config.carry&&history.every(t=>!!t.pentagon===!!config.pentagon)?history.slice(-config.n):[];
+  const rng={next:()=>Math.random()};
+  const sharedKey=config.pentagon&&config.mode==='shuffle'?
+    pentagonKeys.get(memory[0])||worlds(C.LETTERS,config):null;
+  const count=config.pentagon?1:config.count;
   const options={premiseCount:config.count,directionResolution:config.directions};
   const numbers=config.prefix||config.suffix?D.createGenerator():null;
   const entries=[];
@@ -12700,12 +13006,15 @@ function planRound(config,history=[]) {
     if(index>=size)return;
     while(entries.length<=index) {
       const target=memory.at(-config.n),previous=memory.at(-1);
-      const trial=config.stereo?spatialTrial(rng,options,target,previous,config.probability):target
+      const trial=config.pentagon?(target?P.generate(rng,target,rng.next()*100<config.probability):P.warmup(rng)):
+        config.stereo?spatialTrial(rng,options,target,previous,config.probability):target
         ? C.generateMaximalScoredTrial(rng,target,previous,{...options,match:Math.random()*100<config.probability})
         : C.generateMaximalWarmupTrial(rng,previous,options);
-      if(config.prefix)trial.numberPrefixes=numbers.generate(config.count);
-      if(config.suffix)trial.numberSuffixes=numbers.generate(config.count);
-      entries.push({trial,target,worlds:worlds(trial.letters,config),notes:{}});
+      if(config.prefix)trial.numberPrefixes=numbers.generate(count);
+      if(config.suffix)trial.numberSuffixes=numbers.generate(count);
+      if(sharedKey)pentagonKeys.set(trial,sharedKey);
+      const mapping=sharedKey?Object.fromEntries(trial.letters.map(l=>[l,sharedKey[l]])):worlds(trial.letters,config);
+      entries.push({trial,target,worlds:mapping,notes:{}});
       memory.push(trial);
       if(memory.length>config.n)memory.shift();
     }
@@ -12718,13 +13027,15 @@ function createRound(config,history=[]){
   const plan=planRound(config,history);plan.ensure(plan.size-1);return plan.entries;
 }
 function audioSample(config) {
-  const {trial}=example(0,config.count,config.directions,config.stereo);
+  const trial=config.pentagon?P.example(0):example(0,config.count,config.directions,config.stereo).trial;
   const digits=config.prefix||config.suffix?D.createGenerator():null;
-  if(config.prefix)trial.numberPrefixes=digits.generate(config.count);
-  if(config.suffix)trial.numberSuffixes=digits.generate(config.count);
+  if(config.prefix)trial.numberPrefixes=digits.generate(config.pentagon?1:config.count);
+  if(config.suffix)trial.numberSuffixes=digits.generate(config.pentagon?1:config.count);
   return {trial,worlds:worlds(trial.letters,config)};
 }
 function lines(trial) {
+  if(trial.pentagon)return [(trial.numberPrefixes?trial.numberPrefixes[0]+' · ':'')+
+    P.render(trial)+(trial.numberSuffixes?' · '+trial.numberSuffixes[0]:'')];
   if(trial.tracks)return stereoRows(trial).map((row,i)=>
     (trial.numberPrefixes?trial.numberPrefixes[i]+' · ':'')+
     row.map((text,lane)=>positions[lane]+' — '+text).join(' · ')+
@@ -12738,7 +13049,15 @@ function summary(entry,position,n) {
   const notes=Object.entries(entry.notes).filter(([,w])=>w.trim()).map(([pair,w])=>pair+' — '+w).join(' · ');
   const result={position,lines:lines(trial),mapping,notes};
   if(trial.tracks)result.stereo=true;
+  if(trial.pentagon)result.pentagon=true;
   if(target) {
+    result.against=position-n;
+    result.earlier=lines(target);
+    for(const [label,key] of [['Before','numberPrefixes'],['After','numberSuffixes']]) {
+      if(trial[key]) result[label]=D.evaluate(target[key],trial[key]).map((x,i)=>
+        (i+1)+' '+(x?'match':'different')).join(', ');
+    }
+    if(trial.pentagon)return Object.assign(result,P.evaluate(target,trial));
     const evaluation=trial.tracks?evaluateTracks(target,trial):C.analyseAlignment(target,trial);
     if(trial.tracks){
       result.groupOrder=evaluation.groupOrder;
@@ -12758,15 +13077,9 @@ function summary(entry,position,n) {
         result.difference={expected:C.renderStatement(expected),spoken:C.renderStatement(spoken)};
       }
     }
-    result.against=position-n;
-    result.earlier=lines(target);
     result.match=evaluation.wholeTrialMatch;
     result.renaming=Object.entries(evaluation.letterMapping).map(([l,r])=>l+' becomes '+r).join(', ');
     result.changed=evaluation.statementMatches.indexOf(false);
-    for(const [label,key] of [['Before','numberPrefixes'],['After','numberSuffixes']]) {
-      if(trial[key]) result[label]=D.evaluate(target[key],trial[key]).map((x,i)=>
-        (i+1)+' '+(x?'match':'different')).join(', ');
-    }
   }
   return result;
 }
@@ -12891,12 +13204,27 @@ const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
 const voiceNames=['Warm alto','Low baritone','Bright soprano'];
 const gainIds=['gainLeft','gainCentre','gainRight'];
-const defaults={palaceNumbers:false,stereo:false,androidMedia:true,gainLeft:100,gainCentre:100,gainRight:100,
+const pentagon=window.Pentagon;
+const classicIntro=$('intro').textContent;
+const defaults={pentagon:false,palaceNumbers:false,stereo:false,androidMedia:true,gainLeft:100,gainCentre:100,gainRight:100,
   n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
 const trialCount=$('trialsPerRound');
 const trialLabel=n=>n===1?'1 trial':n+' trials';
 let customTrials=null;
+// Retain the user's standard level, match rate and round size while the
+// first Pentagon session starts at a balanced 1-back with ten trials.
+let otherPattern={n:1,probability:50,customTrials:null};
+function switchPattern(){
+  const old={n:+$('n').value,probability:$('probability').valueAsNumber,customTrials};
+  if(!Number.isFinite(old.probability)||old.probability<0||old.probability>100)
+    old.probability=$('pentagon').checked?defaults.probability:50;
+  $('n').value=otherPattern.n;
+  $('probability').value=otherPattern.probability;
+  customTrials=otherPattern.customTrials;
+  trialCount.value=customTrials??game.suggestedTrials(otherPattern.n);
+  otherPattern=old;
+}
 let lastVolume=80,log=[],run=null,clock=null,previewing=false,quickFlow=false;
 function choose(id,values,label){
   $(id).replaceChildren(...values.map(v=>new Option(label(v),v)));
@@ -13057,6 +13385,12 @@ function restore(){
   let stored={};
   try{stored=JSON.parse(localStorage.getItem(storeKey))||{}}catch{}
   const p=stored.settings||{};
+  const alternate=p.otherPattern;
+  if(alternate&&Number.isInteger(alternate.n)&&alternate.n>=1&&alternate.n<=20&&
+     Number.isFinite(alternate.probability)&&alternate.probability>=0&&alternate.probability<=100){
+    otherPattern={n:alternate.n,probability:alternate.probability,
+      customTrials:Number.isSafeInteger(alternate.customTrials)&&alternate.customTrials>0?alternate.customTrials:null};
+  }
   // The old checkbox defaulted to off even if nobody had touched it.
   // Migrate once and retain an explicit switch back to direct output.
   if(!p.mediaRouteVersion)p.androidMedia=true;
@@ -13090,6 +13424,7 @@ function settings(){
     s[id]=typeof fallback==='boolean'?el.checked:typeof fallback==='number'?
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
+  if(s.pentagon)Object.assign(s,{count:1,directions:4,stereo:false});
   s.premiseRate=premiseSpeeds[modeFor(s.stereo)];
   if(s.stereo)s.voice='recorded';
   if(s.palaceNumbers&&numberKit)s.numbers=numberKit.game.normaliseSettings(readNumbers());
@@ -13099,7 +13434,7 @@ function settings(){
 }
 let warm=null,warmTimer,saveTimer;
 function planKey(s){
-  return JSON.stringify([s.stereo,s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
+  return JSON.stringify([s.pentagon,s.stereo,s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
 }
 // Fetch only the first playable prompt once settings have settled. Speech
 // playback and context unlock still happen inside the user's tap.
@@ -13122,6 +13457,7 @@ function saveSoon(){
 function save(){clearTimeout(saveTimer);
   // An omitted count follows N. An explicit count stays fixed across level changes.
   const prefs=settings();
+  Object.assign(prefs,{otherPattern,count:+$('count').value,directions:+$('directions').value,stereo:$('stereo').checked});
   prefs.premiseSpeeds={...premiseSpeeds};
   prefs.mediaRouteVersion=2;
   if(customTrials===null)delete prefs.trialsPerRound;
@@ -13237,6 +13573,18 @@ function stereoCard(trial){
 
 const normalRule=$('compare-rule').innerHTML;
 function showExamples(s) {
+  $('standard-how').hidden=s.pentagon;
+  $('pentagon-how').hidden=!s.pentagon;
+  if(s.pentagon){
+    $('example-count').textContent='Pentagon Advanced';
+    $('pentagon-examples').innerHTML=['Earlier trial','Version A','Version B'].map((label,i)=>{
+      const t=pentagon.example(i);
+      return '<section><strong>'+label+'</strong><p>'+escape(pentagon.render(t))+'</p>'+
+        '<button type="button" class="small-btn" data-example="'+i+'">Hear '+label.toLowerCase()+'</button>'+
+        (i?'<details><summary>Check your answer</summary>'+pentagonReview(pentagon.evaluate(pentagon.example(0),t))+'</details>':'')+'</section>';
+    }).join('');
+    return;
+  }
   $('example-count').textContent='10 examples · '+s.count+' premise'+(s.count>1?'s':'')+' · '+s.directions+' directions';
   const [first,match,different]=game.comparison(s.count,s.directions);
   $('comparison').innerHTML='<p><strong>Earlier</strong> · '+first+'</p><p><strong>Match</strong> · '+match+
@@ -13283,6 +13631,15 @@ function refresh(changed){
     'Your count stays the same when you change N-back levels.';
   $('round-help').classList.toggle('alert',!valid||noComparison);
   showTempo(s);
+  $('intro').textContent=s.pentagon?'Imagine a world for each letter. Follow five links back to the start. Can you work out how the first worlds of two trials compare?':classicIntro;
+  for(const id of ['stereo','count','directions','gap']){
+    $(id+'-option').hidden=s.pentagon;
+    $(id).disabled=s.pentagon;
+  }
+  $('pentagon-format').hidden=!s.pentagon;
+  $('headphone-box').hidden=s.pentagon&&silent;
+  $('mode').querySelector('[value="shuffle"]').textContent=s.pentagon?'Shuffle worlds per round · keep across carried rounds':'Shuffle my worlds each trial';
+  $('mode').querySelector('[value="free"]').textContent=s.pentagon?'Invent my own worlds':'Invent my own each trial';
   $('headphone-test').hidden=!s.stereo;
   const android=navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
   const native=!!window.WorldsLive?.native;
@@ -13318,9 +13675,11 @@ function refresh(changed){
   $('readKey').disabled=silent;
   $('preview').disabled=silent;
   $('master').hidden=silent&&!s.numbers?.speak;
-  $('rate').disabled=$('gap').disabled=$('digits').disabled=silent;
+  $('gap').disabled=silent||s.pentagon;
+  $('rate').disabled=$('digits').disabled=silent;
   $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
-    (s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
+    (s.pentagon?'Use the shared letter. Name the earlier first letter’s direction from the current first letter. Both axes must be certain for a match.':
+      s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
       (s.count>1?'Reorder whole trios only. ':'')+'The match percentage applies once per trial.':s.count===1?'A single link tests the compass axis.':'Use the same letter mapping for all '+s.count+' links. A near miss changes one link.');
   $('timing').textContent=manual?'Choose Next trial when you are ready.':s.interval===0?
     (silent?'Text with zero seconds waits for you to advance.':'Flow plays trials continuously with no thinking pause.') :
@@ -13331,7 +13690,7 @@ function refresh(changed){
   $('session-help').classList.toggle('alert',!!short);
   $('volume-help').textContent=s.voice==='device'?'Device speech changes on the next phrase, up to 100%. Imagi Loci numbers also use the boost above 100%.':
     'Controls the premises, digits, cue and Imagi Loci numbers. Above 100% boosts recorded speech.';
-  if(!changed||['count','directions','stereo'].includes(changed))showExamples(s);
+  if(!changed||['count','directions','stereo','pentagon'].includes(changed))showExamples(s);
   for(const b of document.querySelectorAll('[data-example]'))b.disabled=silent;
   volume();
 }
@@ -13397,6 +13756,12 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
   }
   playing();
   const t=entry.trial;
+  if(t.pentagon){
+    if(t.numberPrefixes)await speak(String(t.numberPrefixes[0]),s.rate,s.digits*s.volume/100,token);
+    if(token===generation)await speak(pentagon.render(t),s.premiseRate,s.volume,token);
+    if(t.numberSuffixes&&token===generation)await speak(String(t.numberSuffixes[0]),s.rate,s.digits*s.volume/100,token);
+    return;
+  }
   for(let i=0;i<t.premises.length&&token===generation;i++){
     if(t.numberPrefixes)await speak(String(t.numberPrefixes[i]),s.rate,s.digits*s.volume/100,token);
     await speak(core.renderStatement(t.premises[i]),s.premiseRate,s.volume,token);
@@ -13415,7 +13780,7 @@ async function preview(index){
     if(!s.volume){
       $('feedback').textContent='Audio is muted. Raise the master volume to hear the recording.';return;
     }
-    const entry=index==null?game.audioSample(s):game.example(index,s.count,s.directions,s.stereo);
+    const entry=index==null?game.audioSample(s):s.pentagon?{trial:pentagon.example(index),worlds:{}}:game.example(index,s.count,s.directions,s.stereo);
     if(index!=null)s.readKey=false;
     const ready=s.voice==='recorded'?player.prepareTrial(entry.trial,parts(s)).catch(()=>null):null;
     const keyUnavailable=await narrate(entry,s,token,ready,()=>{
@@ -13445,7 +13810,26 @@ function progress(){
     '<div class="progress"><progress aria-label="Trial in round" value="'+current+'" max="'+total+'"></progress>'+
     '<span class="small">'+current+' / '+total+'</span></div></div>';
 }
+function ringCard(t){
+  const words=t.premises.map((p,i)=>'<span><b>'+escape(p.subject)+'</b> '+pentagon.name(p.relation)+(i===4?'.':'')+'</span>');
+  if(t.numberPrefixes)words.unshift('<span>'+escape(t.numberPrefixes[0])+' ·</span>');
+  if(t.numberSuffixes)words.push('<span>· '+escape(t.numberSuffixes[0])+'</span>');
+  return '<div class="challenge-core ring-words">'+words.join(' ')+'</div>';
+}
+function pentagonReview(r){
+  const describe=(a,b,d)=>escape(a)+' is '+escape(pentagon.name(d))+(d.length===1?' only':'')+' relative to '+escape(b);
+  const axis=(path,label,positive,negative)=>{
+    if(path.length)return '<p class="small">'+(r.direction.includes(positive[0])?positive:negative)+' · '+escape(path.join(' → '))+'</p>';
+    const both=r.earlierDirection.length===2&&r.currentDirection.length===2;
+    return '<p class="small">'+label+' is unresolved. '+(both?'Both first letters are on the same side of '+escape(r.bridge)+' on this axis.':
+      'One ring leaves its first letter’s order relative to '+escape(r.bridge)+' open on this axis.')+'</p>';
+  };
+  return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+describe(r.from,r.to,r.direction)+'.</p>'+
+    '<p>Shared letter <strong>'+escape(r.bridge)+'</strong>. '+describe(r.from,r.bridge,r.earlierDirection)+'. '+describe(r.to,r.bridge,r.currentDirection)+'.</p>'+
+    axis(r.vertical,'North–south','North','South')+axis(r.horizontal,'East–west','East','West');
+}
 function logicReview(r){
+  if(r.pentagon)return pentagonReview(r);
   const verdict='<strong>'+(r.match?'Match':'Different')+'</strong>';
   if(!r.laneMatches)return '<p>'+verdict+' · '+escape(r.renaming)+'. '+
     (r.match?'Every link is preserved.':'Even the closest mapping leaves premise '+(r.changed+1)+(r.channel?' on the '+escape(r.channel.toLowerCase()):'')+' unmatched.')+'</p>';
@@ -13604,14 +13988,15 @@ function render(){
     after='<details class="review"><summary>Revisit '+trialLabel(size)+'</summary>'+review(run.results.slice(-size))+'</details>';
   }else{
     const hidden=s.hide&&s.voice!=='off'&&!run.revealed;
-    title=thinking?'Build your world':'Listen to the premises';
-    caption=entry.target?'Compare with trial '+(position()-s.n)+'. '+(s.stereo?
+    title=s.pentagon?'Pentagon Advanced':thinking?'Build your world':'Listen to the premises';
+    caption=entry.target?'Compare with trial '+(position()-s.n)+'. '+(s.pentagon?
+      'Where is the earlier first letter relative to this one?':s.stereo?
       (s.count===1?'Compare all three positions.':'Keep each trio together and use one letter mapping.'):'Keep one letter mapping for the whole pattern.'):
       !s.carry&&size<=s.n?'Warm-up · This round ends before the first comparison.':
       'Warm-up · Hold this pattern. Your first comparison is trial '+((s.carry?0:rounds*size)+s.n+1)+'.';
     const key=Object.entries(entry.worlds).filter(([,w])=>w).map(([l,w])=>l+' — '+escape(w)).join(' · ');
     body='<div class="challenge-card">'+(hidden?'<p class="challenge-core">Imagine the connections.</p>':
-      (entry.trial.tracks?stereoCard(entry.trial):'<p class="challenge-core">'+game.lines(entry.trial).map(line=>'<span>'+escape(line)+'</span>').join('')+'</p>')+
+      (s.pentagon?ringCard(entry.trial):entry.trial.tracks?stereoCard(entry.trial):'<p class="challenge-core">'+game.lines(entry.trial).map(line=>'<span>'+escape(line)+'</span>').join('')+'</p>')+
       (key?'<p class="challenge-extra" id="legend">'+key+'</p>':'<p class="small" id="legend">Give each letter a world from a different field.</p>'))+
       (s.hide&&s.voice!=='off'?button('reveal',hidden?'Reveal prompt':'Conceal prompt','small-btn'):'')+'</div>';
     if(thinking||phase==='listen'||phase==='loading'){
@@ -13682,7 +14067,7 @@ function record(){
 function checkpoint(){
   if(!run.results.length)return;
   const {date,config:s,rounds,results}=run;
-  const summary={date,n:s.n,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
+  const summary={date,n:s.n,pentagon:s.pentagon,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
     seconds:Math.floor(elapsed()/1000),recent:results.slice(-10)};
   if(run.numbers)summary.numbers=run.numbers;
   log=[summary,...log.filter(l=>l.date!==date)].slice(0,20);
@@ -13692,7 +14077,7 @@ function historyView(){
   $('history').querySelector('summary').textContent='Training history ('+log.length+')';
   if(!$('history').open){$('recents').replaceChildren();return}
   $('recents').innerHTML=log.length?log.map(l=>'<details><summary>'+escape(new Date(l.date).toLocaleString())+' · '+l.total+' trials</summary>'+
-    '<p>'+l.n+'-back · '+(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · '+l.rounds+' Imagi Loci</p>'+
+    '<p>'+l.n+'-back · '+(l.pentagon?'Pentagon Advanced · ':(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · ')+l.rounds+' Imagi Loci</p>'+
     (l.numbers?numberSummary(l.numbers):'')+review(l.recent)+'</details>').join('')+
     '<p class="small">The latest ten trials from each of your last twenty sessions are saved here.</p><div class="actions">'+
     button('export','Export history','small-btn')+button('clear','Clear history','small-btn danger')+'</div>':
@@ -14082,7 +14467,7 @@ function startQueue(){
         // The online single-voice library is split into small packs.
         // Overlap a bounded number of requests instead of a sequential
         // round trip per sentence. No device voices are involved.
-        if(output&&!s.stereo&&!$('sentience-source')){
+        if(output&&!s.pentagon&&!s.stereo&&!$('sentience-source')){
           const windowSize=Math.max(2,Math.floor(8/s.count));
           for(let k=i+1;k<Math.min(i+windowSize,plan.size);k++)speech.preload(plan.ensure(k).trial);
         }
@@ -14374,6 +14759,7 @@ function setup(){
 function change(e){
   const id=e.target.id;
   if(id==='premise-rate'){changeTempo(+tempoPicker.value);return}
+  if(id==='pentagon')switchPattern();
   if(id==='n'&&customTrials===null)trialCount.value=game.suggestedTrials(+$('n').value);
   if(e.target===trialCount&&trialCount.validity.valid)customTrials=trialCount.valueAsNumber;
   if(id==='volume'){volume();saveSoon();return}
