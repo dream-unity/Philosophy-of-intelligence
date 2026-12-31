@@ -19,6 +19,9 @@ import android.webkit.WebView;
 import org.json.JSONArray;
 
 import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.lang.reflect.Method;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -67,6 +70,7 @@ public final class Smoke extends Instrumentation {
                 }
             } catch (Throwable ignored) {}
         } finally {
+            try { stopPlayer(); } catch (Throwable ignored) {}
             finish(code, result);
         }
     }
@@ -81,15 +85,41 @@ public final class Smoke extends Instrumentation {
         stage = "load packaged Worlds";
         waitFor(35000, () -> yes("document.readyState==='complete' && window.WorldsPhone"
                 + " && window.WorldsLive?.native && $('start') && $('count')?.options.length===3"));
+        stage = "start a separate music player before Worlds";
+        long first = startPlayer();
+        stage = "check premise speed and narration modes";
+        js("set('voice','off'); if(!$('premise-rate').disabled) throw Error('Text-only speed is active');"
+                + "set('voice','recorded'); check('stereo');"
+                + "if($('premise-rate').disabled || !$('premise-rate').getClientRects().length)"
+                + " throw Error('Missing headphone speed control');"
+                + "const cue=$('rate').value; set('premise-rate',0.5);"
+                + "if(+$('premise-rate').value!==0.5) throw Error('Half speed unavailable');"
+                + "set('premise-rate',0.65);"
+                + "if($('rate').value!==cue) throw Error('Premise speed also changed cue speed')");
         stage = "configure three voices and one-minute palaces";
-        js("check('stereo'); set('count',3); set('n',2); set('trialsPerRound',3);"
+        js("set('count',3); set('n',2); set('trialsPerRound',3);"
                 + "set('duration',10); set('loci',1); set('interval',0); check('palaceNumbers')");
         waitFor(17000, () -> yes("!$('palace-options').disabled && $('pal-trios').options.length>0"));
         js("check('pal-listening'); check('pal-stereo'); set('pal-trios',1); set('pal-seconds',2);"
+                + "if(+$('premise-rate').value!==0.65) throw Error('Premise speed reset');"
                 + "if(!$('options').checkValidity() || $('start').disabled) throw Error('Invalid settings');"
                 + "$('start').click()");
-        stage = "Worlds playback";
+        checkSpeechDuration(result);
+        stage = "music first, then Worlds";
+        require(playerFrames() > first + HZ, "Worlds interrupted the music player");
+        result.putString("musicFirst", "PASS");
+        stopPlayer();
+        stage = "Worlds first, then music";
+        long before = frames();
+        long second = startPlayer();
+        SystemClock.sleep(1600);
+        require(running() && frames() > before + HZ && playerFrames() > second + HZ,
+                "Starting the music player interrupted Worlds");
+        result.putString("gameFirst", "PASS");
+        stage = "Worlds playback at 0.65x";
         result.putLong("worldsLockedFrames", lockedRun(305));
+        require(playerFrames() > second + 290 * HZ, "Player stopped while locked");
+        result.putString("musicLocked", "PASS");
         stage = "Worlds pause";
         waitFor(10000, () -> yes("!document.hidden && d.querySelector('#trial [data-do=pause]')"));
         js("d.querySelector('#trial [data-do=pause]').click()");
@@ -101,12 +131,40 @@ public final class Smoke extends Instrumentation {
         js("d.querySelector('#trial [data-do=end]').click()");
         waitFor(5000, () -> yes("!$('done').hidden") && !running());
         String summary = js("const log=JSON.parse(localStorage.getItem('poi.emergent-imagination.cross.v1')).log[0];"
-                + "if(!log.stereo || log.trialsPerRound!==3 || log.rounds<3 || log.total<9 || log.seconds<300"
-                + " || !(log.numbers?.heard>=60)) throw Error($('done').innerText.slice(0,300));"
+                + "if(!log.stereo || log.count!==3 || log.trialsPerRound!==3 || log.rounds<3 || log.total<9"
+                + " || log.seconds<300 || !(log.numbers?.heard>=80)) throw Error($('done').innerText.slice(0,300));"
                 + "return log.rounds+' palaces, '+log.total+' trials, '+log.numbers.heard+' number trials'");
         result.putString("summary", summary);
         js("d.querySelector('#done [data-do=back]').click()");
         waitFor(5000, () -> yes("!$('setup').hidden && !history.state?.crossPlaying"));
+        require(yes("$('stereo').checked && +$('premise-rate').value===0.65"),
+                "Returning to setup lost the headphone speed");
+    }
+
+    private void checkSpeechDuration(Bundle result) throws Exception {
+        stage = "measure first three spoken trios";
+        waitFor(20000, () -> running() && frames() >= HZ / 2
+                && yes("d.querySelector('#trial .timer-line .status')?.textContent==='Trial 1'"));
+        // Derive the normal duration from the actual nine statements. The
+        // three voices overlap, so each row lasts as long as its longest lane.
+        String normal = js("const rows=[...d.querySelectorAll('#trial .sound-channels')];"
+                + "if(rows.length!==3) throw Error('Missing three premises');"
+                + "return rows.reduce((sum,row)=>{"
+                + "if(row.children.length!==3) throw Error('Missing headphone channel');"
+                + "return sum+Math.max(...[...row.children].map((cell,lane)=>{"
+                + "const [a,,dir,,b]=cell.lastChild.textContent.trim().split(' ');"
+                + "const code=window.__relationalPremiseCore.DIRECTIONS.find(v=>v.name===dir).code;"
+                + "return ['s'+a,'d'+code,'o'+b].reduce((n,k)=>n+atob(window.EI_CAST[lane][k]).length/2,0);"
+                + "}));},0)/22050");
+        double expected = Double.parseDouble(normal) / 0.65;
+        waitFor(15000, () -> yes("d.querySelector('#trial .timer-line .status')?.textContent==='Trial 2'"));
+        double actual = frames() / (double)HZ;
+        // Start lead, display refresh, and polling add a short delay.
+        result.putDouble("normalSpeechSeconds", Double.parseDouble(normal));
+        result.putDouble("expectedSlowSpeechSeconds", expected);
+        result.putDouble("secondTrialAtSeconds", actual);
+        require(actual >= expected - 0.15 && actual <= expected + 1.5,
+                "Incorrect headphone duration at 0.65x, expected " + expected + " s and observed " + actual + " s");
     }
 
     private void standalone(Bundle result) throws Exception {
@@ -118,7 +176,10 @@ public final class Smoke extends Instrumentation {
         js("check('stereo'); check('number-listening'); set('trios',1); set('number-seconds',2);"
                 + "set('session',5); $('start').click()");
         stage = "Sentience playback";
+        long before = playerFrames();
         result.putLong("sentienceLockedFrames", lockedRun(14));
+        require(playerFrames() > before + 10 * HZ, "Sentience interrupted the music player");
+        result.putString("sentienceMix", "PASS");
         stage = "Sentience pause and stop";
         waitFor(8000, () -> yes("!d.hidden && +$('number-heard').textContent>=5"));
         js("$('pause').click()");
@@ -180,10 +241,35 @@ public final class Smoke extends Instrumentation {
         return previous - origin;
     }
 
-    private void command(String text) throws Exception {
+    private static final String PROBE = "life.poi.worlds.smoke/.MixProbe";
+    private long playerFrames() throws Exception {
+        String dump = command("dumpsys activity service " + PROBE);
+        Matcher frames = Pattern.compile("mixFrames=(-?[0-9]+)").matcher(dump);
+        if (!frames.find()) return -2;
+        long value = Long.parseLong(frames.group(1));
+        require(value >= 0, "Player lost or could not obtain focus");
+        return value;
+    }
+
+    private long startPlayer() throws Exception {
+        command("am start-foreground-service -n " + PROBE);
+        waitFor(10000, () -> playerFrames() > 0);
+        return playerFrames();
+    }
+
+    private void stopPlayer() throws Exception {
+        command("am stopservice -n " + PROBE);
+        waitFor(6000, () -> playerFrames() == -2);
+    }
+
+    private String command(String text) throws Exception {
         try (InputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(
                 getUiAutomation().executeShellCommand(text))) {
-            while (stream.read() != -1) {} // Wait for the shell command to finish.
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] block = new byte[2048];
+            int n;
+            while ((n = stream.read(block)) != -1) output.write(block, 0, n);
+            return output.toString("UTF-8");
         }
     }
 

@@ -23,8 +23,7 @@ public final class PlaybackService extends Service {
     private PowerManager.WakeLock lock;
     private MediaSession session;
     private AudioManager audio;
-    private AudioFocusRequest focus;
-    private boolean requested, foreground;
+    private boolean foreground;
     private volatile boolean destroyed;
     private volatile Run rendering;
     private long renewAt;
@@ -106,22 +105,20 @@ public final class PlaybackService extends Service {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) command("pause");
         }
     };
-    private void focusChanged(int change) {
-        Run r = current;
-        if (!requested || r == null || r.paused) return;
-        if (change == AudioManager.AUDIOFOCUS_LOSS) { command("pause"); return; }
-        r.held = change != AudioManager.AUDIOFOCUS_GAIN;
-        if (r.held) releaseLock(); else renewLock();
-        update(r);
+    // Spoken prompts accompany the user's music. Never take audio focus,
+    // even at a round boundary, on replay, or when resuming from the headset.
+    // Check call modes separately so calls still hold the game clock.
+    private boolean inCall() {
+        int mode = audio.getMode();
+        return mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL
+                || mode == AudioManager.MODE_IN_COMMUNICATION
+                || mode == AudioManager.MODE_CALL_SCREENING;
     }
 
     @Override public void onCreate() {
         super.onCreate();
         instance = this;
         audio = getSystemService(AudioManager.class);
-        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
-                .setOnAudioFocusChangeListener(this::focusChanged, UI).build();
         lock = getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK, "Worlds:LiveSpeech");
         lock.setReferenceCounted(false);
@@ -196,12 +193,9 @@ public final class PlaybackService extends Service {
         UI.removeCallbacks(tick);
         UI.removeCallbacks(expire);
         if (r.paused) { rest(r); return; }
-        if (!requested) {
-            requested = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            if (!requested) { command("pause"); return; }
-        }
+        r.held = inCall();
         rendering = r;
-        renewLock();
+        if (r.held) releaseLock(); else renewLock();
         update(r);
         UI.post(tick);
     }
@@ -215,7 +209,6 @@ public final class PlaybackService extends Service {
     private void releaseLock() { if (lock.isHeld()) lock.release(); }
     private void releaseAudio() {
         rendering = null;
-        if (requested) { requested = false; audio.abandonAudioFocusRequest(focus); }
         releaseLock();
     }
     private final Runnable expire = () -> {
@@ -237,6 +230,12 @@ public final class PlaybackService extends Service {
         @Override public void run() {
             Run r = rendering;
             if (r == null || r != current || r.paused || destroyed) return;
+            boolean hold = inCall();
+            if (r.held != hold) {
+                r.held = hold;
+                if (hold) releaseLock(); else renewLock();
+                update(r);
+            }
             send(r, "tick");
             if (r.queue.finished() && r.played >= r.queue.buffered()) {
                 // Allow the UI to finalise scores. If it is suspended, keep
