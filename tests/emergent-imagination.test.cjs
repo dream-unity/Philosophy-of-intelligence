@@ -1001,7 +1001,7 @@ test('Manual playback drops the old buffer and keeps the same premise when retim
 
 test('Pentagon compares only the N-back pair, carries the same worlds and treats a ring as one spoken premise',()=>{
   for(const n of [1,2,5,20])for(const probability of [0,100])for(const carry of [true,false]){
-    const config={pentagon:true,n,probability,carry,count:1,directions:4,trialsPerRound:n+2,
+    const config={pentagon:true,n,probability,carry,count:1,directions:16,trialsPerRound:n+2,
       prefix:true,suffix:true,mode:'shuffle',key:game.letterKey};
     const previous=game.createRound(config);
     const following=game.createRound(config,previous.map(e=>e.trial));
@@ -1019,7 +1019,8 @@ test('Pentagon compares only the N-back pair, carries the same worlds and treats
       assert.equal(e.worlds[review.bridge],all[i-n].worlds[review.bridge]);
       assert.ok(review.Before&&review.After);
       assert.equal(review.direction.length,probability?2:1);
-      if(review.match)assert.equal(review.vertical.length+review.horizontal.length,12);
+      assert.equal(e.trial.directionResolution,16);
+      if(review.match)for(const d of review.deductions)assert.equal(d.paths.reduce((n,p)=>n+p.letters.length-1,0),5);
     }
   }
 });

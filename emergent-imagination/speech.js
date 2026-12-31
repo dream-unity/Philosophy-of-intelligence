@@ -310,6 +310,11 @@
     }
     const parts = [];
     const ring = trial.pentagon ? await pentagonPart(trial,config,decoderFor(decoderContext).sampleRate) : null;
+    if(ring && trial.reseed===true){
+      const sampleRate=ring.clip.sampleRate, samples=pentagonResetCue(sampleRate);
+      parts.push({type:'cue',key:'pentagon-reset',text:'',statementIndex:0,statement:ring.statement,gapAfter:0,
+        clip:{samples,sampleRate,originalSamples:samples.length,trimmedSamples:samples.length,leadingRemoved:0,trailingRemoved:0}});
+    }
     statements.forEach((statement, index) => {
       const gapAfter = index < statements.length - 1 ? config.gap : 0;
       const spoken = ring || statementPart(statement, index, hasSuffixes ? 0 : gapAfter);
@@ -355,7 +360,13 @@
         // Isolate just the compass word in speaker zero's "is ... of"
         // recordings. Milliseconds at the original 22050 Hz, before any
         // tempo change. Separate cache keys keep headphone phrases intact.
-        const cut=id.startsWith('P:') && ({NE:[147,874],NW:[150,772],SE:[136,861],SW:[136,830]})[id.slice(3)];
+        const cut=id.startsWith('P:') && ({
+          N:[134,451],E:[219,525],S:[133,507],W:[189,503],
+          NE:[147,874],NW:[150,772],SE:[136,861],SW:[136,830],
+          NNE:[134,1098],ENE:[211,1134],ESE:[202,1059],SSE:[109,1090],
+          SSW:[132,1077],WSW:[168,1101],WNW:[167,1131],NNW:[142,1152]
+        })[id.slice(3)];
+        if(id.startsWith('P:') && (!cut || cut[1]*22.05>raw.length/2))throw Error('Missing Pentagon word or incomplete recording.');
         const from=cut?Math.round(22.05*cut[0]):0, to=cut?Math.round(22.05*cut[1]):raw.length/2;
         const lead=cut?662:0, tail=cut?1544:0; // 30 ms within a pair, 70 ms between pairs
         const pcm=new Float32Array(lead+to-from+tail);
@@ -490,13 +501,25 @@
     return submitCast(request,packed);
   }
 
+  // Two short, softly gated pulses mark fresh memory. Render at the
+  // playback sample rate so the cue stays fixed when speech speed changes.
+  function pentagonResetCue(hz){
+    const samples=new Float32Array(Math.round(.30*hz));
+    const width=Math.round(.06*hz),offset=Math.round(.12*hz);
+    for(let i=0;i<width;i++){
+      const envelope=Math.sin(Math.PI*i/(width-1))**2;
+      samples[i]=samples[i+offset]=.12*envelope*Math.sin(2*Math.PI*640*i/hz);
+    }
+    return samples;
+  }
+
   // One closed premise. Keep the final bearing, without repeating the
   // starting letter or introducing additional speech between the links.
   function pentagonKeys({letters,premises}){
     if(letters?.length!==5||new Set(letters).size!==5||premises.length!==5)
       throw Error('A Pentagon needs five different letters and five directions.');
     return premises.flatMap((p,i)=>{
-      if(!LETTERS.includes(p.subject)||p.subject!==letters[i]||p.object!==letters[(i+1)%5]||!['NE','NW','SE','SW'].includes(p.relation))
+      if(!LETTERS.includes(p.subject)||p.subject!==letters[i]||p.object!==letters[(i+1)%5]||!DIRECTIONS.includes(p.relation))
         throw Error('Invalid Pentagon link.');
       return ['0:s'+p.subject,'P:d'+p.relation];
     });
@@ -824,11 +847,16 @@
       }
       if(t.pentagon){
         // Queue reusable mono words on the same clock as digits and the
-        // Android background player. Only 24 letters and four bearings.
+        // Android background player. Only 24 letters and 16 bearings.
         const ids=pentagonKeys(t), missing=ids.filter(id=>!words.has(id));
         if(missing.length){
           const clips=await pentagonReadings(missing,cfg,rate);
           for(const clip of clips)cache(clip.key,clip.left,rate);
+        }
+        if(t.reseed===true){
+          const key='pentagon-reset';
+          const cue=words.get(key)||cache(key,pentagonResetCue(rate),rate);
+          parts.push(voice(cue,at));at+=cue.length/cue.hz;
         }
         if(t.numberPrefixes)await addNumber(t.numberPrefixes[0]);
         for(const id of ids){

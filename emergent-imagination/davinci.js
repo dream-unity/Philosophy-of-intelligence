@@ -153,6 +153,7 @@ function planRound(config,history=[]) {
   const rng={next:()=>Math.random()};
   const sharedKey=config.pentagon&&config.mode==='shuffle'?
     pentagonKeys.get(memory[0])||worlds(C.LETTERS,config):null;
+  const draw=config.pentagon?P.plan(rng,config.n,size,memory):null;
   const count=config.pentagon?1:config.count;
   const options={premiseCount:config.count,directionResolution:config.directions};
   const numbers=config.prefix||config.suffix?D.createGenerator():null;
@@ -160,8 +161,9 @@ function planRound(config,history=[]) {
   function ensure(index){
     if(index>=size)return;
     while(entries.length<=index) {
-      const target=memory.at(-config.n),previous=memory.at(-1);
-      const trial=config.pentagon?(target?P.generate(rng,target,rng.next()*100<config.probability):P.warmup(rng)):
+      const reset=draw&&P.restart(config.n,size,entries.length);
+      const target=reset?undefined:memory.at(-config.n),previous=memory.at(-1);
+      const trial=draw?draw(entries.length,target,!!target&&rng.next()*100<config.probability):
         config.stereo?spatialTrial(rng,options,target,previous,config.probability):target
         ? C.generateMaximalScoredTrial(rng,target,previous,{...options,match:Math.random()*100<config.probability})
         : C.generateMaximalWarmupTrial(rng,previous,options);
@@ -204,7 +206,7 @@ function summary(entry,position,n) {
   const notes=Object.entries(entry.notes).filter(([,w])=>w.trim()).map(([pair,w])=>pair+' — '+w).join(' · ');
   const result={position,lines:lines(trial),mapping,notes};
   if(trial.tracks)result.stereo=true;
-  if(trial.pentagon)result.pentagon=true;
+  if(trial.pentagon){result.pentagon=true;if(trial.reseed)result.reseed=true;}
   if(target) {
     result.against=position-n;
     result.earlier=lines(target);
