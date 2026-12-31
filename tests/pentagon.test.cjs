@@ -166,3 +166,49 @@ console.log('Pentagon validation passed', {
   comparisons: 2 * pairs, linksRemoved: 10 * pairs,
   incomplete: decoys[0], sameSide: decoys[1], oneChangeMisses, vocabularyAccuracy, positionAccuracy
 });
+
+// Sweep the structural choices independently of filler letter names. The
+// first five warm-up draws name worlds, the sixth picks one of 144 starts.
+// For each incoming slot try both ends of the generator's binary choices.
+// A candidate pool uses at most 48 equal intervals, and the pool selection
+// can occur at any of the next three draws. Other draws just name worlds.
+function draws(...sequence) {
+  let i=0;
+  return {next:()=>sequence[i++]??0};
+}
+const pattern = t => t.premises.map(p=>p.relation).join('');
+const allRings = new Map();
+for(let i=0;i<144;i++){
+  const trial=warmup(draws(0,0,0,0,0,(i+.5)/144));
+  allRings.set(pattern(trial),trial);
+}
+const seen = new Set(), neighbors = new Map();
+const adjacent = (t,i)=>t.premises[i-1].relation+t.premises[i].relation;
+let hits=0;
+function inspect(earlier,current,match) {
+  const a=earlier.letters.findIndex(letter=>current.letters.includes(letter));
+  const b=current.letters.indexOf(earlier.letters[a]);
+  assert(allRings.has(pattern(current)));
+  const key=[pattern(earlier),a,pattern(current),b].join('/');
+  if(seen.has(key))return;
+  seen.add(key);
+  checkPair(earlier,current,match);
+  if(match)hits++;
+  const cue=adjacent(earlier,a)+adjacent(current,b);
+  neighbors.set(cue,(neighbors.get(cue)||0)|(match?1:2));
+}
+for (const earlier of allRings.values()) for (const incoming of [undefined,2,3]) {
+  const t={...earlier,incoming};
+  for(const match of [true,false]) for(const kind of [0,.99]) for(const branch of [0,.99]){
+    for(let i=0;i<48;i++){
+      const choice=(i+.5)/48;
+      const sequences=[[choice,branch],[branch,choice],[0,branch,choice],[.99,branch,choice]];
+      for(const seq of sequences) inspect(t,generate(draws(0,kind,...seq),t,match),match);
+    }
+  }
+}
+assert.equal(allRings.size,136);
+assert.equal(seen.size,9120);
+assert.equal(hits,3488);
+assert([...neighbors.values()].some(v=>v===3),'The four directions beside the shared letter must not determine every verdict');
+console.log('Distinct structural comparisons', {hits,misses:seen.size-hits,linksRemoved:hits*10});

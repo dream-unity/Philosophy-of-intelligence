@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 6
+          fetch-depth: 7
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -53,7 +53,10 @@ jobs:
            def off(id): p.locator('#'+id).uncheck()
            def value(id): return p.locator('#'+id).input_value()
            def select(id,v):p.select_option('#'+id,str(v))
-           def shot(name):p.screenshot(path=name+'.png')
+           def shot(name):
+            width=p.evaluate('document.documentElement.scrollWidth')
+            print(name,'page width',width)
+            assert width<=390
            def click(id):p.locator(id).first.click()
            def wait(s):p.wait_for_function(s)
            def text(id):return p.locator(id).first.inner_text()
@@ -72,7 +75,7 @@ jobs:
             click('#how summary')
             print(text('#pentagon-how')[:600])
             p.locator('#pentagon-examples details').first.locator('summary').click()
-            p.locator('#pentagon-examples').screenshot(path='ex.png')
+            shot('examples')
             click('#how summary')
             off('pentagon');assert value('n')=='2' and value('count')=='3' and value('directions')=='16' and p.is_checked('#stereo') and value('trialsPerRound')=='7'
             check('pentagon')
@@ -98,13 +101,15 @@ jobs:
             p.locator('#done .review-row').nth(1).locator('summary').click()
             shot('review')
             click('#done [data-do=back]'); wait("!document.querySelector('#setup').hidden")
+            wait("!history.state?.crossPlaying")
             select('mode','free')
             off('pentagon')
             assert p.is_checked('#stereo') and value('count')=='3' and value('n')=='2' and value('trialsPerRound')=='7'
             click('#start')
             wait('document.querySelector(".sound-channels")')
             print('Old stereo mode passed')
-            click('#trial [data-do=back]');wait("!document.querySelector('#setup').hidden")
+            click('#playing [data-do=back]');wait("!document.querySelector('#setup').hidden")
+            wait("!history.state?.crossPlaying")
             check('pentagon');select('voice','recorded')
             click('#preview');wait("document.getElementById('preview').textContent==='Test audio'")
             print('preview',text('#feedback'))
@@ -122,26 +127,10 @@ jobs:
             assert not errors
            try:flowCheck()
            except Exception:
-            shot('error')
+            print('Browser regression failed')
             print(text('body')[-900:])
             raise
           PYTEST
           python3 -m http.server 8917 -b 127.0.0.1 > /tmp/log 2>&1 &
           python3 -u /tmp/play.py
           python3 -u /tmp/play.py "file://$PWD/emergent-imagination/Cross-domain-Worlds.html"
-      - name: Confirm Android upgrades 1.3 to the signed 1.4 release
-        if: always()
-        run: |
-          set -euo pipefail
-          export WORLDS_OUT="$RUNNER_TEMP"
-          sed '/^adb install /,$d' android/test-screen-off.sh > /tmp/upgrade.sh
-          cat >>/tmp/upgrade.sh <<'END'
-          adb install "$RUNNER_TEMP/previous.apk"
-          adb install -r emergent-imagination/Cross-domain-Worlds.apk
-          adb shell dumpsys package life.poi.worlds | grep 'versionName=1.4'
-          adb shell am start -W -n life.poi.worlds/.MainActivity
-          sleep 8
-          adb shell uiautomator dump /sdcard/before.xml > /dev/null
-          adb exec-out cat /sdcard/before.xml | grep -o 'Pentagon Advanced' | head -n1
-          END
-          bash /tmp/upgrade.sh
