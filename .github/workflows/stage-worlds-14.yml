@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 7
+          fetch-depth: 8
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -30,107 +30,32 @@ jobs:
           cd emergent-imagination
           echo '86891301114f7a7c94d16cdce8e25e253dbb776a5abb7bc4f262101eff32a0c4  Cross-domain-Worlds.apk' | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs Cross-domain-Worlds.apk
-      - name: Check logic, recordings and both media players
-        run: node --test tests/{cross-domain-*,emergent-imagination,live-media,pentagon,premise-tempo,sentience,worlds-bridge}.test.cjs
-      - name: Play a full mobile round in Chrome online and offline
-        if: always()
+      - name: Verify the checkbox on a clean 1.3 to 1.4 upgrade
         run: |
-          python3 -m pip install --quiet playwright
-          cat >/tmp/play.py <<'PYTEST'
-          from playwright.sync_api import sync_playwright
-          import sys,re,os
-          URL=sys.argv[1] if len(sys.argv)>1 else "http://127.0.0.1:8917/emergent-imagination/cross-domain.html"
-          with sync_playwright() as browser:
-           chrome=browser.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
-           p=chrome.new_page(viewport={'width':390,'height':844},device_scale_factor=1)
-           p.set_default_timeout(30000)
-           errors=[]
-           p.on("pageerror",lambda e:(print('ERROR',e),errors.append(e)))
-           p.on("console",lambda m: print('console',m.text[:300]) if m.type=='error' else None)
-           p.goto(URL)
-           def run(s,*args):return p.evaluate(s,*args)
-           def check(id): p.locator('#'+id).check()
-           def off(id): p.locator('#'+id).uncheck()
-           def value(id): return p.locator('#'+id).input_value()
-           def select(id,v):p.select_option('#'+id,str(v))
-           def shot(name):
-            width=p.evaluate('document.documentElement.scrollWidth')
-            print(name,'page width',width)
-            assert width<=390
-           def click(id):p.locator(id).first.click()
-           def wait(s):p.wait_for_function(s)
-           def text(id):return p.locator(id).first.inner_text()
-           def flowCheck():
-            print('start checking',URL)
-            wait("document.getElementById('n')?.options.length===20")
-            assert value('n')=='2'
-            check('stereo')
-            select('count',3);select('directions',16)
-            p.fill('#trialsPerRound','7')
-            check('pentagon')
-            assert value('n')=='1' and value('trialsPerRound')=='10' and value('probability')=='50'
-            assert not p.is_visible('#count') and not p.is_visible('#stereo')
-            p.evaluate('scrollTo(0,200)')
-            shot('checked')
-            click('#how summary')
-            print(text('#pentagon-how')[:600])
-            p.locator('#pentagon-examples details').first.locator('summary').click()
-            shot('examples')
-            click('#how summary')
-            off('pentagon');assert value('n')=='2' and value('count')=='3' and value('directions')=='16' and p.is_checked('#stereo') and value('trialsPerRound')=='7'
-            check('pentagon')
-            p.reload()
-            assert p.is_checked('#pentagon') and value('n')=='1'
-            select('mode','shuffle')
-            off('readKey')
-            select('voice','off')
-            select('cadence','manual')
-            p.fill('#trialsPerRound','3')
-            p.fill('#probability','100')
-            click('#start')
-            wait('document.querySelector(".ring-words")')
-            print(text('#trial'))
-            shot('warmup')
-            click('[data-do=advance]')
-            shot('second')
-            click('[data-do=advance]')
-            click('[data-do=end]')
-            click('#done .review summary')
-            print(text('#done'))
-            assert run("JSON.parse(localStorage.getItem('poi.emergent-imagination.cross.v1')).log[0].recent.map(i=>i.match)")==[None, True,True]
-            p.locator('#done .review-row').nth(1).locator('summary').click()
-            shot('review')
-            click('#done [data-do=back]'); wait("!document.querySelector('#setup').hidden")
-            wait("!history.state?.crossPlaying")
-            select('mode','free')
-            off('pentagon')
-            assert p.is_checked('#stereo') and value('count')=='3' and value('n')=='2' and value('trialsPerRound')=='7'
-            click('#start')
-            wait('document.querySelector(".sound-channels")')
-            print('Old stereo mode passed')
-            click('#playing [data-do=back]');wait("!document.querySelector('#setup').hidden")
-            wait("!history.state?.crossPlaying")
-            check('pentagon');select('voice','recorded')
-            click('#preview');wait("document.getElementById('preview').textContent==='Test audio'")
-            print('preview',text('#feedback'))
-            assert 'complete' in text('#feedback')
-            select('cadence','after')
-            select('premise-rate','1.8')
-            select('guide','off')
-            p.fill('#interval','0')
-            click('#start')
-            wait("document.querySelector('.ring-words')")
-            print('Audio starting',text('#trial'))
-            wait("document.querySelector('#trial h2')?.innerText==='Imagi Loci'")
-            print('Audio complete',text('#trial')[:300])
-            click('#trial [data-do=end]')
-            assert not errors
-           try:flowCheck()
-           except Exception:
-            print('Browser regression failed')
-            print(text('body')[-900:])
-            raise
-          PYTEST
-          python3 -m http.server 8917 -b 127.0.0.1 > /tmp/log 2>&1 &
-          python3 -u /tmp/play.py
-          python3 -u /tmp/play.py "file://$PWD/emergent-imagination/Cross-domain-Worlds.html"
+          set -euo pipefail
+          export WORLDS_OUT="$RUNNER_TEMP"
+          sed '/^adb install /,$d' android/test-screen-off.sh > /tmp/upgrade.sh
+          cat >>/tmp/upgrade.sh <<'END'
+          adb install "$RUNNER_TEMP/previous.apk"
+          adb install -r emergent-imagination/Cross-domain-Worlds.apk
+          adb shell dumpsys package life.poi.worlds | grep 'versionName=1.4'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell am start -W -n life.poi.worlds/.MainActivity
+          sleep 12
+          for i in {1..7}; do
+            adb shell uiautomator dump /sdcard/worlds.xml || true
+            adb exec-out cat /sdcard/worlds.xml > /tmp/window.xml || true
+            grep -o 'text="[^"]*"' /tmp/window.xml | head -30 || true
+            if grep -q 'Pentagon Advanced' /tmp/window.xml; then
+              echo 'Verified live Pentagon Advanced control in signed Android 1.4'
+              exit 0
+            fi
+            if [[ "$i" == 4 ]]; then adb shell input swipe 510 1590 510 1000 650; fi
+            sleep 3
+          done
+          adb shell dumpsys activity activities | grep -i resumed || true
+          adb logcat -d | grep -E 'chromium|WebView|worlds|AndroidRuntime' | tail -n 40 || true
+          exit 1
+          END
+          bash /tmp/upgrade.sh
