@@ -438,3 +438,20 @@ test('Two simultaneously stalled clocks trigger a hardware rejoin without advanc
   paused=true;wall+=300000;p.player.checkProducer();
   assert.equal(repairs,1);
 });
+
+test('Native Worlds leaves music playing in streaming and manual WebView modes', async t=>{
+  for(const streaming of [true,false]){
+    const p=phone();
+    t.after(()=>p.player.release());
+    p.environment.WorldsLive={native:true};
+    const session=p.environment.navigator.audioSession;
+    p.player.beginPlayback({streaming,androidMedia:true,paused:()=>false});
+    assert.equal(session.type,'ambient');
+    assert.equal(session.listener,undefined);
+    if(!streaming){
+      assert.ok(await p.player.prepare());
+      p.route('direct');
+    }
+    assert.equal(p.media.length,0);
+  }
+});

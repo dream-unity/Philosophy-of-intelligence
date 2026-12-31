@@ -909,7 +909,7 @@
     }
     const android=environment.navigator?.userAgentData?.platform==='Android' ||
       /Android/i.test(environment.navigator?.userAgent||'');
-    const useMediaOutput=()=>android && session && (!session.stereo || session.androidMedia===true);
+    const useMediaOutput=()=>android && !environment.WorldsLive?.native && session && (!session.stereo || session.androidMedia===true);
     function stopWatch(){
       clear(watchTimer);watchTimer=null;
       lastClock=lastMedia=null;
@@ -1039,9 +1039,11 @@
     }
     function beginPlayback(controls) {
       if(controls.streaming&&context)release();
+      if(environment.WorldsLive?.native)requestAmbient();
       session=controls;lastTransportLoss=-Infinity;
       try {
-        audioSession=environment.navigator?.audioSession;
+        // The APK owns playback. Avoid a second focus request from the WebView.
+        audioSession=environment.WorldsLive?.native ? undefined : environment.navigator?.audioSession;
         if(audioSession){
           priorType=audioSession.type;
           audioSession.type='playback';

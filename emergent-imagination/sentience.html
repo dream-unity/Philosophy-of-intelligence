@@ -1333,14 +1333,14 @@ Creative Commons Notice
           try{
             audioSession=nav.audioSession;
             if(audioSession){
-              originalType=audioSession.type;audioSession.type='playback';
+              originalType=audioSession.type;audioSession.type=env.WorldsLive?.native?'ambient':'playback';
               audioSession.addEventListener?.('statechange',focusChanged);
             }
           }catch{}
           try{ctx=new AC({latencyHint:android?'interactive':'playback'})}catch{ctx=new AC()}
           bus=ctx.createGain();bus.gain.value=s.volume;
           if(s.stereo)try{bus.channelCount=2;bus.channelCountMode='explicit';bus.channelInterpretation='speakers'}catch{}
-          if(android&&ctx.createMediaStreamDestination&&env.Audio){
+          if(android&&!env.WorldsLive?.native&&ctx.createMediaStreamDestination&&env.Audio){
             try{
               stream=ctx.createMediaStreamDestination();
               if(s.stereo){
