@@ -105,6 +105,9 @@ test('Cross-domain coalesces commits, preserving single-use IDs and uncommitted 
   assert.throws(()=>output.push(null,sample,16000,3));
   output.setLevel(-.2);output.setLevel(.5);
   assert.deepEqual(device.levels,[[1,0],[1,.5]]);
+  output.setMaster(-1);output.setMaster(1.5);output.setMaster(3);
+  output.close();output.setMaster(1);
+  assert.deepEqual(device.masters,[[1,0],[1,1.5],[1,2]]);
 });
 
 test('Backpressure counts queued one-shot bytes and pruned native memory, excluding shared words',async()=>{

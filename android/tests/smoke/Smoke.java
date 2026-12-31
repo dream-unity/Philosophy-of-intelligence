@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.lang.reflect.Method;
+import java.lang.reflect.Field;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -116,6 +117,7 @@ public final class Smoke extends Instrumentation {
         require(running() && frames() > before + HZ && playerFrames() > second + HZ,
                 "Starting the music player interrupted Worlds");
         result.putString("gameFirst", "PASS");
+        checkPalaceVolume(result);
         stage = "Worlds playback at 0.65x";
         result.putLong("worldsLockedFrames", lockedRun(305));
         require(playerFrames() > second + 290 * HZ, "Player stopped while locked");
@@ -165,6 +167,48 @@ public final class Smoke extends Instrumentation {
         result.putDouble("secondTrialAtSeconds", actual);
         require(actual >= expected - 0.15 && actual <= expected + 1.5,
                 "Incorrect headphone duration at 0.65x, expected " + expected + " s and observed " + actual + " s");
+    }
+
+    private static Object field(Object target, String name) throws Exception {
+        Field f = target.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(target);
+    }
+
+    private void checkPalaceVolume(Bundle result) throws Exception {
+        stage = "master during triadic Imagi Loci";
+        waitFor(55000, () -> yes("$('palace-board')?.querySelector('.palace-caption') && !$('master').hidden"));
+        int id = (Integer) token.invoke(null);
+        Method find = token.getDeclaringClass().getDeclaredMethod("find", int.class);
+        find.setAccessible(true);
+        Object session = find.invoke(null, id);
+        Object queue = field(session, "queue");
+        // Re-mix the same four seconds of real, already queued numbers
+        // non-destructively. Production playback continues on its own clock.
+        Method mix = queue.getClass().getMethod("mix", long.class, short[].class, int.class, float.class, float.class);
+        Method buffered = queue.getClass().getMethod("buffered");
+        long from = frames() + 10 * HZ;
+        int size = (int)(4 * HZ);
+        waitFor(6000, () -> (Long)buffered.invoke(queue) >= from + size);
+        short[] pcm = new short[2 * size];
+        double normal = 0;
+        for (int pct : new int[]{100, 0, 150, 80}) {
+            js("set('volume'," + pct + ")");
+            float master = (Float)field(session, "master");
+            require((Integer)token.invoke(null) == id && Math.abs(master - pct / 100f) < .001f,
+                    "Slider did not update the active queue");
+            int count = (Integer)mix.invoke(queue, from, pcm, size, field(session, "volume"), master);
+            require(count == size, "Missing number samples");
+            double energy = 0;
+            for (short sample : pcm) energy += (double)sample * sample;
+            double rms = Math.sqrt(energy / pcm.length);
+            result.putDouble("lociRms" + pct, rms);
+            if (pct == 100) normal = rms;
+            if (pct == 0) require(rms == 0, "Muted Loci still audible");
+            if (pct == 150) require(normal > 0 && rms > 1.5 * normal, "Loci boost too quiet");
+            if (pct == 80) require(Math.abs(rms / normal - .8) < .02, "Incorrect restored Loci gain");
+        }
+        result.putString("palaceVolume", "PASS");
     }
 
     private void standalone(Bundle result) throws Exception {

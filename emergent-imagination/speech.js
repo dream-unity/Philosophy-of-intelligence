@@ -692,12 +692,15 @@
       const startTime=Math.max(stream?stream.time():ctx.currentTime,when),endTime=startTime+prepared.duration;
       started=true;
       if(stream){
-        const v=cfg.premiseVolume;
-        const gain=settings.stereo?(v<=1?v:1+.36*(v-1)):premiseBoostGain(v);
+        // Keep the relative levels intact in native queues. Encoded media
+        // needs the master applied before its samples leave the browser mixer.
+        const v=stream.setMaster?1:cfg.premiseVolume;
+        const boosted=premiseBoostGain(v),stereo=v<=1?v:1+.36*(v-1);
         for(const p of prepared.parts){
           const {word,aux}=p;
+          const limited=!!aux||!settings.stereo;
           stream.push(word.once?null:word.id,word.pcm,word.hz,startTime+p.at,
-            aux?p.gain:p.gain*gain,p.lane,aux===2||!aux&&!settings.stereo);
+            p.gain*(limited?boosted:stereo),p.lane,limited);
         }
       }else if(!node){
         for(const p of prepared.parts)nativePart(p,startTime);
@@ -821,7 +824,7 @@
       const decoded=await decoder.decodeAudioData(bytes.slice(0));
       const pcm=await stretch(monoSamples(decoded),decoded.sampleRate,rate);
       const word=cache('guide',pcm,decoded.sampleRate);
-      return {live:true,parts:[{word,at:0,gain:premiseBoostGain(cfg.premiseVolume),lane:1,aux:2}],duration:pcm.length/word.hz};
+      return {live:true,parts:[{word,at:0,gain:1,lane:1,aux:1}],duration:pcm.length/word.hz};
     }
     return {ready,trial,numbers,schedule,guide,close:forget,get native(){return !node&&!stream},get started(){return started},
       get active(){return nativeSources.size}};
@@ -1244,8 +1247,8 @@
         appliedGain: numberAppliedGain, numberAppliedGain, premiseSafetyGain,
         markers: sequence.markers, segments: sequence.segments, generation: token };
     }
-    // Palace digits use the session's existing playback device and clock,
-    // with their own gain, independent of the relational premise volume.
+    // Bake in the number balance once. Keep the live master downstream
+    // so changes also reach already scheduled mono and stereo digits.
     function prepareNumbers(sequence,volume){
       if(!context||context.state==='closed'||disposed)throw Error('Audio is not ready.');
       if(!sequence?.samples?.length||!Number.isFinite(sequence.sampleRate))throw Error('Invalid number audio.');
@@ -1270,10 +1273,10 @@
       const startTime = Math.max(context.currentTime, requested), endTime = startTime + prepared.duration;
       if (requested < context.currentTime - .001) diagnostics.lateSchedules++;
       premiseSource.buffer = prepared.premiseBuffer || prepared.buffer;
-      premiseSource.playbackRate.value = 1; premiseSource.connect(prepared.palace?bus:prepared.stereo?stereoGain:premiseGain);
+      premiseSource.playbackRate.value = 1; premiseSource.connect(prepared.stereo?stereoGain:premiseGain);
       if (numberSource) {
         numberSource.buffer = prepared.numberBuffer; numberSource.playbackRate.value = 1;
-        numberSource.connect(bus);
+        numberSource.connect(premiseGain);
       }
       let settled = false, started = false, nextMarker = 0, watchdog = null, resolveFinished, rejectFinished;
       let remainingSources = sources.length, notifyTimer;
@@ -1356,6 +1359,7 @@
         });
         if(!output)return null;
         mediaPlayer=output;
+        output.setMaster?.(normaliseSettings(settings).premiseVolume);
         sampler=liveVoices(environment,mediaDecoder,null,null,settings,onTick,onError,true,output);
         return {sampler,output};
       }catch{
@@ -1370,7 +1374,7 @@
     function openSampler(stereo,settings,onTick,onError,nativeOnly){
       if(!context||!session||!context.sampleRate||!environment.document)return null;
       sampler?.close();
-      sampler=liveVoices(environment,context,stereo?stereoGain:premiseGain,bus,settings,onTick,onError,nativeOnly);
+      sampler=liveVoices(environment,context,stereo?stereoGain:premiseGain,premiseGain,settings,onTick,onError,nativeOnly);
       return sampler;
     }
     function cancel() {

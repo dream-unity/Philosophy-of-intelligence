@@ -36,6 +36,7 @@ public final class PlaybackService extends Service {
         volatile long played;
         volatile boolean paused, held, finished;
         volatile float volume;
+        volatile float master = 1;
         Run(String title, float volume) { this.title = title; this.volume = volume; }
     }
 
@@ -298,7 +299,7 @@ public final class PlaybackService extends Service {
                         failures = 0;
                     }
                     if (r.queue.finished() && r.played >= r.queue.buffered()) break;
-                    int count = r.queue.mix(written, block, 960, r.volume);
+                    int count = r.queue.mix(written, block, 960, r.volume, r.master);
                     boolean pad = count == 0 && r.queue.finished() && padding < track.getBufferSizeInFrames();
                     if (pad) { java.util.Arrays.fill(block, (short)0); count = 960; }
                     if (count > 0) {

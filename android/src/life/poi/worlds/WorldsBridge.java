@@ -33,6 +33,10 @@ public final class WorldsBridge {
         PlaybackService.Run r = PlaybackService.find(token);
         if (r != null) r.volume = clamp(volume);
     }
+    @JavascriptInterface public void master(int token, double value) {
+        PlaybackService.Run r = PlaybackService.find(token);
+        if (r != null && Double.isFinite(value)) r.master = (float)Math.max(0, Math.min(value, 2));
+    }
     @JavascriptInterface public void close(int token) { PlaybackService.close(token, false); }
     @JavascriptInterface public void finish(int token) { PlaybackService.close(token, true); }
 

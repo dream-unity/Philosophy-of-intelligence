@@ -905,6 +905,14 @@ test('APK uses the native clock for a spoken triadic palace between two manual W
   g.press('advance');await cycle();
   assert.equal(device.id,1);
   assert.equal(media[0].buffered(),1800);
+  assert.equal(g.el('master').hidden,false,'spoken Loci needs a master even with text-only premises');
+  const slider=g.el('volume');
+  slider.value='175';
+  g.el('app').oninput({target:slider});slider.onchange();
+  g.el('mute').onclick();g.el('mute').onclick();
+  assert.deepEqual(device.masters,[[1,1.75],[1,0],[1,1.75]]);
+  assert.equal(device.id,1,'master must not rebuild a buffered palace');
+  assert.equal(media[0].buffered(),1800);
   device.played=1800*48000;
   send(1,'tick');await cycle();
   assert.match(g.el('trial').innerHTML,/Round 2/);

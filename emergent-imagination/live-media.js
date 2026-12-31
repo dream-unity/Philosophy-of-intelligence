@@ -198,8 +198,10 @@ function streamWorker(scope=self,send=(...args)=>postMessage(...args),codecs=glo
         const end=cursor+size;
         left.fill(0);right?.fill(0);
         while(events.length&&events[0].start<end)active.push(events.shift());
+        let limitPair=false;
         for(let i=active.length-1;i>=0;i--){
           const part=active[i],{pcm,step}=part.word;
+          if(part.limit&&part.lane!==1)limitPair=true;
           const from=Math.max(cursor,part.start),to=Math.min(end,part.stop);
           for(let f=from;f<to;f++){
             const index=(f-part.start)*step,k=Math.min(pcm.length-1,Math.floor(index));
@@ -210,6 +212,15 @@ function streamWorker(scope=self,send=(...args)=>postMessage(...args),codecs=glo
             if(right&&part.lane!==0)right[f-cursor]+=value;
           }
           if(part.stop<=end)active.splice(i,1);
+        }
+        // A boosted centre digit can overlap either side. Limit the
+        // combined stereo pair together before encoding, preserving its pan.
+        if(right&&limitPair)for(let i=0;i<size;i++){
+          const peak=Math.max(Math.abs(left[i]),Math.abs(right[i]));
+          if(peak>.92){
+            const scale=(.92+.079*Math.tanh((peak-.92)/.079))/peak;
+            left[i]*=scale;right[i]*=scale;
+          }
         }
         encoder.write(left,right);
         cursor=end;
