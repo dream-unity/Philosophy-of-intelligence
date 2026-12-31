@@ -445,6 +445,11 @@ body.cross{--edge-trio:#41616e;--tone-trio:var(--accent);--paper-trio:#0e2030;--
 #trial .ring-words b{color:var(--accent);font-weight:500}
 @media(max-width:480px){#app #pentagon-option{padding:12px}#pentagon-format{grid-column:1/-1;padding:0}}
 
+.ring-reason{margin:10px 0;padding:10px 12px;border-left:2px solid var(--accent);background:#0c1e2b;border-radius:0 9px 9px 0;font-size:.92rem}
+.ring-proof{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem 1rem;margin-top:5px;color:#bfced9}
+.ring-proof b{color:var(--accent);font-weight:500}
+#trial .ring-words span{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
 pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 
   <style>
@@ -495,7 +500,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
       <button id="quick-flow" type="button" hidden>Play continuously · skip the thinking pause</button>
       <label class="check-row" id="pentagon-option" for="pentagon">
         <span><strong>Pentagon Advanced</strong>
-          <small>One voice, five worlds. Use their shared letter to infer a diagonal across two trials.</small>
+          <small>Five worlds, one voice. Use the shared letter to compare two trials across 16 directions.</small>
         </span>
         <input id="pentagon" type="checkbox" aria-controls="pattern-options how">
       </label>
@@ -503,7 +508,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
         <div class="field"><label for="n">N-back level</label><select id="n"></select></div>
         <div class="field" id="count-option"><label for="count">Premises per trial</label><select id="count"></select></div>
         <div class="field" id="directions-option"><label for="directions">Directions</label><select id="directions"><option value="4">4 · N, E, S, W</option><option value="8">8 · Diagonals</option><option value="16">16 · Full compass</option></select></div>
-        <div id="pentagon-format" class="small" hidden>One closed premise per trial · Five letters and five diagonals</div>
+        <div id="pentagon-format" class="small" hidden>One closed premise · 5 letters · 5 directions · All three types</div>
       </div>
       <div id="headphone-box">
         <label for="stereo" class="check-row" id="stereo-option">
@@ -570,12 +575,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
         <div id="pentagon-how" hidden>
           <ol class="method">
             <li><strong>Close the loop.</strong> Each direction describes the letter just before it relative to the next one. The last direction links the fifth letter back to the first.</li>
-            <li><strong>Use two rankings.</strong> Imagine different worlds on two scales. North could mean faster and east could mean brighter. Northeast means both. Keep the scales and the shared world consistent across the two trials. Distances do not matter.</li>
-            <li><strong>Find the shared letter.</strong> Trace both first letters back to it, once for each scale. Use only the trial N places back and the current one.</li>
+            <li><strong>Choose two comparable scales.</strong> Imagine speed and brightness, both scored from 0 to 100. Keep the same scales for every world.</li>
+            <li><strong>Listen for three kinds of clues.</strong> North means faster and leaves brightness open. Northeast means faster and brighter. North-northeast means the speed gain is larger. East-northeast means the brightness gain is larger. The same rule applies in all four quadrants.</li>
+            <li><strong>Find the shared letter.</strong> Follow both routes from each first letter to it. A direction at the end still points back to the starting letter. Reverse the direction when tracing a link backwards.</li>
+            <li><strong>Start fresh at the double tone.</strong> In 1-back rounds of ten trials or more, trial 6 is a new warm-up. Compare trial 7 with 6. Higher N-back levels continue without this break.</li>
             <li><strong>Answer in your mind.</strong> Where is the earlier first letter relative to the current first letter? Name the diagonal for a match. If only one axis follows, answer “no match” and name that direction. Check the reasoning in your review.</li>
           </ol>
           <h3>Can two letters change the answer?</h3>
-          <p class="small">Compare each version with the same earlier trial. Only N and H change places.</p>
+          <p class="small">Compare each version with the same earlier trial. Only X and H change places.</p>
+          <p class="small">In the answers, N and E are the signed changes in the two scores along a route. For example, N &gt; E and E &gt; 0 together prove north-northeast.</p>
           <div id="pentagon-examples"></div>
         </div>
         <div id="standard-how">
@@ -11393,6 +11401,11 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
     }
     const parts = [];
     const ring = trial.pentagon ? await pentagonPart(trial,config,decoderFor(decoderContext).sampleRate) : null;
+    if(ring && trial.reseed===true){
+      const sampleRate=ring.clip.sampleRate, samples=pentagonResetCue(sampleRate);
+      parts.push({type:'cue',key:'pentagon-reset',text:'',statementIndex:0,statement:ring.statement,gapAfter:0,
+        clip:{samples,sampleRate,originalSamples:samples.length,trimmedSamples:samples.length,leadingRemoved:0,trailingRemoved:0}});
+    }
     statements.forEach((statement, index) => {
       const gapAfter = index < statements.length - 1 ? config.gap : 0;
       const spoken = ring || statementPart(statement, index, hasSuffixes ? 0 : gapAfter);
@@ -11438,7 +11451,13 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
         // Isolate just the compass word in speaker zero's "is ... of"
         // recordings. Milliseconds at the original 22050 Hz, before any
         // tempo change. Separate cache keys keep headphone phrases intact.
-        const cut=id.startsWith('P:') && ({NE:[147,874],NW:[150,772],SE:[136,861],SW:[136,830]})[id.slice(3)];
+        const cut=id.startsWith('P:') && ({
+          N:[134,451],E:[219,525],S:[133,507],W:[189,503],
+          NE:[147,874],NW:[150,772],SE:[136,861],SW:[136,830],
+          NNE:[134,1098],ENE:[211,1134],ESE:[202,1059],SSE:[109,1090],
+          SSW:[132,1077],WSW:[168,1101],WNW:[167,1131],NNW:[142,1152]
+        })[id.slice(3)];
+        if(id.startsWith('P:') && (!cut || cut[1]*22.05>raw.length/2))throw Error('Missing Pentagon word or incomplete recording.');
         const from=cut?Math.round(22.05*cut[0]):0, to=cut?Math.round(22.05*cut[1]):raw.length/2;
         const lead=cut?662:0, tail=cut?1544:0; // 30 ms within a pair, 70 ms between pairs
         const pcm=new Float32Array(lead+to-from+tail);
@@ -11573,13 +11592,25 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
     return submitCast(request,packed);
   }
 
+  // Two short, softly gated pulses mark fresh memory. Render at the
+  // playback sample rate so the cue stays fixed when speech speed changes.
+  function pentagonResetCue(hz){
+    const samples=new Float32Array(Math.round(.30*hz));
+    const width=Math.round(.06*hz),offset=Math.round(.12*hz);
+    for(let i=0;i<width;i++){
+      const envelope=Math.sin(Math.PI*i/(width-1))**2;
+      samples[i]=samples[i+offset]=.12*envelope*Math.sin(2*Math.PI*640*i/hz);
+    }
+    return samples;
+  }
+
   // One closed premise. Keep the final bearing, without repeating the
   // starting letter or introducing additional speech between the links.
   function pentagonKeys({letters,premises}){
     if(letters?.length!==5||new Set(letters).size!==5||premises.length!==5)
       throw Error('A Pentagon needs five different letters and five directions.');
     return premises.flatMap((p,i)=>{
-      if(!LETTERS.includes(p.subject)||p.subject!==letters[i]||p.object!==letters[(i+1)%5]||!['NE','NW','SE','SW'].includes(p.relation))
+      if(!LETTERS.includes(p.subject)||p.subject!==letters[i]||p.object!==letters[(i+1)%5]||!DIRECTIONS.includes(p.relation))
         throw Error('Invalid Pentagon link.');
       return ['0:s'+p.subject,'P:d'+p.relation];
     });
@@ -11907,11 +11938,16 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
       }
       if(t.pentagon){
         // Queue reusable mono words on the same clock as digits and the
-        // Android background player. Only 24 letters and four bearings.
+        // Android background player. Only 24 letters and 16 bearings.
         const ids=pentagonKeys(t), missing=ids.filter(id=>!words.has(id));
         if(missing.length){
           const clips=await pentagonReadings(missing,cfg,rate);
           for(const clip of clips)cache(clip.key,clip.left,rate);
+        }
+        if(t.reseed===true){
+          const key='pentagon-reset';
+          const cue=words.get(key)||cache(key,pentagonResetCue(rate),rate);
+          parts.push(voice(cue,at));at+=cue.length/cue.hz;
         }
         if(t.numberPrefixes)await addNumber(t.numberPrefixes[0]);
         for(const id of ids){
@@ -12651,8 +12687,8 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
 
 </script>
 <script>
-// A spoken ring closes from its last world to its first. Each diagonal
-// specifies two strict orders. No distances or point coordinates are used.
+// Pentagon Advanced. The two attributes use comparable scales, with no fixed
+// step size. All deductions use the spoken links, never the requested verdict.
 (function(root, factory){
   if (typeof module !== 'undefined' && module.exports) require('./relations.js');
   const api = factory(root.__relationalPremiseCore);
@@ -12660,185 +12696,188 @@ window.EI_CAST=[{"sA":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAD+//z/+
   else root.Pentagon = api;
 })(typeof window === 'undefined' ? globalThis : window, core => {
   'use strict';
-  const names = {NE:'northeast', NW:'northwest', SE:'southeast', SW:'southwest',
-    N:'north', S:'south', E:'east', W:'west'};
-  const diagonals = ['NE','NW','SE','SW'];
-  const slots = [2,3]; // Neither lead can be adjacent to the shared world.
+  const compass = core.DIRECTIONS;
   const pick = (rng, items) => items[Math.floor(rng.next()*items.length)];
-  const word = ([v,h]) => (v>0?'N':v<0?'S':'')+(h>0?'E':h<0?'W':'');
-  const combine = (a,b) => a.map((v,i)=>v*b[i]<0?v:0);
+  const name = code => core.direction(code).name;
+  const opposite = bits => ((bits << 4) & 255) | (bits >> 4);
+  const signs = bits => (bits&1?'N':bits&16?'S':'')+(bits&4?'E':bits&64?'W':'');
+  function span(first,n) {
+    let result=0;
+    for(let i=0;i<n;i++) result|=1<<((first+i)&7);
+    return result;
+  }
 
-  function ring(letters, codes) {
-    return {pentagon:true, premiseCount:1, directionResolution:4, letters,
-      premises:codes.map((relation,i)=>({subject:letters[i], relation, object:letters[(i+1)%5]}))};
+  // Bits mark *guaranteed positive* differences, in order:
+  // y, x+y, x, x-y, -y, -x-y, -x, y-x. N says only y>0.
+  // NE implies y>0 and x>0. NNE adds y>x, while ENE adds x>y.
+  const constraints = compass.map(({index:i})=>i%4===0 ? span(i/2,1) : span((i>>1)-1,i%2?4:3));
+  const closure = new Int16Array(256).fill(-1);
+  closure[0]=0;
+  // Two consistent bounds imply all the bounds between them. No feasible
+  // difference has strictly positive projection on opposite normals.
+  for(let width=1;width<=4;width++) for(let i=0;i<8;i++){
+    const bits=span(i,width);
+    for(let sub=bits;sub;sub=(sub-1)&bits) if(closure[sub]<0) closure[sub]=bits;
   }
-  function render(trial) {
-    return trial.premises.map(p=>p.subject+' '+names[p.relation]).join(' ')+'.';
+  function exact(bits){
+    const index=constraints.indexOf(bits);
+    return index===-1?signs(bits):compass[index].code;
   }
-  // Follow the actual spoken comparisons in each order. Review never
-  // consults generation flags. A path can go round either side of a ring.
-  function evaluate(before, now) {
-    for (const t of [before,now]) {
-      if (!t.pentagon || t.letters.length!==5 || new Set(t.letters).size!==5 ||
-          t.premises.length!==5 || t.premises.some((p,i)=>!diagonals.includes(p.relation) ||
-          p.subject!==t.letters[i] || p.object!==t.letters[(i+1)%5])) throw Error('Invalid Pentagon.');
-    }
-    const common = before.letters.filter(l=>now.letters.includes(l));
-    const bridge = common[0], from = before.letters[0], to = now.letters[0];
-    if (common.length!==1 || bridge===from || bridge===to) throw Error('Expected one shared non-lead world.');
-    const edges = [...before.premises,...now.premises];
-    const axes = ['N','E'].map((positive,k)=>{
-      const next = new Map();
-      for (const {subject:a,relation,object:b} of edges) {
-        const [high,low] = relation[k]===positive?[a,b]:[b,a];
-        if (!next.has(high)) next.set(high,[]);
-        next.get(high).push(low);
-      }
-      function path(a,b,seen=[]) {
-        if (seen.includes(a)) throw Error('Contradictory Pentagon.');
-        if (a===b) return [b];
-        for (const n of next.get(a)||[]) {
-          const rest = path(n,b,[...seen,a]);
-          if (rest) return [a,...rest];
-        }
-      }
-      // A directed cycle is possible only within a single ring.
-      for (const t of [before,now]) {
-        if (t.premises.every(p=>p.relation[k]===t.premises[0].relation[k])) throw Error('Contradictory Pentagon.');
-      }
-      const sign = a=>path(a,bridge)?1:path(bridge,a)?-1:0;
-      const forward = path(from,to), backward = path(to,from);
-      return {value:forward?1:backward?-1:0, path:forward||backward?.reverse()||[],
-        earlier:sign(from), current:sign(to)};
+  function arc(masks,start,end){
+    // Each step may have arbitrary magnitude. Only guarantees common to
+    // every link survive along one path.
+    let bits=255;
+    for(let i=start;i!==end;i=(i+1)%5)bits&=masks[i];
+    return bits;
+  }
+  function relative(masks,start,end){
+    if(start===end)return 0;
+    const bits=closure[arc(masks,start,end)|opposite(arc(masks,end,start))];
+    if(bits<0)throw Error('Contradictory Pentagon.');
+    return bits;
+  }
+  function ring(letters,codes){
+    return {pentagon:true,premiseCount:1,directionResolution:16,letters,
+      premises:codes.map((relation,i)=>({subject:letters[i],relation,object:letters[(i+1)%5]}))};
+  }
+  const render = t => t.premises.map(p=>p.subject+' '+name(p.relation)).join(' ')+'.';
+  function read(t,bridge){
+    if(!t.pentagon||t.letters.length!==5||new Set(t.letters).size!==5||t.premises.length!==5)
+      throw Error('Invalid Pentagon.');
+    const masks=t.premises.map(({subject,object,relation},i)=>{
+      if(subject!==t.letters[i]||object!==t.letters[(i+1)%5])throw Error('Broken Pentagon link.');
+      return constraints[core.direction(relation).index];
     });
-    const direction = word(axes.map(a=>a.value));
-    return {match:direction.length===2, direction, bridge, from, to,
-      earlierDirection:word(axes.map(a=>a.earlier)), currentDirection:word(axes.map(a=>a.current)),
-      vertical:axes[0].path, horizontal:axes[1].path};
+    const p=t.letters.indexOf(bridge);
+    const lead=relative(masks,0,p);
+    const paths=[
+      {letters:t.letters.slice(0,p+1),bits:arc(masks,0,p)},
+      {letters:[t.letters[0],...t.letters.slice(p).reverse()],bits:opposite(arc(masks,p,0))}
+    ];
+    return {lead,paths};
+  }
+  function evaluate(before,now){
+    const common=before.letters.filter(l=>now.letters.includes(l));
+    const bridge=common[0],from=before.letters[0],to=now.letters[0];
+    if(common.length!==1||bridge===from||bridge===to)throw Error('Expected one shared non-lead world.');
+    const a=read(before,bridge),b=read(now,bridge);
+    const result=a.lead&opposite(b.lead),direction=signs(result);
+    return {match:direction.length===2,direction,precise:exact(result),bridge,from,to,
+      earlierDirection:signs(a.lead),currentDirection:signs(b.lead),
+      deductions:[a,b].map(s=>({paths:s.paths,conclusion:exact(s.lead)}))};
   }
 
-  // For each axis the two simple paths to a pivot run in opposite senses
-  // around the ring. A path proves an order only when every step agrees.
-  function describe(codes,pivot) {
-    const paths=[];
-    const ranks = codes.map((_,i)=>{
-      if (i===pivot) return [0,0];
-      const rotated = codes.slice(i).concat(codes.slice(0,i));
-      const cut = (pivot-i+5)%5;
-      return ['N','E'].map((positive,k)=>{
-        const signs = rotated.map(d=>d[k]===positive?1:-1);
-        const front = signs.slice(0,cut).every(s=>s===signs[0]);
-        const back = signs.slice(cut).every(s=>s===signs[cut]);
-        if (i===0) paths.push(Number(front)-Number(back));
-        return front?signs[0]:back?-signs[cut]:0;
+  // These are representatives for one octant. Each row has a primary
+  // shared-letter slot (zero based). Rotations and reflections cover all
+  // octants. No choice of letter or answer ever changes a direction.
+  const representatives = [
+    'N N NE NNE WSW 3','N N NE WSW NNE 3','N N NW WSW NNE 2',
+    'N NE NW WSW NNE 2','N NW NE NNE WSW 3','N NW NE WSW NNE 3',
+    'N NW NW WSW NNE 2','NE N NE NNE WSW 3','NE N NE WSW NNE 3',
+    'NE N NW WSW NNE 2','ENE SSW SW SE S 2','ENE SSW SW S SE 2',
+    'ENE SSW SW S S 2','ENE SSW SW S SW 2','SSW ENE SE SE S 3',
+    'SSW ENE SE S SE 3','SSW ENE SE S S 3','SSW ENE SE S SW 3',
+    'SSW ENE SE SW S 3','SSW ENE SW SE S 2','SSW ENE SW S SE 2',
+    'SSW ENE SW S S 2','SSW ENE SW S SW 2','NW N NE NNE WSW 3',
+    'NW N NE WSW NNE 3','NW N NW WSW NNE 2'
+  ];
+  let cached;
+  function catalogue(){
+    if(cached)return cached;
+    const states=[];
+    for(const row of representatives){
+      const parts=row.split(' '),p=Number(parts.pop());
+      for(const flip of [1,-1])for(const turn of [0,4,8,12]){
+        const indices=parts.map(d=>(turn+flip*core.direction(d).index)&15);
+        const codes=indices.map(i=>compass[i].code),m=indices.map(i=>constraints[i]);
+        const primary=relative(m,0,p);
+        const alt=m.map((_,i)=>relative(m,i,5-p));
+        const layout=codes.map(d=>d.length).join('');
+        const family=+(signs(primary)==='NE'||signs(primary)==='SW');
+        const used=indices.reduce((s,i)=>s|1<<i,0);
+        states.push({codes,p,primary,alt,layout,family,used});
+      }
+    }
+    for(const a of states){
+      a.next=states.filter(b=>{
+        if(signs(a.primary&opposite(b.primary)).length!==2)return false;
+        // Both alternate slots must yield exactly one axis, with no
+        // accidental second diagonal between any pair of non-shared worlds.
+        if(signs(a.alt[0]&opposite(b.alt[0])).length!==1)return false;
+        if(a.alt.some(u=>b.alt.some(v=>signs(u&opposite(v)).length===2)))return false;
+        // Retain only transitions that also admit the counterbalanced
+        // pair of layouts with complementary primary positions.
+        const beside=s=>(s.codes[0].length===3)===(s.p===2);
+        return beside(a)!==beside(b);
       });
-    });
-    // Exactly one path per axis, on complementary arcs, makes all five
-    // edges indispensable to the diagonal.
-    return {codes,pivot,lead:ranks[0],ranks,strong:paths[0]*paths[1]===-1};
-  }
-  function miss(a,b) {
-    if (word(combine(a.lead,b.lead)).length!==1) return false;
-    // Reject incidental full diagonals elsewhere between the two worlds.
-    return !a.ranks.some(u=>b.ranks.some(v=>u[0]*v[0]<0 && u[1]*v[1]<0));
-  }
-  let bank;
-  function templates() {
-    if (bank) return bank;
-    const strong=[];
-    for (let n=0;n<1024;n++) {
-      const codes = Array.from({length:5},(_,i)=>diagonals[(n>>(2*i))&3]);
-      if ([0,1].some(k=>codes.every(d=>d[k]===codes[0][k]))) continue;
-      const [a,b] = slots.map(i=>describe(codes,i));
-      a.other=b; b.other=a;
-      for (const option of [a,b]) if (option.strong) strong.push(option);
     }
-    // Keep only states that can sustain either answer indefinitely, even
-    // with 0% or 100% match probability. No run-time rejection loop.
-    const playable = strong.filter(a=>strong.some(b=>miss(a,b)));
-    const opposed = a=>a.codes[a.pivot-1].split('').every((d,k)=>d!==a.codes[a.pivot][k]);
-    // Even when a pivot lacks a same-side successor, the same ring
-    // remains playable if its other interior slot can serve next time.
-    const extra = strong.filter(b=>!playable.includes(b) && playable.includes(b.other));
-    const byCode = new Map();
-    for (const a of playable) {
-      const id = a.codes.join('');
-      if (!byCode.has(id)) byCode.set(id,[]);
-      byCode.get(id).push(a);
-      // Vary the links adjacent to the bridge on both verdicts. A player
-      // must look beyond those four words to distinguish paired examples.
-      a.special = extra.filter(b=>combine(a.lead,b.lead).every(Boolean) && b.codes.some(d=>!a.codes.includes(d)));
-      a.opposed = opposed(a);
-      a.specialMiss = a.opposed ? playable.map(b=>b.other).filter(b=>b.codes[b.pivot-1]===b.codes[b.pivot] && miss(a,b)) : [];
-      a.reverse = a.codes[a.other.pivot]===a.codes[a.other.pivot-1] ? playable.filter(b=>opposed(b) && b.codes.some(d=>!a.codes.includes(d)) &&
-       (a.other.strong?combine(a.other.lead,b.lead).every(Boolean):miss(a.other,b))) : [];
-      a.hits=[]; a.hard=[]; a.swap=[[],[]]; a.earlierSwap=[];
-      for (const b of playable) {
-        if (miss(a,b)) a.hard.push(b);
-        if (!combine(a.lead,b.lead).every(Boolean)) continue;
-        if (b.codes.some(d=>!a.codes.includes(d))) a.hits.push(b);
-        if (miss(a.other,b)) a.earlierSwap.push(b);
-        if (miss(a,b.other)) a.swap[Number(b.other.lead.every(Boolean))].push(b);
-      }
-      if (a.opposed && (!a.special.length || !a.specialMiss.length)) throw Error('Missing paired Pentagon cases.');
-      if (!a.hits.length || !a.hard.length || a.swap.some(pool=>!pool.length)) {
-        throw Error('Incomplete Pentagon transition table.');
-      }
-    }
-    return bank={playable,byCode};
+    cached=states;
+    return states;
   }
-  function letters(rng,excluded=[],shared=null) {
-    const pool = core.LETTERS.filter(l=>!excluded.includes(l));
-    return Array.from({length:5},(_,i)=>i===shared?.pivot?shared.letter:
+  const metadata=new WeakMap();
+  const restart=(n,size,i)=>n===1&&size>=10&&i===5;
+  // The two schedules use identical direction classes but opposite primary
+  // slots. The choice of schedule, every direction, and all coverage checks
+  // are independent of every match draw. Even the next round reads only
+  // the schedule, never the last answer or the position of the last bridge.
+  function plan(rng,n,size,history=[]){
+    const all=catalogue();
+    const past=history.map(t=>metadata.get(t));
+    const side=past[0]?.side??Math.floor(rng.next()*2);
+    // A short carried round can have fewer than N items. The new lanes
+    // must alternate from the most recently created lane in that case.
+    const family=past.length?(n===1?past[0].pair[0].family:1-past.at(-1).pair[0].family):
+      Math.floor(rng.next()*2);
+    const initial=Math.min(size,10);
+    function step(i,prior,source){
+      const reset=restart(n,size,i);
+      const parent=reset?null:i<n?past.at(i-n):prior[i-n];
+      const first=parent?parent.pair[0].next:all.filter(s=>s.family===(family^(reset?1:i%2)));
+      const a=pick(source,first);
+      const second=parent?parent.pair[1].next:all;
+      const b=pick(source,second.filter(s=>s.layout===a.layout&&s.p!==a.p&&s.family===a.family));
+      if(!b)throw Error('Missing complementary Pentagon.');
+      return {pair:[a,b],side,reset};
+    }
+    const schedule=[];
+    // Give each schedule the entire compass in a normal ten-trial round.
+    // Keep custom session lengths lazy: never allocate a session-sized plan.
+    let seed=0x251802;
+    const fallback={next:()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)};
+    for(let attempt=0;attempt<256;attempt++){
+      let left=0,right=0;
+      for(let i=0;i<initial;i++){
+        const state=schedule[i]=step(i,schedule,attempt<32?rng:fallback);
+        left|=state.pair[0].used;right|=state.pair[1].used;
+      }
+      if(initial<10||left===65535&&right===65535)break;
+      if(attempt===255)throw Error('Incomplete Pentagon coverage.');
+    }
+    return function next(i,target,match){
+      const state=schedule[i]||(schedule[i]=step(i,schedule,rng));
+      return realise(rng,state,target,match);
+    };
+  }
+  function realise(rng,state,target,match){
+    const item=state.pair[state.side];
+    const slot=s=>match?s.p:5-s.p;
+    const old=target&&metadata.get(target);
+    const common=target&&target.letters[slot(old.pair[old.side])];
+    const pool=core.LETTERS.filter(l=>!target?.letters.includes(l));
+    const letters=item.codes.map((_,i)=>target&&i===slot(item)?common:
       pool.splice(Math.floor(rng.next()*pool.length),1)[0]);
-  }
-  function warmup(rng) {
-    return ring(letters(rng),pick(rng,templates().playable).codes);
-  }
-  function generate(rng,target,match) {
-    const {byCode} = templates();
-    const options = byCode.get(target.premises.map(p=>p.relation).join(''));
-    if (!options) throw Error('Start with a generated Pentagon.');
-    const fresh = options.filter(x=>x.pivot!==target.incoming);
-    const a = pick(rng,fresh.length?fresh:options);
-    let source=a, b;
-    // Half the draws use direct contrasts. When both ends can change,
-    // favour swapping the earlier pivot to balance the two ends overall.
-    if (rng.next()<.5) {
-      // The very same five directions give opposite verdicts when the
-      // two interior worlds trade places. Mix incomplete and same-side lures.
-      // Vary which ring supplies the decisive comparison. The earlier
-      // prompt stays untouched. Only the choice of shared letter changes.
-      if (a.earlierSwap.length && rng.next()<.90) {
-        b = pick(rng,a.earlierSwap);
-        if (!match) source=a.other;
-      } else {
-        b = pick(rng,pick(rng,a.swap));
-        if (!match) b=b.other;
-      }
-    } else {
-      // Two full local proofs can still leave one axis unresolved. These
-      // misses break predictable alternation of the inferred directions.
-      const choices = match?a.hits:a.hard;
-      const flexible = choices.filter(x=>byCode.get(x.codes.join('')).length>1);
-      if (a.reverse.length && a.other.strong===match) {
-        source=a.other;
-        b=pick(rng,a.reverse);
-      } else if (a.opposed) b=pick(rng,match ? a.special : a.specialMiss);
-      else b=pick(rng,flexible.length && rng.next()<.5?flexible:choices);
-    }
-    const bridge = target.letters[source.pivot];
-    const trial = ring(letters(rng,target.letters,{letter:bridge,pivot:b.pivot}),b.codes);
-    trial.incoming=b.pivot;
-    const proof=evaluate(target,trial);
-    if (proof.match!==match || !proof.direction) throw Error('Invalid Pentagon transition.');
+    const trial=ring(letters,item.codes);
+    if(state.reset)trial.reseed=true;
+    metadata.set(trial,state);
     return trial;
   }
-  function example(i) {
-    return i===0?ring([...'KYNFL'],['NE','SE','NW','NE','NW']):
-      ring([...(i===1?'PRNHV':'PRHNV')],['NE','NW','SE','NE','NE']);
+  function example(i){
+    return i===0?ring([...'KYXFL'],['NE','E','SE','ENE','SSW']):
+      ring([...(i===1?'PRHXV':'PRXHV')],['SW','NW','W','WSW','NNE']);
   }
-  return Object.freeze({warmup,generate,evaluate,render,example,name:code=>names[code]});
+  const api={plan,restart,render,evaluate,example,name};
+  if(typeof module!=='undefined'&&module.exports)api.catalogue=catalogue;
+  return Object.freeze(api);
 });
 
 </script>
@@ -12998,6 +13037,7 @@ function planRound(config,history=[]) {
   const rng={next:()=>Math.random()};
   const sharedKey=config.pentagon&&config.mode==='shuffle'?
     pentagonKeys.get(memory[0])||worlds(C.LETTERS,config):null;
+  const draw=config.pentagon?P.plan(rng,config.n,size,memory):null;
   const count=config.pentagon?1:config.count;
   const options={premiseCount:config.count,directionResolution:config.directions};
   const numbers=config.prefix||config.suffix?D.createGenerator():null;
@@ -13005,8 +13045,9 @@ function planRound(config,history=[]) {
   function ensure(index){
     if(index>=size)return;
     while(entries.length<=index) {
-      const target=memory.at(-config.n),previous=memory.at(-1);
-      const trial=config.pentagon?(target?P.generate(rng,target,rng.next()*100<config.probability):P.warmup(rng)):
+      const reset=draw&&P.restart(config.n,size,entries.length);
+      const target=reset?undefined:memory.at(-config.n),previous=memory.at(-1);
+      const trial=draw?draw(entries.length,target,!!target&&rng.next()*100<config.probability):
         config.stereo?spatialTrial(rng,options,target,previous,config.probability):target
         ? C.generateMaximalScoredTrial(rng,target,previous,{...options,match:Math.random()*100<config.probability})
         : C.generateMaximalWarmupTrial(rng,previous,options);
@@ -13049,7 +13090,7 @@ function summary(entry,position,n) {
   const notes=Object.entries(entry.notes).filter(([,w])=>w.trim()).map(([pair,w])=>pair+' — '+w).join(' · ');
   const result={position,lines:lines(trial),mapping,notes};
   if(trial.tracks)result.stereo=true;
-  if(trial.pentagon)result.pentagon=true;
+  if(trial.pentagon){result.pentagon=true;if(trial.reseed)result.reseed=true;}
   if(target) {
     result.against=position-n;
     result.earlier=lines(target);
@@ -13424,7 +13465,7 @@ function settings(){
     s[id]=typeof fallback==='boolean'?el.checked:typeof fallback==='number'?
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
-  if(s.pentagon)Object.assign(s,{count:1,directions:4,stereo:false});
+  if(s.pentagon)Object.assign(s,{count:1,directions:16,stereo:false});
   s.premiseRate=premiseSpeeds[modeFor(s.stereo)];
   if(s.stereo)s.voice='recorded';
   if(s.palaceNumbers&&numberKit)s.numbers=numberKit.game.normaliseSettings(readNumbers());
@@ -13678,7 +13719,9 @@ function refresh(changed){
   $('gap').disabled=silent||s.pentagon;
   $('rate').disabled=$('digits').disabled=silent;
   $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
-    (s.pentagon?'Use the shared letter. Name the earlier first letter’s direction from the current first letter. Both axes must be certain for a match.':
+    (s.pentagon?'Use the shared letter. Both axes must be certain for a match.'+
+      (pentagon.restart(s.n,size,5)?' At trial 6 of each round, start fresh. '+(silent?'':s.voice==='recorded'?'Listen for two short tones. ':'Listen for “New block”. '):' ')+
+      (s.probability===50?'At 50%, the directions alone give no advantage.':'Your chosen match rate changes the odds of guessing correctly.'):
       s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
       (s.count>1?'Reorder whole trios only. ':'')+'The match percentage applies once per trial.':s.count===1?'A single link tests the compass axis.':'Use the same letter mapping for all '+s.count+' links. A near miss changes one link.');
   $('timing').textContent=manual?'Choose Next trial when you are ready.':s.interval===0?
@@ -13757,6 +13800,8 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
   playing();
   const t=entry.trial;
   if(t.pentagon){
+    if(t.reseed)await speak('New block.',s.rate,s.volume,token);
+    if(token!==generation)return;
     if(t.numberPrefixes)await speak(String(t.numberPrefixes[0]),s.rate,s.digits*s.volume/100,token);
     if(token===generation)await speak(pentagon.render(t),s.premiseRate,s.volume,token);
     if(t.numberSuffixes&&token===generation)await speak(String(t.numberSuffixes[0]),s.rate,s.digits*s.volume/100,token);
@@ -13818,15 +13863,27 @@ function ringCard(t){
 }
 function pentagonReview(r){
   const describe=(a,b,d)=>escape(a)+' is '+escape(pentagon.name(d))+(d.length===1?' only':'')+' relative to '+escape(b);
-  const axis=(path,label,positive,negative)=>{
-    if(path.length)return '<p class="small">'+(r.direction.includes(positive[0])?positive:negative)+' · '+escape(path.join(' → '))+'</p>';
-    const both=r.earlierDirection.length===2&&r.currentDirection.length===2;
-    return '<p class="small">'+label+' is unresolved. '+(both?'Both first letters are on the same side of '+escape(r.bridge)+' on this axis.':
-      'One ring leaves its first letter’s order relative to '+escape(r.bridge)+' open on this axis.')+'</p>';
-  };
-  return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+describe(r.from,r.to,r.direction)+'.</p>'+
-    '<p>Shared letter <strong>'+escape(r.bridge)+'</strong>. '+describe(r.from,r.bridge,r.earlierDirection)+'. '+describe(r.to,r.bridge,r.currentDirection)+'.</p>'+
-    axis(r.vertical,'North–south','North','South')+axis(r.horizontal,'East–west','East','West');
+  // Old saved reviews used independent rankings. Keep their original paths.
+  if(!r.deductions){
+    return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+describe(r.from,r.to,r.direction)+'.</p>'+
+      '<p>Shared letter '+escape(r.bridge)+'</p>'+
+      [r.vertical,r.horizontal].map((p,i)=>'<p class="small">'+(i?'East–west':'North–south')+' · '+
+         (p.length?escape(p.join(' → ')):'unresolved')+'</p>').join('');
+  }
+  const bounds=['N > 0','N > −E','E > 0','E > N','N < 0','N < −E','E < 0','N > E'];
+  const detail=r.deductions.map(({paths,conclusion},i)=>{
+    const lines=paths.map(p=>{
+      const rules=bounds.filter((_,j)=>p.bits&(1<<j));
+      return '<div class="ring-proof">'+escape(p.letters.join(' → '))+'<b>'+
+        escape(rules.join(' · ')||'No fixed order')+'</b></div>';
+    }).join('');
+    return '<div class="ring-reason"><b>'+describe(i?r.to:r.from,r.bridge,conclusion)+'</b>'+lines+'</div>';
+  }).join('');
+  const answer=describe(r.from,r.to,r.direction);
+  const refinement=r.precise!==r.direction?' More precisely, '+escape(pentagon.name(r.precise))+'.':'';
+  const unresolved=r.match?'':(' '+('NS'.includes(r.direction)?'East–west':'North–south')+' remains open.');
+  return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+answer+'.'+refinement+unresolved+'</p>'+
+    '<p>Shared letter <strong>'+escape(r.bridge)+'</strong>. N and E show signed changes along each route.</p>'+detail;
 }
 function logicReview(r){
   if(r.pentagon)return pentagonReview(r);
@@ -13853,7 +13910,7 @@ function review(results){
     (r.mapping?'<p>'+escape(r.mapping)+'</p>':'')+(r.notes?'<p>'+escape(r.notes)+'</p>':'')+
     (r.against?'<details><summary>Compare with trial '+r.against+'</summary><p>'+reviewLines(r.earlier,r.stereo)+'</p>'+
     logicReview(r)+
-    ['Before','After'].map(l=>r[l]?'<p>'+l+' · '+escape(r[l])+'</p>':'').join('')+'</details>':'<p class="small">Warm-up</p>')+'</div>').join('');
+    ['Before','After'].map(l=>r[l]?'<p>'+l+' · '+escape(r[l])+'</p>':'').join('')+'</details>':'<p class="small">'+(r.reseed?'New block · Warm-up':'Warm-up')+'</p>')+'</div>').join('');
 }
 function mappingForm(entry){
   const fields=entry.trial.letters.map(l=>'<label><span>World '+l+'</span><input data-world="'+l+'" maxlength="64" value="'+escape(entry.worlds[l])+'" placeholder="Imagine a setting"></label>');
@@ -13993,6 +14050,7 @@ function render(){
       'Where is the earlier first letter relative to this one?':s.stereo?
       (s.count===1?'Compare all three positions.':'Keep each trio together and use one letter mapping.'):'Keep one letter mapping for the whole pattern.'):
       !s.carry&&size<=s.n?'Warm-up · This round ends before the first comparison.':
+      entry.trial.reseed?'New block · Hold trial '+position()+'. Compare the next trial with this one.':
       'Warm-up · Hold this pattern. Your first comparison is trial '+((s.carry?0:rounds*size)+s.n+1)+'.';
     const key=Object.entries(entry.worlds).filter(([,w])=>w).map(([l,w])=>l+' — '+escape(w)).join(' · ');
     body='<div class="challenge-card">'+(hidden?'<p class="challenge-core">Imagine the connections.</p>':
