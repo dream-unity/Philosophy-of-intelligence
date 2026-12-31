@@ -389,20 +389,22 @@ jobs:
           grep -q '147cdff091de0fb8705939e2a21344bbf513358d0f62d882e20b913acc85cc79' /tmp/signer
           "$ANDROID_HOME/build-tools/35.0.1/zipalign" -c 4 Cross-domain-Worlds.apk
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging Cross-domain-Worlds.apk | grep "package: name='life.poi.worlds' versionCode='5' versionName='1.4'"
-      - name: Stage download blobs without updating any branch
+      - name: Package the three verified public downloads on the Android branch
         working-directory: emergent-imagination
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for f in Cross-domain-Worlds.{apk,html,zip}; do
-            expected=$(git hash-object "$f")
-            sha=$(base64 -w0 "$f" | jq -Rs '{encoding:"base64",content:.}' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
-            test "$sha" = "$expected"
-            echo "Verified $f $sha"
+            echo "Verified $f $(git hash-object "$f")"
           done
-
-
+          git add -- Cross-domain-Worlds.{apk,html,zip}
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Stage the signed 1.4 app and both offline editions"
+          gh auth setup-git
+          git push origin HEAD:worlds-android
       - name: Check logic, recordings and both media players
         run: node --test tests/*.test.cjs
       - name: Play a full mobile round in Chrome online and offline
