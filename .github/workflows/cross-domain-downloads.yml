@@ -16,6 +16,7 @@ on:
       - 'emergent-imagination/portable-opus.js'
       - 'emergent-imagination/speech/trio-*.js'
       - 'emergent-imagination/davinci.js'
+      - 'emergent-imagination/pentagon.js'
       - 'emergent-imagination/*.css'
       - 'emergent-imagination/*.svg'
       - 'emergent-imagination/speech/*.bin'

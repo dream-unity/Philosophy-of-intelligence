@@ -305,3 +305,16 @@ body.cross{--edge-trio:#41616e;--tone-trio:var(--accent);--paper-trio:#0e2030;--
   #app .tempo-picks button{font-size:13px}
   #live-tempo #premise-tempo{padding:9px 10px}
 }
+/* One mode switch. Its size and focus behaviour match the other options. */
+#app #pentagon-option{padding:14px 16px;gap:14px;background:#0d1d2b;border:1px solid #37525f;border-radius:15px}
+#pentagon-option:has(input:checked){background:linear-gradient(125deg,#0b2830,#101c30)!important;border-color:var(--accent)!important}
+#pentagon-option strong{font-size:15px;letter-spacing:.01em}
+#pentagon-option input{margin:0}
+#pentagon-format{grid-column:2/-1;align-self:end;padding:10px 0}
+#pentagon-examples section{margin:14px 0;padding:0 0 4px 14px;border-left:2px solid var(--edge)}
+#pentagon-examples section p{margin:5px 0 10px}
+#pentagon-examples details{margin-top:10px}
+#trial .ring-words{display:flex;flex-wrap:wrap;justify-content:center;gap:.2em .64em;line-height:1.4}
+#trial .ring-words span{white-space:nowrap;margin:0}
+#trial .ring-words b{color:var(--accent);font-weight:500}
+@media(max-width:480px){#app #pentagon-option{padding:12px}#pentagon-format{grid-column:1/-1;padding:0}}
