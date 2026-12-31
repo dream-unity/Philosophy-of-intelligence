@@ -8,7 +8,7 @@ const {webcrypto} = require('node:crypto');
 const root = path.resolve(__dirname, '../emergent-imagination');
 const scope = vm.createContext({crypto:webcrypto});
 scope.window = scope;
-for(const file of ['relations.js','davinci.js']) {
+for(const file of ['relations.js','pentagon.js','davinci.js']) {
   vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),scope,{filename:file});
 }
 const {DaVinci: game,__relationalPremiseCore: core} = scope;
@@ -245,7 +245,7 @@ function liveGame(settings,userAgent='',hooks={}){
     env.WorldsLive=hooks.phone.host.WorldsLive;
     env.WorldsPhone=hooks.phone.host.WorldsPhone;
   }
-  for(const name of ['relations.js','davinci.js','cross-domain.js'])
+  for(const name of ['relations.js','pentagon.js','davinci.js','cross-domain.js'])
     vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),env,{filename:name});
   el('options').onsubmit({preventDefault:noop});
   return {el,actions,output,history:()=>history,saved:()=>saved,
@@ -997,4 +997,39 @@ test('Manual playback drops the old buffer and keeps the same premise when retim
   assert.equal(g.output[1].trial,g.output[0].trial);
   assert.equal(g.output[1].duration,2);
   g.actions.stop();
+});
+
+test('Pentagon compares only the N-back pair, carries the same worlds and treats a ring as one spoken premise',()=>{
+  for(const n of [1,2,5,20])for(const probability of [0,100])for(const carry of [true,false]){
+    const config={pentagon:true,n,probability,carry,count:1,directions:4,trialsPerRound:n+2,
+      prefix:true,suffix:true,mode:'shuffle',key:game.letterKey};
+    const previous=game.createRound(config);
+    const following=game.createRound(config,previous.map(e=>e.trial));
+    const all=previous.concat(following);
+    for(const [i,e] of all.entries()){
+      assert.equal(e.target,carry||i%config.trialsPerRound>=n?all[i-n]?.trial:undefined);
+      assert.equal(game.lines(e.trial).length,1);
+      assert.equal(e.trial.numberPrefixes.length,1);
+      assert.equal(e.trial.numberSuffixes.length,1);
+      const review=game.summary(e,i+1,n);
+      assert.equal(review.pentagon,true);
+      if(!e.target){assert.equal(review.match,undefined);continue}
+      assert.equal(review.match,!!probability);
+      assert.equal(review.against,i+1-n);
+      assert.equal(e.worlds[review.bridge],all[i-n].worlds[review.bridge]);
+      assert.ok(review.Before&&review.After);
+      assert.equal(review.direction.length,probability?2:1);
+      if(review.match)assert.equal(review.vertical.length+review.horizontal.length,12);
+    }
+  }
+});
+
+test('Pentagon and classic sessions cannot accidentally compare across modes',()=>{
+  const config={n:1,probability:50,carry:true,mode:'free',count:1,directions:4};
+  const normal=game.planRound(config);
+  normal.ensure(2);
+  const rings=game.planRound({...config,pentagon:true},normal.history());
+  assert.equal(rings.ensure(0).target,undefined);
+  assert.equal(rings.ensure(1).target,rings.ensure(0).trial);
+  assert.equal(game.planRound(config,rings.history()).ensure(0).target,undefined);
 });

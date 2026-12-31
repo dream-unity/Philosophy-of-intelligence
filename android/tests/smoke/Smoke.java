@@ -55,6 +55,7 @@ public final class Smoke extends Instrumentation {
             played = measurement(service, "played");
             token = measurement(service, "token");
             playing = measurement(service, "playing");
+            pentagon(result);
             crossDomain(result);
             standalone(result);
             result.putString("worlds", "PASS");
@@ -80,6 +81,30 @@ public final class Smoke extends Instrumentation {
         Method method = service.getDeclaredMethod(name);
         method.setAccessible(true);
         return method;
+    }
+
+    private void pentagon(Bundle result) throws Exception {
+        stage = "load Pentagon Advanced";
+        waitFor(35000, () -> yes("document.readyState==='complete' && window.WorldsLive?.native"
+                + " && window.Pentagon && $('n')?.options.length===20"));
+        js("check('pentagon'); if(+$('n').value!==1 || +$('trialsPerRound').value!==10"
+                + " || !$('stereo').disabled) throw Error('Incorrect Pentagon setup');"
+                + "set('probability',100); set('premise-rate',1.4); $('start').click()");
+        stage = "locked Pentagon speech";
+        waitFor(20000, () -> running() && yes("d.querySelectorAll('.ring-words b').length===5"));
+        result.putLong("pentagonLockedFrames", lockedRun(15));
+        waitFor(9000, () -> yes("!document.hidden && d.querySelector('#trial [data-do=end]')"));
+        js("d.querySelector('#trial [data-do=end]').click()");
+        waitFor(5000, () -> yes("!$('done').hidden") && !running());
+        js("const log=JSON.parse(localStorage.getItem('poi.emergent-imagination.cross.v1')).log[0];"
+                + "if(!log.pentagon || log.n!==1 || log.total<2 || log.stereo"
+                + " || !log.recent.slice(1).every(r=>r.match && r.direction.length===2"
+                + " && r.vertical.length+r.horizontal.length===12)) throw Error('Invalid Pentagon history');"
+                + "d.querySelector('#done [data-do=back]').click()");
+        waitFor(5000, () -> yes("!$('setup').hidden && !history.state?.crossPlaying"));
+        js("set('premise-rate',1); $('pentagon').click();"
+                + "if(+$('n').value!==2 || $('stereo').disabled) throw Error('Standard options lost')");
+        result.putString("pentagon", "PASS");
     }
 
     private void crossDomain(Bundle result) throws Exception {

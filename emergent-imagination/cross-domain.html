@@ -8,15 +8,16 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=pace11">
+<link rel="stylesheet" href="worlds.css?v=pentagon14">
   <script defer src="relations.js?v=player3"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
   <script async src="speech/cast.js?v=player3" id="headphone-cast" fetchpriority="low"></script>
   <script defer src="portable-opus.js?v=1"></script>
   <script defer src="live-media.js?v=volume13"></script>
-  <script defer src="speech.js?v=volume13"></script>
-  <script defer src="davinci.js?v=player3"></script>
-  <script defer src="cross-domain.js?v=volume13"></script>
+  <script defer src="speech.js?v=pentagon14"></script>
+  <script defer src="pentagon.js?v=pentagon14"></script>
+  <script defer src="davinci.js?v=pentagon14"></script>
+  <script defer src="cross-domain.js?v=pentagon14"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -64,17 +65,17 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.zip?v=volume13" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.4 MB">
+    <a class="download-game" href="Cross-domain-Worlds.zip?v=pentagon14" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.4 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span id="download-label">Download</span>
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
-        <a id="game-apk" href="Cross-domain-Worlds.apk?v=volume13" download="Cross-domain-Worlds.apk" target="_blank" rel="noopener">Android app <span>APK 1.3 · Android 8+</span></a>
+        <a id="game-apk" href="Cross-domain-Worlds.apk?v=pentagon14" download="Cross-domain-Worlds.apk" target="_blank" rel="noopener">Android app <span>APK 1.4 · Android 8+</span></a>
         <p>For locked-screen play, install the Android app directly from this site. Includes both games, all voices and headset controls. Requires an up-to-date Android System WebView.</p>
         <p>For browser play, open the HTML or extract the ZIP. Android can suspend browser audio when locked.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=volume13" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.4 MB</span></a>
-        <a id="game-html" href="Cross-domain-Worlds.html?v=volume13" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.8 MB</span></a>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=pentagon14" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.4 MB</span></a>
+        <a id="game-html" href="Cross-domain-Worlds.html?v=pentagon14" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.8 MB</span></a>
         <p>If the HTML opens as a preview, use the ZIP. Both browser downloads include the full game and voices.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
@@ -90,7 +91,7 @@
   <section id="setup">
     <nav class="session-nav"><a class="back-link" href="./">‹ Back to worlds</a><span class="overline">Da Vinci method</span></nav>
     <h1>Cross-domain <em>Worlds</em></h1>
-    <p class="lead">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
+    <p class="lead" id="intro">Imagine a different world for each letter. Invent a connection for each compass direction. Can you recognise the same pattern when the worlds change?</p>
     <a id="open-training" href="#sentience" aria-labelledby="sentience-label" aria-describedby="sentience-description">
       <svg class="number-icon" viewBox="0 0 42 42" stroke-width="1.8" aria-hidden="true">
         <rect x="1" y="1" width="40" height="40" rx="11" fill="#ffffff12" stroke="#99d9ff80"/>
@@ -103,13 +104,20 @@
     <form id="options" class="panel stack">
       <div class="quick-start"><span id="short" class="small"></span><button class="primary" type="submit">Start session</button></div>
       <button id="quick-flow" type="button" hidden>Play continuously · skip the thinking pause</button>
-      <div class="grid3">
+      <label class="check-row" id="pentagon-option" for="pentagon">
+        <span><strong>Pentagon Advanced</strong>
+          <small>One voice, five worlds. Use their shared letter to infer a diagonal across two trials.</small>
+        </span>
+        <input id="pentagon" type="checkbox" aria-controls="pattern-options how">
+      </label>
+      <div class="grid3" id="pattern-options">
         <div class="field"><label for="n">N-back level</label><select id="n"></select></div>
-        <div class="field"><label for="count">Premises per trial</label><select id="count"></select></div>
-        <div class="field"><label for="directions">Directions</label><select id="directions"><option value="4">4 · N, E, S, W</option><option value="8">8 · Diagonals</option><option value="16">16 · Full compass</option></select></div>
+        <div class="field" id="count-option"><label for="count">Premises per trial</label><select id="count"></select></div>
+        <div class="field" id="directions-option"><label for="directions">Directions</label><select id="directions"><option value="4">4 · N, E, S, W</option><option value="8">8 · Diagonals</option><option value="16">16 · Full compass</option></select></div>
+        <div id="pentagon-format" class="small" hidden>One closed premise per trial · Five letters and five diagonals</div>
       </div>
       <div id="headphone-box">
-        <label for="stereo" class="check-row">
+        <label for="stereo" class="check-row" id="stereo-option">
           <span><strong>Three-way headphone mode</strong>
             <small>Three voices speak at the same time, one on the left, one in the centre and one on the right. Together they count as one premise.</small>
           </span>
@@ -170,6 +178,18 @@
       <p class="small" id="rule"></p>
       <details class="instructions" id="how">
         <summary>How to play <span id="example-count"></span></summary>
+        <div id="pentagon-how" hidden>
+          <ol class="method">
+            <li><strong>Close the loop.</strong> Each direction describes the letter just before it relative to the next one. The last direction links the fifth letter back to the first.</li>
+            <li><strong>Use two rankings.</strong> Imagine different worlds on two scales. North could mean faster and east could mean brighter. Northeast means both. Keep the scales and the shared world consistent across the two trials. Distances do not matter.</li>
+            <li><strong>Find the shared letter.</strong> Trace both first letters back to it, once for each scale. Use only the trial N places back and the current one.</li>
+            <li><strong>Answer in your mind.</strong> Where is the earlier first letter relative to the current first letter? Name the diagonal for a match. If only one axis follows, answer “no match” and name that direction. Check the reasoning in your review.</li>
+          </ol>
+          <h3>Can two letters change the answer?</h3>
+          <p class="small">Compare each version with the same earlier trial. Only N and H change places.</p>
+          <div id="pentagon-examples"></div>
+        </div>
+        <div id="standard-how">
         <ol class="method">
           <li><strong>Give each letter a world.</strong> Choose vivid settings from distant fields. Keep the same world for every use of that letter within this trial.</li>
           <li><strong>Invent a meaning for each direction.</strong> In “B is north of C”, imagine B lending a pattern to C. Then “C is south of B” means C borrows that pattern. You choose the meanings afresh each trial. Keep opposites consistent within that trial. A diagonal can blend two ideas, with north-northeast leaning more towards north.</li>
@@ -181,6 +201,7 @@
         <h3>Ten ways to build a world</h3>
         <p class="small">These are possible interpretations. Invent others as you play.</p>
         <div id="examples"></div>
+        </div>
       </details>
       <h3>Timing</h3>
       <div class="grid2">
@@ -252,7 +273,7 @@
         <div class="field"><label for="voice">Premise voice</label><select id="voice"><option value="recorded">Piper · recorded English</option><option value="device">Device voice</option><option value="off">Text only</option></select><strong class="small" id="recorded-label" hidden>Three headphone voices</strong></div>
         <div class="field"><label for="guide">Imagi Loci cue</label><select id="guide"><option value="heart">Heart · American English</option><option value="emma">Emma · British English</option><option value="device">Device voice</option><option value="off">Silent</option></select></div>
         <div class="field"><label for="rate">Digit and cue speed</label><select id="rate"></select><small>Applies to optional digits, spoken letter keys and the Imagi Loci cue.</small></div>
-        <div class="field"><label for="gap">Pause between premises</label><select id="gap"></select></div>
+        <div class="field" id="gap-option"><label for="gap">Pause between premises</label><select id="gap"></select></div>
       </div>
       <div id="master">
         <label for="volume">Master volume <output id="percent" for="volume"></output></label>

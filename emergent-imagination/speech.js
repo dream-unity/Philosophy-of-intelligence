@@ -1,6 +1,6 @@
 'use strict';
-// Single-voice trials use the original full-sentence library. Headphone
-// trials use separate recorded words and phrases from three speakers.
+// Classic single-voice trials use the original full-sentence library.
+// Pentagon and headphone trials use readings from the recorded cast.
 (function exposeRelationalSpeech(root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -53,7 +53,8 @@
   }
   function preload(trial,settings){
     if(trial.tracks&&settings)castRows(trial,normaliseSettings(settings),SAMPLE_RATE,true).catch(()=>{});
-    if(!trial.tracks)for(const p of trial.premises){
+    if(trial.pentagon&&settings)pentagonReadings(pentagonKeys(trial),normaliseSettings(settings),SAMPLE_RATE,true).catch(()=>{});
+    if(!trial.tracks&&!trial.pentagon)for(const p of trial.premises){
       const key=p.subject+'|'+p.relation+'|'+p.object;
       if(!window.EI_AUDIO_TEST?.[key])readFile(locationFor(key)[0],'low').catch(()=>{});
     }
@@ -278,7 +279,7 @@
   }
   async function combine(parts, settings, decoderContext) {
     const config = normaliseSettings(settings), context = decoderFor(decoderContext);
-    const processed = await Promise.all(parts.map(part => processedClip(part, config, context)));
+    const processed = await Promise.all(parts.map(part => part.clip || processedClip(part, config, context)));
     const sampleRate = processed[0].sampleRate;
     if (processed.some(clip => clip.sampleRate !== sampleRate)) throw new Error('Relational recordings decoded at inconsistent sample rates. Tap Resume to retry.');
     const clips = parts.map((part, i) => ({ ...part, ...processed[i], gapSamples: Math.round(part.gapAfter * sampleRate) }));
@@ -300,16 +301,18 @@
       rate: config.rate, premiseRate: config.premiseRate, volume: config.volume, markers, segments };
   }
   async function buildTrialSequence(trial, settings = {}, decoderContext) {
-    if (!trial || !Array.isArray(trial.premises) || trial.premises.length < 1 || trial.premises.length > 3) throw new Error('A relational trial needs one to three premises.');
+    if (!trial || !Array.isArray(trial.premises) || (!trial.pentagon && (trial.premises.length < 1 || trial.premises.length > 3))) throw new Error('A relational trial needs one to three premises.');
+    const statements = trial.pentagon ? [trial.premises] : trial.premises;
     const config = normaliseSettings(settings), hasPrefixes = Object.hasOwn(trial, 'numberPrefixes'), hasSuffixes = Object.hasOwn(trial, 'numberSuffixes');
     for (const [field, label] of [['numberPrefixes', 'prefixes'], ['numberSuffixes', 'suffixes']]) {
-      if (Object.hasOwn(trial, field) && (!Array.isArray(trial[field]) || trial[field].length !== trial.premises.length ||
+      if (Object.hasOwn(trial, field) && (!Array.isArray(trial[field]) || trial[field].length !== statements.length ||
         !Array.from(trial[field]).every(digit => Number.isInteger(digit) && digit >= 1 && digit <= 9))) throw new Error(`Number ${label} must contain one digit from 1 to 9 for each premise.`);
     }
     const parts = [];
-    trial.premises.forEach((statement, index) => {
-      const gapAfter = index < trial.premises.length - 1 ? config.gap : 0;
-      const spoken = statementPart(statement, index, hasSuffixes ? 0 : gapAfter);
+    const ring = trial.pentagon ? await pentagonPart(trial,config,decoderFor(decoderContext).sampleRate) : null;
+    statements.forEach((statement, index) => {
+      const gapAfter = index < statements.length - 1 ? config.gap : 0;
+      const spoken = ring || statementPart(statement, index, hasSuffixes ? 0 : gapAfter);
       if (hasPrefixes) parts.push({ type: 'number', key: trial.numberPrefixes[index], text: String(trial.numberPrefixes[index]), statementIndex: index, statement, gapAfter: 0 });
       parts.push(spoken);
       if (hasSuffixes) parts.push({ type: 'number', key: trial.numberSuffixes[index], text: String(trial.numberSuffixes[index]), statementIndex: index, statement, gapAfter });
@@ -348,10 +351,22 @@
       let input;
       if(item.rate===rate&&item.hz===22050)input=item.output; // warmed before the device opened
       else{
-        const raw=atob(item.encoded), pcm=new Float32Array(raw.length/2);
-        for(let j=0;j<pcm.length;j++){
+        const raw=atob(item.encoded);
+        // Isolate just the compass word in speaker zero's "is ... of"
+        // recordings. Milliseconds at the original 22050 Hz, before any
+        // tempo change. Separate cache keys keep headphone phrases intact.
+        const cut=id.startsWith('P:') && ({NE:[147,874],NW:[150,772],SE:[136,861],SW:[136,830]})[id.slice(3)];
+        const from=cut?Math.round(22.05*cut[0]):0, to=cut?Math.round(22.05*cut[1]):raw.length/2;
+        const lead=cut?662:0, tail=cut?1544:0; // 30 ms within a pair, 70 ms between pairs
+        const pcm=new Float32Array(lead+to-from+tail);
+        for(let j=from;j<to;j++){
           const sample=raw.charCodeAt(2*j)|raw.charCodeAt(2*j+1)<<8;
-          pcm[j]=(sample<<16>>16)/32768;
+          pcm[lead+j-from]=(sample<<16>>16)/32768;
+        }
+        // Five-millisecond fades on both cut edges prevent clicks.
+        if(cut)for(let j=0;j<110;j++){
+          pcm[lead+j]*=j/110;
+          pcm[lead+to-from-1-j]*=j/110;
         }
         input=rate===1?pcm:timeStretch(pcm,22050,rate);
       }
@@ -472,6 +487,48 @@
       });
     }));
     const request={id:++castSerial,rows,hz,warm,words,rate:config.premiseRate,gains:config.laneGains,solo:trial.soloLane};
+    return submitCast(request,packed);
+  }
+
+  // One closed premise. Keep the final bearing, without repeating the
+  // starting letter or introducing additional speech between the links.
+  function pentagonKeys({letters,premises}){
+    if(letters?.length!==5||new Set(letters).size!==5||premises.length!==5)
+      throw Error('A Pentagon needs five different letters and five directions.');
+    return premises.flatMap((p,i)=>{
+      if(!LETTERS.includes(p.subject)||p.subject!==letters[i]||p.object!==letters[(i+1)%5]||!['NE','NW','SE','SW'].includes(p.relation))
+        throw Error('Invalid Pentagon link.');
+      return ['0:s'+p.subject,'P:d'+p.relation];
+    });
+  }
+  async function pentagonReadings(keys,config,hz,warm=false){
+    if(!window.EI_CAST&&!(await castPending))throw Error('Pentagon voice failed to load. Reload the game.');
+    const packed={};
+    for(const id of keys){
+      const data=window.EI_CAST[0]?.[id.slice(2)];
+      if(!data)throw Error('Pentagon recording unavailable. Reload the game.');
+      packed[id]=data;
+    }
+    return submitCast({id:++castSerial,rows:[[keys]],words:warm?null:Object.keys(packed),
+      hz,rate:config.premiseRate,warm},packed);
+  }
+  async function pentagonPart(trial,config,sampleRate){
+    const ids=pentagonKeys(trial);
+    const words=await pentagonReadings(ids,config,sampleRate);
+    const bank=new Map(words.map(w=>[w.key,w.left]));
+    const size=ids.reduce((sum,id)=>sum+bank.get(id).length,0);
+    const samples=new Float32Array(size);
+    let offset=0;
+    for(const id of ids){
+      const word=bank.get(id);
+      samples.set(word,offset);
+      offset+=word.length;
+    }
+    const text=trial.premises.map(p=>p.subject+' '+compass.find(d=>d.code===p.relation).name).join(' ')+'.';
+    return {type:'statement',key:ids.join('|'),text,statementIndex:0,statement:trial.premises,gapAfter:0,
+      clip:{samples,sampleRate,originalSamples:size,trimmedSamples:size,leadingRemoved:0,trailingRemoved:0}};
+  }
+  function submitCast(request,packed){
     const local=()=>renderLocal({...request,packed});
     startCastWorker();
     if(!castWorker)return local();
@@ -764,6 +821,23 @@
       async function addNumber(digit){
         const word=await numeral(digit);
         parts.push(voice(word,at,cfg.volume,1,1));at+=word.length/word.hz;
+      }
+      if(t.pentagon){
+        // Queue reusable mono words on the same clock as digits and the
+        // Android background player. Only 24 letters and four bearings.
+        const ids=pentagonKeys(t), missing=ids.filter(id=>!words.has(id));
+        if(missing.length){
+          const clips=await pentagonReadings(missing,cfg,rate);
+          for(const clip of clips)cache(clip.key,clip.left,rate);
+        }
+        if(t.numberPrefixes)await addNumber(t.numberPrefixes[0]);
+        for(const id of ids){
+          const word=words.get(id);
+          parts.push(voice(word,at));
+          at+=word.length/word.hz;
+        }
+        if(t.numberSuffixes)await addNumber(t.numberSuffixes[0]);
+        return {live:true,parts,duration:at};
       }
       const sentences=stereo?null:await Promise.all(t.premises.map(prepareSentence));
       for(let i=0;i<(stereo?rows.length:sentences.length);i++){

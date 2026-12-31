@@ -2,7 +2,7 @@
 // in matching. A letter has one identity everywhere inside a trial.
 (() => {
 'use strict';
-const C=window.__relationalPremiseCore, D=window.__relationalNumberCore;
+const C=window.__relationalPremiseCore, D=window.__relationalNumberCore, P=window.Pentagon;
 const defaults=['an astronomical observatory','a beehive','a courtroom','a dance studio',
   'an electrical grid','a flooded forest','a glassworks','a hospital ward','a jazz club',
   'a kite festival','a lighthouse','a monastery','a newsroom','a printing press',
@@ -143,10 +143,17 @@ function headphoneDemo(soloLane){
 function stereoRows(trial) {
   return trial.tracks[0].premises.map((_,i)=>trial.tracks.map(t=>C.renderStatement(t.premises[i])));
 }
+// Keep one shuffled key across linked trials, including carried rounds.
+// The association expires with the trials and never enters saved answers.
+const pentagonKeys=new WeakMap();
 function planRound(config,history=[]) {
   const size=config.trialsPerRound??suggestedTrials(config.n);
   if(!Number.isSafeInteger(size)||size<1)throw new RangeError('Enter a positive whole number of trials.');
-  const memory=config.carry?history.slice(-config.n):[], rng={next:()=>Math.random()};
+  const memory=config.carry&&history.every(t=>!!t.pentagon===!!config.pentagon)?history.slice(-config.n):[];
+  const rng={next:()=>Math.random()};
+  const sharedKey=config.pentagon&&config.mode==='shuffle'?
+    pentagonKeys.get(memory[0])||worlds(C.LETTERS,config):null;
+  const count=config.pentagon?1:config.count;
   const options={premiseCount:config.count,directionResolution:config.directions};
   const numbers=config.prefix||config.suffix?D.createGenerator():null;
   const entries=[];
@@ -154,12 +161,15 @@ function planRound(config,history=[]) {
     if(index>=size)return;
     while(entries.length<=index) {
       const target=memory.at(-config.n),previous=memory.at(-1);
-      const trial=config.stereo?spatialTrial(rng,options,target,previous,config.probability):target
+      const trial=config.pentagon?(target?P.generate(rng,target,rng.next()*100<config.probability):P.warmup(rng)):
+        config.stereo?spatialTrial(rng,options,target,previous,config.probability):target
         ? C.generateMaximalScoredTrial(rng,target,previous,{...options,match:Math.random()*100<config.probability})
         : C.generateMaximalWarmupTrial(rng,previous,options);
-      if(config.prefix)trial.numberPrefixes=numbers.generate(config.count);
-      if(config.suffix)trial.numberSuffixes=numbers.generate(config.count);
-      entries.push({trial,target,worlds:worlds(trial.letters,config),notes:{}});
+      if(config.prefix)trial.numberPrefixes=numbers.generate(count);
+      if(config.suffix)trial.numberSuffixes=numbers.generate(count);
+      if(sharedKey)pentagonKeys.set(trial,sharedKey);
+      const mapping=sharedKey?Object.fromEntries(trial.letters.map(l=>[l,sharedKey[l]])):worlds(trial.letters,config);
+      entries.push({trial,target,worlds:mapping,notes:{}});
       memory.push(trial);
       if(memory.length>config.n)memory.shift();
     }
@@ -172,13 +182,15 @@ function createRound(config,history=[]){
   const plan=planRound(config,history);plan.ensure(plan.size-1);return plan.entries;
 }
 function audioSample(config) {
-  const {trial}=example(0,config.count,config.directions,config.stereo);
+  const trial=config.pentagon?P.example(0):example(0,config.count,config.directions,config.stereo).trial;
   const digits=config.prefix||config.suffix?D.createGenerator():null;
-  if(config.prefix)trial.numberPrefixes=digits.generate(config.count);
-  if(config.suffix)trial.numberSuffixes=digits.generate(config.count);
+  if(config.prefix)trial.numberPrefixes=digits.generate(config.pentagon?1:config.count);
+  if(config.suffix)trial.numberSuffixes=digits.generate(config.pentagon?1:config.count);
   return {trial,worlds:worlds(trial.letters,config)};
 }
 function lines(trial) {
+  if(trial.pentagon)return [(trial.numberPrefixes?trial.numberPrefixes[0]+' · ':'')+
+    P.render(trial)+(trial.numberSuffixes?' · '+trial.numberSuffixes[0]:'')];
   if(trial.tracks)return stereoRows(trial).map((row,i)=>
     (trial.numberPrefixes?trial.numberPrefixes[i]+' · ':'')+
     row.map((text,lane)=>positions[lane]+' — '+text).join(' · ')+
@@ -192,7 +204,15 @@ function summary(entry,position,n) {
   const notes=Object.entries(entry.notes).filter(([,w])=>w.trim()).map(([pair,w])=>pair+' — '+w).join(' · ');
   const result={position,lines:lines(trial),mapping,notes};
   if(trial.tracks)result.stereo=true;
+  if(trial.pentagon)result.pentagon=true;
   if(target) {
+    result.against=position-n;
+    result.earlier=lines(target);
+    for(const [label,key] of [['Before','numberPrefixes'],['After','numberSuffixes']]) {
+      if(trial[key]) result[label]=D.evaluate(target[key],trial[key]).map((x,i)=>
+        (i+1)+' '+(x?'match':'different')).join(', ');
+    }
+    if(trial.pentagon)return Object.assign(result,P.evaluate(target,trial));
     const evaluation=trial.tracks?evaluateTracks(target,trial):C.analyseAlignment(target,trial);
     if(trial.tracks){
       result.groupOrder=evaluation.groupOrder;
@@ -212,15 +232,9 @@ function summary(entry,position,n) {
         result.difference={expected:C.renderStatement(expected),spoken:C.renderStatement(spoken)};
       }
     }
-    result.against=position-n;
-    result.earlier=lines(target);
     result.match=evaluation.wholeTrialMatch;
     result.renaming=Object.entries(evaluation.letterMapping).map(([l,r])=>l+' becomes '+r).join(', ');
     result.changed=evaluation.statementMatches.indexOf(false);
-    for(const [label,key] of [['Before','numberPrefixes'],['After','numberSuffixes']]) {
-      if(trial[key]) result[label]=D.evaluate(target[key],trial[key]).map((x,i)=>
-        (i+1)+' '+(x?'match':'different')).join(', ');
-    }
   }
   return result;
 }

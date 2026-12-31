@@ -45,7 +45,7 @@ function setup(t,worker=false){
       terminate(){}
     };
   }
-  for(const file of ['relations.js','davinci.js','speech/cast.js','speech/samples.js','speech.js'])
+  for(const file of ['relations.js','pentagon.js','davinci.js','speech/cast.js','speech/samples.js','speech.js'])
     vm.runInNewContext(read(file),env,{filename:file});
   const speech=env.__relationalSpeech,player=speech.createPlayer(env);
   t.after(()=>player.release());
@@ -176,5 +176,31 @@ test('Imagi Loci, cue and live master agree in native and encoded queues, includ
       assert.ok(Math.abs(cues[i][4]-relative*gain)<1e-6);
       assert.equal(cues[i][6],true,'boost requires peak protection on every lane');
     }
+  }
+});
+
+test('Pentagon plays one ten-word ring in preview and on the live voice clock',async t=>{
+  for(const worker of [true,false]){
+    const {env,player,cues}=setup(t,worker);
+    const trial=env.Pentagon.example(0);
+    trial.numberPrefixes=[1];trial.numberSuffixes=[4];
+    const config={premiseRate:1.25,rate:1,stereo:false};
+    const preview=await player.prepareTrial(trial,config);
+    assert.equal(preview.markers.length,1);
+    assert.equal(preview.segments.length,3);
+    assert.equal(preview.segments[1].text,env.Pentagon.render(trial));
+    player.beginPlayback({streaming:true,requiresStereo:false,paused:()=>false});
+    const {sampler}=player.openMedia(config,()=>{},()=>assert.fail());
+    const live=await sampler.trial(trial);
+    sampler.schedule(live,0);
+    assert.equal(cues.length,12);
+    let length=0;
+    for(const [,pcm,hz,at] of cues){
+      assert.equal(hz,HZ);
+      assert.equal(Math.round(at*hz),length);
+      assert.ok(pcm.every(Number.isFinite)&&pcm.some(x=>Math.abs(x)>.005));
+      length+=pcm.length;
+    }
+    assert.equal(length,preview.buffer.length);
   }
 });

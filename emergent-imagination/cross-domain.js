@@ -11,12 +11,27 @@ const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
 const voiceNames=['Warm alto','Low baritone','Bright soprano'];
 const gainIds=['gainLeft','gainCentre','gainRight'];
-const defaults={palaceNumbers:false,stereo:false,androidMedia:true,gainLeft:100,gainCentre:100,gainRight:100,
+const pentagon=window.Pentagon;
+const classicIntro=$('intro').textContent;
+const defaults={pentagon:false,palaceNumbers:false,stereo:false,androidMedia:true,gainLeft:100,gainCentre:100,gainRight:100,
   n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
 const trialCount=$('trialsPerRound');
 const trialLabel=n=>n===1?'1 trial':n+' trials';
 let customTrials=null;
+// Retain the user's standard level, match rate and round size while the
+// first Pentagon session starts at a balanced 1-back with ten trials.
+let otherPattern={n:1,probability:50,customTrials:null};
+function switchPattern(){
+  const old={n:+$('n').value,probability:$('probability').valueAsNumber,customTrials};
+  if(!Number.isFinite(old.probability)||old.probability<0||old.probability>100)
+    old.probability=$('pentagon').checked?defaults.probability:50;
+  $('n').value=otherPattern.n;
+  $('probability').value=otherPattern.probability;
+  customTrials=otherPattern.customTrials;
+  trialCount.value=customTrials??game.suggestedTrials(otherPattern.n);
+  otherPattern=old;
+}
 let lastVolume=80,log=[],run=null,clock=null,previewing=false,quickFlow=false;
 function choose(id,values,label){
   $(id).replaceChildren(...values.map(v=>new Option(label(v),v)));
@@ -177,6 +192,12 @@ function restore(){
   let stored={};
   try{stored=JSON.parse(localStorage.getItem(storeKey))||{}}catch{}
   const p=stored.settings||{};
+  const alternate=p.otherPattern;
+  if(alternate&&Number.isInteger(alternate.n)&&alternate.n>=1&&alternate.n<=20&&
+     Number.isFinite(alternate.probability)&&alternate.probability>=0&&alternate.probability<=100){
+    otherPattern={n:alternate.n,probability:alternate.probability,
+      customTrials:Number.isSafeInteger(alternate.customTrials)&&alternate.customTrials>0?alternate.customTrials:null};
+  }
   // The old checkbox defaulted to off even if nobody had touched it.
   // Migrate once and retain an explicit switch back to direct output.
   if(!p.mediaRouteVersion)p.androidMedia=true;
@@ -210,6 +231,7 @@ function settings(){
     s[id]=typeof fallback==='boolean'?el.checked:typeof fallback==='number'?
       (el.value!==''&&el.validity.valid?+el.value:fallback):el.value;
   }
+  if(s.pentagon)Object.assign(s,{count:1,directions:4,stereo:false});
   s.premiseRate=premiseSpeeds[modeFor(s.stereo)];
   if(s.stereo)s.voice='recorded';
   if(s.palaceNumbers&&numberKit)s.numbers=numberKit.game.normaliseSettings(readNumbers());
@@ -219,7 +241,7 @@ function settings(){
 }
 let warm=null,warmTimer,saveTimer;
 function planKey(s){
-  return JSON.stringify([s.stereo,s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
+  return JSON.stringify([s.pentagon,s.stereo,s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
 }
 // Fetch only the first playable prompt once settings have settled. Speech
 // playback and context unlock still happen inside the user's tap.
@@ -242,6 +264,7 @@ function saveSoon(){
 function save(){clearTimeout(saveTimer);
   // An omitted count follows N. An explicit count stays fixed across level changes.
   const prefs=settings();
+  Object.assign(prefs,{otherPattern,count:+$('count').value,directions:+$('directions').value,stereo:$('stereo').checked});
   prefs.premiseSpeeds={...premiseSpeeds};
   prefs.mediaRouteVersion=2;
   if(customTrials===null)delete prefs.trialsPerRound;
@@ -357,6 +380,18 @@ function stereoCard(trial){
 
 const normalRule=$('compare-rule').innerHTML;
 function showExamples(s) {
+  $('standard-how').hidden=s.pentagon;
+  $('pentagon-how').hidden=!s.pentagon;
+  if(s.pentagon){
+    $('example-count').textContent='Pentagon Advanced';
+    $('pentagon-examples').innerHTML=['Earlier trial','Version A','Version B'].map((label,i)=>{
+      const t=pentagon.example(i);
+      return '<section><strong>'+label+'</strong><p>'+escape(pentagon.render(t))+'</p>'+
+        '<button type="button" class="small-btn" data-example="'+i+'">Hear '+label.toLowerCase()+'</button>'+
+        (i?'<details><summary>Check your answer</summary>'+pentagonReview(pentagon.evaluate(pentagon.example(0),t))+'</details>':'')+'</section>';
+    }).join('');
+    return;
+  }
   $('example-count').textContent='10 examples · '+s.count+' premise'+(s.count>1?'s':'')+' · '+s.directions+' directions';
   const [first,match,different]=game.comparison(s.count,s.directions);
   $('comparison').innerHTML='<p><strong>Earlier</strong> · '+first+'</p><p><strong>Match</strong> · '+match+
@@ -403,6 +438,15 @@ function refresh(changed){
     'Your count stays the same when you change N-back levels.';
   $('round-help').classList.toggle('alert',!valid||noComparison);
   showTempo(s);
+  $('intro').textContent=s.pentagon?'Imagine a world for each letter. Follow five links back to the start. Can you work out how the first worlds of two trials compare?':classicIntro;
+  for(const id of ['stereo','count','directions','gap']){
+    $(id+'-option').hidden=s.pentagon;
+    $(id).disabled=s.pentagon;
+  }
+  $('pentagon-format').hidden=!s.pentagon;
+  $('headphone-box').hidden=s.pentagon&&silent;
+  $('mode').querySelector('[value="shuffle"]').textContent=s.pentagon?'Shuffle worlds per round · keep across carried rounds':'Shuffle my worlds each trial';
+  $('mode').querySelector('[value="free"]').textContent=s.pentagon?'Invent my own worlds':'Invent my own each trial';
   $('headphone-test').hidden=!s.stereo;
   const android=navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
   const native=!!window.WorldsLive?.native;
@@ -438,9 +482,11 @@ function refresh(changed){
   $('readKey').disabled=silent;
   $('preview').disabled=silent;
   $('master').hidden=silent&&!s.numbers?.speak;
-  $('rate').disabled=$('gap').disabled=$('digits').disabled=silent;
+  $('gap').disabled=silent||s.pentagon;
+  $('rate').disabled=$('digits').disabled=silent;
   $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
-    (s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
+    (s.pentagon?'Use the shared letter. Name the earlier first letter’s direction from the current first letter. Both axes must be certain for a match.':
+      s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
       (s.count>1?'Reorder whole trios only. ':'')+'The match percentage applies once per trial.':s.count===1?'A single link tests the compass axis.':'Use the same letter mapping for all '+s.count+' links. A near miss changes one link.');
   $('timing').textContent=manual?'Choose Next trial when you are ready.':s.interval===0?
     (silent?'Text with zero seconds waits for you to advance.':'Flow plays trials continuously with no thinking pause.') :
@@ -451,7 +497,7 @@ function refresh(changed){
   $('session-help').classList.toggle('alert',!!short);
   $('volume-help').textContent=s.voice==='device'?'Device speech changes on the next phrase, up to 100%. Imagi Loci numbers also use the boost above 100%.':
     'Controls the premises, digits, cue and Imagi Loci numbers. Above 100% boosts recorded speech.';
-  if(!changed||['count','directions','stereo'].includes(changed))showExamples(s);
+  if(!changed||['count','directions','stereo','pentagon'].includes(changed))showExamples(s);
   for(const b of document.querySelectorAll('[data-example]'))b.disabled=silent;
   volume();
 }
@@ -517,6 +563,12 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
   }
   playing();
   const t=entry.trial;
+  if(t.pentagon){
+    if(t.numberPrefixes)await speak(String(t.numberPrefixes[0]),s.rate,s.digits*s.volume/100,token);
+    if(token===generation)await speak(pentagon.render(t),s.premiseRate,s.volume,token);
+    if(t.numberSuffixes&&token===generation)await speak(String(t.numberSuffixes[0]),s.rate,s.digits*s.volume/100,token);
+    return;
+  }
   for(let i=0;i<t.premises.length&&token===generation;i++){
     if(t.numberPrefixes)await speak(String(t.numberPrefixes[i]),s.rate,s.digits*s.volume/100,token);
     await speak(core.renderStatement(t.premises[i]),s.premiseRate,s.volume,token);
@@ -535,7 +587,7 @@ async function preview(index){
     if(!s.volume){
       $('feedback').textContent='Audio is muted. Raise the master volume to hear the recording.';return;
     }
-    const entry=index==null?game.audioSample(s):game.example(index,s.count,s.directions,s.stereo);
+    const entry=index==null?game.audioSample(s):s.pentagon?{trial:pentagon.example(index),worlds:{}}:game.example(index,s.count,s.directions,s.stereo);
     if(index!=null)s.readKey=false;
     const ready=s.voice==='recorded'?player.prepareTrial(entry.trial,parts(s)).catch(()=>null):null;
     const keyUnavailable=await narrate(entry,s,token,ready,()=>{
@@ -565,7 +617,26 @@ function progress(){
     '<div class="progress"><progress aria-label="Trial in round" value="'+current+'" max="'+total+'"></progress>'+
     '<span class="small">'+current+' / '+total+'</span></div></div>';
 }
+function ringCard(t){
+  const words=t.premises.map((p,i)=>'<span><b>'+escape(p.subject)+'</b> '+pentagon.name(p.relation)+(i===4?'.':'')+'</span>');
+  if(t.numberPrefixes)words.unshift('<span>'+escape(t.numberPrefixes[0])+' ·</span>');
+  if(t.numberSuffixes)words.push('<span>· '+escape(t.numberSuffixes[0])+'</span>');
+  return '<div class="challenge-core ring-words">'+words.join(' ')+'</div>';
+}
+function pentagonReview(r){
+  const describe=(a,b,d)=>escape(a)+' is '+escape(pentagon.name(d))+(d.length===1?' only':'')+' relative to '+escape(b);
+  const axis=(path,label,positive,negative)=>{
+    if(path.length)return '<p class="small">'+(r.direction.includes(positive[0])?positive:negative)+' · '+escape(path.join(' → '))+'</p>';
+    const both=r.earlierDirection.length===2&&r.currentDirection.length===2;
+    return '<p class="small">'+label+' is unresolved. '+(both?'Both first letters are on the same side of '+escape(r.bridge)+' on this axis.':
+      'One ring leaves its first letter’s order relative to '+escape(r.bridge)+' open on this axis.')+'</p>';
+  };
+  return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+describe(r.from,r.to,r.direction)+'.</p>'+
+    '<p>Shared letter <strong>'+escape(r.bridge)+'</strong>. '+describe(r.from,r.bridge,r.earlierDirection)+'. '+describe(r.to,r.bridge,r.currentDirection)+'.</p>'+
+    axis(r.vertical,'North–south','North','South')+axis(r.horizontal,'East–west','East','West');
+}
 function logicReview(r){
+  if(r.pentagon)return pentagonReview(r);
   const verdict='<strong>'+(r.match?'Match':'Different')+'</strong>';
   if(!r.laneMatches)return '<p>'+verdict+' · '+escape(r.renaming)+'. '+
     (r.match?'Every link is preserved.':'Even the closest mapping leaves premise '+(r.changed+1)+(r.channel?' on the '+escape(r.channel.toLowerCase()):'')+' unmatched.')+'</p>';
@@ -724,14 +795,15 @@ function render(){
     after='<details class="review"><summary>Revisit '+trialLabel(size)+'</summary>'+review(run.results.slice(-size))+'</details>';
   }else{
     const hidden=s.hide&&s.voice!=='off'&&!run.revealed;
-    title=thinking?'Build your world':'Listen to the premises';
-    caption=entry.target?'Compare with trial '+(position()-s.n)+'. '+(s.stereo?
+    title=s.pentagon?'Pentagon Advanced':thinking?'Build your world':'Listen to the premises';
+    caption=entry.target?'Compare with trial '+(position()-s.n)+'. '+(s.pentagon?
+      'Where is the earlier first letter relative to this one?':s.stereo?
       (s.count===1?'Compare all three positions.':'Keep each trio together and use one letter mapping.'):'Keep one letter mapping for the whole pattern.'):
       !s.carry&&size<=s.n?'Warm-up · This round ends before the first comparison.':
       'Warm-up · Hold this pattern. Your first comparison is trial '+((s.carry?0:rounds*size)+s.n+1)+'.';
     const key=Object.entries(entry.worlds).filter(([,w])=>w).map(([l,w])=>l+' — '+escape(w)).join(' · ');
     body='<div class="challenge-card">'+(hidden?'<p class="challenge-core">Imagine the connections.</p>':
-      (entry.trial.tracks?stereoCard(entry.trial):'<p class="challenge-core">'+game.lines(entry.trial).map(line=>'<span>'+escape(line)+'</span>').join('')+'</p>')+
+      (s.pentagon?ringCard(entry.trial):entry.trial.tracks?stereoCard(entry.trial):'<p class="challenge-core">'+game.lines(entry.trial).map(line=>'<span>'+escape(line)+'</span>').join('')+'</p>')+
       (key?'<p class="challenge-extra" id="legend">'+key+'</p>':'<p class="small" id="legend">Give each letter a world from a different field.</p>'))+
       (s.hide&&s.voice!=='off'?button('reveal',hidden?'Reveal prompt':'Conceal prompt','small-btn'):'')+'</div>';
     if(thinking||phase==='listen'||phase==='loading'){
@@ -802,7 +874,7 @@ function record(){
 function checkpoint(){
   if(!run.results.length)return;
   const {date,config:s,rounds,results}=run;
-  const summary={date,n:s.n,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
+  const summary={date,n:s.n,pentagon:s.pentagon,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
     seconds:Math.floor(elapsed()/1000),recent:results.slice(-10)};
   if(run.numbers)summary.numbers=run.numbers;
   log=[summary,...log.filter(l=>l.date!==date)].slice(0,20);
@@ -812,7 +884,7 @@ function historyView(){
   $('history').querySelector('summary').textContent='Training history ('+log.length+')';
   if(!$('history').open){$('recents').replaceChildren();return}
   $('recents').innerHTML=log.length?log.map(l=>'<details><summary>'+escape(new Date(l.date).toLocaleString())+' · '+l.total+' trials</summary>'+
-    '<p>'+l.n+'-back · '+(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · '+l.rounds+' Imagi Loci</p>'+
+    '<p>'+l.n+'-back · '+(l.pentagon?'Pentagon Advanced · ':(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · ')+l.rounds+' Imagi Loci</p>'+
     (l.numbers?numberSummary(l.numbers):'')+review(l.recent)+'</details>').join('')+
     '<p class="small">The latest ten trials from each of your last twenty sessions are saved here.</p><div class="actions">'+
     button('export','Export history','small-btn')+button('clear','Clear history','small-btn danger')+'</div>':
@@ -1202,7 +1274,7 @@ function startQueue(){
         // The online single-voice library is split into small packs.
         // Overlap a bounded number of requests instead of a sequential
         // round trip per sentence. No device voices are involved.
-        if(output&&!s.stereo&&!$('sentience-source')){
+        if(output&&!s.pentagon&&!s.stereo&&!$('sentience-source')){
           const windowSize=Math.max(2,Math.floor(8/s.count));
           for(let k=i+1;k<Math.min(i+windowSize,plan.size);k++)speech.preload(plan.ensure(k).trial);
         }
@@ -1494,6 +1566,7 @@ function setup(){
 function change(e){
   const id=e.target.id;
   if(id==='premise-rate'){changeTempo(+tempoPicker.value);return}
+  if(id==='pentagon')switchPattern();
   if(id==='n'&&customTrials===null)trialCount.value=game.suggestedTrials(+$('n').value);
   if(e.target===trialCount&&trialCount.validity.valid)customTrials=trialCount.valueAsNumber;
   if(id==='volume'){volume();saveSoon();return}
