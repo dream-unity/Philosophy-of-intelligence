@@ -41,11 +41,3 @@
 	path = zero-world-1.0
 	url = https://github.com/dream-unity/World-Zero-1.0
 	branch = web-release
-[submodule "a-levels"]
-	path = a-levels
-	url = https://github.com/dream-unity/A-Levels-Relational
-	branch = web-release
-[submodule "a-levels-physics-levels"]
-	path = a-levels-physics-levels
-	url = https://github.com/dream-unity/A-levels-physics-levels
-	branch = web-release

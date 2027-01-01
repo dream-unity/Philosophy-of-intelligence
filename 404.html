@@ -7,6 +7,10 @@
   <title>Philosophy of Intelligence</title>
   <script>
     (function () {
+      if (/^\/a-levels(?:-physics-levels)?(?:\/|$)/i.test(location.pathname)) {
+        location.replace('https://www.philosophyofintelligence.life/a-levels/');
+        return;
+      }
       var match = window.location.pathname.match(/^\/n-?tropy(\/.*)?$/i);
       if (match) {
         var rest = match[1] || '/';

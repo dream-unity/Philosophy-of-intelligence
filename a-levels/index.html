@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src https://poi-alevels-access.vercel.app; frame-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="theme-color" content="#091624">
+<title>A-Levels Relational</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100svh;display:grid;place-items:center;color:#f5f5ee;font:16px/1.5 system-ui,sans-serif;background:radial-gradient(ellipse at 50% 34%,#123641 0%,#0b1f30 39%,#080e1c 85%) fixed}
+main{width:min(92%,580px);padding:36px 4px;text-align:center}
+svg{color:#e5c991;width:135px;display:block;margin:0 auto 18px}
+h1{margin:0 0 32px;font:normal clamp(32px,8vw,54px)/1.1 Georgia,serif;letter-spacing:-.03em}
+em{color:#93e1da}
+form{width:min(100%,355px);margin:auto;text-align:left}
+label{display:block;font-size:14px;color:#cedce6;margin-bottom:7px}
+button,input{font:inherit;width:100%;min-height:50px;border-radius:12px;border:1px solid #456072}
+input{padding:8px 15px;color:#fff;background:#0b1b2a;font-size:18px}
+button{margin-top:14px;background:#90e3de;color:#082028;font-weight:650;cursor:pointer;border:0}
+button:hover{background:#b5f1eb}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #f3d294;outline-offset:3px}
+#status{margin:12px 0 0;color:#e9ce9f;text-align:center;font-size:14px;min-height:2.8em}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:none;background:#081422}
+</style>
+<script defer src="entry.js?v=1"></script>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 164 52" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65">
+    <path d="M2 29h47m66 0h47" opacity=".5"/><circle cx="49" cy="29" r="2" fill="currentColor"/><circle cx="115" cy="29" r="2" fill="currentColor"/>
+    <circle cx="82" cy="27" r="24" opacity=".45" stroke-dasharray="1 4"/>
+    <rect x="71" y="23" width="22" height="17" rx="4"/><path d="M75 23v-5a7 7 0 0 1 14 0v5M82 30v4"/><circle cx="82" cy="30" r="1.5"/>
+  </svg>
+  <h1>A-Levels <em>Relational</em></h1>
+  <form method="post" autocomplete="on">
+    <label for="password">Password</label>
+    <input disabled id="password" type="password" autocomplete="current-password" required maxlength="256" autocapitalize="none" spellcheck="false" aria-describedby="status">
+    <button type="submit" disabled>Unlock</button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </form>
+  <noscript>Enable JavaScript to unlock this page.</noscript>
+</main>
+</body>
+</html>
