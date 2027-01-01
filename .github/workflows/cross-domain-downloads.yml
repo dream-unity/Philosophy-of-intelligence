@@ -19,6 +19,7 @@ jobs:
             /emergent-imagination/*
             !/emergent-imagination/audio/*
             /emergent-imagination/audio/index.js
+            /emergent-imagination/audio/clips/
             /emergent-imagination/audio/palace-*.mp3
       - name: Package the standalone game
         run: |

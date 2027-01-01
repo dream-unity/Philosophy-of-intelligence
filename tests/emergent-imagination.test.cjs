@@ -1034,3 +1034,32 @@ test('Pentagon and classic sessions cannot accidentally compare across modes',()
   assert.equal(rings.ensure(1).target,rings.ensure(0).trial);
   assert.equal(game.planRound(config,rings.history()).ensure(0).target,undefined);
 });
+
+test('Sphere keeps a shared mechanism through all nine comparisons and only uses the immediately preceding trial',()=>{
+  for(const mode of ['key','free','shuffle']){
+    const config={pentagon:true,sphere:true,sphereRound:'A',mode,key:scope.Sphere.worlds};
+    const entries=game.createRound(config);
+    assert.equal(entries.length,10);
+    const assigned=new Map();
+    for(const [i,entry] of entries.entries()){
+      assert.equal(entry.target,entries[i-1]?.trial);
+      assert.equal(entry.trial.reseed,undefined);
+      for(const l of entry.trial.letters){
+        if(assigned.has(l))assert.equal(entry.worlds[l],assigned.get(l));
+        else {
+          if(mode==='key')assert.equal(entry.worlds[l],scope.Sphere.worlds[l]);
+          if(mode==='free'){
+            assert.equal(entry.worlds[l],'');
+            entry.worlds[l]='Pattern in '+l;
+          }
+          assigned.set(l,entry.worlds[l]);
+        }
+      }
+      const r=game.summary(entry,i+1,1);
+      assert.equal(r.lines.length,1);
+      assert.ok(!r.lines[0].includes(','));
+      if(i)assert.equal(r.against,i);
+    }
+    assert.equal(new Set(assigned.values()).size,26);
+  }
+});
