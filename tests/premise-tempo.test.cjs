@@ -45,7 +45,7 @@ function setup(t,worker=false){
       terminate(){}
     };
   }
-  for(const file of ['relations.js','pentagon.js','davinci.js','speech/cast.js','speech/samples.js','speech.js'])
+  for(const file of ['relations.js','pentagon.js','sphere.js','speech/sphere.js','davinci.js','speech/cast.js','speech/samples.js','speech.js'])
     vm.runInNewContext(read(file),env,{filename:file});
   const speech=env.__relationalSpeech,player=speech.createPlayer(env);
   t.after(()=>player.release());
@@ -273,5 +273,24 @@ test('Pentagon fresh memory cue precedes digits on the Worlds master with no ext
     assert.equal(Math.round(prepared.duration*HZ),preview.buffer.length);
     const next=await sampler.trial(base);
     assert.equal(next.parts.length,12);
+  }
+});
+
+test('Sphere renders one continuous spoken loop with five worlds including I and O and both poles',async t=>{
+  for(const worker of [true,false]){
+    const {env,player,cues}=setup(t,worker);
+    const config={premiseRate:1.25,rate:1,stereo:false};
+    player.beginPlayback({streaming:true,requiresStereo:false,paused:()=>false});
+    const {sampler}=player.openMedia(config,()=>{},()=>assert.fail());
+    for(const trial of env.Sphere.round('C')){
+      const preview=await player.prepareTrial(trial,config);
+      assert.equal(preview.markers.length,1);
+      assert.equal(preview.segments[0].text,env.Sphere.render(trial));
+      const live=await sampler.trial(trial);
+      cues.length=0;
+      sampler.schedule(live,0);
+      assert.equal(cues.length,15-trial.premises.filter(p=>p.cue>=112).length);
+      assert.equal(cues.reduce((sum,row)=>sum+row[1].length,0),preview.buffer.length);
+    }
   }
 });

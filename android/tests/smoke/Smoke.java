@@ -89,7 +89,7 @@ public final class Smoke extends Instrumentation {
                 + " && window.Pentagon && $('n')?.options.length===20"));
         js("check('pentagon'); if(+$('n').value!==1 || +$('trialsPerRound').value!==10"
                 + " || !$('stereo').disabled) throw Error('Incorrect Pentagon setup');"
-                + "set('probability',100); set('premise-rate',1.4); $('start').click()");
+                + "set('pentagonVersion','classic'); set('probability',100); set('premise-rate',1.4); $('start').click()");
         stage = "locked Pentagon speech";
         waitFor(20000, () -> running() && yes("d.querySelectorAll('.ring-words b').length===5"));
         result.putLong("pentagonLockedFrames", lockedRun(15));

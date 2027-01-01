@@ -515,7 +515,14 @@
 
   // One closed premise. Keep the final bearing, without repeating the
   // starting letter or introducing additional speech between the links.
-  function pentagonKeys({letters,premises}){
+  function pentagonKeys({letters,premises,sphere}){
+    if(sphere){
+      window.Sphere.read({letters,premises,sphere});
+      return premises.flatMap(({subject,cue})=>[
+        ('IO'.includes(subject)?'S:':'0:')+'s'+subject,
+        ...window.Sphere.tokens(cue).map(k=>DIRECTIONS.includes(k)?'P:d'+k:'S:'+k)
+      ]);
+    }
     if(letters?.length!==5||new Set(letters).size!==5||premises.length!==5)
       throw Error('A Pentagon needs five different letters and five directions.');
     return premises.flatMap((p,i)=>{
@@ -528,7 +535,7 @@
     if(!window.EI_CAST&&!(await castPending))throw Error('Pentagon voice failed to load. Reload the game.');
     const packed={};
     for(const id of keys){
-      const data=window.EI_CAST[0]?.[id.slice(2)];
+      const data=id.startsWith('S:')?window.SPHERE_VOICE?.[id.slice(2)]:window.EI_CAST[0]?.[id.slice(2)];
       if(!data)throw Error('Pentagon recording unavailable. Reload the game.');
       packed[id]=data;
     }
@@ -547,7 +554,7 @@
       samples.set(word,offset);
       offset+=word.length;
     }
-    const text=trial.premises.map(p=>p.subject+' '+compass.find(d=>d.code===p.relation).name).join(' ')+'.';
+    const text=trial.sphere?window.Sphere.render(trial):trial.premises.map(p=>p.subject+' '+compass.find(d=>d.code===p.relation).name).join(' ')+'.';
     return {type:'statement',key:ids.join('|'),text,statementIndex:0,statement:trial.premises,gapAfter:0,
       clip:{samples,sampleRate,originalSamples:size,trimmedSamples:size,leadingRemoved:0,trailingRemoved:0}};
   }
@@ -847,7 +854,7 @@
       }
       if(t.pentagon){
         // Queue reusable mono words on the same clock as digits and the
-        // Android background player. Only 24 letters and 16 bearings.
+        // Android background player. Sphere adds I and O plus elevation and pole cues.
         const ids=pentagonKeys(t), missing=ids.filter(id=>!words.has(id));
         if(missing.length){
           const clips=await pentagonReadings(missing,cfg,rate);

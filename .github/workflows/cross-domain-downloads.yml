@@ -17,6 +17,8 @@ on:
       - 'emergent-imagination/speech/trio-*.js'
       - 'emergent-imagination/davinci.js'
       - 'emergent-imagination/pentagon.js'
+      - 'emergent-imagination/sphere.js'
+      - 'emergent-imagination/speech/sphere.js'
       - 'emergent-imagination/*.css'
       - 'emergent-imagination/*.svg'
       - 'emergent-imagination/speech/*.bin'

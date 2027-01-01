@@ -16,7 +16,15 @@ The APK and each browser edition have separate settings and history. An explicit
 
 ### Pentagon Advanced
 
-Tick **Pentagon Advanced** near Start session. It starts at 1-back with ten trials and a 50% chance of a match per comparison. Set your own N, trial count or match rate. Untick to return to the previous settings. The mode uses one premise with one voice, or text only. Imagi Loci keeps its separate headphone settings.
+Tick **Pentagon Advanced** near Start session. Choose **Sphere** for a continuous ten-trial 1-back round. Choose randomised practice or reproduce A, B or C from the guide. Random practice shuffles 466 verified trial orders with weights that give each comparison position the same overall match rate. Each round has one seed, four matches and five near misses. Each shared letter keeps one meaning until the next round. The optional spoken key uses the device voice in the foreground. Leave it off for recorded locked-screen prompts.
+
+Each clue points to the next letter including the last back to the first. Ascending keeps the current bearing after a three-letter abbreviation or zenith and otherwise reverses it. Descending does the opposite. Nadir acts like a short bearing. Level always keeps the bearing. The first clue depends on the last. Use east for greater reach, north for faster propagation and up for more resilience after losing a relay. Slight and steep give a resilience gap smaller and larger respectively than every named horizontal gap. Plain gives only the sign. Level leaves resilience open. Poles give only a resilience comparison.
+
+Use the two most recent trials to locate the earlier opener relative to the current one. A forced horizontal diagonal is a match. Review after play shows the decoded links, the effect of removing each link and the effect of keeping elevation signs only. The solver evaluates strict inequalities, never a template answer. A whole round admits a common assignment. Only the two relevant trials enter each verdict. The original 50% guarantee described below applies only to the original version.
+
+### Original 16-direction version
+
+Select **Original** in the Pentagon menu. It starts at 1-back with ten trials and a 50% chance of a match per comparison. Set your own N, trial count or match rate. Untick to return to the previous settings. The mode uses one premise with one voice, or text only. Imagi Loci keeps its separate headphone settings.
 
 Each trial has five letters and five direction words. Follow each letter to the next, closing the last link back to the first. Use two comparable scales, such as speed and brightness on a 0–100 scale. North means faster, leaving brightness open. Northeast means faster and brighter. North-northeast means the speed gain is larger, and east-northeast means the brightness gain is larger. Reverse both signs when tracing a link backwards.
 

@@ -323,3 +323,14 @@ body.cross{--edge-trio:#41616e;--tone-trio:var(--accent);--paper-trio:#0e2030;--
 .ring-proof{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem 1rem;margin-top:5px;color:#bfced9}
 .ring-proof b{color:var(--accent);font-weight:500}
 #trial .ring-words span{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+#pentagon-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:14px}
+#sphere-info{grid-column:1/-1;padding:14px 16px;background:linear-gradient(115deg,#102635,#102038);border-left:3px solid var(--accent);border-radius:0 12px 12px 0}
+#sphere-info strong,#sphere-info span{color:var(--accent)}
+#sphere-info p{margin:6px 0;line-height:1.5}
+#sphere-info span{font-size:.86rem}
+#sphere-key details,#sphere-examples section{margin:12px 0}
+#sphere-examples p{line-height:1.55}
+#trial .ring-words.spherical{display:block;font-size:clamp(1.08rem,3.4vw,1.55rem);line-height:1.58;overflow-wrap:anywhere}
+#trial .spherical span{display:inline}
+.sphere-chain{font-variant-numeric:tabular-nums;line-height:1.7;color:var(--accent)}
