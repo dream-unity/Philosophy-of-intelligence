@@ -11,9 +11,9 @@ const now=()=>performance.now();
 const storeKey='poi.emergent-imagination.cross.v1';
 const voiceNames=['Warm alto','Low baritone','Bright soprano'];
 const gainIds=['gainLeft','gainCentre','gainRight'];
-const pentagon=window.Pentagon;
+const pentagon=window.Pentagon, sphere=window.Sphere;
 const classicIntro=$('intro').textContent;
-const defaults={pentagon:false,palaceNumbers:false,stereo:false,androidMedia:true,gainLeft:100,gainCentre:100,gainRight:100,
+const defaults={pentagon:false,pentagonVersion:'sphere',sphereRound:'random',sphereMode:'key',sphereRead:false,palaceNumbers:false,stereo:false,androidMedia:true,gainLeft:100,gainCentre:100,gainRight:100,
   n:2,count:1,directions:4,probability:65,mode:'free',readKey:true,cadence:'after',interval:0,duration:30,loci:1,
   carry:false,voice:'recorded',guide:'heart',rate:1,gap:0,volume:80,hide:false,prefix:false,suffix:false,digits:80};
 const trialCount=$('trialsPerRound');
@@ -49,6 +49,10 @@ choose('digits',[0,20,40,60,80,100],n=>n?n+'%':'Muted');
 choose('loci',range(30),duration);
 choose('duration',[0,...range(360)],duration);
 $('presets').innerHTML=[0,10,30,45,60,120].map(n=>'<button type="button" data-seconds="'+n+'">'+(n?n+'s':'Flow')+'</button>').join('');
+$('sphere-worlds').innerHTML=[...sphere.alphabet].map(l=>'<label>'+l+'<input id="sw-'+l+'" maxlength="64" autocomplete="off" type="text"></label>').join('');
+function sphereKey(){
+  return Object.fromEntries([...sphere.alphabet].map(l=>[l,$('sw-'+l).value.trim()||sphere.worlds[l]]));
+}
 $('key').innerHTML=core.LETTERS.map(l=>'<label>'+l+'<input id="key-'+l+'" maxlength="64" autocomplete="off" type="text"></label>').join('');
 // Import the same generator, digit recordings and option lists as the
 // standalone game, only on opt-in. Its own session and player stay idle.
@@ -222,6 +226,7 @@ function restore(){
   if(Number.isSafeInteger(p.trialsPerRound)&&p.trialsPerRound>0)customTrials=p.trialsPerRound;
   trialCount.value=customTrials??game.suggestedTrials(+$('n').value);
   for(const l of core.LETTERS)$('key-'+l).value=p.key?.[l]||game.letterKey[l];
+  for(const l of sphere.alphabet)$('sw-'+l).value=p.sphereKey?.[l]||sphere.worlds[l];
   lastVolume=+p.volume||+stored.lastVolume||80;
 }
 function settings(){
@@ -237,11 +242,14 @@ function settings(){
   if(s.palaceNumbers&&numberKit)s.numbers=numberKit.game.normaliseSettings(readNumbers());
   s.trialsPerRound=customTrials??game.suggestedTrials(s.n);
   s.key=Object.fromEntries(core.LETTERS.map(l=>[l,$('key-'+l).value.trim()||game.letterKey[l]]));
+  s.sphere=s.pentagon&&s.pentagonVersion==='sphere';
+  if(s.sphere)Object.assign(s,{n:1,trialsPerRound:10,carry:false,directions:114,
+    probability:null,key:sphereKey(),mode:s.sphereMode,readKey:s.sphereRead});
   return s;
 }
 let warm=null,warmTimer,saveTimer;
 function planKey(s){
-  return JSON.stringify([s.pentagon,s.stereo,s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
+  return JSON.stringify([s.pentagon,s.sphere,s.sphereRound,s.stereo,s.n,s.trialsPerRound,s.carry,s.count,s.directions,s.probability,s.prefix,s.suffix,s.mode,s.key]);
 }
 // Fetch only the first playable prompt once settings have settled. Speech
 // playback and context unlock still happen inside the user's tap.
@@ -265,6 +273,10 @@ function save(){clearTimeout(saveTimer);
   // An omitted count follows N. An explicit count stays fixed across level changes.
   const prefs=settings();
   Object.assign(prefs,{otherPattern,count:+$('count').value,directions:+$('directions').value,stereo:$('stereo').checked});
+  prefs.sphereKey=sphereKey();
+  if(prefs.sphere)Object.assign(prefs,{n:+$('n').value,trialsPerRound:customTrials,carry:$('carry').checked,
+    probability:+$('probability').value,mode:$('mode').value,readKey:$('readKey').checked,
+    key:Object.fromEntries(core.LETTERS.map(l=>[l,$('key-'+l).value.trim()||game.letterKey[l]]))});
   prefs.premiseSpeeds={...premiseSpeeds};
   prefs.mediaRouteVersion=2;
   if(customTrials===null)delete prefs.trialsPerRound;
@@ -381,7 +393,19 @@ function stereoCard(trial){
 const normalRule=$('compare-rule').innerHTML;
 function showExamples(s) {
   $('standard-how').hidden=s.pentagon;
-  $('pentagon-how').hidden=!s.pentagon;
+  $('pentagon-how').hidden=!s.pentagon||s.sphere;
+  $('sphere-how').hidden=!s.sphere;
+  if(s.sphere){
+    $('example-count').textContent='Sphere · Logic 1-back';
+    const a=sphere.example(0), b=sphere.example(1);
+    $('sphere-examples').innerHTML=[a,b].map((t,i)=>
+      '<section><strong>'+(i?'Current':'Earlier')+'</strong><p>'+escape(sphere.render(t))+'</p>'+
+      '<p class="small">'+t.letters.map(l=>l+' — '+sphere.worlds[l]).join(' · ')+'</p>'+
+      '<button type="button" class="small-btn" data-example="'+i+'">Hear this loop</button></section>').join('')+
+      '<details><summary>Why does the diagonal follow?</summary>'+pentagonReview(sphere.evaluate(a,b))+
+      '<p>Resilience follows W &gt; A &gt; Y &gt; Z &gt; U. The resilience gap from W to U exceeds the gap from W to A. U therefore gains more over W on both axes than W loses to A. A reaches further than X. Pace runs A &gt; I &gt; F &gt; G &gt; X.</p></details>';
+    return;
+  }
   if(s.pentagon){
     $('example-count').textContent='Pentagon Advanced';
     $('pentagon-examples').innerHTML=['Earlier trial','Version A','Version B'].map((label,i)=>{
@@ -426,13 +450,23 @@ function refresh(changed){
   warmFirst();
   const s=settings(),silent=s.voice==='off',manual=s.cadence==='manual';
   const pace=manual||silent&&!s.interval?'Manual':s.interval?s.interval+' s '+(s.cadence==='after'?'to think':'per trial'):'Continuous speech';
-  const valid=trialCount.validity.valid, size=s.trialsPerRound;
+  $('pentagon-settings').hidden=!s.pentagon;
+  $('sphere-choice').hidden=$('sphere-info').hidden=!s.sphere;
+  $('pattern-options').hidden=s.sphere;
+  for(const el of [$('probability'),$('mode'),$('carry'),trialCount,$('n')]){
+    el.disabled=s.sphere;
+    if(el.id!=='n')el.parentElement.hidden=s.sphere;
+  }
+  $('sphere-mode').hidden=!s.sphere;
+  $('sphere-key').hidden=!s.sphere||s.mode==='free';
+  $('sphereRead').disabled=silent;
+  const valid=s.sphere||trialCount.validity.valid, size=s.trialsPerRound;
   const noComparison=size<=s.n&&!s.carry;
   const interval=size===1?'each trial':'every '+trialLabel(size);
   $('short').textContent=pace+' · '+duration(s.duration)+' · '+(valid?duration(s.loci)+' of Imagi Loci '+interval:'Check trial count');
-  $('autoTrials').hidden=customTrials===null&&valid;
+  $('autoTrials').hidden=s.sphere||customTrials===null&&valid;
   $('autoTrials').textContent='Use 10 × N ('+trialLabel(game.suggestedTrials(s.n))+')';
-  $('round-help').textContent=!valid?'Enter a whole number of trials, starting at 1.':
+  $('round-help').textContent=s.sphere?'Imagi Loci follows trial 10. The next round starts with a fresh seed.':!valid?'Enter a whole number of trials, starting at 1.':
     noComparison?'A fresh '+s.n+'-back round needs at least '+trialLabel(s.n+1)+' for one comparison. Increase the count or carry N-back across rounds.':
     customTrials===null?'The trial count follows 10 × N. Enter your own count to keep it across levels.':
     'Your count stays the same when you change N-back levels.';
@@ -473,7 +507,7 @@ function refresh(changed){
   $('sound-count').textContent=s.count===1?'1 premise · 3 simultaneous statements · 1 trial':
     s.count+' premises · '+s.count+' groups of three in sequence · 1 trial';
   $('quick-flow').hidden=silent||(!manual&&!s.interval);
-  $('key-panel').hidden=s.mode==='free';
+  $('key-panel').hidden=s.sphere||s.mode==='free';
   $('digits-panel').hidden=!(s.prefix||s.suffix);
   $('interval-field').hidden=manual;
   $('interval').disabled=manual;
@@ -485,7 +519,8 @@ function refresh(changed){
   $('gap').disabled=silent||s.pentagon;
   $('rate').disabled=$('digits').disabled=silent;
   $('rule').textContent=(noComparison?'This round contains only warm-up trials. ':'Trial '+(s.n+1)+' is your first comparison. Compare it with trial 1. ')+
-    (s.pentagon?'Use the shared letter. Both axes must be certain for a match.'+
+    (s.sphere?'Keep each world fixed. A diagonal must follow from all ten links. Elevation can decide either axis.':
+     s.pentagon?'Use the shared letter. Both axes must be certain for a match.'+
       (pentagon.restart(s.n,size,5)?' At trial 6 of each round, start fresh. '+(silent?'':s.voice==='recorded'?'Listen for two short tones. ':'Listen for “New block”. '):' ')+
       (s.probability===50?'At 50%, the directions alone give no advantage.':'Your chosen match rate changes the odds of guessing correctly.'):
       s.stereo?'All '+3*s.count+' links must match in their original headphone positions. '+
@@ -499,7 +534,7 @@ function refresh(changed){
   $('session-help').classList.toggle('alert',!!short);
   $('volume-help').textContent=s.voice==='device'?'Device speech changes on the next phrase, up to 100%. Imagi Loci numbers also use the boost above 100%.':
     'Controls the premises, digits, cue and Imagi Loci numbers. Above 100% boosts recorded speech.';
-  if(!changed||['count','directions','stereo','pentagon'].includes(changed))showExamples(s);
+  if(!changed||['count','directions','stereo','pentagon','pentagonVersion'].includes(changed))showExamples(s);
   for(const b of document.querySelectorAll('[data-example]'))b.disabled=silent;
   volume();
 }
@@ -569,7 +604,7 @@ async function narrate(entry,s,token,ready,playing=()=>{}){
     if(t.reseed)await speak('New block.',s.rate,s.volume,token);
     if(token!==generation)return;
     if(t.numberPrefixes)await speak(String(t.numberPrefixes[0]),s.rate,s.digits*s.volume/100,token);
-    if(token===generation)await speak(pentagon.render(t),s.premiseRate,s.volume,token);
+    if(token===generation)await speak((t.sphere?sphere:pentagon).render(t),s.premiseRate,s.volume,token);
     if(t.numberSuffixes&&token===generation)await speak(String(t.numberSuffixes[0]),s.rate,s.digits*s.volume/100,token);
     return;
   }
@@ -591,7 +626,7 @@ async function preview(index){
     if(!s.volume){
       $('feedback').textContent='Audio is muted. Raise the master volume to hear the recording.';return;
     }
-    const entry=index==null?game.audioSample(s):s.pentagon?{trial:pentagon.example(index),worlds:{}}:game.example(index,s.count,s.directions,s.stereo);
+    const entry=index==null?game.audioSample(s):s.pentagon?{trial:(s.sphere?sphere:pentagon).example(index),worlds:{}}:game.example(index,s.count,s.directions,s.stereo);
     if(index!=null)s.readKey=false;
     const ready=s.voice==='recorded'?player.prepareTrial(entry.trial,parts(s)).catch(()=>null):null;
     const keyUnavailable=await narrate(entry,s,token,ready,()=>{
@@ -622,12 +657,26 @@ function progress(){
     '<span class="small">'+current+' / '+total+'</span></div></div>';
 }
 function ringCard(t){
-  const words=t.premises.map((p,i)=>'<span><b>'+escape(p.subject)+'</b> '+pentagon.name(p.relation)+(i===4?'.':'')+'</span>');
+  const words=t.premises.map((p,i)=>'<span><b>'+escape(p.subject)+'</b> '+(t.sphere?sphere.name(p.cue):pentagon.name(p.relation))+(i===4?'.':'')+'</span>');
   if(t.numberPrefixes)words.unshift('<span>'+escape(t.numberPrefixes[0])+' ·</span>');
   if(t.numberSuffixes)words.push('<span>· '+escape(t.numberSuffixes[0])+'</span>');
-  return '<div class="challenge-core ring-words">'+words.join(' ')+'</div>';
+  return '<div class="challenge-core ring-words'+(t.sphere?' spherical':'')+'">'+words.join(' ')+'</div>';
 }
 function pentagonReview(r){
+  if(r.sphere){
+    const known=d=>d?pentagon.name(d)+(d.length===1?' only':''):'both axes open';
+    const lines=r.resolved.map((edge,i)=>'<div class="ring-proof">'+escape(edge)+
+      (r.match?'<b>'+escape(known(r.deletions[i]))+'</b>':'')+'</div>');
+    const outcome=r.match?'<p>Removing any one link breaks the diagonal. Keeping only elevation signs leaves '+escape(known(r.withoutGrade))+'.</p>':
+      '<p>'+('NS'.includes(r.direction)?'Reach':'Pace')+' remains open.</p>';
+    return '<p><strong>'+(r.match?'Match':'No match')+'</strong> · '+escape(r.from)+' is '+escape(known(r.direction))+
+      ' relative to '+escape(r.to)+'.</p><p>Shared worlds · '+escape(r.shared.join(' · '))+'</p>'+outcome+
+      '<details><summary>Resolved links'+(r.match?' and removal tests':'')+'</summary>'+
+      '<p class="small">+ rises and − falls. 1 is slight. 2 is plain. 3 is steep. 0 is level.'+
+      (r.match?' The right side shows what survives without that link.':'')+'</p>'+
+      '<div class="ring-reason">Earlier'+lines.slice(0,5).join('')+'</div><div class="ring-reason">Current'+lines.slice(5).join('')+'</div></details>'+
+      '<p class="small">Invent a sixth world that could replace '+escape(r.shared[0])+'. If its busiest relay failed which link would change?</p>';
+  }
   const describe=(a,b,d)=>escape(a)+' is '+escape(pentagon.name(d))+(d.length===1?' only':'')+' relative to '+escape(b);
   // Old saved reviews used independent rankings. Keep their original paths.
   if(!r.deductions){
@@ -683,9 +732,9 @@ function mappingForm(entry){
   entry.trial.premises.forEach((p,i)=>{
     const key=p.subject+' '+p.relation+' '+p.object;
     const label=entry.trial.tracks?'Trio '+(1+Math.floor(i/3))+' · '+game.positions[i%3]+' · ':'';
-    fields.push('<label><span>'+label+key+'</span><input data-link="'+i+'" aria-label="'+label+core.renderStatement(p)+'" maxlength="120" value="'+escape(entry.notes[key])+'" placeholder="What does this link mean?"></label>');
+    fields.push('<label><span>'+label+key+'</span><input data-link="'+i+'" aria-label="'+label+(entry.trial.sphere?key:core.renderStatement(p))+'" maxlength="120" value="'+escape(entry.notes[key])+'" placeholder="What does this link mean?"></label>');
   });
-  return '<details><summary>My world map · optional</summary><p class="small">Use the same meaning for repeated directions. These notes appear in your palace review. The timer keeps running.</p><div class="note">'+fields.join('')+'</div></details>';
+  return '<details><summary>My world map · optional</summary><p class="small">'+(entry.trial.sphere?'Describe how each world affects the next. Repeated letters keep your edits throughout this round.':'Use the same meaning for repeated directions.')+' These notes appear in your palace review. The timer keeps running.</p><div class="note">'+fields.join('')+'</div></details>';
 }
 // Both games use a single audio context. The palace holds only its own
 // sequences. A Worlds plan never receives a number or a response as a trial.
@@ -811,7 +860,7 @@ function render(){
     after='<details class="review"><summary>Revisit '+trialLabel(size)+'</summary>'+review(run.results.slice(-size))+'</details>';
   }else{
     const hidden=s.hide&&s.voice!=='off'&&!run.revealed;
-    title=s.pentagon?'Pentagon Advanced':thinking?'Build your world':'Listen to the premises';
+    title=s.sphere?'Pentagon Advanced — Sphere':s.pentagon?'Pentagon Advanced':thinking?'Build your world':'Listen to the premises';
     caption=entry.target?'Compare with trial '+(position()-s.n)+'. '+(s.pentagon?
       'Where is the earlier first letter relative to this one?':s.stereo?
       (s.count===1?'Compare all three positions.':'Keep each trio together and use one letter mapping.'):'Keep one letter mapping for the whole pattern.'):
@@ -891,7 +940,7 @@ function record(){
 function checkpoint(){
   if(!run.results.length)return;
   const {date,config:s,rounds,results}=run;
-  const summary={date,n:s.n,pentagon:s.pentagon,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
+  const summary={date,n:s.n,sphere:s.sphere,pentagon:s.pentagon,stereo:s.stereo,trialsPerRound:s.trialsPerRound,count:s.count,directions:s.directions,rounds,total:results.length,
     seconds:Math.floor(elapsed()/1000),recent:results.slice(-10)};
   if(run.numbers)summary.numbers=run.numbers;
   log=[summary,...log.filter(l=>l.date!==date)].slice(0,20);
@@ -901,7 +950,7 @@ function historyView(){
   $('history').querySelector('summary').textContent='Training history ('+log.length+')';
   if(!$('history').open){$('recents').replaceChildren();return}
   $('recents').innerHTML=log.length?log.map(l=>'<details><summary>'+escape(new Date(l.date).toLocaleString())+' · '+l.total+' trials</summary>'+
-    '<p>'+l.n+'-back · '+(l.pentagon?'Pentagon Advanced · ':(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · ')+l.rounds+' Imagi Loci</p>'+
+    '<p>'+l.n+'-back · '+(l.sphere?'Pentagon Advanced — Sphere · ':l.pentagon?'Pentagon Advanced · ':(l.stereo?'Headphones · ':'')+l.count+' premise'+(l.count===1?'':'s')+' · '+l.directions+' directions · ')+l.rounds+' Imagi Loci</p>'+
     (l.numbers?numberSummary(l.numbers):'')+review(l.recent)+'</details>').join('')+
     '<p class="small">The latest ten trials from each of your last twenty sessions are saved here.</p><div class="actions">'+
     button('export','Export history','small-btn')+button('clear','Clear history','small-btn danger')+'</div>':
@@ -1614,7 +1663,8 @@ $('lock-adapt').onclick=()=>{
   silence();
   $('voice').value='recorded';
   if($('stereo').checked&&window.WorldsLive?.supported())$('androidMedia').checked=true;
-  if($('mode').value!=='free')$('readKey').checked=false;
+  if(settings().sphere)$('sphereRead').checked=false;
+  else if($('mode').value!=='free')$('readKey').checked=false;
   if($('guide').value==='device')$('guide').value='heart';
   if($('cadence').value==='manual')$('cadence').value='after';
   if($('palaceNumbers').checked&&numberKit)$('pal-speak').checked=true;
@@ -1625,6 +1675,10 @@ $('autoTrials').onclick=()=>{
   customTrials=null;
   trialCount.value=game.suggestedTrials(+$('n').value);
   refresh('trialsPerRound');save();
+};
+$('sphere-reset').onclick=()=>{
+  for(const l of sphere.alphabet)$('sw-'+l).value=sphere.worlds[l];
+  silence();save();
 };
 $('restore').onclick=()=>{
   for(const l of core.LETTERS)$('key-'+l).value=game.letterKey[l];

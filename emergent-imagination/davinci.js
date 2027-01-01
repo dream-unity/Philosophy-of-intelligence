@@ -146,7 +146,28 @@ function stereoRows(trial) {
 // Keep one shuffled key across linked trials, including carried rounds.
 // The association expires with the trials and never enters saved answers.
 const pentagonKeys=new WeakMap();
+function sphereRound(config){
+  const S=window.Sphere;
+  const trials=S.round(config.sphereRound);
+  const source=config.key||S.worlds;
+  const key=config.mode==='free'?{}:config.mode==='shuffle'?
+    worlds([...S.alphabet],{...config,key:source}):{...source};
+  const numbers=config.prefix||config.suffix?D.createGenerator():null;
+  const entries=trials.map((trial,i)=>{
+    if(config.prefix)trial.numberPrefixes=numbers.generate(1);
+    if(config.suffix)trial.numberSuffixes=numbers.generate(1);
+    // Edits made while playing persist across the rest of this round.
+    const mapping={};
+    for(const l of trial.letters)Object.defineProperty(mapping,l,{
+      enumerable:true,get:()=>key[l]||'',set:value=>{key[l]=value}
+    });
+    return {trial,target:trials[i-1],worlds:mapping,notes:{}};
+  });
+  return {entries,ensure:i=>entries[i],size:10,history:()=>[]};
+}
 function planRound(config,history=[]) {
+  if(config.sphere)return sphereRound(config);
+  history=history.filter(t=>!t.sphere);
   const size=config.trialsPerRound??suggestedTrials(config.n);
   if(!Number.isSafeInteger(size)||size<1)throw new RangeError('Enter a positive whole number of trials.');
   const memory=config.carry&&history.every(t=>!!t.pentagon===!!config.pentagon)?history.slice(-config.n):[];
@@ -184,7 +205,7 @@ function createRound(config,history=[]){
   const plan=planRound(config,history);plan.ensure(plan.size-1);return plan.entries;
 }
 function audioSample(config) {
-  const trial=config.pentagon?P.example(0):example(0,config.count,config.directions,config.stereo).trial;
+  const trial=config.sphere?window.Sphere.example(0):config.pentagon?P.example(0):example(0,config.count,config.directions,config.stereo).trial;
   const digits=config.prefix||config.suffix?D.createGenerator():null;
   if(config.prefix)trial.numberPrefixes=digits.generate(config.pentagon?1:config.count);
   if(config.suffix)trial.numberSuffixes=digits.generate(config.pentagon?1:config.count);
@@ -192,7 +213,7 @@ function audioSample(config) {
 }
 function lines(trial) {
   if(trial.pentagon)return [(trial.numberPrefixes?trial.numberPrefixes[0]+' · ':'')+
-    P.render(trial)+(trial.numberSuffixes?' · '+trial.numberSuffixes[0]:'')];
+    (trial.sphere?window.Sphere:P).render(trial)+(trial.numberSuffixes?' · '+trial.numberSuffixes[0]:'')];
   if(trial.tracks)return stereoRows(trial).map((row,i)=>
     (trial.numberPrefixes?trial.numberPrefixes[i]+' · ':'')+
     row.map((text,lane)=>positions[lane]+' — '+text).join(' · ')+
@@ -206,6 +227,7 @@ function summary(entry,position,n) {
   const notes=Object.entries(entry.notes).filter(([,w])=>w.trim()).map(([pair,w])=>pair+' — '+w).join(' · ');
   const result={position,lines:lines(trial),mapping,notes};
   if(trial.tracks)result.stereo=true;
+  if(trial.sphere)result.sphere=true;
   if(trial.pentagon){result.pentagon=true;if(trial.reseed)result.reseed=true;}
   if(target) {
     result.against=position-n;
@@ -214,6 +236,7 @@ function summary(entry,position,n) {
       if(trial[key]) result[label]=D.evaluate(target[key],trial[key]).map((x,i)=>
         (i+1)+' '+(x?'match':'different')).join(', ');
     }
+    if(trial.sphere)return Object.assign(result,window.Sphere.evaluate(target,trial));
     if(trial.pentagon)return Object.assign(result,P.evaluate(target,trial));
     const evaluation=trial.tracks?evaluateTracks(target,trial):C.analyseAlignment(target,trial);
     if(trial.tracks){

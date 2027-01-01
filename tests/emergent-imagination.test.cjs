@@ -8,7 +8,7 @@ const {webcrypto} = require('node:crypto');
 const root = path.resolve(__dirname, '../emergent-imagination');
 const scope = vm.createContext({crypto:webcrypto});
 scope.window = scope;
-for(const file of ['relations.js','pentagon.js','davinci.js']) {
+for(const file of ['relations.js','pentagon.js','sphere.js','davinci.js']) {
   vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),scope,{filename:file});
 }
 const {DaVinci: game,__relationalPremiseCore: core} = scope;
@@ -182,7 +182,7 @@ function liveGame(settings,userAgent='',hooks={}){
   let time=0,tick,history,controls,saved;
   function el(id){
     if(id==='sentience-source')return null;
-    if (!elements.has(id)) elements.set(id,{id,value:'',dataset:{},validity:{valid:true},style:{},
+    if (!elements.has(id)) elements.set(id,{id,parentElement:{},value:'',dataset:{},validity:{valid:true},style:{},
       classList:{toggle:noop},addEventListener:(type,fn)=>{elements.get(id)['on'+type]=fn},setAttribute:noop,replaceChildren:noop,
       querySelector:el,append:noop,before:noop});
     return elements.get(id);
@@ -245,7 +245,7 @@ function liveGame(settings,userAgent='',hooks={}){
     env.WorldsLive=hooks.phone.host.WorldsLive;
     env.WorldsPhone=hooks.phone.host.WorldsPhone;
   }
-  for(const name of ['relations.js','pentagon.js','davinci.js','cross-domain.js'])
+  for(const name of ['relations.js','pentagon.js','sphere.js','davinci.js','cross-domain.js'])
     vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),env,{filename:name});
   el('options').onsubmit({preventDefault:noop});
   return {el,actions,output,history:()=>history,saved:()=>saved,

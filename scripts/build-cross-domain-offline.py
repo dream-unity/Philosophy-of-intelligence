@@ -138,7 +138,7 @@ def offline_html():
         raise ValueError("Expected one headphone cast")
     scripts.remove('speech/cast.js')
     if scripts != ['relations.js', 'speech/samples.js', 'portable-opus.js', 'live-media.js',
-                   'speech.js', 'pentagon.js', 'davinci.js', 'cross-domain.js']:
+                   'speech.js', 'pentagon.js', 'sphere.js', 'speech/sphere.js', 'davinci.js', 'cross-domain.js']:
         raise ValueError("Check the game script list")
     scripts.insert(scripts.index('speech.js'), 'speech/cast.js')
     html = re.sub(tags, '', html)

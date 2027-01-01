@@ -8,16 +8,18 @@
 <title>Cross-domain Worlds · Emergent Imagination</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css?v=worlds1">
-<link rel="stylesheet" href="worlds.css?v=pentagon15">
+<link rel="stylesheet" href="worlds.css?v=sphere16">
   <script defer src="relations.js?v=player3"></script>
   <script defer src="speech/samples.js?v=fast2"></script>
   <script async src="speech/cast.js?v=player3" id="headphone-cast" fetchpriority="low"></script>
   <script defer src="portable-opus.js?v=1"></script>
   <script defer src="live-media.js?v=volume13"></script>
-  <script defer src="speech.js?v=pentagon15"></script>
-  <script defer src="pentagon.js?v=pentagon15"></script>
-  <script defer src="davinci.js?v=pentagon15"></script>
-  <script defer src="cross-domain.js?v=pentagon15"></script>
+  <script defer src="speech.js?v=sphere16"></script>
+  <script defer src="pentagon.js?v=sphere16"></script>
+  <script defer src="sphere.js?v=sphere16"></script>
+  <script defer src="speech/sphere.js?v=sphere16"></script>
+  <script defer src="davinci.js?v=sphere16"></script>
+  <script defer src="cross-domain.js?v=sphere16"></script>
   <script type="speculationrules">
   {"prefetch":[{"source":"document","where":{"selector_matches":"a.brand[href], a.back-link[href]"},"eagerness":"moderate"}]}
   </script>
@@ -65,17 +67,17 @@
   <a class="brand" href="./"><img width="28" height="28" alt="" src="mark.svg"> <span>Emergent <em>Imagination</em></span></a>
   <!-- Downloads -->
   <div class="downloads">
-    <a class="download-game" href="Cross-domain-Worlds.zip?v=pentagon15" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.4 MB">
+    <a class="download-game" href="Cross-domain-Worlds.zip?v=sphere16" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener" aria-label="Download Cross-domain Worlds for offline play (ZIP)" title="Download offline game with audio · ZIP · 33.8 MB">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span id="download-label">Download</span>
     </a>
     <details>
       <summary aria-label="More download and sharing options" title="More download and sharing options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="download-panel">
-        <a id="game-apk" href="Cross-domain-Worlds.apk?v=pentagon15" download="Cross-domain-Worlds.apk" target="_blank" rel="noopener">Android app <span>APK 1.5 · Android 8+</span></a>
+        <a id="game-apk" href="Cross-domain-Worlds.apk?v=sphere16" download="Cross-domain-Worlds.apk" target="_blank" rel="noopener">Android app <span>APK 1.6 · Android 8+</span></a>
         <p>For locked-screen play, install the Android app directly from this site. Includes both games, all voices and headset controls. Requires an up-to-date Android System WebView.</p>
         <p>For browser play, open the HTML or extract the ZIP. Android can suspend browser audio when locked.</p>
-        <a id="game-zip" href="Cross-domain-Worlds.zip?v=pentagon15" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.4 MB</span></a>
-        <a id="game-html" href="Cross-domain-Worlds.html?v=pentagon15" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>47.8 MB</span></a>
+        <a id="game-zip" href="Cross-domain-Worlds.zip?v=sphere16" download="Cross-domain-Worlds.zip" target="_blank" rel="noopener">Download ZIP <span>33.8 MB</span></a>
+        <a id="game-html" href="Cross-domain-Worlds.html?v=sphere16" download="Cross-domain-Worlds.html" target="_blank" rel="noopener"><b>Download HTML</b> <span>48.4 MB</span></a>
         <p>If the HTML opens as a preview, use the ZIP. Both browser downloads include the full game and voices.</p>
         <button type="button" id="share-game" hidden>Share download link</button>
         <button type="button" id="copy-game">Copy download link</button>
@@ -106,10 +108,21 @@
       <button id="quick-flow" type="button" hidden>Play continuously · skip the thinking pause</button>
       <label class="check-row" id="pentagon-option" for="pentagon">
         <span><strong>Pentagon Advanced</strong>
-          <small>Five worlds, one voice. Use the shared letter to compare two trials across 16 directions.</small>
+          <small>One continuous loop of five worlds. Choose Sphere or the original 16 directions.</small>
         </span>
         <input id="pentagon" type="checkbox" aria-controls="pattern-options how">
       </label>
+      <section id="pentagon-settings" hidden>
+        <div class="field"><label for="pentagonVersion">Pentagon Advanced</label>
+          <select id="pentagonVersion"><option value="sphere">Sphere · 114 cues</option><option value="classic">Original · 16 directions</option></select>
+        </div>
+        <div class="field" id="sphere-choice"><label for="sphereRound">Sphere round</label>
+          <select id="sphereRound"><option value="random">Randomised practice</option><option value="A">Guide · Round A</option><option value="B">Guide · Round B</option><option value="C">Guide · Round C</option></select>
+        </div>
+        <div id="sphere-info"><strong>Logic 1-back · 10 trials · 9 comparisons</strong>
+          <p>Keep going at trial 6. Use every shared world to compare the two opening worlds. Prove both reach and pace for a match.</p>
+          <span>16 bearings · 7 elevations · Zenith and nadir</span></div>
+      </section>
       <div class="grid3" id="pattern-options">
         <div class="field"><label for="n">N-back level</label><select id="n"></select></div>
         <div class="field" id="count-option"><label for="count">Premises per trial</label><select id="count"></select></div>
@@ -165,7 +178,15 @@
       </div>
       <div class="grid2">
         <div class="field"><label for="probability">Whole-trial match (%)</label><input type="number" id="probability" step="any" min="0" max="100" required inputmode="decimal"></div>
+        <div id="sphere-mode" class="field" hidden><label for="sphereMode">Sphere worlds</label><select id="sphereMode"><option value="key">Use the 26 abstract worlds</option><option value="shuffle">Shuffle once per round</option><option value="free">Invent my own worlds</option></select></div>
         <div class="field"><label for="mode">Letter worlds</label><select id="mode"><option value="free">Invent my own each trial</option><option value="key">Use my letter key</option><option value="shuffle">Shuffle my worlds each trial</option></select></div>
+      </div>
+      <div id="sphere-key" hidden>
+        <details><summary>Edit Sphere worlds</summary><p class="small">Each world stays fixed throughout a round. Invent a mechanism that connects all five and returns to the opening world.</p>
+          <div class="world-list" id="sphere-worlds"></div>
+          <button type="button" class="small-btn" id="sphere-reset">Restore all 26 worlds</button>
+        </details>
+        <label class="check-row" for="sphereRead"><span>Speak world cues first<small>Uses the device voice. Leave off for uninterrupted locked-screen play.</small></span><input id="sphereRead" type="checkbox"></label>
       </div>
       <div id="key-panel" hidden>
         <details><summary>Edit my letter worlds</summary>
@@ -178,6 +199,19 @@
       <p class="small" id="rule"></p>
       <details class="instructions" id="how">
         <summary>How to play <span id="example-count"></span></summary>
+        <div id="sphere-how" hidden>
+          <ol class="method">
+            <li><strong>Make one pattern travel.</strong> Imagine five different ways to carry it. Let each world change the next and the last feed the first. Keep the same world for each letter across the round.</li>
+            <li><strong>Resolve each link.</strong> Every letter compares to its successor. For the first clue use the fifth bearing as its predecessor. Count letters in the preceding compass abbreviation. NNE has three. NE has two.</li>
+            <li><strong>Ascending</strong> keeps the bearing after a three-letter bearing or zenith. Otherwise turn it halfway around. <strong>Descending</strong> does the opposite. Nadir counts as a short bearing. Level always keeps the bearing. Never flip the elevation.</li>
+            <li><strong>Use comparable scales from 0 to 100.</strong> East means further reach and west means less. North is faster and south is slower. A cardinal leaves the other scale open. NE gives both signs. NNE gives a larger pace gap. ENE gives a larger reach gap. Rotate the rule for other quadrants.</li>
+            <li><strong>Remove the busiest relay.</strong> Ascending means more of the pattern survives. Descending means less. Slight makes that gap smaller than each named horizontal gap. Steep makes it larger than each. Plain gives just the sign. Level leaves resilience open. Zenith and nadir give only higher and lower resilience.</li>
+            <li><strong>Answer in your mind.</strong> Use only the last two loops. A match requires a certain diagonal from the earlier opener relative to the current opener. Otherwise name the one forced direction. Each ten-trial round starts fresh.</li>
+          </ol>
+          <h3>Try a connected pair</h3>
+          <p>Let a city plan guide a crystal. Name its branches. The name that gets the most attention triggers a model star’s collapse. Its shock wave redraws the city. How could the same language connect to the second loop?</p>
+          <div id="sphere-examples"></div>
+        </div>
         <div id="pentagon-how" hidden>
           <ol class="method">
             <li><strong>Close the loop.</strong> Each direction describes the letter just before it relative to the next one. The last direction links the fifth letter back to the first.</li>
