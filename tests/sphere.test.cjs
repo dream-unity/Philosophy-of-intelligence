@@ -59,3 +59,35 @@ test('Every Sphere layout and allowed reversal requires all ten links and grade 
   assert.equal(all.size,114);
   assert.equal(overlap.size,8);
 });
+
+test('Random practice balances all positions and never joins unverified pairs',()=>{
+  const counts=Array(9).fill(0),pairs=new Map(),paths=new Set();
+  let draws=0;
+  for(const [i,path,weight] of S.orders){
+    const rounds=S.build(i);
+    assert.equal(new Set(path).size,10);
+    assert.ok(Number.isInteger(weight)&&weight>0);
+    for(const p of [path,[...path].reverse().join('')]){
+      assert.ok(!paths.has(i+' '+p));
+      paths.add(i+' '+p);
+      const overlaps=new Set();
+      let hits=0;
+      for(let j=0;j<9;j++){
+        const key=i+' '+p.slice(j,j+2);
+        if(!pairs.has(key))pairs.set(key,S.evaluate(rounds[p[j]],rounds[p[j+1]]));
+        const r=pairs.get(key);
+        overlaps.add(r.shared.length);
+        if(!r.match){assert.equal(r.direction.length,1);continue}
+        assert.ok(r.withoutGrade.length<2 && r.deletions.every(d=>d.length<2));
+        counts[j]+=weight;
+        hits++;
+      }
+      assert.equal(hits,4);
+      assert.equal(overlaps.size,4);
+      draws+=weight;
+    }
+  }
+  assert.equal(paths.size,466);
+  assert.equal(draws,1800);
+  assert.deepEqual(counts,Array(9).fill(800));
+});

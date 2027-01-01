@@ -16,7 +16,7 @@ The APK and each browser edition have separate settings and history. An explicit
 
 ### Pentagon Advanced
 
-Tick **Pentagon Advanced** near Start session. Choose **Sphere** for a continuous ten-trial 1-back round. Choose randomised practice or reproduce A, B or C from the guide. Each round has one seed, four matches and five near misses. Each shared letter keeps one meaning until the next round. The optional spoken key uses the device voice in the foreground. Leave it off for recorded locked-screen prompts.
+Tick **Pentagon Advanced** near Start session. Choose **Sphere** for a continuous ten-trial 1-back round. Choose randomised practice or reproduce A, B or C from the guide. Random practice shuffles 466 verified trial orders with weights that give each comparison position the same overall match rate. Each round has one seed, four matches and five near misses. Each shared letter keeps one meaning until the next round. The optional spoken key uses the device voice in the foreground. Leave it off for recorded locked-screen prompts.
 
 Each clue points to the next letter including the last back to the first. Ascending keeps the current bearing after a three-letter abbreviation or zenith and otherwise reverses it. Descending does the opposite. Nadir acts like a short bearing. Level always keeps the bearing. The first clue depends on the last. Use east for greater reach, north for faster propagation and up for more resilience after losing a relay. Slight and steep give a resilience gap smaller and larger respectively than every named horizontal gap. Plain gives only the sign. Level leaves resilience open. Poles give only a resilience comparison.
 
